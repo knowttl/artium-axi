@@ -6016,6 +6016,204 @@
         ]
       }
     ],
+    "token in base64 in a read": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  zone:\n    name: token-base64.test\n    type: Primary\n  records[1]:\n    - name: synthetic\n      type: TXT\n      ttl: 60\n      rData:\n        text: \"shown [REDACTED] shown\"\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 200\n  collections:\n    records:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-050\n  bytes: 344\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-050/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/records/get",
+            "body": "domain=token-base64.test&zone=token-base64.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  zone:\n    name: token-base64.test\n    type: Primary\n  records[1]:\n    - name: synthetic\n      type: TXT\n      ttl: 60\n      rData:\n        text: shown [REDACTED] shown\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 200\n  collections:\n    records:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/records/get",
+            "body": "domain=token-base64url.test&zone=token-base64url.test"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/dashboard/metrics/text",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "token in base64 in a refused write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: token-base64.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: UPSTREAM_ERROR\n  message: \"Server refused the operation: shown [REDACTED] shown; audit ID <uuid>\"\nhelp[1]: The server reported an explicit failure; fix the cause and preview again\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=token-base64.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: token-base64url.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=token-base64url.test"
+          }
+        ]
+      }
+    ],
     "agent-visible help": [
       {
         "outcome": "ran",

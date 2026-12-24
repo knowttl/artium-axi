@@ -17,6 +17,9 @@ const labelled = (i: number) => [control(i), ...hiddenChunks[i]!.canaries.map(c 
 const hiddenSettings = { next: -1 }
 const scope = { name: 'synthetic', startingAddress: '192.0.2.10', endingAddress: '192.0.2.100', subnetMask: '255.255.255.0', leaseTimeDays: 1, useThisDnsServer: true, dnsServers: [],
   reservedLeases: [{ hostName: null, hardwareAddress: '00:11:22:AA:BB:CC', address: '192.0.2.20', comments: null }, { hostName: null, hardwareAddress: '001122aabbcd', address: '192.0.2.21', comments: null }] }
+// The token in base64 with and without padding, named by the zone or domain. Artium refuses a call that prints either form.
+const encodedTokens: Record<string, string> = { 'token-base64.test': Buffer.from('CANARY-technitium-token').toString('base64'), 'token-base64url.test': Buffer.from('CANARY-technitium-token').toString('base64url') }
+const encodedToken = (name: string | null) => encodedTokens[name ?? '']
 const vendor: Vendor = ({ path, body }, res) => {
   const p = new URL(path, 'https://vendor.invalid').pathname, form = new URLSearchParams(body)
   const hidden = /^(hidden|refused-40[13])-(\d+)\.test$/.exec(form.get('domain') ?? form.get('zone') ?? ''), index = Number(hidden?.[2]), chunk = hidden && hiddenChunks[index]
@@ -37,6 +40,9 @@ const vendor: Vendor = ({ path, body }, res) => {
     const i = hiddenSettings.next++
     res.end(ok({ ...settingsBody, ...hiddenChunks[i]!.body, forwarders: labelled(i) })); return
   }
+  if (p === '/api/zones/records/get' && encodedToken(form.get('zone'))) { res.end(ok({ zone: { name: form.get('zone'), type: 'Primary' }, records: [{ name: 'synthetic', type: 'TXT', ttl: 60, rData: { text: `shown ${encodedToken(form.get('zone'))} shown` } }] })); return }
+  if (p === '/api/allowed/add' && encodedToken(form.get('domain'))) { res.end(JSON.stringify({ status: 'error', errorMessage: `shown ${encodedToken(form.get('domain'))} shown` })); return }
+  if (p === '/api/dashboard/metrics/text') { res.setHeader('content-type', 'text/plain; charset=utf-8'); res.end(`synthetic{name="shown ${encodedTokens['token-base64url.test']} shown"} 1\n`); return }
   // The caller may not read the cluster state, and its session lacks Administration Modify.
   if (p === '/api/admin/cluster/state') { res.end(JSON.stringify({ status: 'error', errorMessage: 'Access was denied.' })); return }
   if (p === '/api/user/session/get') { res.end(JSON.stringify({ status: 'ok', username: 'synthetic', info: { permissions: { Administration: { canView: true, canModify: false, canDelete: false } }, clusterInitialized: true,
@@ -109,6 +115,8 @@ const cases: ParityCase[] = [
     ['admin', 'cluster', 'primary', 'delete', '--reconcile-profile', 'artium'], ['admin', 'cluster', 'primary', 'delete', '--reconcile-profile=artium']].map(args => ({ args })) },
   { name: 'scoped IPv6 addresses in zone options', access: granted(['OP-032']), steps: [...write('zone options set', { parameters: { zone: 'synthetic.test', notifyNameServers: ['fe80::1%eth0'] }, baseline: { notifyNameServers: [] } }),
     ...write('zone options set', { parameters: { zone: 'synthetic.test', queryAccessNetworkACL: ['fe80::1%eth0/64'] }, baseline: { queryAccessNetworkACL: [] } })] },
+  { name: 'token in base64 in a read', access: { settings: {} }, steps: [...Object.keys(encodedTokens).map(recordGet), { args: ['dashboard', 'metrics', 'text'] }] },
+  { name: 'token in base64 in a refused write', access: granted([operation]), steps: Object.keys(encodedTokens).flatMap(name => [add(name), confirmed(name)]) },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['allowed', 'add', '--help'] }, { args: ['settings', 'get', '--help'] }] },
 ]
 
@@ -130,6 +138,20 @@ const post = (path: string, body: string): VendorRequest => ({ method: 'POST', p
 /** `details` holds the route, routing and cluster lines in print order. */
 const permittedPreview = (id: string, target: string, details: string) => `preview:\n  digest: <uuid>.<hex>\n  operation: ${id}\n  origin: "https://dns.example.test"\n  identity: artium\n  node: null\n  target: ${target}\n  permitted: true\n  upload: null\n${details}  replaces: []\n`
 const written200 = (id: string, extra = '') => ({ exitCode: 0, stdout: `status: ok\noperation: ${id}\nauditId: <uuid>\n${extra}result:\n  id: <uuid>\n  operation: ${id}\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/${id}/<uuid>\n`, results: ['{"status":"ok","response":{}}'] })
+const metricsStdout = `status: ok
+operation: OP-016
+bytes: 64
+contentType: text/plain
+sha256: <hex>
+text: "synthetic{name=\\"shown [REDACTED]4 shown\\"} 1\\n"
+complete: true
+result:
+  id: <uuid>
+  operation: OP-016
+  bytes: 64
+  sha256: <hex>
+  path: /v1/results/technitium-axi/OP-016/<uuid>
+`
 const uncertain = (o: Observation, requests: VendorRequest[]) => failed(o, 1, 'OUTCOME_UNKNOWN', 'Mutation may have applied; audit ID <uuid>', '"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation"', requests)
 const optionsRead = post('/api/zones/options/get', 'zone=synthetic.test')
 const stateRead = post('/api/admin/cluster/state', '')
@@ -172,6 +194,19 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     if (answer === 2) return failed(o, 1, 'PERMISSION_DENIED', 'Server refused the operation with HTTP 403; audit ID <uuid>', 'The server refused this request and nothing changed. Check the selected credential and its server permissions', o.requests)
     return answer === 4 ? failed(o, 1, 'PERMISSION_DENIED', '"Server refused the operation: Access was denied; audit ID <uuid>"', 'The server reported an explicit failure; fix the cause and preview again', o.requests) : o
   }),
+  // 0.1.1 did not hide the token in base64 without padding, so Artium refused the whole call. 0.2 hides all but its last character, which holds at most four bits of the token, and the call completes.
+  // Open: the stored metrics file then holds the server's answer unchanged, as every file result does.
+  'token in base64 in a read': recorded => recorded.map((o, i) => { const padded = recorded[0]!
+    // The stored result now quotes a text with a hidden part.
+    if (i === 0) return rewritten(o, [['  bytes: 344\n', '  bytes: 346\n']], [['text: shown [REDACTED] shown', 'text: "shown [REDACTED] shown"']])
+    expect(o).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })
+    if (i === 2) return changed(padded, { stdout: metricsStdout, requests: o.requests, results: [`synthetic{name="shown ${encodedTokens['token-base64url.test']} shown"} 1\n`] })
+    const longer: [string, string][] = [['token-base64.test', 'token-base64url.test'], ['bytesRead: 200', 'bytesRead: 202']]
+    return changed(rewritten(padded, [...longer, ['"shown [REDACTED] shown"', '"shown [REDACTED]4 shown"'], ['  bytes: 344\n', '  bytes: 350\n']], [...longer, ['shown [REDACTED] shown', '"shown [REDACTED]4 shown"']]), { requests: o.requests })
+  }),
+  'token in base64 in a refused write': recorded => recorded.map((o, i) => { if (i < 3) return o
+    expect(o).toMatchObject({ outcome: 'refused', code: 'UNKNOWN_OUTCOME' })
+    return changed(recorded[1]!, { stdout: text('shown [REDACTED] shown', 'shown [REDACTED]4 shown', (recorded[1] as { stdout: string }).stdout), requests: o.requests }) }),
   // 0.2 refuses a page larger than the rows it prints, before anything is sent.
   'page sizes': recorded => recorded.map((o, i) => i % 2 === 0 ? o : failed(o, 2, 'USAGE', `"--${i < 4 ? 'zones' : 'entries'}-per-page requires an integer from 1 to ${i === 3 ? 10000 : 100}"`, 'Run the selected command with --help')),
   // 0.2 no longer spends a single-use token on further pages.
