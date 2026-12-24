@@ -12,7 +12,7 @@ import { ZodError } from 'zod'
 import { certificateDetailsSchema, certificateInspectionSchema, inputLimits } from '../shared/api.js'
 import { ArtiumError, cliOutdatedUpdateNext, errorResponse, errors, type ErrorCode } from '../shared/errors.js'
 import { acceptsCliVersion, cliVersion, hasCliUpdateCommand } from '../shared/version.js'
-import { accessMigrationPendingSql } from './access-migration/needs-review.js'
+import { needsReviewPendingSql, restoreReviewOpenSql } from './access-migration/needs-review.js'
 import type { Audit } from './audit/audit.js'
 import { AuthAttempts, AuthRateLimits } from './auth/attempts.js'
 import { createAuthorizeAdmin, type AuthorizeAdmin } from './auth/authorize-admin.js'
@@ -101,7 +101,7 @@ export interface ServerShell { readonly app: ServerApp; readonly services: Shell
 export interface BrowserServerShell extends BrowserShell, Pick<ServerShell, 'mountedPlugins' | 'declaredPrefixes' | 'onCloseHooks'> { readonly app: ServerApp; mount<TDeps>(plugin: RoutePlugin<TDeps, BrowserShell>, deps: TDeps): void; mount(plugin: RoutePlugin<void, BrowserShell>): void }
 
 function readBrowserSession(db: Database.Database, id: string, now = Date.now()): BrowserSession {
-  const s = stmt(db, `SELECT sessions.*, users.username, users.display_name, users.administrator, users.break_glass, users.must_change, users.source, session_families.delegation_id, (SELECT access_model FROM access_settings WHERE id = 1) AS access_model, ${accessMigrationPendingSql} AS access_migration_pending FROM sessions JOIN users ON users.id = sessions.user_id JOIN session_families ON session_families.id = sessions.family_id WHERE sessions.id = ? AND sessions.revoked_at IS NULL AND session_families.revoked_at IS NULL AND users.disabled = 0 AND session_families.expires_at > ?`).get(hashToken(id), now) as (BrowserSession & { delegation_id: string | null }) | undefined
+  const s = stmt(db, `SELECT sessions.*, users.username, users.display_name, users.administrator, users.break_glass, users.must_change, users.source, session_families.delegation_id, ${needsReviewPendingSql} AS needs_review_pending, ${restoreReviewOpenSql} AS restore_review_open FROM sessions JOIN users ON users.id = sessions.user_id JOIN session_families ON session_families.id = sessions.family_id WHERE sessions.id = ? AND sessions.revoked_at IS NULL AND session_families.revoked_at IS NULL AND users.disabled = 0 AND session_families.expires_at > ?`).get(hashToken(id), now) as (BrowserSession & { delegation_id: string | null }) | undefined
   if (!s) throw new ArtiumError('TOKEN_INVALID')
   if (s.expires_at <= now || s.last_seen_at + browserDefaults.idleMs <= now) throw new ArtiumError('TOKEN_EXPIRED')
   if (s.delegation_id !== null) throw new ArtiumError('DELEGATED_SCOPE_DENIED')

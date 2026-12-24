@@ -1,11 +1,13 @@
+import { type AccessRun, confirmed, savingRun } from './access-change.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
-import type { SshAdminHost } from '../../shared/ssh-admin.js'
+import { type SshAdminHost, sshHostInput } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
-import { type AdminOutputGuard, readSecrets, type SecretFieldSpec } from '../secrets.js'
+import { type AdminOutputGuard, readSecrets, type SecretFieldSpec, secretSources } from '../secrets.js'
 import { checkNewOutputPathOffline, streamExportToPrivateFile } from './audit.js'
+import { refuseValue, secretInputOptions } from './fields.js'
 import {
   computeChanges,
   emitDryRun,
@@ -13,6 +15,7 @@ import {
   emitStructured,
   handleGroupHelp,
   parseCommandArgs,
+  type SecretMarker,
 } from './plan.js'
 
 interface SshBindingRow {
@@ -23,17 +26,9 @@ interface SshBindingRow {
   sudo: number | boolean
 }
 
-interface SshGrantRow {
-  user: string
-  host: string
-  shell: number | boolean
-  sudo: number | boolean
-}
-
 interface SshHostsResponse {
   hosts: SshAdminHost[]
   bindings: SshBindingRow[]
-  grants: SshGrantRow[]
 }
 
 interface SshCredentialRow {
@@ -45,13 +40,12 @@ interface SshCredentialRow {
 
 
 const sshHelpText = [
-  'purpose: Manage SSH hosts, credentials, bindings, grants, and SSH audit logs.',
-  'usage: artium-axi admin ssh <hosts|credentials|bindings|grants|audit> <subcommand> [options]',
-  'commands[5]{command,purpose}:',
+  'purpose: Manage SSH hosts, credentials, bindings, and SSH audit logs.',
+  'usage: artium-axi admin ssh <hosts|credentials|bindings|audit> <subcommand> [options]',
+  'commands[4]{command,purpose}:',
   '  hosts,"List, save, or delete approved SSH hosts."',
   '  credentials,"List, save, or delete SSH credentials."',
   '  bindings,"Save ordinary or sudo SSH host credential bindings."',
-  '  grants,"Save per-user SSH host shell/sudo grants."',
   '  audit,"List or export SSH execution and connection audit records."',
   'flags[2]:',
   '  - "--help (show help)"',
@@ -102,12 +96,13 @@ async function handleHosts(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment: NodeJS.ProcessEnv,
+  access: AccessRun,
 ): Promise<void> {
   const helpText = [
     'purpose: Manage approved SSH hosts.',
     'usage: artium-axi admin ssh hosts <list|save|delete> [options]',
     'commands[3]{command,purpose}:',
-    '  list,"List SSH hosts, bindings, and grants."',
+    '  list,"List SSH hosts and bindings."',
     '  save,"Create or update an SSH host definition."',
     '  delete,"Delete an SSH host (requires --confirm <id>)."',
     'flags[2]:',
@@ -158,14 +153,13 @@ async function handleHosts(
         '--output-bytes': 'string',
         '--idle-minutes': 'string',
         '--expected-revision': 'string',
-        '--dry-run': 'boolean',
       },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin ssh hosts save <id> --address <addr> [--port <1-65535>] --host-key <key>... --allowed-address <ip>... --verification <text> [--enabled|--disabled] [--read-only|--writable] [--command-seconds <1-600>] [--output-bytes <0-1048576>] [--idle-minutes <1-60>] [--dry-run] [--json]',
+      usage: 'artium-axi admin ssh hosts save <id> --address <addr> [--port <1-65535>] --host-key <key>... --allowed-address <ip>... --verification <text> [--enabled|--disabled] [--read-only|--writable] [--command-seconds <1-600>] [--output-bytes <0-1048576>] [--idle-minutes <1-60>] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin ssh hosts save <id> --address <addr> [--port <1-65535>] --host-key <key>... --allowed-address <ip>... --verification <text> [--enabled|--disabled] [--read-only|--writable] [--command-seconds <1-600>] [--output-bytes <0-1048576>] [--idle-minutes <1-60>] [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin ssh hosts save <id> --address <addr> [--port <1-65535>] --host-key <key>... --allowed-address <ip>... --verification <text> [--enabled|--disabled] [--read-only|--writable] [--command-seconds <1-600>] [--output-bytes <0-1048576>] [--idle-minutes <1-60>] [--dry-run | --access-fingerprint <fp>] [--json]\n')
       return
     }
     const id = parsed.positionals[0]!
@@ -175,7 +169,6 @@ async function handleHosts(
     if (parsed.booleans.has('--read-only') && parsed.booleans.has('--writable')) {
       throw new ArtiumError('INVALID_INPUT', '--read-only and --writable cannot be combined.', 'Choose either --read-only or --writable.')
     }
-    const dryRun = parsed.booleans.has('--dry-run')
     const portRaw = parsed.strings.get('--port')
     const cmdSecRaw = parsed.strings.get('--command-seconds')
     const outBytesRaw = parsed.strings.get('--output-bytes')
@@ -188,14 +181,18 @@ async function handleHosts(
     const parsedIdleMin = idleMinRaw !== undefined ? parseIntInRange(idleMinRaw, '--idle-minutes', 1, 60) : undefined
     const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
 
+    const typedAddress = parsed.strings.get('--address'), typedAllowed = parsed.repeatables.get('--allowed-address')
+    if (typedAddress !== undefined && !sshHostInput.shape.address.safeParse(typedAddress).success) throw refuseValue('--address', 'It must be a host name or an IP address.')
+    if (typedAllowed && !sshHostInput.shape.allowedAddresses.safeParse(typedAllowed).success) throw refuseValue('--allowed-address', 'Each one must be an IP address.')
+
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const { hosts } = await fetchSshHosts(client, ticket)
     const existing = hosts.find(h => h.id === id)
 
-    const address = parsed.strings.get('--address') ?? existing?.address
+    const address = typedAddress ?? existing?.address
     const approvedHostKeys = parsed.repeatables.get('--host-key') ?? existing?.approvedHostKeys
-    const allowedAddresses = parsed.repeatables.get('--allowed-address') ?? existing?.allowedAddresses
+    const allowedAddresses = typedAllowed ?? existing?.allowedAddresses
     const independentVerification = parsed.strings.get('--verification') ?? existing?.independentVerification
 
     if (!address || !approvedHostKeys?.length || !allowedAddresses?.length || !independentVerification) {
@@ -241,16 +238,6 @@ async function handleHosts(
       emitNoOp(guard, { action: 'ssh-host-save', target: id, message: 'SSH host already matches desired state.', json: parsed.json })
       return
     }
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'ssh-host-save',
-        target: id,
-        changes,
-        next: `artium-axi admin ssh hosts save ${id} --address ${desired.address}`,
-        json: parsed.json,
-      })
-      return
-    }
     const saved = await client.authenticated(
       '/v1/admin/ssh/hosts',
       'POST',
@@ -268,19 +255,18 @@ async function handleHosts(
 
   if (sub === 'delete') {
     const parsed = parseCommandArgs(subArgs, {
-      flags: { '--confirm': 'string', '--dry-run': 'boolean' },
+      flags: { '--confirm': 'string' },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin ssh hosts delete <id> --confirm <id> [--dry-run] [--json]',
+      usage: 'artium-axi admin ssh hosts delete <id> (--dry-run | --confirm <id> --access-fingerprint <fp>) [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin ssh hosts delete <id> --confirm <id> [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin ssh hosts delete <id> (--dry-run | --confirm <id> --access-fingerprint <fp>) [--json]\n')
       return
     }
     const id = parsed.positionals[0]!
     const confirm = parsed.strings.get('--confirm')
-    const dryRun = parsed.booleans.has('--dry-run')
-    if (!dryRun && !confirm) {
+    if (!access.previewing && !confirm) {
       throw new ArtiumError('INVALID_INPUT', `Deleting SSH host ${JSON.stringify(id)} requires --confirm ${id}.`, `Repeat with --confirm ${id}.`)
     }
     const client = createClient()
@@ -288,22 +274,12 @@ async function handleHosts(
     const { hosts } = await fetchSshHosts(client, ticket)
     const existing = hosts.find(h => h.id === id)
     if (!existing) throw new ArtiumError('NOT_FOUND', `SSH host ${JSON.stringify(id)} was not found.`, 'Run artium-axi admin ssh hosts list to see available hosts.')
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'ssh-host-delete',
-        target: id,
-        changes: [{ field: 'deleted', before: false, after: true }],
-        next: `artium-axi admin ssh hosts delete ${id} --confirm ${id}`,
-        json: parsed.json,
-      })
-      return
-    }
     await client.authenticated(
       '/v1/admin/ssh/host-delete',
       'POST',
       { id, expectedRevision: existing.revision, confirm: true },
       undefined,
-      { 'x-artium-reauth-ticket': ticket, 'x-artium-confirm-name': confirm! },
+      confirmed({ 'x-artium-reauth-ticket': ticket }, access, id, confirm),
     )
     emitStructured(guard, { status: 'deleted', id }, parsed.json)
     return
@@ -317,6 +293,7 @@ async function handleCredentials(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment: NodeJS.ProcessEnv,
+  access: AccessRun,
 ): Promise<void> {
   const helpText = [
     'purpose: Manage encrypted SSH credentials.',
@@ -379,21 +356,14 @@ async function handleCredentials(
     const expRevRaw = parsed.strings.get('--expected-revision')
     const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
 
-    const secrets = await readSecrets(sshCredentialSecretSpecs, {
-      secretFiles: parsed.repeatables.get('--secret-file'),
-      secretsJsonFile: parsed.strings.get('--secrets-json-file'),
-      secretStdin: parsed.strings.get('--secret-stdin'),
-      secretsJsonStdin: parsed.booleans.has('--secrets-json-stdin'),
-      secretFds: parsed.repeatables.get('--secret-fd'),
-      promptSecrets: parsed.booleans.has('--prompt-secrets'),
-      rawSecret: parsed.booleans.has('--raw-secret'),
-      dryRun,
-    })
-    guard.addSecrets(secrets.rawSecrets)
+    const sources = secretSources(sshCredentialSecretSpecs, secretInputOptions(parsed))
+    const secrets = dryRun ? undefined : await readSecrets(sshCredentialSecretSpecs, secretInputOptions(parsed))
+    if (secrets) guard.addSecrets(secrets.rawSecrets)
 
-    const hasPrivateKey = Object.hasOwn(secrets.values, 'privateKey')
-    const hasPassphrase = Object.hasOwn(secrets.values, 'passphrase')
-    const hasPassword = Object.hasOwn(secrets.values, 'password')
+    const supplied = (field: string) => secrets ? Object.hasOwn(secrets.values, field) : sources.named.has(field)
+    const hasPrivateKey = supplied('privateKey')
+    const hasPassphrase = supplied('passphrase')
+    const hasPassword = supplied('password')
     if (hasPassword && (hasPrivateKey || hasPassphrase)) {
       throw new ArtiumError('INVALID_INPUT', 'Provide either privateKey (+ optional passphrase) or password, not both.', 'Supply either a key credential or a password credential.')
     }
@@ -407,11 +377,12 @@ async function handleCredentials(
     const existing = credentials.find(c => c.id === id)
 
     if (dryRun) {
-      const markers: Record<string, '[provided]' | '[unchanged]' | '[required]'> = {}
-      if (hasPrivateKey) markers.privateKey = '[provided]'
-      if (hasPassphrase) markers.passphrase = '[provided]'
-      if (hasPassword) markers.password = '[provided]'
-      if (!hasPrivateKey && !hasPassword) markers.privateKey = '[required]'
+      const markers: Record<string, SecretMarker> = {}
+      for (const { name } of sshCredentialSecretSpecs) {
+        if (supplied(name)) markers[name] = '[provided]'
+        else if (sources.json) markers[name] = '[if in JSON]'
+      }
+      if (!hasPrivateKey && !hasPassword && !sources.json) markers.privateKey = '[required]'
       emitDryRun(guard, {
         action: 'ssh-credential-save',
         target: id,
@@ -429,7 +400,7 @@ async function handleCredentials(
         id,
         expectedRevision: overrideRev ?? existing?.revision ?? 0,
         confirm: true,
-        ...secrets.values,
+        ...secrets!.values,
       },
       undefined,
       { 'x-artium-reauth-ticket': ticket },
@@ -440,19 +411,18 @@ async function handleCredentials(
 
   if (sub === 'delete') {
     const parsed = parseCommandArgs(subArgs, {
-      flags: { '--confirm': 'string', '--dry-run': 'boolean' },
+      flags: { '--confirm': 'string' },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin ssh credentials delete <id> --confirm <id> [--dry-run] [--json]',
+      usage: 'artium-axi admin ssh credentials delete <id> (--dry-run | --confirm <id> --access-fingerprint <fp>) [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin ssh credentials delete <id> --confirm <id> [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin ssh credentials delete <id> (--dry-run | --confirm <id> --access-fingerprint <fp>) [--json]\n')
       return
     }
     const id = parsed.positionals[0]!
     const confirm = parsed.strings.get('--confirm')
-    const dryRun = parsed.booleans.has('--dry-run')
-    if (!dryRun && !confirm) {
+    if (!access.previewing && !confirm) {
       throw new ArtiumError('INVALID_INPUT', `Deleting SSH credential ${JSON.stringify(id)} requires --confirm ${id}.`, `Repeat with --confirm ${id}.`)
     }
     const client = createClient()
@@ -460,22 +430,12 @@ async function handleCredentials(
     const credentials = await fetchSshCredentials(client, ticket)
     const existing = credentials.find(c => c.id === id)
     if (!existing) throw new ArtiumError('NOT_FOUND', `SSH credential ${JSON.stringify(id)} was not found.`, 'Run artium-axi admin ssh credentials list to see available credentials.')
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'ssh-credential-delete',
-        target: id,
-        changes: [{ field: 'deleted', before: false, after: true }],
-        next: `artium-axi admin ssh credentials delete ${id} --confirm ${id}`,
-        json: parsed.json,
-      })
-      return
-    }
     await client.authenticated(
       '/v1/admin/ssh/credential-delete',
       'POST',
       { id, expectedRevision: existing.revision, confirm: true },
       undefined,
-      { 'x-artium-reauth-ticket': ticket, 'x-artium-confirm-name': confirm! },
+      confirmed({ 'x-artium-reauth-ticket': ticket }, access, id, confirm),
     )
     emitStructured(guard, { status: 'deleted', id }, parsed.json)
     return
@@ -489,10 +449,11 @@ async function handleBindings(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment: NodeJS.ProcessEnv,
+  access: AccessRun,
 ): Promise<void> {
   const helpText = [
     'purpose: Manage SSH host credential bindings.',
-    'usage: artium-axi admin ssh bindings save --host <host> --username <user> --credential <cred> [--sudo] [--dry-run] [--json]',
+    'usage: artium-axi admin ssh bindings save --host <host> --username <user> --credential <cred> [--sudo] [--dry-run | --access-fingerprint <fp>] [--json]',
     'commands[1]{command,purpose}:',
     '  save,"Bind an ordinary or sudo account and credential to an SSH host."',
   ].join('\n') + '\n'
@@ -509,19 +470,17 @@ async function handleBindings(
       '--credential': 'string',
       '--sudo': 'boolean',
       '--expected-revision': 'string',
-      '--dry-run': 'boolean',
     },
-    usage: 'artium-axi admin ssh bindings save --host <host> --username <user> --credential <cred> [--sudo] [--expected-revision <n>] [--dry-run] [--json]',
+    usage: 'artium-axi admin ssh bindings save --host <host> --username <user> --credential <cred> [--sudo] [--expected-revision <n>] [--dry-run | --access-fingerprint <fp>] [--json]',
   })
   if (parsed.help) {
-    guard.write('stdout', 'usage: artium-axi admin ssh bindings save --host <host> --username <user> --credential <cred> [--sudo] [--expected-revision <n>] [--dry-run] [--json]\n')
+    guard.write('stdout', 'usage: artium-axi admin ssh bindings save --host <host> --username <user> --credential <cred> [--sudo] [--expected-revision <n>] [--dry-run | --access-fingerprint <fp>] [--json]\n')
     return
   }
   const host = parsed.strings.get('--host')
   const username = parsed.strings.get('--username')
   const credential = parsed.strings.get('--credential')
   const sudo = parsed.booleans.has('--sudo')
-  const dryRun = parsed.booleans.has('--dry-run')
   const expRevRaw = parsed.strings.get('--expected-revision')
   const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
   if (!host || !username || !credential) {
@@ -540,16 +499,6 @@ async function handleBindings(
     emitNoOp(guard, { action: 'ssh-binding-save', target: `${host}:${sudo ? 'sudo' : 'ordinary'}`, message: 'SSH binding already matches desired state.', json: parsed.json })
     return
   }
-  if (dryRun) {
-    emitDryRun(guard, {
-      action: 'ssh-binding-save',
-      target: `${host}:${sudo ? 'sudo' : 'ordinary'}`,
-      changes,
-      next: `artium-axi admin ssh bindings save --host ${host} --username ${username} --credential ${credential}${sudo ? ' --sudo' : ''}`,
-      json: parsed.json,
-    })
-    return
-  }
   const saved = await client.authenticated(
     '/v1/admin/ssh/binding',
     'POST',
@@ -558,96 +507,6 @@ async function handleBindings(
     { 'x-artium-reauth-ticket': ticket },
   ) as { id: string, revision: number }
   emitStructured(guard, { status: 'saved', ...saved, sudo }, parsed.json)
-}
-
-async function handleGrants(
-  args: string[],
-  createClient: () => Client,
-  guard: AdminOutputGuard,
-  environment: NodeJS.ProcessEnv,
-): Promise<void> {
-  const helpText = [
-    'purpose: Manage per-user SSH host grants.',
-    'usage: artium-axi admin ssh grants save --host <host> --user <user> [--shell|--no-shell] [--sudo|--no-sudo] [--dry-run] [--json]',
-    'commands[1]{command,purpose}:',
-    '  save,"Grant or update a user\'s shell/sudo access on an SSH host."',
-  ].join('\n') + '\n'
-  if (handleGroupHelp(args, { helpText, usage: 'artium-axi admin ssh grants save [options]' }, guard)) return
-  const sub = args[0]!
-  const subArgs = args.slice(1)
-  if (sub !== 'save') {
-    throw new ArtiumError('INVALID_INPUT', `Unknown ssh grants subcommand ${JSON.stringify(sub.split('=')[0])}.`, 'Valid subcommands: save.')
-  }
-  const parsed = parseCommandArgs(subArgs, {
-    flags: {
-      '--host': 'string',
-      '--user': 'string',
-      '--shell': 'boolean',
-      '--no-shell': 'boolean',
-      '--sudo': 'boolean',
-      '--no-sudo': 'boolean',
-      '--expected-revision': 'string',
-      '--dry-run': 'boolean',
-    },
-    usage: 'artium-axi admin ssh grants save --host <host> --user <user> [--shell|--no-shell] [--sudo|--no-sudo] [--expected-revision <n>] [--dry-run] [--json]',
-  })
-  if (parsed.help) {
-    guard.write('stdout', 'usage: artium-axi admin ssh grants save --host <host> --user <user> [--shell|--no-shell] [--sudo|--no-sudo] [--expected-revision <n>] [--dry-run] [--json]\n')
-    return
-  }
-  if (parsed.booleans.has('--shell') && parsed.booleans.has('--no-shell')) {
-    throw new ArtiumError('INVALID_INPUT', '--shell and --no-shell cannot be combined.', 'Choose either --shell or --no-shell.')
-  }
-  if (parsed.booleans.has('--sudo') && parsed.booleans.has('--no-sudo')) {
-    throw new ArtiumError('INVALID_INPUT', '--sudo and --no-sudo cannot be combined.', 'Choose either --sudo or --no-sudo.')
-  }
-  const host = parsed.strings.get('--host')
-  const userSelector = parsed.strings.get('--user')
-  const dryRun = parsed.booleans.has('--dry-run')
-  const expRevRaw = parsed.strings.get('--expected-revision')
-  const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
-  if (!host || !userSelector) {
-    throw new ArtiumError('INVALID_INPUT', '--host and --user are required.', 'Specify --host and --user.')
-  }
-  const client = createClient()
-  const ticket = requireCachedReauthTicket(client, guard, { environment })
-  const data = await fetchSshHosts(client, ticket)
-  const hostRow = data.hosts.find(h => h.id === host)
-  if (!hostRow) throw new ArtiumError('NOT_FOUND', `SSH host ${JSON.stringify(host)} was not found.`, 'Run artium-axi admin ssh hosts list to see available hosts.')
-  const userId = (await resolveUser(client, ticket, userSelector)).id
-  const existing = data.grants.find(g => g.host === host && g.user === userId)
-
-  const sudo = parsed.booleans.has('--sudo') ? true : parsed.booleans.has('--no-sudo') ? false : Boolean(existing?.sudo ?? false)
-  const shell = parsed.booleans.has('--shell') ? true : parsed.booleans.has('--no-shell') ? false : (sudo ? true : Boolean(existing?.shell ?? true))
-  if (sudo && !shell) {
-    throw new ArtiumError('INVALID_INPUT', '--sudo requires --shell.', 'Enable --shell when granting --sudo.')
-  }
-
-  const before = existing ? { shell: Boolean(existing.shell), sudo: Boolean(existing.sudo) } : {}
-  const after = { shell, sudo }
-  const changes = computeChanges(before, after)
-  if (existing && !changes.length) {
-    emitNoOp(guard, { action: 'ssh-grant-save', target: `${host}:${userId}`, message: 'SSH grant already matches desired state.', json: parsed.json })
-    return
-  }
-  if (dryRun) {
-    emitDryRun(guard, {
-      action: 'ssh-grant-save',
-      target: `${host}:${userId}`,
-      changes,
-      next: `artium-axi admin ssh grants save --host ${host} --user ${userSelector}${shell ? ' --shell' : ' --no-shell'}${sudo ? ' --sudo' : ''}`,
-      json: parsed.json,
-    })
-    return
-  }
-  const saved = await client.authenticated(
-    '/v1/admin/ssh/grant',
-    'POST',
-    { host, user: userId, shell, sudo, expectedRevision: overrideRev ?? hostRow.revision, confirm: true },
-    undefined,
-    { 'x-artium-reauth-ticket': ticket },
-  ) as { id: string, revision: number }
-  emitStructured(guard, { status: 'saved', ...saved, user: userId, shell, sudo }, parsed.json)
 }
 
 async function handleSshAudit(
@@ -742,24 +601,21 @@ export async function adminSshCommand(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment = process.env,
+  access: AccessRun = savingRun,
 ): Promise<void> {
-  if (handleGroupHelp(args, { helpText: sshHelpText, usage: 'artium-axi admin ssh <hosts|credentials|bindings|grants|audit> <subcommand> [options]' }, guard)) return
+  if (handleGroupHelp(args, { helpText: sshHelpText, usage: 'artium-axi admin ssh <hosts|credentials|bindings|audit> <subcommand> [options]' }, guard)) return
   const group = args[0]!
   const rest = args.slice(1)
   if (group === 'hosts') {
-    await handleHosts(rest, createClient, guard, environment)
+    await handleHosts(rest, createClient, guard, environment, access)
     return
   }
   if (group === 'credentials') {
-    await handleCredentials(rest, createClient, guard, environment)
+    await handleCredentials(rest, createClient, guard, environment, access)
     return
   }
   if (group === 'bindings') {
-    await handleBindings(rest, createClient, guard, environment)
-    return
-  }
-  if (group === 'grants') {
-    await handleGrants(rest, createClient, guard, environment)
+    await handleBindings(rest, createClient, guard, environment, access)
     return
   }
   if (group === 'audit') {
@@ -769,6 +625,6 @@ export async function adminSshCommand(
   throw new ArtiumError(
     'INVALID_INPUT',
     `Unknown ssh subcommand ${JSON.stringify(group.split('=')[0])}.`,
-    'Valid subcommands: hosts, credentials, bindings, grants, audit.',
+    'Valid subcommands: hosts, credentials, bindings, audit.',
   )
 }

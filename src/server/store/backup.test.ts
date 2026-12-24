@@ -30,8 +30,8 @@ beforeEach(() => {
     VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'synthetic-hash', 0, 1);
     INSERT INTO bootstrap_metadata VALUES (1, 1);
     INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role');
-    INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'falcon-axi');
+    UPDATE users SET role_id = 'synthetic-role';
+    INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', 'falcon-axi', 'write');
     UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';`)
   createCredentialStore(db, provider).replaceCredential('falcon-axi', { secret: 'CANARY-backup' }, 0, 'synthetic-user', 1)
   db.close()
@@ -164,7 +164,7 @@ test.each(['key', 'credential', 'schema', 'missing-table', 'foreign-key', 'corru
     if (failure === 'credential') db.exec("UPDATE credentials SET ciphertext = x'00'")
     if (failure === 'schema') db.exec('INSERT INTO migrations VALUES (999)')
     if (failure === 'missing-table') db.exec('DROP TABLE audit')
-    if (failure === 'foreign-key') { db.pragma('foreign_keys = OFF'); db.exec("INSERT INTO user_roles (user_id, role_id) VALUES ('missing', 'synthetic-role')") }
+    if (failure === 'foreign-key') { db.pragma('foreign_keys = OFF'); db.exec("UPDATE users SET role_id = 'missing'") }
     db.close()
   }
   expect(() => restoreStore(output, restored, supplied)).toThrow()

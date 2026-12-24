@@ -275,10 +275,9 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
         }
         if (malformed || !Object.keys(values).length) return reject(reply, row, current, 'INVALID_INPUT')
       }
-      // Outside shadow an access change is previewed first. A change that affects nobody saves at once with the preview's fingerprint, and any other waits for the administrator to confirm its effect.
-      // In shadow the old model decides, so the change saves as it did before previews, as access forms do.
+      // An access change is previewed first. A change that affects nobody saves at once with the preview's fingerprint, and any other waits for the administrator to confirm its effect.
       let fingerprint = decision?.accessFingerprint
-      if (!decision && current.access_model !== 'shadow' && isAccessChangeRoute(row.method, row.url)) {
+      if (!decision && isAccessChangeRoute(row.method, row.url)) {
         const preview = await send(previewPath({ method: row.method, path: row.url }), row.body(values))
         const effect = preview.statusCode === 200 ? preview.json() as AccessEffectShape : undefined
         if (effect && affects(effect)) { move(row, 'reviewing', { values, effect, stale: false }); return reviewPage(reply, row, current) }

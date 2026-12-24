@@ -12,6 +12,7 @@ import { createCredentialStore, openStore } from '../store/db.js'
 import { encryptCredential } from '../store/crypto.js'
 import { EnvironmentKeyProvider } from '../store/key-provider.js'
 import { grantToolAccess } from '../../../test/fixtures/tokens.js'
+import { toolSettings, withCallSettings } from '../policy/tool-settings.js'
 import { toolPaths } from '../config.js'
 import { toolInput } from '../../cli/input.js'
 
@@ -126,7 +127,8 @@ test('blocked overrides, SHA-256 selector scoping, secret file validation, and s
     grantToolAccess(reopened, 'synthetic-user')
     const store = createCredentialStore(reopened, provider)
     const id = await new SharedIdentityResolver(store, reopened).resolve('synthetic-user', 'falcon-axi')
-    const prepared = await createFalconAdapter(new EmbeddedSecretSource(store)).prepare(['detection', 'list', '--help'], id)
+    // As a call does, the adapter prepares under the settings that apply.
+    const prepared = await withCallSettings('falcon-axi', toolSettings(reopened, 'falcon-axi'), () => createFalconAdapter(new EmbeddedSecretSource(store)).prepare(['detection', 'list', '--help'], id))
     expect(prepared.limits).toEqual({ timeoutMs: 65_000, terminationGraceMs: 12_000 })
     expect(JSON.parse(prepared.files[0].content as string).profiles.artium).toMatchObject({ clientSecret: { env: 'ARTIUM_SECRET_0' }, memberCid: 'm' })
   } finally { reopened.close() }

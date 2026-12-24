@@ -14,6 +14,7 @@ import { backupStore, restoreStore } from './backup.js'
 import { rotateKey } from './rotate-key.js'
 import { errorDiagnostic } from '../error-diagnostic.js'
 import { toolSchema } from '../../shared/api.js'
+import { restrictEveryTool } from '../../../test/fixtures/tool-settings.js'
 
 let directory: string
 let file: string
@@ -77,7 +78,7 @@ it('reopens a real database with WAL, FK, strict file modes, revision binding, a
 })
 
 it('migrates legacy native settings written via replaceCredential when createCredentialStore runs again on the same db (#716 regression)', () => {
-  const db = openStore(file, provider)
+  const db = openStore(file, provider); restrictEveryTool(db)
   try {
     db.exec("INSERT INTO users (id, username, display_name, password_hash) VALUES ('actor', 'actor', 'Actor', 'h')")
     createCredentialStore(db, provider).replaceCredential('falcon-axi', {
@@ -122,15 +123,13 @@ it('enforces active schema constraints for users, roles, SSO identities, grants,
       INSERT INTO roles (id, name) VALUES ('reader', 'Reader'), ('other', 'Other');
       INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('rule', 'provider', 'roles', 'Artium.Reader', 'reader');
       INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family', 'person', 1000, 43201000);
-      INSERT INTO user_roles (user_id, role_id) VALUES ('sso-person', 'reader');
-      INSERT INTO user_roles (user_id, role_id, origin) VALUES ('sso-person', 'reader', 'rule');
+      UPDATE users SET role_id = 'reader', role_rule_id = 'rule' WHERE id = 'sso-person';
       INSERT INTO identities (id, user_id, provider_id, issuer, subject, created_at) VALUES ('id1', 'sso-person', 'provider', 'https://identity.example', 'sub-1', 1000);
-      INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at)
-        VALUES ('invite', 'CANARY-hash', 'provider', 'synthetic-sso', 'SSO', 'sso-person', 1000, 'person', 2000);
-      INSERT INTO invitation_roles VALUES ('invite', 'reader');
+      INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at, role_id)
+        VALUES ('invite', 'CANARY-hash', 'provider', 'synthetic-sso', 'SSO', 'sso-person', 1000, 'person', 2000, 'reader');
     `)
     expect(db.prepare('SELECT enabled FROM sso_providers').get()).toEqual({ enabled: 0 })
-    expect(db.prepare('SELECT origin FROM user_roles ORDER BY origin').all()).toEqual([{ origin: 'direct' }, { origin: 'rule' }])
+    expect(db.prepare("SELECT role_id, role_rule_id FROM users WHERE id = 'sso-person'").get()).toEqual({ role_id: 'reader', role_rule_id: 'rule' })
     for (const bad of [
       "INSERT INTO users (id, username, display_name, password_hash) VALUES ('dup', 'synthetic', 'Dup', 'h')",
       "INSERT INTO identities (id, user_id, provider_id, issuer, subject, created_at) VALUES ('id2', 'sso-person', 'provider', 'https://identity.example', 'sub-1', 1000)",
@@ -145,14 +144,14 @@ it('enforces active schema constraints for users, roles, SSO identities, grants,
       'UPDATE invitations SET expires_at = created_at',
     ]) expect(() => db.exec(bad)).toThrow(/CHECK/)
     for (const bad of [
-      "INSERT INTO role_tools (role_id, tool) VALUES ('missing', 'falcon-axi')",
-      "INSERT INTO role_tools (role_id, tool) VALUES ('reader', 'missing')",
+      "INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('missing', 'falcon-axi', 'read')",
+      "INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'missing', 'read')",
       "INSERT INTO tokens (hash, type, family_id, user_id, expires_at) VALUES ('h', 'access', 'family', 'sso-person', 2000)",
       "INSERT INTO sessions (id, family_id, user_id, csrf_token, created_at, last_seen_at, expires_at) VALUES ('s', 'family', 'sso-person', 'c', 1, 1, 2)",
-      "INSERT INTO user_roles (user_id, role_id, origin) VALUES ('sso-person', 'other', 'rule')",
       "UPDATE identities SET provider_id = 'missing'",
-      "UPDATE invitation_roles SET role_id = 'missing'",
+      "UPDATE invitations SET role_id = 'missing'",
     ]) expect(() => db.exec(bad)).toThrow(/FOREIGN KEY/)
+    expect(() => db.exec("UPDATE users SET role_id = 'other' WHERE id = 'sso-person'")).toThrow(/ROLE_RULE_MISMATCH/)
   } finally { db.close() }
 })
 
