@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { falconRtrSettingsSchema, falconWriteOperations } from '../../shared/api.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
+import { shodanWriteCommands } from '../../shared/shodan-write.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { stmt } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -129,7 +130,7 @@ function vendorDecided(tool: ToolName, s: Record<string, unknown>): Record<strin
     case 'shodan-axi': {
       // A category opens only where its policy object, which holds the budgets, exists. Without one every binding refuses, so nothing opens.
       const stored = (s.allowedOperations ?? {}) as Partial<Record<'streams' | 'scans' | 'writes' | 'exports', string[]>>
-      const writeCodes = shodanCatalogue('writes').filter(c => !shodanCredentialGrants[c] || stored.writes?.includes(c))
+      const writeCodes = [...new Set([...shodanCatalogue('writes'), ...Object.values(shodanWriteCommands).flatMap(c => c.grants)])].filter(c => !shodanCredentialGrants[c] || stored.writes?.includes(c))
       const open = (policy: string, codes: string[], kept: string[] | undefined) => s[policy] ? codes : kept
       const allowedOperations = { streams: open('sessions', shodanCatalogue('streams'), stored.streams), scans: open('scans', shodanCatalogue('scans'), stored.scans), writes: open('writes', writeCodes, stored.writes), exports: open('exports', shodanCatalogue('exports'), stored.exports) }
       return { ...s, allowedOperations: Object.fromEntries(Object.entries(allowedOperations).filter(([, v]) => v !== undefined)) }

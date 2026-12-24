@@ -96,6 +96,14 @@ test.each([
   expect(call).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
 })
 
+test('with Restrict commands off, every confirmed write runs except those that set a notifier\'s secrets', () => {
+  configure({ writes: confirmedSettings.writes }); db.exec("UPDATE tools SET restrict_commands=0 WHERE name='shodan-axi'")
+  const answer = (codes: string[]) => { try { shodanWriteBinding(db, owner, credential, codes); return 'allowed' } catch (e) { return (e as { code: string }).code } }
+  const ordinary = [['OP-013'], ['OP-015'], ['OP-016'], ['OP-019'], ['OP-020'], ['OP-021'], ['OP-022'], ['OP-023'], ['OP-024'], ['OP-028'], ['OP-037'], ['OP-038'], ['OP-070'], ['OP-040', 'OP-013', 'OP-019']]
+  expect(ordinary.filter(codes => answer(codes) !== 'allowed')).toEqual([])
+  expect([answer(['OP-027']), answer(['OP-030'])]).toEqual(['FLAG_BLOCKED', 'FLAG_BLOCKED'])
+})
+
 test('write and export bindings are refused without their settings block', () => {
   configure({ allowedOperations: confirmedSettings.allowedOperations, writes: confirmedSettings.writes })
   expect(() => shodanExportBinding(db, owner, credential, 'CLI-005')).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
