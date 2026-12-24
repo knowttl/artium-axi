@@ -8,7 +8,7 @@ import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSn
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
 import { canonical, type OperationMeasure } from './access-changes.js'
-import { allowedEventActions, commandDecisions, comparePreview, stepOf, type CommandDecision, type PreviewEntry } from './restrict-commands.js'
+import { allowedEventActions, commandDecisions, comparePreview, stepOf, type CommandDecision, type PreviewEntry, type RestrictPreview } from './restrict-commands.js'
 
 // What an edit of a tool's limits opens and closes where no instance level changes, asked of the run's own checks before and after the write.
 
@@ -16,8 +16,13 @@ type AdapterOf = (tool: ToolName) => Adapter<unknown> | undefined
 
 /** The commands the "Restrict commands" switch opens or closes. */
 export const restrictCommandsMeasure = (adapterOf: AdapterOf): OperationMeasure => (db, tool) => {
-  const ask = () => commandDecisions(adapterOf(tool), tool, toolSettingsSnapshot(db, tool)), before = ask()
-  return () => comparePreview(before, ask())
+  const adapter = adapterOf(tool)
+  const ask = (): Answers | undefined => {
+    const settingsFor = toolSettingsSnapshot(db, tool), commands = commandDecisions(adapter, tool, settingsFor)
+    return commands && { commands, settingsFor: c => settingsPastSecondGate(tool, settingsFor(c)), eventActions: allowedEventActions(tool, settingsFor([])) }
+  }
+  const before = ask()
+  return () => { const after = ask(), preview = comparePreview(before?.commands, after?.commands); return adapter && before && after ? withOperations(adapter, tool, preview, before, after) : preview }
 }
 
 // Settings that decide no call by command: budgets, a description, a switch the adapter ignores, the session kinds effectiveAccess answers, and the ones the commands' own notes or checks read.
@@ -104,6 +109,26 @@ function settle(b: SettingsDecision, a: SettingsDecision): [CommandDecision, Com
   return pair[0].answer === 'refused' && pair[1].answer === 'refused' ? [{ ...pair[0], note: undefined }, { ...pair[1], note: undefined }] : pair
 }
 
+/** What the settings answer before or after a change. */
+interface Answers { commands: readonly CommandDecision[]; settingsFor: (commands: readonly string[]) => ToolSettings; eventActions: readonly string[] }
+/** The preview with every write operation that opens or closes and that no listed command shows, named by its code as the allow-list names it. One command can run several operations, so its own answer can stay the same. */
+function withOperations(adapter: Adapter<unknown>, tool: ToolName, preview: RestrictPreview, before: Answers, after: Answers): RestrictPreview {
+  const shown = new Map(Object.entries(preview.lists).map(([list, entries]) => [list, new Set(entries.map(e => e.command))])), writes = after.commands.filter(d => d.effect === 'write' && !d.open).map(d => d.command)
+  // An operation is asked through the commands that run it, so one that a second list or a missing batch child still refuses is not named. A Check Point event action is in no catalogue, so the ones the allow-list names count too.
+  for (const operation of [...new Set([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...before.eventActions, ...after.eventActions])].sort()) {
+    const runners = writes.filter(c => runsOperation(adapter, tool, c, operation)), alone = runners.filter(c => !isBatch(adapter, tool, c))
+    const allowedBy = ({ settingsFor }: typeof after, commands: readonly string[]) => commands.some(c => operationRuns(adapter, tool, c, operation, settingsFor([c])))
+    // No command's name says it runs the operation, as for Gitea's, so its place in the allow-list answers. One that a protected command runs keeps the stored settings, as that command does.
+    const listed = ({ settingsFor }: typeof after) => namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, operation, settingsFor(protectedCommandsRunning(tool, operation)))
+    const answers = (commands: readonly string[]) => runners.length ? [allowedBy(before, commands), allowedBy(after, commands)] : [listed(before), listed(after)]
+    const [was, is] = answers(alone), list = is ? 'opens' : 'closes'
+    if (was !== is) { if (!alone.some(c => shown.get(list)!.has(c) || shown.get('depends')!.has(c))) preview.lists[list].push({ command: operation, effect: 'write' }); continue }
+    const [batchWas, batchIs] = answers(runners), batch = runners.find(c => !alone.includes(c))
+    if (!is && batchWas !== batchIs && batch && !shown.get('depends')!.has(batch)) preview.lists.depends.push({ command: operation, effect: 'write', note: `Runs only inside ${batch}, with the other operations the request names.` })
+  }
+  return { ...preview, changes: preview.changes || preview.lists.opens.length > 0 || preview.lists.closes.length > 0 || preview.lists.depends.length > 0 }
+}
+
 /** The commands and operations an edit of the tool's stored settings opens or closes. An operation that no listed command shows is named by its code, as the allow-list names it. `storedOf` reads the settings the edit saves. */
 export const settingsMeasure = (adapterOf: AdapterOf, storedOf: (tool: ToolName) => Record<string, unknown>): OperationMeasure => (db, tool) => {
   const adapter = adapterOf(tool), stored = () => canonical(storedOf(tool)), storedBefore = stored(), before = adapter && settingsAnswers(adapter, db, tool)
@@ -112,20 +137,7 @@ export const settingsMeasure = (adapterOf: AdapterOf, storedOf: (tool: ToolName)
     if (!before) return comparePreview(undefined, undefined)
     const after = settingsAnswers(adapter, db, tool), was = new Map(before.commands.map(d => [d.command, d])), pairs = after.commands.map(a => settle(was.get(a.command)!, a))
     const preview = comparePreview(pairs.map(([b]) => b), pairs.map(([, a]) => a))
-    const shown = new Map(Object.entries(preview.lists).map(([list, entries]) => [list, new Set(entries.map(e => e.command))])), writes = after.commands.filter(d => d.effect === 'write' && !d.open).map(d => d.command)
-    // An operation is asked through the commands that run it, so one that a second list or a missing batch child still refuses is not named. A Check Point event action is in no catalogue, so the ones the allow-list names count too.
-    for (const operation of [...new Set([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...before.eventActions, ...after.eventActions])].sort()) {
-      const runners = writes.filter(c => runsOperation(adapter, tool, c, operation)), alone = runners.filter(c => !isBatch(adapter, tool, c))
-      const allowedBy = ({ settingsFor }: typeof after, commands: readonly string[]) => commands.some(c => operationRuns(adapter, tool, c, operation, settingsFor([c])))
-      // No command's name says it runs the operation, as for Gitea's, so its place in the allow-list answers. One that a protected command runs keeps the stored settings, as that command does.
-      const listed = ({ settingsFor }: typeof after) => namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, operation, settingsFor(protectedCommandsRunning(tool, operation)))
-      const answers = (commands: readonly string[]) => runners.length ? [allowedBy(before, commands), allowedBy(after, commands)] : [listed(before), listed(after)]
-      const [was, is] = answers(alone), list = is ? 'opens' : 'closes'
-      if (was !== is) { if (!alone.some(c => shown.get(list)!.has(c))) preview.lists[list].push({ command: operation, effect: 'write' }); continue }
-      const [batchWas, batchIs] = answers(runners), batch = runners.find(c => !alone.includes(c))
-      if (!is && batchWas !== batchIs && batch && !shown.get('depends')!.has(batch)) preview.lists.depends.push({ command: operation, effect: 'write', note: `Runs only inside ${batch}, with the other operations the request names.` })
-    }
-    return { ...preview, changes: preview.changes || preview.lists.opens.length > 0 || preview.lists.closes.length > 0 || preview.lists.depends.length > 0 }
+    return withOperations(adapter, tool, preview, before, after)
   }
 }
 

@@ -182,6 +182,10 @@ describe('the restore review', () => {
     expect(await shown('Azure has other limits')).toContain('description: plain before, <b>CANARY</b> now')
     openRestoreReview(t.db, { ...exported, tools: exported.tools.map(({ name, enabled }) => ({ name, enabled })) })
     expect(await shown('GitHub')).toEqual(['The export does not record the limits of GitHub', 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.'])
+    // Settings Artium never writes, whose members have no text of their own, are shown as JSON.
+    const odd = (x: number) => ({ toString: null, valueOf: null, x }), foreign = (now: unknown) => { openRestoreReview(t.db, JSON.parse(JSON.stringify({ ...exported, tools: exported.tools.map(e => e.name === 'gh-axi' ? { ...e, limits: { ...e.limits, nativeSettings: { extra: [odd(1), odd(2)] } } } : e) })) as typeof exported); save('gh-axi', now, 1, 'read', { get: ['*'], write: [] }) }
+    foreign({ extra: [odd(2), 'b'] }); expect(await shown('GitHub')).toContain('extra: adds b and removes {"toString":null,"valueOf":null,"x":1}')
+    foreign({}); expect(await shown('GitHub')).toContain('extra: {"toString":null,"valueOf":null,"x":1}, {"toString":null,"valueOf":null,"x":2} before, not set now')
   })
 
   test('a setting named like an object method shows its own name and values', async () => {

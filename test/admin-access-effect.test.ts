@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { previewAccessChange, type AccessEffect } from '../src/server/admin/access-changes.js'
-import { rawApiRoutesMeasure, settingsMeasure } from '../src/server/admin/limit-edits.js'
+import { rawApiRoutesMeasure, restrictCommandsMeasure, settingsMeasure } from '../src/server/admin/limit-edits.js'
 import { createServerAdapters } from '../src/server/adapters/all.js'
 import { AzureTokenCache } from '../src/server/adapters/azure-token-cache.js'
 import type { Adapter } from '../src/server/adapters/types.js'
@@ -13,6 +13,8 @@ import { Audit } from '../src/server/audit/audit.js'
 import { localAuthenticationMethod } from '../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { checkRawApiPolicy, toolWriteCatalogues } from '../src/server/policy/policy.js'
+import { settingsKeptTools } from '../src/server/policy/credential-commands.js'
+import { protectedCommandsRunning, type ToolSettings } from '../src/server/policy/tool-settings.js'
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
@@ -289,6 +291,30 @@ describe('named settings', () => {
     }
   })
 
+  // Turning the switch off opens every operation the vendor decides, so one that a still allowed command also runs must be named.
+  const switchedOff = (tool: ToolName, before: unknown) => {
+    settings(tool, before); db.prepare('UPDATE tools SET restrict_commands = 1 WHERE name = ?').run(tool)
+    return previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: restrictCommandsMeasure(t => adapters.find(a => a.name === t)) }, {}, () => { db.prepare('UPDATE tools SET restrict_commands = 0 WHERE name = ?').run(tool) }).operations
+  }
+  test.each<[string, ToolName, string, string, string[]]>([
+    ['a Hybrid Analysis download', 'hybrid-axi', 'report-download-bin', 'report file', ['report-download-dropped-files', 'report-download-memory']],
+    ['a forced BeyondTrust policy delete', 'beyondtrust-axi', 'policy.delete', 'policy delete', ['policy.delete.force']],
+    ['a Vectra account assignment', 'vectra-axi', 'qux.host.assignment.create', 'assignment set', ['qux.account.assignment.create', 'qux.account.assignment.unassign', 'qux.host.assignment.unassign', 'rux.account.assignment.create']],
+    ['a bulk Vectra detection close', 'vectra-axi', 'qux.detection.close', 'detection close', ['qux.detection.close-bulk', 'rux.detection.close-bulk']],
+  ])('turning Restrict commands off names %s that opens behind a command that was allowed already', (_name, tool, allowed, command, opened) => {
+    const [effect] = switchedOff(tool, allowing(tool, [allowed]))
+    expect(effect!.opened).toEqual(expect.arrayContaining(opened)); expect(effect!.opened).not.toContain(allowed); expect(effect!.opened).not.toContain(command)
+  })
+  test.each(Object.keys(commandsOf).filter(t => !settingsKeptTools[t as ToolName]))('turning Restrict commands off on %s names every operation it opens, itself or by a command that opens and runs it', name => {
+    const tool = name as keyof typeof toolWriteCatalogues, all = toolWriteCatalogues[tool]!.filter(o => !(tool === 'tenable-axi' && o === 'raw-write')), adapter = adapters.find(a => a.name === tool)!
+    const runs = (command: string, operation: string) => { try { adapter.authorizeOperation!(command, allowing(tool, [operation]) as unknown as ToolSettings); return true } catch { return false } }
+    for (const allowed of [all[0]!, all[Math.floor(all.length / 2)]!, all.at(-1)!]) {
+      const [effect] = switchedOff(tool, allowing(tool, [allowed])), reach = [...effect!.opened, ...effect!.depends]
+      const kept = all.filter(o => protectedCommandsRunning(tool, o).length)
+      expect(all.filter(o => o !== allowed && !kept.includes(o) && !effect!.opened.includes(o) && !reach.some(c => runs(c, o))), `${allowed} allowed`).toEqual([])
+    }
+  })
+
   // Every kind's settings object is there, so the lists alone decide.
   const shodan = (lists: Record<string, string[]>) => ({ sessions: {}, scans: {}, writes: {}, exports: {}, allowedOperations: { streams: [], scans: [], writes: [], exports: [], ...lists } })
   test.each([
@@ -395,6 +421,16 @@ describe('named settings', () => {
     ['Check Point event action', 'checkpoint-axi', { writes: { allowWrites: false, operations: ['event.action.alpha'] } }, { writes: { allowWrites: false, operations: ['event.action.beta'] } }],
   ])('the %s setting opens and closes nothing while changes are off', (_name, tool, master, second) => {
     expect(edited(tool, master, { ...master, ...second })).toEqual([]); expect(edited(tool, { ...master, ...second }, master)).toEqual([])
+  })
+
+  test('Microsoft Graph beta paths going on or off are named on the Raw API commands, with who holds each level', () => {
+    responders('mg-axi', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
+    for (const [before, after, words] of [[{}, { preview: true }, 'off before, on after'], [{ preview: true }, { preview: false }, 'on before, off after']] as const) {
+      const [effect] = edited('mg-axi', before, after)
+      expect(effect).toMatchObject({ opened: [], closed: [], depends: [], notes: { 'api get': `Beta paths, for people with Raw API: ${words}.`, 'api patch': `Beta paths, for people with Raw API: ${words}.` } })
+      expect([...effect!.settingChanges].sort()).toEqual(['api delete', 'api get', 'api patch', 'api post', 'api put']); expect(effect!.holders.map(h => [h.level, h.count > 0])).toEqual([['read', true], ['write', true]])
+    }
+    expect(edited('mg-axi', {}, { preview: false })).toEqual([])
   })
 
   test('a Microsoft Graph pack opens no change while changes are off', () => {

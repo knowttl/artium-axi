@@ -131,18 +131,6 @@ describe('every command the tool offers', () => {
     expect(transferred.map(c => listOf(preview(tool, {}), c))).toEqual(transferred.map(() => [tool === 'checkpoint-axi' ? 'depends' : 'opens']))
   })
 
-  test('one command that runs several downloads names the ones the switch opens while the command itself stays allowed', () => {
-    const only = (...operations: string[]) => ({ writes: { allowWrites: true, operations } }), three = ['report-download-bin', 'report-download-dropped-files', 'report-download-memory']
-    for (const operation of three) {
-      const p = preview('hybrid-axi', only(operation))
-      expect(listOf(p, 'report file')).toEqual(['unchanged']); expect(p.settingChanges.map(e => e.command)).toEqual(['report file'])
-      expect(entry(p, 'report file')!.note).toBe(`Allowed downloads: ${operation} before, ${three.join(', ')} after.`)
-    }
-    expect(preview('hybrid-axi', only(...three)).settingChanges).toEqual([])
-    expect(entry(preview('hybrid-axi', {}), 'report file')!.note).toBe(`Allowed downloads: none before, ${three.join(', ')} after.`)
-    expect(entry(preview('hybrid-axi', { writes: { allowWrites: false, operations: ['report-download-bin'] } }), 'report file')!.note).toBe(`Allowed downloads: none before, ${three.join(', ')} after.`)
-  })
-
   test('Shodan offers each session, scan, write and export it runs itself, named with the operations it needs', () => {
     const manifest = new Set(Object.values(toolManifests['shodan-axi']).flatMap(rows => Array.isArray(rows) ? (rows as { command?: string }[]).map(r => r.command || 'home') : []))
     expect(offeredCommands('shodan-axi').filter(c => !manifest.has(c)).sort()).toEqual([...shodanHosted.keys()].sort())

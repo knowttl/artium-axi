@@ -613,13 +613,11 @@ There is no audit mutation or deletion route.
 Filter by event `tool-write-access` to review changes to effective write enablement, BeyondTrust delete permission or an operations allow-list, including changes made through the Advanced tab or complete credential replacement.
 These events identify the administrator and tool and record the new write policy without credentials or unrelated native settings; the [API contract](../src/shared/api.ts) owns the audit argument fields and treatment of unsupported legacy operation names.
 No-op write-access requests emit no change event.
-A grant change adds `{"settings": [...]}` to the `arguments` of its `admin-change` event with action `update-tool-user-grants`.
-An Advanced-tab save or complete credential replacement adds the same field to its `admin-change` event when omitting a Kubernetes session or Shodan scan, stream, write or export policy removes grants.
+A change to a role's access or members, a person's role or a tool's Raw API routes adds `{"settings": [...]}` to the `arguments` of its `admin-change` event, shown as **Settings changes** in the record details.
 Each changed setting has one entry with its `path`.
 An entry for an added or removed empty object or list carries `before` and `after`, with `null` meaning unset; other list changes carry the `added` and `removed` members, since list order is not a change.
 Objects are compared field by field.
-Other native settings are excluded from this diff.
-A save that changes none of these settings records no `arguments`.
+Native settings are not in this list, so an Advanced-tab save or complete credential replacement does not record which of them changed.
 Successful local password confirmations and SSO browser and bearer confirmations emit `reauth` events.
 Successful local sign-in, password confirmation and password-change records include `authentication_method` as `local` or `break-glass`.
 These events are flagged as `break-glass` for designated accounts, even before SSO activation; Audit highlights them and includes the same field in its exports and JSON stdout stream.

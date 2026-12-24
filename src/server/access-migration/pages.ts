@@ -8,6 +8,7 @@ import { toolProducts } from '../admin/design/status.js'
 import { stmt } from '../admin/forms.js'
 import { renderPage } from '../admin/render-page.js'
 import { rawApiCapabilities } from '../policy/policy.js'
+import { canonicalSettings } from '../policy/tool-settings.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/db.js'
 import { setPersonRole, type InstanceTool } from '../store/role-access.js'
@@ -39,6 +40,7 @@ const settingLabels: Readonly<Record<string, string>> = {
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 /** What an empty list allows. An empty Raw API list is no limit, except for the write routes of a tool that needs each one listed. */
 const emptyList = (tool: ToolName, setting: string) => setting === 'rawApiRoutes.get' || (setting === 'rawApiRoutes.write' && rawApiCapabilities[tool as InstanceTool]?.openWrites) ? 'any path' : 'none'
+const itemWords = (list: readonly unknown[]) => list.map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(', ')
 /** One setting's difference in words, down to each part that differs. Two lists show what was added and removed, because a full operations list is too long to compare by eye. */
 function changeWords(tool: ToolName, path: readonly string[], before: unknown, now: unknown): string[] {
   const setting = path.join('.'), name = Object.hasOwn(settingLabels, setting) ? settingLabels[setting] : path.join(' / ')
@@ -47,10 +49,10 @@ function changeWords(tool: ToolName, path: readonly string[], before: unknown, n
     if (parts.length) return parts
   }
   if (Array.isArray(before) && Array.isArray(now) && before.length && now.length) {
-    const added = now.filter(v => !before.includes(v)), removed = before.filter(v => !now.includes(v))
-    return [`${name}: ${[...added.length ? [`adds ${added.join(', ')}`] : [], ...removed.length ? [`removes ${removed.join(', ')}`] : []].join(' and ')}`]
+    const missing = (from: unknown[], other: unknown[]) => { const known = new Set(other.map(canonicalSettings)); return from.filter(v => !known.has(canonicalSettings(v))) }, added = missing(now, before), removed = missing(before, now)
+    return [`${name}: ${[...added.length ? [`adds ${itemWords(added)}`] : [], ...removed.length ? [`removes ${itemWords(removed)}`] : []].join(' and ')}`]
   }
-  const value = (v: unknown) => v === undefined ? 'not set' : typeof v === 'boolean' ? v ? 'on' : 'off' : Array.isArray(v) ? v.join(', ') || emptyList(tool, setting) : isObject(v) && !Object.keys(v).length ? 'empty' : typeof v === 'string' ? v : JSON.stringify(v)
+  const value = (v: unknown) => v === undefined ? 'not set' : typeof v === 'boolean' ? v ? 'on' : 'off' : Array.isArray(v) ? itemWords(v) || emptyList(tool, setting) : isObject(v) && !Object.keys(v).length ? 'empty' : typeof v === 'string' ? v : JSON.stringify(v)
   return [`${name}: ${value(before)} before, ${value(now)} now`]
 }
 const limitWords = (tool: ToolName, changes: readonly SettingChange[]) => changes.flatMap(c => changeWords(tool, [c.setting], c.before, c.now))

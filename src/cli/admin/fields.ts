@@ -119,14 +119,14 @@ const restFields = createRestInstanceConfigSchema({ allowInsecureHttp: true }).s
 const restFieldTypes = { baseUrl: 'string', defaultHeaders: 'object', docsUrls: 'array', openApiUrl: 'string' } as const
 const holdsLogin = (url: string) => { const { username, password } = new URL(url); return username !== '' || password !== '' }
 
-function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown): void {
+function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown, flagText: boolean): void {
   if (addressFields.includes(key) && value !== null) {
     if (typeof value !== 'string') throw refuseValue(key, 'It must be text.')
     return checkAddress(key, value)
   }
   if (tool !== 'rest-axi' || !Object.hasOwn(restFieldTypes, key)) return
-  const name = key as keyof typeof restFieldTypes, typed = typeof value === 'string' ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value) : value
-  if (typed === null) return
+  const name = key as keyof typeof restFieldTypes, typed = flagText ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value as string) : value
+  if (typed === null && name !== 'baseUrl') return
   const checked = restFields[name].safeParse(typed)
   if (!checked.success) throw refuseValue(key, checked.error.issues.map(i => i.message).join(' '))
   if ((name === 'docsUrls' || name === 'openApiUrl') && [checked.data].flat().some(url => holdsLogin(url as string))) throw refuseValue(key, 'URL must not contain embedded credentials.')
@@ -135,7 +135,8 @@ function checkValue(tool: keyof typeof credentialFields, key: string, value: unk
 /** Checks the non-secret flags of an instance credential before any request, because a dry run shows them and sends none of them for the server to check. */
 export function checkOfflineCredentialInput(tool: keyof typeof credentialFields, parsed: ParsedCommandArgs): NonSecretInput {
   const input = parseOfflineNonSecretInput(parsed, credentialFields[tool])
-  for (const [key, value] of [...input.rawFields, ...Object.entries(input.configObject)]) checkValue(tool, key, value)
+  for (const [key, value] of input.rawFields) checkValue(tool, key, value, true)
+  for (const [key, value] of Object.entries(input.configObject)) checkValue(tool, key, value, false)
   return input
 }
 

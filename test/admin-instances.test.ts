@@ -298,6 +298,18 @@ test.each(refusedInput.flatMap(([what, ...rest]) => inputForms.map(([form, flags
   expect(seenRequests).toEqual([])
 })
 
+// JSON input is saved as it is, so text that only a --field flag would turn into another type is refused as text.
+test.each<[string, Record<string, unknown>]>([
+  ['defaultHeaders', { defaultHeaders: JSON.stringify({ 'X-Env': 'CANARY-header' }) }], ['docsUrls', { docsUrls: '["https://docs.example.test"]' }], ['openApiUrl', { openApiUrl: 'null' }], ['baseUrl', { baseUrl: null }],
+])('a %s of the wrong type in --config-json is refused before any request and never repeated', async (field, config) => {
+  for (const command of [['create'], ['credential']]) {
+    let output = '', refusal: ArtiumError | undefined
+    try { await adminCommand(['instances', ...command, 'rest-axi', 'lab', '--config-json', JSON.stringify({ baseUrl: 'https://api.example.test', ...config }), '--dry-run', '--json'], (_stream, text) => { output += text }, undefined, adminEnv) } catch (error) { refusal = error as ArtiumError }
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) }); expect(output + refusal!.message + refusal!.next).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})
+
 test.each([
   ['--field', (headers: object) => ['--field', 'baseUrl=https://api.example.test', '--field', `defaultHeaders=${JSON.stringify(headers)}`], ['--field', 'baseUrl=https://api.example.test', '--field', `'defaultHeaders={"X-Env":<value>,"X-Team":<value>}'`]],
   ['--config-json', (headers: object) => ['--config-json', JSON.stringify({ baseUrl: 'https://api.example.test', defaultHeaders: headers })], ['--config-json', `'{"baseUrl":"https://api.example.test","defaultHeaders":{"X-Env":<value>,"X-Team":<value>}}'`]],
