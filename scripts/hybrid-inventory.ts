@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { catalogue, mutationOperations } from '../tools/node_modules/@knowttl/hybrid-axi/dist/src/catalogue.js'
+import { catalogue, hostedHelp, mutationOperations } from '../tools/node_modules/@knowttl/hybrid-axi/dist/src/catalogue.js'
 import { downloadOperations } from '../tools/node_modules/@knowttl/hybrid-axi/dist/src/download-catalogue.js'
 
 const root = new URL('../tools/', import.meta.url)
@@ -18,7 +18,8 @@ if (JSON.stringify(Object.keys(downloadOperations).sort()) !== JSON.stringify(re
 }
 const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => ({
   command, effect: blockedCommands.includes(command) ? 'blocked' : entry.effect,
-  flags: Object.fromEntries(Object.entries(entry.flags).map(([flag, description]) => [flag.slice(2), description])),
+  // Artium runs the tool hosted, so the flag texts are those of a hosted run.
+  flags: Object.fromEntries(Object.entries((hostedHelp({ command, ...entry }) as typeof entry).flags).map(([flag, description]) => [flag.slice(2), description])),
 }))
 type SettingsSchema = { properties?: Record<string, SettingsSchema> }
 const credentialSchema = JSON.parse(readFileSync(new URL('axi-credential.schema.json', packageRoot), 'utf8')) as SettingsSchema

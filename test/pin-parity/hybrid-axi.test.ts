@@ -1,9 +1,10 @@
 import { chmodSync, copyFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
+import { Audit, type AuditEvent } from '../../src/server/audit/audit.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
@@ -87,6 +88,7 @@ const vendor: Vendor = (request, res) => {
     return json(404, { message: 'Vendor text for an unknown path' })
   }
   if (method === 'DELETE' && p.startsWith('/hunting/yara-rules/')) return json(204, undefined)
+  if (p.endsWith('/echo-key')) return json(200, { ...rule, id: 'echo-key', note: `before ${echoes.base64} after` })
   if (p.startsWith('/hunting/yara-rules')) return json(200, { ...rule, ...more, id: p.split('/')[3] ?? 'synthetic-rule' })
   if (p === '/search/hashes') return json(200, [sample])
   if (p === '/search/terms') return json(200, { count: 1, search_terms: [{ id: 'filename', value: 'synthetic' }], result: [{ ...sample, ...more }] })
@@ -182,6 +184,7 @@ const cases: ParityCase[] = [
   { name: 'raw writes outside the routes', access: { settings: {}, rawApi: 'read-writes', rawRoutes: { get: [], write: ['POST api/v2/search/terms'] } }, steps: [post('search/terms'), post('search/terms/'), post('submit/url')] },
   // Without a route list Artium leaves a malformed path to the tool.
   { name: 'raw calls without a route list', access: { settings: {}, rawApi: 'read-writes', rawRoutes: { get: [], write: [] } }, steps: [...rawReads.map(path => ({ args: ['api', 'get', path] })), ...rawWrites.map(path => post(path))] },
+  { name: 'API key in base64 in the answer to a write', access: { ...all, rawApi: 'read-writes' }, steps: [...confirmed({ args: ['hunting', 'yara', 'update', 'echo-key', '--body-file', 'rule.json', '--full'], files: ruleFile }), post('echo-key')] },
   { name: 'vendor refuses or fails a raw write', access: { settings: {}, rawApi: 'read-writes' }, steps: [...statuses, 400].map(s => post(`status-${s}`)) },
   { name: 'connection lost during a raw write', access: { settings: {}, rawApi: 'read-writes' }, steps: [post('synthetic-drop')] },
   ...oddKeys.map((key): ParityCase => ({ name: `stored key ${JSON.stringify(key.slice(0, 20))}`, access: { settings: {}, credential: { apiKey: key } }, steps: [quotaRead, { args: ['report', 'show', job, '--full'] }] })),
@@ -207,7 +210,7 @@ const failedWrites: Record<number, [string, string][]> = { 401: [['API authentic
 const failedWriteSteps = (at: (index: number) => number) => replaced(Object.fromEntries(statuses.flatMap((status, i) => failedWrites[status] ? [[at(i), failedWrites[status]]] : [])))
 const hook: [string, string] = ['webhook_url: "https://hooks.example.test/CANARY-vendor-hook"', 'webhook_url: ***redacted***']
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of Artium or a vendor request. */
+/** Each place where the re-pinned output may differ from the recorded output. None changes an access decision or a vendor request. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // The version command names the pinned release.
   'reads with writes off': recorded => replaced({ 1: [[earlierRecording('hybrid-axi')!.recording.version, packageVersion()]] })(recorded),
@@ -217,6 +220,14 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     const answer = (verdict: string) => `result:\n  job_id: ${job}\n  state: SUCCESS\n  verdict: before ${verdict} after\n  threat_score: 42\n`
     const shown = replaced({ 2: [[echoes['base64 with a name']!, 'dXNlcjp***redacted***Q==']] })(recorded)
     return shown.map((o, i) => i === 1 ? { ...shown[2] as Ran, requests: o.requests, stdout: answer('***redacted***=') } : o)
+  },
+  // The same for a write that was sent. Artium ended the named call with SECRET_IN_OUTPUT and the raw one with UNKNOWN_OUTCOME, although the vendor had made the change.
+  'API key in base64 in the answer to a write': recorded => {
+    const preview = recorded[0] as Ran, changed = (indent: string) => ['id: echo-key', 'identifier: Synthetic rule', 'active: false', 'rule: "rule a { condition: false }"', 'threat_categories[1]: trojan', 'password: ***redacted***', 'note: before ***redacted***= after'].map(line => `${indent}${line}\n`).join('')
+    expect(recorded.slice(1)).toMatchObject([{ outcome: 'refused', code: 'SECRET_IN_OUTPUT' }, { outcome: 'refused', code: 'UNKNOWN_OUTCOME' }])
+    expect(preview.stdout).toContain('kind: dry-run\n')
+    return [preview, { ...preview, requests: recorded[1]!.requests, stdout: `${preview.stdout.replace('kind: dry-run\n', 'kind: success\n')}auditId: <uuid>\nstatus: 200\nresponse:\n${changed('  ')}help[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n` },
+      { ...preview, handed: preview.handed.map(h => ({ ...h, files: { 'hybrid-axi/config.json': h.files['hybrid-axi/config.json'] } })), requests: recorded[2]!.requests, stdout: `method: POST\npath: /api/v2/echo-key\nstatus: 200\nresult:\n${changed('  ')}` }]
   },
   'vendor refuses or fails a sent write': failedWriteSteps(i => 2 * i + 1),
   'vendor refuses or fails a raw write': failedWriteSteps(i => i),
@@ -233,6 +244,24 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'stored key "k"': replaced({ 1: [['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJDQU5BUl***redacted***ifQ.CANARYvendor10signature', '***redacted***']] }),
 }
 
+/** Replaces the one recorded entry that equals the first text of each list with the rest of that list. */
+const outcomes = (changes: [from: string, ...to: string[]][]) => (recorded: string[]): string[] => changes.reduce((entries, [from, ...to]) => {
+  expect(entries.filter(entry => entry === from)).toHaveLength(1)
+  return entries.flatMap(entry => entry === from ? to : [entry])
+}, recorded)
+/** Each place where the audit record may differ. */
+const auditDifferences: Record<string, (recorded: string[]) => string[]> = {
+  // The tool hides its own key in base64, so Artium no longer ends these calls.
+  'API key in an answer': outcomes([['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed 0']]),
+  'API key in base64 in the answer to a write': outcomes([['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed 0'], ['run-terminal UNKNOWN_OUTCOME', 'raw-api-result success 0', 'run-terminal completed 0']]),
+  // A write answered with 500 or 503 may have changed something.
+  ...Object.fromEntries(['a sent', 'a raw'].map(kind => [`vendor refuses or fails ${kind} write`, (recorded: string[]) => {
+    const failed = recorded.flatMap((entry, i) => entry === 'run-terminal completed UPSTREAM_ERROR 1' ? [i] : []), unsure = failed.slice(2, 4)
+    return recorded.map((entry, i) => unsure.includes(i) ? 'run-terminal UNKNOWN_OUTCOME OUTCOME_UNKNOWN 1' : entry)
+  }])),
+  'rule changed or unreadable before its write': outcomes([['run-terminal completed UPSTREAM_ERROR 1', 'run-terminal completed NOT_SENT 1']]),
+}
+
 // 0.2 allows writes when the writes block is absent, so Artium now passes writes off whenever neither the credential nor the settings have them.
 const writesOff = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, handed: o.handed.map(h => ({ ...h, files: Object.fromEntries(Object.entries(h.files).map(([name, file]) => {
   const profile = (file as { profiles?: { artium: Record<string, unknown> } }).profiles?.artium
@@ -245,18 +274,30 @@ beforeAll(async () => {
   harness = await parityHarness({ tool: 'hybrid-axi', adapter: (source, log) => { writeLog = log; return createHybridAdapter(source, log) }, bin: 'bin/hybrid-axi.js', transport: 'test/fake-service/hybrid-transport.ts', vendor, credential: { apiKey } })
 }, 30_000)
 afterAll(async () => { await harness?.close(); rmSync(saved, { recursive: true, force: true }) })
+// What the audit record keeps of each call, such as `run-terminal completed 0`.
+const audited: string[] = [], auditFile = join(process.cwd(), 'test/pin-parity/hybrid-axi.audit.json')
+beforeAll(() => {
+  const change = Audit.prototype.change
+  vi.spyOn(Audit.prototype, 'change').mockImplementation(function <T>(this: Audit, event: AuditEvent | AuditEvent[], mutation: () => T) {
+    for (const e of [event].flat()) audited.push(['event', 'outcome', 'errorCode', 'exitCode', 'upstreamStatus'].map(name => (e as unknown as Record<string, unknown>)[name]).filter(v => v !== undefined && v !== null).join(' '))
+    return change.call(this, event, mutation) as ReturnType<typeof change<T>>
+  })
+})
 // Recordings name the archive directory instead of holding this machine's path.
 const observe = async (list: readonly ParityCase[]) => JSON.parse(JSON.stringify(await harness.observe(list)).replaceAll(saved, '<saved>')) as Record<string, Observation[]>
 
-test('re-pinned hybrid-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
+test('re-pinned hybrid-axi gives every case the access, requests, visible fields and audit outcomes of the recorded earlier version', async () => {
   expect(new Set(cases.map(c => c.name)).size).toBe(cases.length)
   const earlier = earlierRecording('hybrid-axi')
   // The tool reads its whole write journal before each named write, so it starts with the one the earlier version left behind.
   if (earlier) { copyFileSync(journal, writeLog); chmodSync(writeLog, 0o600) }
-  const observed = await observe(cases)
-  if (record('hybrid-axi', observed) || !earlier) { copyFileSync(writeLog, journal); return }
+  const observed: Record<string, Observation[]> = {}, audit: Record<string, string[]> = {}
+  for (const c of cases) { audited.length = 0; Object.assign(observed, await observe([c])); audit[c.name] = [...audited] }
+  if (record('hybrid-axi', observed) || !earlier) { copyFileSync(writeLog, journal); writeFileSync(auditFile, JSON.stringify(audit, null, 2) + '\n'); return }
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(writesOff))])))
+  const before = JSON.parse(readFileSync(auditFile, 'utf8')) as Record<string, string[]>
+  expect(audit).toEqual(Object.fromEntries(cases.map(c => [c.name, (auditDifferences[c.name] ?? (r => r))(before[c.name]!)])))
 }, 900_000)
 
 const full = (...args: string[]) => ({ args: [...args, '--full'] })

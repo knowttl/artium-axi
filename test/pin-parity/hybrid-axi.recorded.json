@@ -4286,7 +4286,7 @@
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -4324,15 +4324,15 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: submitUrl\n  target:\n    environment_id: 160\n    url: \"https://example.com/synthetic\"\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      environment_id: 160\n      url: \"https://example.com/synthetic\"\n  confirm: \"[\\\"artium\\\",\\\"submitUrl\\\",{\\\"environment_id\\\":160,\\\"url\\\":\\\"https://example.com/synthetic\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: submitUrl\nhelp: []\n",
         "stderr": "",
         "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -4369,68 +4369,21 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\npreview:\n  profile: artium\n  operation: submitUrl\n  target:\n    environment_id: 160\n    url: \"https://example.com/synthetic\"\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      environment_id: 160\n      url: \"https://example.com/synthetic\"\n  confirm: \"[\\\"artium\\\",\\\"submitUrl\\\",{\\\"environment_id\\\":160,\\\"url\\\":\\\"https://example.com/synthetic\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\nauditId: <uuid>\nstatus: 200\nresponse:\n  job_id: synthetic-job\n  submission_id: synthetic-submission\n  environment_id: 160\n  sha256: <hex>\n  token: ***redacted***\nhelp[1]: Inspect any returned job_id with hybrid-axi report state <id>; otherwise reconcile the submission in Hybrid Analysis before a new intent. Never replay an ambiguous submission.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/submit/url",
-            "body": "url=https%3A%2F%2Fexample.com%2Fsynthetic&environment_id=160"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: submitFile\n  target:\n    bytes: 22\n    environment_id: 160\n    name: sample.bin\n    sha256: <hex>\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      comment: synthetic note\n      document_password: ***redacted***\n      environment_id: 160\n      file:\n        name: sample.bin\n        path: /proc/self/cwd/hybrid-axi/uploads/sample.bin\n        sha256: <hex>\n        size: 22\n  confirm: \"[\\\"artium\\\",\\\"submitFile\\\",{\\\"bytes\\\":22,\\\"environment_id\\\":160,\\\"name\\\":\\\"sample.bin\\\",\\\"sha256\\\":\\\"<hex>\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: submitFile\nhelp: []\n",
         "stderr": "",
         "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -4467,68 +4420,21 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\npreview:\n  profile: artium\n  operation: submitFile\n  target:\n    bytes: 22\n    environment_id: 160\n    name: sample.bin\n    sha256: <hex>\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      comment: synthetic note\n      document_password: ***redacted***\n      environment_id: 160\n      file:\n        name: sample.bin\n        path: /proc/self/cwd/hybrid-axi/uploads/sample.bin\n        sha256: <hex>\n        size: 22\n  confirm: \"[\\\"artium\\\",\\\"submitFile\\\",{\\\"bytes\\\":22,\\\"environment_id\\\":160,\\\"name\\\":\\\"sample.bin\\\",\\\"sha256\\\":\\\"<hex>\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\nauditId: <uuid>\nstatus: 200\nresponse:\n  job_id: synthetic-job\n  submission_id: synthetic-submission\n  environment_id: 160\n  sha256: <hex>\n  token: ***redacted***\nhelp[1]: Inspect any returned job_id with hybrid-axi report state <id>; otherwise reconcile the submission in Hybrid Analysis before a new intent. Never replay an ambiguous submission.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/submit/file",
-            "body": "--<boundary>\r\nContent-Disposition: form-data; name=\"file\"; filename=\"sample.bin\"\r\nContent-Type: application/octet-stream\r\n\r\nSynthetic inert sample\r\n--<boundary>\r\nContent-Disposition: form-data; name=\"environment_id\"\r\n\r\n160\r\n--<boundary>\r\nContent-Disposition: form-data; name=\"comment\"\r\n\r\nsynthetic note\r\n--<boundary>\r\nContent-Disposition: form-data; name=\"document_password\"\r\n\r\nCANARY-caller-password\r\n--<boundary>--\r\n"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: submitDroppedFile\n  target:\n    file_hash: <hex>\n    report: synthetic-job\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      file_hash: <hex>\n      id: synthetic-job\n  confirm: \"[\\\"artium\\\",\\\"submitDroppedFile\\\",{\\\"file_hash\\\":\\\"<hex>\\\",\\\"report\\\":\\\"synthetic-job\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: submitDroppedFile\nhelp: []\n",
         "stderr": "",
         "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -4565,68 +4471,21 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\npreview:\n  profile: artium\n  operation: submitDroppedFile\n  target:\n    file_hash: <hex>\n    report: synthetic-job\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      file_hash: <hex>\n      id: synthetic-job\n  confirm: \"[\\\"artium\\\",\\\"submitDroppedFile\\\",{\\\"file_hash\\\":\\\"<hex>\\\",\\\"report\\\":\\\"synthetic-job\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\nauditId: <uuid>\nstatus: 200\nresponse:\n  job_id: synthetic-job\n  submission_id: synthetic-submission\n  environment_id: 160\n  sha256: <hex>\n  token: ***redacted***\nhelp[1]: Inspect any returned job_id with hybrid-axi report state <id>; otherwise reconcile the submission in Hybrid Analysis before a new intent. Never replay an ambiguous submission.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/submit/dropped-file",
-            "body": "id=synthetic-job&file_hash=<hex>"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: convertQuickScan\n  target:\n    environment_id: 160\n    quickScan: synthetic-scan\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      environment_id: 160\n    pathParams:\n      id: synthetic-scan\n  confirm: \"[\\\"artium\\\",\\\"convertQuickScan\\\",{\\\"environment_id\\\":160,\\\"quickScan\\\":\\\"synthetic-scan\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: convertQuickScan\nhelp: []\n",
         "stderr": "",
         "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -4663,68 +4522,21 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\npreview:\n  profile: artium\n  operation: convertQuickScan\n  target:\n    environment_id: 160\n    quickScan: synthetic-scan\n  digest: <hex>\n  effect: Submit the exact sample for sandbox analysis\n  current: null\n  proposed:\n    body:\n      environment_id: 160\n    pathParams:\n      id: synthetic-scan\n  confirm: \"[\\\"artium\\\",\\\"convertQuickScan\\\",{\\\"environment_id\\\":160,\\\"quickScan\\\":\\\"synthetic-scan\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: The sample and its report can become visible to the community.\nauditId: <uuid>\nstatus: 200\nresponse:\n  job_id: synthetic-job\n  submission_id: synthetic-submission\n  environment_id: 160\n  sha256: <hex>\n  token: ***redacted***\nhelp[1]: Inspect any returned job_id with hybrid-axi report state <id>; otherwise reconcile the submission in Hybrid Analysis before a new intent. Never replay an ambiguous submission.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/quick-scan/synthetic-scan/convert-to-full",
-            "body": "environment_id=160"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraCreate\n  target:\n    identifier: Synthetic rule\n  digest: <hex>\n  effect: Create the exact YARA rule identifier and payload\n  current: null\n  proposed:\n    body:\n      identifier: Synthetic rule\n      rule: \"rule a { condition: false }\"\n      threat_categories[1]: trojan\n  confirm: \"[\\\"artium\\\",\\\"yaraCreate\\\",{\\\"identifier\\\":\\\"Synthetic rule\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: yaraCreate\nhelp: []\n",
         "stderr": "",
         "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -4768,317 +4580,79 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: success\npreview:\n  profile: artium\n  operation: yaraCreate\n  target:\n    identifier: Synthetic rule\n  digest: <hex>\n  effect: Create the exact YARA rule identifier and payload\n  current: null\n  proposed:\n    body:\n      identifier: Synthetic rule\n      rule: \"rule a { condition: false }\"\n      threat_categories[1]: trojan\n  confirm: \"[\\\"artium\\\",\\\"yaraCreate\\\",{\\\"identifier\\\":\\\"Synthetic rule\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\nauditId: <uuid>\nstatus: 200\nresponse:\n  id: synthetic-rule\n  identifier: Synthetic rule\n  active: false\nhelp[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/labs/hunting/yara-rules",
-            "body": "{\"identifier\":\"Synthetic rule\",\"threat_categories\":[\"trojan\"],\"rule\":\"rule a { condition: false }\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              },
-              "hybrid-axi/uploads/rule.json": {
-                "identifier": "Synthetic rule",
-                "threat_categories": [
-                  "trojan"
-                ],
-                "rule": "rule a { condition: false }"
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraUpdate\n  target:\n    id: synthetic-rule\n    reset_counter: false\n  digest: <hex>\n  effect: \"Update only supplied YARA fields; reset_counter:true resets the all-time matches counter and changes the rule ID; use the returned ID\"\n  current:\n    id: synthetic-rule\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    body:\n      identifier: Synthetic rule\n      rule: \"rule a { condition: false }\"\n      threat_categories[1]: trojan\n    pathParams:\n      id: synthetic-rule\n  confirm: \"[\\\"artium\\\",\\\"yaraUpdate\\\",{\\\"id\\\":\\\"synthetic-rule\\\",\\\"reset_counter\\\":false},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              },
-              "hybrid-axi/uploads/rule.json": {
-                "identifier": "Synthetic rule",
-                "threat_categories": [
-                  "trojan"
-                ],
-                "rule": "rule a { condition: false }"
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: success\npreview:\n  profile: artium\n  operation: yaraUpdate\n  target:\n    id: synthetic-rule\n    reset_counter: false\n  digest: <hex>\n  effect: \"Update only supplied YARA fields; reset_counter:true resets the all-time matches counter and changes the rule ID; use the returned ID\"\n  current:\n    id: synthetic-rule\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    body:\n      identifier: Synthetic rule\n      rule: \"rule a { condition: false }\"\n      threat_categories[1]: trojan\n    pathParams:\n      id: synthetic-rule\n  confirm: \"[\\\"artium\\\",\\\"yaraUpdate\\\",{\\\"id\\\":\\\"synthetic-rule\\\",\\\"reset_counter\\\":false},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\nauditId: <uuid>\nstatus: 200\nresponse:\n  id: synthetic-rule\n  identifier: Synthetic rule\n  active: false\nhelp[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          },
-          {
-            "method": "POST",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": "{\"identifier\":\"Synthetic rule\",\"threat_categories\":[\"trojan\"],\"rule\":\"rule a { condition: false }\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              },
-              "hybrid-axi/uploads/rule.json": {
-                "identifier": "Synthetic rule",
-                "threat_categories": [
-                  "trojan"
-                ],
-                "rule": "rule a { condition: false }"
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraDelete\n  target:\n    id: synthetic-rule\n  digest: <hex>\n  effect: Delete the exact YARA rule\n  current:\n    id: synthetic-rule\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    pathParams:\n      id: synthetic-rule\n  confirm: \"[\\\"artium\\\",\\\"yaraDelete\\\",{\\\"id\\\":\\\"synthetic-rule\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: success\npreview:\n  profile: artium\n  operation: yaraDelete\n  target:\n    id: synthetic-rule\n  digest: <hex>\n  effect: Delete the exact YARA rule\n  current:\n    id: synthetic-rule\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    pathParams:\n      id: synthetic-rule\n  confirm: \"[\\\"artium\\\",\\\"yaraDelete\\\",{\\\"id\\\":\\\"synthetic-rule\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\nauditId: <uuid>\nstatus: 204\nresponse: null\nhelp[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          },
-          {
-            "method": "DELETE",
-            "path": "/api/labs/hunting/yara-rules/synthetic-rule",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "convertQuickScan",
-                        "hash-download-bin",
-                        "huntingMatches",
-                        "report-download-bin",
-                        "report-download-dropped-files",
-                        "report-download-memory",
-                        "submitDroppedFile",
-                        "submitFile",
-                        "submitUrl",
-                        "yaraCreate",
-                        "yaraDelete",
-                        "yaraUpdate"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: huntingMatches\n  target:\n    items_count: 5\n    owner: current-user\n    search_after: all-undelivered\n  digest: <hex>\n  effect: \"Consume account-wide oldest undelivered matches across all rules, subject to count and timestamp; every returned match is marked delivered and will not be returned again\"\n  current: null\n  proposed:\n    query:\n      items_count: 5\n  confirm: \"[\\\"artium\\\",\\\"huntingMatches\\\",{\\\"items_count\\\":5,\\\"owner\\\":\\\"current-user\\\",\\\"search_after\\\":\\\"all-undelivered\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: \"Consumption is account-wide and irreversible: it marks every returned undelivered match for the account as delivered. No rule selector is supported.\"\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: yaraUpdate\nhelp: []\n",
         "stderr": "",
         "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              },
+              "hybrid-axi/uploads/rule.json": {
+                "identifier": "Synthetic rule",
+                "threat_categories": [
+                  "trojan"
+                ],
+                "rule": "rule a { condition: false }"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: yaraDelete\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -5115,22 +4689,21 @@
         ]
       },
       {
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
+      },
+      {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "experimental: true\nkind: success\npreview:\n  profile: artium\n  operation: huntingMatches\n  target:\n    items_count: 5\n    owner: current-user\n    search_after: all-undelivered\n  digest: <hex>\n  effect: \"Consume account-wide oldest undelivered matches across all rules, subject to count and timestamp; every returned match is marked delivered and will not be returned again\"\n  current: null\n  proposed:\n    query:\n      items_count: 5\n  confirm: \"[\\\"artium\\\",\\\"huntingMatches\\\",{\\\"items_count\\\":5,\\\"owner\\\":\\\"current-user\\\",\\\"search_after\\\":\\\"all-undelivered\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings[1]: \"Consumption is account-wide and irreversible: it marks every returned undelivered match for the account as delivered. No rule selector is supported.\"\nauditId: <uuid>\nstatus: 200\nresponse[1]{id,rule_id,sample_sha256,match_date}:\n  synthetic-match,synthetic-rule,<hex>,\"<time>\"\nhelp[1]: Reconcile the private journal and any returned match IDs; delivered matches cannot be read back through this endpoint. Never replay an ambiguous consumption.\ncount: 1\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\n  operation: huntingMatches\nhelp: []\n",
         "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/labs/hunting/matches/recent?items_count=5",
-            "body": ""
-          }
-        ],
+        "requests": [],
         "handed": [
           {
             "environment": {
               "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_READ_ONLY": "true",
               "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
             },
             "files": {
@@ -5165,6 +4738,11 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "wrong or missing confirmation": [
@@ -8954,39 +8532,9 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "method: POST\npath: /api/v2/search/terms\nstatus: 200\nresult:\n  count: 1\n  search_terms[1]{id,value}:\n    filename,synthetic\n  result[1]{sha256,verdict,threat_score,job_id,submit_name,score,note}:\n    <hex>,malicious,42,synthetic-job,synthetic.exe,9,before token=CANARY-vendor-1 after\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "POST",
-            "path": "/api/v2/search/terms",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "HYBRID_AXI_HOSTED": "1",
-              "HYBRID_AXI_READ_ONLY": "false",
-              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
-            },
-            "files": {
-              "hybrid-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "raw writes outside the routes": [
@@ -10628,6 +10176,99 @@
                 }
               }
             }
+          }
+        ]
+      }
+    ],
+    "API key in base64 in the answer to a write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraUpdate\n  target:\n    id: echo-key\n    reset_counter: false\n  digest: <hex>\n  effect: \"Update only supplied YARA fields; reset_counter:true resets the all-time matches counter and changes the rule ID; use the returned ID\"\n  current:\n    id: echo-key\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    body:\n      identifier: Synthetic rule\n      rule: \"rule a { condition: false }\"\n      threat_categories[1]: trojan\n    pathParams:\n      id: echo-key\n  confirm: \"[\\\"artium\\\",\\\"yaraUpdate\\\",{\\\"id\\\":\\\"echo-key\\\",\\\"reset_counter\\\":false},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/echo-key",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              },
+              "hybrid-axi/uploads/rule.json": {
+                "identifier": "Synthetic rule",
+                "threat_categories": [
+                  "trojan"
+                ],
+                "rule": "rule a { condition: false }"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/echo-key",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/echo-key",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/labs/hunting/yara-rules/echo-key",
+            "body": "{\"identifier\":\"Synthetic rule\",\"threat_categories\":[\"trojan\"],\"rule\":\"rule a { condition: false }\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/echo-key",
+            "body": ""
           }
         ]
       }
