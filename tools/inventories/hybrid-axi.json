@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/hybrid-inventory.ts",
   "tool": "hybrid-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-/Q2utwgftZEcITXB9XbjozckZeq/4UefeAgnE5BrU6WRApY2VCiihCWqzA6s0jji+1FQkdRdbdwdaOINvLEfjA==",
+  "version": "0.2.2",
+  "integrity": "sha512-0Tt/LAIlvieOG8Vz9m8qGA/USKS/vIrVtfIogMvCgbrEBO8RwpzMIVAv3czuaYiUgtI6M27VhEXT4p+1Cu+PUA==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -111,7 +111,7 @@
     },
     {
       "path": "dist/src/writes-core.js",
-      "sha256": "a82273e8a78ae52876c7a7005dc79e4be0faf97332c3e259d6903b0df4f39a12"
+      "sha256": "ec2c7c0f59068c7874453920ec75ba61e5e4e97dc11890aa20bf865476c78760"
     },
     {
       "path": "dist/src/writes.js",

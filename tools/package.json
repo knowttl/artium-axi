@@ -9,7 +9,7 @@
     "axi-sdk-js": "0.1.14",
     "@knowttl/checkpoint-axi": "0.2.1",
     "@knowttl/beyondtrust-axi": "0.2.1",
-    "@knowttl/hybrid-axi": "0.2.1",
+    "@knowttl/hybrid-axi": "0.2.2",
     "@knowttl/tenable-axi": "0.1.9",
     "@knowttl/awx-axi": "0.2.0",
     "@knowttl/ado-axi": "0.5.4",
