@@ -150,7 +150,7 @@ test('Vectra: Restrict commands sits at the top of Safety limits, and turning it
     for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('#confirmation [data-access-checking]'))); i++) await page.wait(100);
     const effect = await page.eval(() => document.querySelector('#confirmation [data-access-effect]').innerText.replace(/\\s+/g, ' ').trim());
     check(effect.length > 0 && !effect.includes('Checking'), 'The preview did not load: ' + effect);
-    check(/\\d+ operations become allowed/.test(effect) && effect.includes('Read/write is held by') && !effect.includes('Nobody'), 'The preview does not name the writes that open: ' + effect);
+    check(/\\d+ commands become allowed/.test(effect) && effect.includes('Read/write is held by') && !effect.includes('Nobody'), 'The preview does not name the writes that open: ' + effect);
     await confirmByKeyboard();
     for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]')))); i++) await page.wait(100);
     check(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply] form[action$="/write-access"]')) && document.querySelector('[data-limits-still-apply] h2').textContent.trim() === 'Limits that still apply'), 'The write settings that still apply are not shown under their heading');
@@ -177,7 +177,7 @@ test('Vectra: with Restrict commands off, Safety limits fits 390px and a long co
     await page.press('Enter');
     await page.wait('#confirmation[open] [data-access-effect]');
     for (let i = 0; i < 50 && await page.eval(() => Boolean(document.querySelector('#confirmation [data-access-checking]'))); i++) await page.wait(100);
-    check(await page.eval(() => [...document.querySelectorAll('#confirmation [data-access-effect] code')].every(c => c.getBoundingClientRect().right <= innerWidth)), 'An operation name in the preview runs off the screen');
+    check(await page.eval(() => [...document.querySelectorAll('#confirmation [data-access-effect] code')].every(c => c.getBoundingClientRect().right <= innerWidth)), 'A command name in the preview runs off the screen');
     await confirmByKeyboard();
     for (let i = 0; i < 50 && !(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply]')))); i++) await page.wait(100);
     check(await fitsWidth(), 'Safety limits with Restrict commands off overflows 390px');
@@ -342,11 +342,11 @@ test('a check sent while the page reloads runs on the new page, a started or unp
     for (const until = Date.now() + 5000; !reloaded && Date.now() < until;) reloaded = await page.eval(() => performance.timeOrigin) !== first;
     check(reloaded, 'The page never reloaded, so nothing was checked');
     const refused = message => message.startsWith('The page navigated while a check ran') && message.includes('Execution context was destroyed');
-    await page.eval(() => { localStorage.setItem('runs', '0'); setTimeout(() => location.reload(), 300); });
-    const started = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    await page.eval(() => { localStorage.setItem('runs', '0'); });
+    const started = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 30000)); }).then(() => 'resolved', e => e.message);
     check(refused(started), 'A check that started before the reload was not refused: ' + started);
     check(await page.eval(() => localStorage.getItem('runs')) === '1', 'A check that started before the reload ran again');
-    const cleared = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); sessionStorage.clear(); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    const cleared = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); sessionStorage.clear(); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 30000)); }).then(() => 'resolved', e => e.message);
     check(refused(cleared), 'A check whose mark was cleared was not refused: ' + cleared);
     check(await page.eval(() => localStorage.getItem('runs')) === '2', 'A check whose mark was cleared ran again');
     const at = Date.now(), thrown = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); throw new Error('synthetic failure'); }).then(() => '', e => e.message);

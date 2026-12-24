@@ -4,12 +4,10 @@ import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { Adapter } from '../adapters/types.js'
-import { secretEffect, shodanCredentialGrants } from './credential-commands.js'
+import { secretEffect, settingsKeptTools, shodanCredentialGrants } from './credential-commands.js'
 import { toolWriteCatalogues } from './policy.js'
-import { applied, parsed, row, storedShowSecrets, toolUnrestricted, withCallSettings, type AppliedToolSettings } from './call-settings.js'
+import { applied, parsed, row, storedShowSecrets, toolProcessSettings, toolUnrestricted, withCallSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
 export { callToolSettings, noToolSettings, processToolSettings, storedToolSettings, toolUnrestricted, withCallSettings, withStoredSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
-
-
 
 /**
  * The settings that apply to the tool, or with `commands` to one call whose own and nested commands those are.
@@ -20,10 +18,28 @@ export { callToolSettings, noToolSettings, processToolSettings, storedToolSettin
  * Commands that only set a secret follow the vendor.
  */
 export function toolSettings(db: Database.Database, tool: ToolName, commands?: readonly string[], picked?: (command: string) => boolean): AppliedToolSettings {
-  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, showSecrets = r ? storedShowSecrets(r.native_settings) : undefined
-  const keeps = (c: string) => { const effect = secretEffect(tool, c); return !inventoried(tool, c) || effect === 'own' || (effect === 'returns' && !(showSecrets && (picked?.(c) ?? true))) }
-  if (!toolUnrestricted(db, tool) || commands?.some(keeps)) return applied(r, stored, false)
-  return applied(r, vendorDecided(tool, stored, showSecrets === true), true, showSecrets)
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, showSecrets = r ? storedShowSecrets(r.native_settings) === true : false
+  const vendorDecides = toolUnrestricted(db, tool) && !commands?.some(c => keepsStoredSettings(tool, c, showSecrets, picked))
+  // The tool process is told to show secrets only on the vendor's path, and for a delegated token only when it picked every command of the call.
+  return applied(r, vendorDecides ? vendorDecided(tool, stored, showSecrets) : stored, vendorDecides, vendorDecides && showSecrets && (!picked || (commands ?? []).every(picked)))
+}
+/**
+ * Whether a call that runs the command keeps today's stored settings whatever "Restrict commands" says: a command no inventory names,
+ * one on a credential Artium itself uses, or one that returns a secret unless "Show secrets" is on (and, with `picked`, the delegated token picked it).
+ */
+export function keepsStoredSettings(tool: ToolName, command: string, showSecrets = false, picked?: (command: string) => boolean): boolean {
+  if (!inventoried(tool, command)) return true
+  const effect = secretEffect(tool, command)
+  return effect === 'own' || (effect === 'returns' && !(showSecrets && (picked?.(command) ?? true)))
+}
+/**
+ * The settings the tool process gets for one call of the commands from `stored`, as `toolSettings` and `withCallSettings` decide them,
+ * with "Restrict commands" in effect and off (`unrestricted`) or not, and "Show secrets" on or off.
+ * For the previews of both switches, which ask the run's own steps with the settings before and after.
+ */
+export function commandSettings(tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[], showSecrets = false): ToolSettings {
+  const vendorDecides = unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c, showSecrets))
+  return toolProcessSettings(tool, applied(undefined, vendorDecides ? vendorDecided(tool, stored, showSecrets) : stored, vendorDecides, vendorDecides && showSecrets))
 }
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const

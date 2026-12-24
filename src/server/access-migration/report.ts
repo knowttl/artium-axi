@@ -12,7 +12,7 @@ import type { SshHosts } from '../store/ssh-hosts.js'
 import { readOperationDecisions, shodanOperation, writeChosenOperationLists, type OperationChoice, type OperationDecision, type OperationTool, type ShodanOperationCategory } from './decisions.js'
 import { generatedRoleInvitationsSql, generatedRolePeopleSql } from './needs-review.js'
 import { ensureShadowRebuild } from './rebuild.js'
-import { storedToolSettings } from '../policy/tool-settings.js'
+import { storedToolSettings } from '../policy/call-settings.js'
 
 // The comparison report of proposal section 7.2.
 // Old answers come from today's enforcement functions and new answers from effectiveAccess, both evaluated in one transaction that is always rolled back.

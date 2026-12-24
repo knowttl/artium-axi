@@ -1,4 +1,4 @@
-import type { ToolSettings } from '../../src/server/policy/tool-settings.js'
+import type { ToolSettings } from '../../src/server/policy/call-settings.js'
 
 /** Native settings a test hands an adapter or a limit check directly, as `toolSettings` would. */
 export const testSettings = (settings: Record<string, unknown>): ToolSettings => settings as ToolSettings

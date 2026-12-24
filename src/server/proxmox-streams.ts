@@ -25,7 +25,7 @@ import { RunnerError, type Runner } from './runner/runner.js'
 import { SessionLeaseManager, registerDenialHook, registerUpgradeRoute, singleEnabledCandidate } from './session-leases.js'
 import { initScratchDir, parseInput, stmt, verifiedPrincipal, type PluginApp, type RequestPrincipal } from './shell.js'
 import { readCredentialTrust } from './store/trusted-certificates.js'
-import { withCallSettings } from './policy/tool-settings.js'
+import { withCallSettings } from './policy/call-settings.js'
 
 type Input = z.infer<typeof proxmoxStreamStart>
 interface Lease {

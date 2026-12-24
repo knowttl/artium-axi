@@ -18,10 +18,14 @@ const supportedOperations = ['email.quarantine', 'email.restore',
   ...['create', 'update', 'remove', 'remove-items'].map(action => `exception.click-time.${action}`),
   ...['malware', 'url', 'dlp'].flatMap(kind => ['create', 'update'].map(action => `exception.${kind}.${action}`)),
   'email.download', 'attachment.download', 'attachment.download-all'].sort()
-const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => ({
-  command, effect: blockedCommands.includes(command) ? 'blocked' : Object.hasOwn(entry.flags, 'execute') ? 'write' : 'read',
-  flags: entry.flags,
-}))
+// The published labels decide read or write. Local commands run as reads, and a label that disagrees with the reviewed preview-then-execute contract needs review.
+const labels = new Map((JSON.parse(readFileSync(new URL('inventory/commands.json', packageRoot), 'utf8')) as { commands: { command: string, effect: 'read' | 'write' | 'local' }[] }).commands.map(c => [c.command, c.effect]))
+if (labels.size !== Object.keys(catalogue).length || Object.keys(catalogue).some(command => !labels.has(command))) throw new Error('checkpoint-axi commands.json does not label every catalogue command')
+const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => {
+  const write = labels.get(command) === 'write'
+  if (write !== Object.hasOwn(entry.flags, 'execute')) throw new Error(`checkpoint-axi ${command} is labelled ${labels.get(command)}; review its read or write class before re-pinning`)
+  return { command, effect: blockedCommands.includes(command) ? 'blocked' : write ? 'write' : 'read', flags: entry.flags }
+})
 const skill = readFileSync(new URL('skills/checkpoint-axi/SKILL.md', packageRoot), 'utf8')
 const sources = readdirSync(new URL('dist/src/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort()
   .map(path => ({ path: `dist/src/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/src/${path}`, packageRoot))).digest('hex') }))

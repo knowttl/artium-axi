@@ -26,7 +26,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { proxmoxTrust, type ProxmoxAccess } from './proxmox.js'
 import { RunnerError, kubernetesRequestCommand, logRun, type Runner, type RunnerLimits, type RunnerResult } from './runner.js'
 import { hasDelegationToken } from './scan.js'
-import { withCallSettings } from '../policy/tool-settings.js'
+import { withCallSettings } from '../policy/call-settings.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
 const passthroughUncertainty: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = { 'ado-axi': ['NETWORK_ERROR'], 'az-axi': ['UNKNOWN_OUTCOME'], 'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'], 'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'] }

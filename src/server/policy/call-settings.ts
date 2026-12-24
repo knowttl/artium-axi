@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type Database from 'better-sqlite3'
 import { ArtiumError } from '../../shared/errors.js'
+import { toolManifests } from '../../shared/tool-manifests.js'
 import type { ToolName } from '../store/credential-store.js'
 import { stmt } from '../store/statements.js'
 import { roleModelDecides } from './answering-model.js'
@@ -19,12 +20,12 @@ export interface AppliedToolSettings {
   native: ToolSettings; rawApiMode: string; rawApiRoutes: string | null; vendorDecides: boolean
   /** The settings as text for a binding hash: the stored text itself when they are the stored settings, so the hash of a restricted tool stays as before. */
   nativeText: string
-  /** The stored "Show secrets" choice where it applies to this call, for the tool process. Undefined when it is not stored or does not apply. */
-  showSecrets?: boolean
+  /** Set when "Show secrets" is on and applies to this call, so the tool process is told to show the secrets it returns. */
+  showSecrets?: true
 }
 
 type ToolRow = { native_settings: string; raw_api_mode: string; raw_api_routes: string | null; restrict_commands?: number }
-const brand = (settings: Record<string, unknown>) => settings as ToolSettings
+export const brand = (settings: Record<string, unknown>) => settings as ToolSettings
 /** No settings, for a tool with no row. */
 export const noToolSettings: ToolSettings = brand({})
 /** The stored settings, with "Show secrets" apart: it is Artium's choice for the tool, not a permission the tool's own settings hold. */
@@ -35,8 +36,8 @@ export function parsed(stored: string): Record<string, unknown> {
 export const storedShowSecrets = (stored: string): boolean | undefined => { const v = (JSON.parse(stored) as { showSecrets?: unknown } | null)?.showSecrets; return typeof v === 'boolean' ? v : undefined }
 // A store from before migration 47 has no restrict_commands column. Every tool there is restricted.
 export const row = (db: Database.Database, tool: ToolName) => stmt(db, 'SELECT * FROM tools WHERE name = ?').get(tool) as ToolRow | undefined
-export const applied = (r: ToolRow | undefined, native: Record<string, unknown>, vendorDecides: boolean, showSecrets?: boolean): AppliedToolSettings =>
-  ({ native: brand(native), rawApiMode: r?.raw_api_mode ?? 'off', rawApiRoutes: r?.raw_api_routes ?? null, vendorDecides, nativeText: vendorDecides ? JSON.stringify(native) : r?.native_settings ?? '{}', ...showSecrets === undefined ? {} : { showSecrets } })
+export const applied = (r: ToolRow | undefined, native: Record<string, unknown>, vendorDecides: boolean, showSecrets = false): AppliedToolSettings =>
+  ({ native: brand(native), rawApiMode: r?.raw_api_mode ?? 'off', rawApiRoutes: r?.raw_api_routes ?? null, vendorDecides, nativeText: vendorDecides ? JSON.stringify(native) : r?.native_settings ?? '{}', ...showSecrets ? { showSecrets: true as const } : {} })
 
 /** Today's stored settings, for the administrator's screens, the access migration and the writers. Enforcement uses `toolSettings`. */
 export function storedToolSettings(db: Database.Database, tool: ToolName): AppliedToolSettings {
@@ -49,16 +50,18 @@ export function toolUnrestricted(db: Database.Database, tool: ToolName): boolean
 }
 
 /**
- * The tools whose pinned version knows the `showSecrets` setting, the one place Artium hands its "Show secrets" choice to a tool process.
- * A version that does not know it would refuse its profile, so it gets nothing. When the setting is not stored, no tool gets it.
+ * The tools whose pinned version knows the `showSecrets` setting, read from the credential schema each pinned version publishes, so adopting a version that knows it needs no list.
+ * The one place Artium hands its "Show secrets" choice to a tool process. A version that does not know it would refuse its profile, so it gets nothing.
  */
-export const toolsKnowingShowSecrets: Partial<Record<ToolName, true>> = {}
-const handedToTool = (tool: ToolName, settings: AppliedToolSettings): ToolSettings =>
-  settings.showSecrets === undefined || !toolsKnowingShowSecrets[tool] ? settings.native : brand({ ...settings.native, showSecrets: settings.showSecrets })
+export const toolsKnowingShowSecrets: ReadonlySet<ToolName> = new Set((Object.entries(toolManifests) as [ToolName, { credentialSchema?: { properties?: Record<string, unknown> } }][])
+  .filter(([, m]) => m.credentialSchema?.properties?.showSecrets !== undefined).map(([tool]) => tool))
+/** The settings the tool process gets for a call: the applied settings, with `showSecrets: true` added only where it is on, applies and the pinned version knows it. */
+export const toolProcessSettings = (tool: ToolName, settings: Pick<AppliedToolSettings, 'native' | 'showSecrets'>): ToolSettings =>
+  settings.showSecrets && toolsKnowingShowSecrets.has(tool) ? brand({ ...settings.native, showSecrets: true }) : settings.native
 
 const callSettings = new AsyncLocalStorage<{ tool: ToolName; native: ToolSettings }>()
 /** Runs `fn`, including its awaits, with `settings` as the tool's settings handed to the tool process for this call. */
-export const withCallSettings = <T>(tool: ToolName, settings: AppliedToolSettings, fn: () => T): T => callSettings.run({ tool, native: handedToTool(tool, settings) }, fn)
+export const withCallSettings = <T>(tool: ToolName, settings: AppliedToolSettings, fn: () => T): T => callSettings.run({ tool, native: toolProcessSettings(tool, settings) }, fn)
 /**
  * Runs `fn` with today's stored settings as the tool's settings, for a path Artium starts itself rather than a person's call:
  * health checks, connection tests and credential validation.

@@ -44,12 +44,12 @@
     "integrity": "sha512-HWCP4xvRkvO2ESQSr2Vns8Z2BEiMBRqEkAs/BoQAFkGmyxhV0ZL7KnZSQ3M8oXhZnz+DgOGtose3QKaIqdYGSA=="
   },
   "@knowttl/checkpoint-axi": {
-    "version": "0.1.6",
-    "integrity": "sha512-G1r8SnyLl0e34GBDfsG1rpR0W06A9+cYprnHgEHMQlv45NaI9kUNwdIvPF+vAcpWlwiThIFy0Ss1V9HvrXXiEg=="
+    "version": "0.2.1",
+    "integrity": "sha512-0RQwrHOrTKvrRHdOrFI/U2V5REqajc0PcFFw7zufJoNmtxiITK2I8Nu0tVvEYrRK4s6RMXMP1taQqzWZaFkBGw=="
   },
   "@knowttl/beyondtrust-axi": {
-    "version": "0.1.8",
-    "integrity": "sha512-B1dbqQmcvTGP3mMZnZdip8144COubalCiFD56wvUmPt4hPC4/MwEz6cLekFFsSMi4pGYrVMy++WSgu3Vvymeew=="
+    "version": "0.2.1",
+    "integrity": "sha512-4jPfPTlDq9LENEfqikdcWHu/RlqGwYRg3cvJLC/vVlVWPsZYHSXOI3/8bYB1hEy8DK4wnWBWi+bEy3hyDYZ+Ag=="
   },
   "@knowttl/hybrid-axi": {
     "version": "0.1.6",

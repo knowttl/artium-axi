@@ -7,7 +7,7 @@ import { stmt, type ToolName } from '../store/db.js'
 import type { InstanceTool, InstanceLevel } from '../store/role-access.js'
 import { readToolRecords, roleWriteGrantTools, type OldRecords } from './rebuild.js'
 import { compareOldModelCopy, type AccessMigrationDependencies, type CopyRow } from './report.js'
-import { noToolSettings } from '../policy/tool-settings.js'
+import { noToolSettings } from '../policy/call-settings.js'
 
 // The old model's copy of proposal section 7.3: the old tables written as a whole from the role model, so the old enforcement code can run on them in a paused trial.
 // The rule: for every person, target and kind of call, the old code reading the copy answers the same as the role model or less. Where the old model cannot say what the role says, the copy says less.

@@ -72,9 +72,16 @@ These keep their stored settings with the setting off:
 - Commands that no reviewed inventory names, such as a command typed in another case.
 - Raw API mode, route patterns and each role's Raw API checkbox, because a raw call can reach credential routes.
 - Budgets that cost money, such as Shodan query credits, and scopes, such as Azure subscriptions.
-- Check Point event actions, Tenable `raw-write` and the Shodan notifier grants that set the provider's secrets.
+- The Check Point event actions on the stored write list.
+  Only the stored ones are known, so only they apply, but with the setting off they apply even when the stored write switch is off.
+- The Shodan notifier grants that set the provider's secrets.
 - Every Kubernetes limit, because its manifest writes can create a Secret that a command name cannot show.
 
+Turning the setting off or on previews, for every command the tool offers, how Artium answers it before and after, from the same classify, limit and prepare steps a call runs.
+Each command is in exactly one list: opens, closes, unchanged, still refused, or depends on the request.
+A command whose answer needs the request's arguments, such as one whose effect or checked operation the arguments decide, or one decided while the call is prepared, is listed as depending on the request and is never counted as decided.
+Settings the vendor's tool reads itself are explained next to the commands that need them: the Microsoft Graph pack, Falcon's RTR switch and command list, and the Check Point event actions.
+When the tool is not installed on the server, the preview says it cannot work out the commands rather than that nothing changes.
 Preview, confirmation and dry-run steps, instance locks, disabled tools and instances, host, URL and header protections, secret redaction and delegated token scopes do not change.
 A delegated token never gets more than its scope or more than the person who created it.
 An upgraded store keeps the setting on for every tool it already has, and a tool first added by a later release starts with it off.
@@ -234,7 +241,8 @@ BeyondTrust PM Cloud reads use bounded native paging, events and opaque cursors.
 Every write requires configured writes.allowWrites and an exact writes.operations entry; unselected operations stay disabled.
 Preview before --execute and exact --confirm.
 Delete operations, including computer deactivate and policy application removal, also require writes.allowDeletes and exact --confirm-delete.
-Bulk computer commands accept up to 20 explicit UUIDs or supported filters.
+Bulk computer, group and policy application commands accept explicit UUIDs up to the 64-argument run limit.
+Computer authorise, deactivate and delete, and group add-computers and remove-computers, also accept supported filters.
 Filter previews show the matching count and first 20 hosts without a count maximum; confirmation binds the count and execution re-applies the filter.
 All-computers selectors remain refused.
 The native coordinator persists a redacted private intent before a single send and never retries writes.

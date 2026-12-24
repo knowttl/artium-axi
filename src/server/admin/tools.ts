@@ -34,9 +34,9 @@ import { userGrantPolicies } from '../../shared/user-grants.js'
 import { parseRawApiRoutes, rawApiModes, toolReadOnly } from '../policy/policy.js'
 import { validateRawApiRoutes } from '../policy/raw-api.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
-import { toolUnrestricted } from '../policy/tool-settings.js'
-import { parsed, storedShowSecrets } from '../policy/call-settings.js'
-import { appliedPermissions, readPermission, restrictMatters, showSecretsMatters } from './restrict-commands.js'
+import { parsed, storedShowSecrets, toolProcessSettings, toolUnrestricted } from '../policy/call-settings.js'
+import { toolSettings } from '../policy/tool-settings.js'
+import { commandDecisions, readOnlyAfter, restrictMatters, restrictPreview, showSecretsMatters } from './restrict-commands.js'
 import type { Adapter } from '../adapters/types.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
@@ -95,7 +95,9 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const configured = tool === 'ssh-axi' ? (hasSsh ?? hasSshConfiguration(db)) : configuredCreds.length > 0, adapter = adapterMap.get(tool)
     const status = !row.enabled || !adapter ? 'disabled' : !configured ? 'unconfigured' : health.checking(tool) ? 'checking' : 'unknown'
     const h = { checkedAt: null, credentialRevision: null, errorCode: null, ...cached, ...(status === 'disabled' || status === 'unconfigured' || !cached ? { status } : {}) }
-    const nativeSettings = parsed(row.nativeSettings), showSecrets = storedShowSecrets(row.nativeSettings) === true, writeAccess = writePolicies[tool].read(nativeSettings), commandsUnrestricted = toolUnrestricted(db, tool) && restrictMatters(tool), readOnly = toolReadOnly(adapter, writeAccess.enabled || commandsUnrestricted)
+    const nativeSettings = parsed(row.nativeSettings), showSecrets = storedShowSecrets(row.nativeSettings) === true, writeAccess = writePolicies[tool].read(nativeSettings)
+    const unrestricted = toolUnrestricted(db, tool) ? restrictPreview(adapter, tool, nativeSettings, showSecrets) : undefined
+    const commandsUnrestricted = !!unrestricted?.changes, readOnly = unrestricted ? readOnlyAfter(adapter, unrestricted) : toolReadOnly(adapter, writeAccess.enabled)
     const diagnostic = cached && sel?.id ? health.diagnostic(tool, h.credentialRevision, h.checkedAt, sel.id) : undefined, { rawApiMode, rawApiRoutes, restrictCommands, ...fields } = row
     return { configured, configuredCreds, tool: adminToolSchema.parse({ ...fields, version: toolManifests[tool].version, enabled: Boolean(row.enabled), nativeSettings, readOnly, restrictCommands: restrictCommands !== 0, showSecrets, commandsUnrestricted, writeAccess, rawApi: { mode: rawApiMode, modes: rawApiModes(adapter), writes: adapter?.rawApi?.writes ?? false, openWrites: Boolean(adapter?.rawApi?.writes && adapter.openPassthroughs?.length), routes: parseRawApiRoutes(rawApiRoutes) }, health: { ...h, readOnly, ...(diagnostic ? { diagnostic } : {}) } }) }
   }
@@ -215,20 +217,22 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     if (!changes.length && (stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes !== null) return save.change(toolReach(tool), [], saved)
     return save.adminChange(toolReach(tool), adminToolRoutes.rawApiRoutes.auditEvent, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET raw_api_routes = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(routes), now, actor, tool); return readTool(tool) }, { tool, settingsChanges: changes })
   })
+  // The run's answer for each command, with the settings the tool process would get, so both switches preview and measure the same way.
+  const decisions = (d: Database.Database, t: ToolName) => commandDecisions(adapterMap.get(t), t, commands => toolProcessSettings(t, toolSettings(d, t, commands)))
   onAccess(adminToolRoutes.restrictCommands, 'restrict-commands', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.restrictCommands.input, req.body), current = readTool(tool)
     if (settingsKeptTools[tool]) throw new ArtiumError('INVALID_INPUT', `${tool} keeps its safety limits whatever "Restrict commands" says.`, settingsKeptTools[tool])
-    if (!restrictMatters(tool)) throw new ArtiumError('INVALID_INPUT', `"Restrict commands" changes nothing for ${tool}.`, 'Its safety limits apply whatever the switch says.')
+    if (!restrictMatters(adapterMap.get(tool), tool)) throw new ArtiumError('INVALID_INPUT', `"Restrict commands" changes nothing for ${tool}.`, 'Its safety limits apply whatever the switch says.')
     const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.restrictCommands === input.restrict) return save.change({ ...toolReach(tool), permissions: appliedPermissions, readPermission }, [], saved)
-    return save.adminChange({ ...toolReach(tool), permissions: appliedPermissions, readPermission }, `set-tool-restrict-commands-${input.restrict ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET restrict_commands = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.restrict), now, actor, tool); return readTool(tool) }, { tool })
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.restrictCommands === input.restrict) return save.change({ ...toolReach(tool), decisions }, [], saved)
+    return save.adminChange({ ...toolReach(tool), decisions }, `set-tool-restrict-commands-${input.restrict ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET restrict_commands = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.restrict), now, actor, tool); return readTool(tool) }, { tool })
   })
   onAccess(adminToolRoutes.showSecrets, 'show-secrets', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.showSecrets.input, req.body), current = readTool(tool)
-    if (!showSecretsMatters(tool)) throw new ArtiumError('INVALID_INPUT', `"Show secrets" changes nothing for ${tool}.`, settingsKeptTools[tool] ?? 'None of its commands returns a secret.')
+    if (!showSecretsMatters(adapterMap.get(tool), tool)) throw new ArtiumError('INVALID_INPUT', `"Show secrets" changes nothing for ${tool}.`, settingsKeptTools[tool] ?? 'None of its commands returns or shows a secret that the switch could open.')
     const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }
-    requireExpectedRevision(current.revision, input.expectedRevision); if (current.showSecrets === input.show) return save.change({ ...toolReach(tool), permissions: appliedPermissions, readPermission }, [], saved)
-    return save.adminChange({ ...toolReach(tool), permissions: appliedPermissions, readPermission }, `set-tool-show-secrets-${input.show ? 'on' : 'off'}`, tool, (actor, now) => {
+    requireExpectedRevision(current.revision, input.expectedRevision); if (current.showSecrets === input.show) return save.change({ ...toolReach(tool), decisions }, [], saved)
+    return save.adminChange({ ...toolReach(tool), decisions }, `set-tool-show-secrets-${input.show ? 'on' : 'off'}`, tool, (actor, now) => {
       saved(); const settings = JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, unknown>
       stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify({ ...settings, showSecrets: input.show }), now, actor, tool); return readTool(tool)
     }, { tool })

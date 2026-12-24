@@ -319,12 +319,16 @@ export interface SessionListProps { title: string, description: string, items: {
  * The "Restrict commands" switch. `kept` names why a tool keeps its limits whatever the switch says, and then no switch is shown.
  * `waiting` says why the switch has no effect yet: the old access model decides in shadow and in a paused trial.
  */
-export interface RestrictProps { on: boolean, kept: string | null, waiting: 'shadow' | 'paused' | null, stillApply: { protectedCommands: string[], keptOperations: string[] } }
+export interface PreviewEntryProps { command: string, note?: string }
+/** What still decides something with the switch off and in effect, set only then. `unavailable` says why the commands could not be worked out. */
+export interface StillApplyProps { unavailable?: string, keptCommands: string[], stillRefused: PreviewEntryProps[], depends: PreviewEntryProps[], storedSettings: PreviewEntryProps[] }
+export interface RestrictProps { on: boolean, kept: string | null, waiting: 'shadow' | 'paused' | null, stillApply: StillApplyProps | null }
 /**
- * The "Show secrets" switch, for a tool with commands that return a secret. `restrictOn` and `waiting` say why it has no effect now.
- * `toolKnows` says whether the installed tool version has its own setting, so the page never promises to show a value the tool hides.
+ * The "Show secrets" switch, for a tool where turning it on can open something. `restrictOn` and `waiting` say why it has no effect now.
+ * `opens` names what opens with it on while "Restrict commands" is off, and `toolKnows` says whether the installed tool version has its own setting,
+ * so the page never promises to show a value the tool hides.
  */
-export interface ShowSecretsProps { on: boolean, restrictOn: boolean, waiting: 'shadow' | 'paused' | null, commands: string[], version: string, toolKnows: boolean }
+export interface ShowSecretsProps { on: boolean, restrictOn: boolean, waiting: 'shadow' | 'paused' | null, opens: string[], version: string, toolKnows: boolean }
 export interface LimitsProps { restrict: RestrictProps | null, showSecrets: ShowSecretsProps | null, writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
 
 function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, api: string, product: string, revision: number, raw: RawApiProps }): RawHtml {
@@ -343,14 +347,16 @@ function renderShowSecrets({ csrf, api, product, revision, show: s }: { csrf: st
   const toggle = asSwitch(html`${hid('show', String(!s.on), 'boolean')}<button type="submit" class="toggle" role="switch" aria-checked="${String(s.on)}"><span class="switch${s.on ? ' on' : ''}" aria-hidden="true"></span>Show secrets</button>`)
   const confirmation = s.on
     ? { title: `Turn off Show secrets for ${product}?` as const, action: 'Turn off', consequence: 'The commands that return a password, key or token keep the stored limits again. This change is audited.' }
-    : { title: `Turn on Show secrets for ${product}?` as const, action: 'Turn on', consequence: 'Agents of people with access will see the passwords, keys and tokens these commands return. The preview names the commands that open and who holds the level they need. This change is audited.' }
-  const why = s.waiting ? restrictWaiting[s.waiting] : s.restrictOn ? 'It has no effect while Restrict commands is on: the stored limits decide these commands.' : ''
-  const tool = s.toolKnows ? `The installed ${product} ${s.version} also follows this switch in what it shows.` : `The installed ${product} ${s.version} has no setting of its own for this, so a value it hides today stays hidden. The switch decides only who may run these commands.`
-  return panel({ title: 'Show secrets', description: s.on ? `On. With Restrict commands off, agents of people with access can run the commands below, which can return passwords, keys and tokens.` : 'Off. The commands below, which can return a password, key or token, keep the stored limits.',
+    : { title: `Turn on Show secrets for ${product}?` as const, action: 'Turn on', consequence: 'With Restrict commands off, agents of people with access can see the passwords, keys and tokens these commands return. The preview names what opens and who holds the level it needs. This change is audited.' }
+  const why = s.waiting ? restrictWaiting[s.waiting] : s.restrictOn ? 'It has no effect while Restrict commands is on, because the stored limits decide these commands and the tool is not told to show secrets.' : ''
+  const tool = s.toolKnows
+    ? `The installed ${product} ${s.version} hides the secret values it returns unless this is on and Restrict commands is off.`
+    : `The installed ${product} ${s.version} has no setting for this, so a value it hides stays hidden. The switch decides only which commands may run.`
+  return panel({ title: 'Show secrets', description: s.on ? 'On. With Restrict commands off, the items below follow the vendor\'s permissions for the level that may run them, and they can return passwords, keys and tokens.' : 'Off. The items below keep the stored limits, because they can return a password, key or token.',
     actions: actionForm({ action: `${api}/show-secrets`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }),
     children: html`<div class="stack gap-2" data-show-secrets="">${why ? html`<p class="supporting" data-show-secrets-waiting="">${why}</p>` : ''}<p class="supporting">${tool}</p>
-      <p class="supporting">A delegated token gets one of these commands only when it was made with an exact pick of it. The credential Artium stores for an instance, and the sessions and tokens it signs in with, are never shown.</p>
-      ${namesList('Commands that return a secret', s.commands)}</div>` })
+      <p class="supporting">A delegated token gets one of these commands only when it was made with an exact pick of it. Commands on the account Artium signs in with stay blocked, and the credential Artium stores, its sessions and its tokens are never shown.</p>
+      ${namesList('Opens with Restrict commands off', s.opens)}</div>` })
 }
 
 function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: string, api: string, product: string, revision: number, restrict: RestrictProps }): RawHtml {
@@ -364,21 +370,22 @@ function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: s
     children: r.waiting ? html`<p class="supporting" data-restrict-waiting="">${restrictWaiting[r.waiting]}</p>` : '' })
 }
 
-const namesList = (title: string, names: readonly string[]) => names.length ? html`<details${names.length <= 8 ? raw(' open') : ''}><summary>${title} (${names.length})</summary><ul class="item-list">${names.map(n => html`<li><code>${n}</code></li>`)}</ul></details>` : ''
+const namesList = (title: string, entries: readonly (string | PreviewEntryProps)[]) => entries.length ? html`<details${entries.length <= 8 ? raw(' open') : ''}><summary>${title} (${entries.length})</summary><ul class="item-list">${entries.map(e => typeof e === 'string' ? html`<li><code>${e}</code></li>` : html`<li><code>${e.command}</code>${e.note ? html` <span class="supporting">${e.note}</span>` : ''}</li>`)}</ul></details>` : ''
 
 export function renderLimits({ csrf, name, api, product, revision, panel: l }: { csrf: string, name: string, api: string, product: string, revision: number, panel: LimitsProps }): RawHtml {
   const secrets = l.showSecrets ? renderShowSecrets({ csrf, api, product, revision, show: l.showSecrets }) : ''
   const r = l.restrict, raw_ = l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''
   // With the switch off and in effect, a stored limit that no longer decides anything is hidden. The ones that still decide something stay, editable as before.
-  if (r && !r.on && !r.kept && !r.waiting) {
-    const { protectedCommands, keptOperations } = r.stillApply, writes = l.writes.capable && (protectedCommands.length > 0 || keptOperations.length > 0)
+  if (r && !r.on && !r.kept && !r.waiting && r.stillApply) {
+    const { unavailable, keptCommands, stillRefused, depends, storedSettings } = r.stillApply, writes = l.writes.capable && (keptCommands.length > 0 || storedSettings.length > 0)
     return html`<div class="stack gap-4">
     ${renderRestrict({ csrf, api, product, revision, restrict: r })}
     ${secrets}
     <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
-      <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the operations listed here. ' : keptOperations.length ? 'The operations listed here keep their stored settings, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
-      ${namesList('Commands that handle credentials or confidential data', protectedCommands)}${namesList('Operations kept as listed', keptOperations)}
-      ${writes ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: true }) : ''}
+      ${unavailable ? html`<p class="supporting" data-preview-unavailable="">${unavailable} The stored write settings are shown below as they are kept.</p>` : ''}
+      <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the commands that read a stored setting. ' : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
+      ${namesList('Commands that handle credentials or confidential data', keptCommands)}${namesList('Commands that read a stored setting', storedSettings)}${namesList('Commands still refused', stillRefused)}${namesList('Commands whose answer depends on the request', depends)}
+      ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: !unavailable }) : ''}
       ${raw_}
     </section>
   </div>`
