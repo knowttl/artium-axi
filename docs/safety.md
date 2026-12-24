@@ -335,10 +335,13 @@ Its local preview makes no upstream requests.
 Execution reads the exclusion list, submits one removal mutation, then reads the list again after Falcon acknowledges the removal.
 The result reports entries for the requested addresses, with only the `before` snapshot if the second read fails.
 `PENDING_REMOVE` means Falcon accepted the removal and still needs to apply it.
+The output lists the removed and pending addresses, and the command fails with `UPSTREAM_ERROR` when an address is still active on the list after the removal.
 See the [recovery runbook](runbook.md#falcon-exclusion-removal-recovery) for uncertain outcomes.
 Legacy `allowWrites: true` grants retain only their RTR meaning and never enable other commands.
 Search and MalQuery use native immediate submission without an invented preview or confirmation gate; preserve returned job/request IDs and do not automatically retry uncertain submissions.
 RTR previews without `--execute`; execution also requires native profile `rtr.enabled: true`, its fixed command restriction and exact `--confirm <device_id>:<complete command>`.
+Artium always passes the command list: the saved `rtr.commands`, or the fifteen read commands when none is saved.
+The RTR write commands in the tool's help are refused.
 Shared device custody spans users and case aliases until native session cleanup and process-group settlement finish.
 Native RTR children retain their own device lock in a shared server-owned state directory across calls.
 Host changes, arbitrary scripts and file transfers remain unavailable.

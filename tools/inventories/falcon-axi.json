@@ -2,16 +2,20 @@
   "generatedBy": "scripts/falcon-inventory.ts",
   "tool": "falcon-axi",
   "package": "@knowttl/falcon-axi",
-  "version": "1.4.0",
-  "integrity": "sha512-9z9cA0OqOw/ZxBDM1MmFvdOQ0DtCRes77GBrMxZXQ5HUy1WWteNh9U/HllLD6Glntmp7/YVN8J44ZnwXeIJadA==",
+  "version": "2.0.0",
+  "integrity": "sha512-/POdHiOYQ8I/a44sd7voiKJLdfisrSlEnM2DBZyjuq7BrRVZYcFZz/u+2n6sApA5L4f08AjwE/8CFUDf8nPftQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "29176b3339c614810b34b078d5960ea7c3635aad01898f7e97833467a3426756"
+      "sha256": "ed1f0d6a7b77b2928110c34491b6968b22971ab14ebb1af981aa14d95a41990c"
     },
     {
       "path": "artium-invocations.json",
-      "sha256": "9b346d6b814253b32f711133e80797a37bbf85bc92a85dcf73855e86a9ea97ba"
+      "sha256": "2d9863c6f48e9c554b6fb039ce871c34c14f6a92fad47bf4bc8792ca16e054a2"
+    },
+    {
+      "path": "command-effects.json",
+      "sha256": "26436be4624f341c310274a44f024768741239bf9e5cfea5d501d073cc69d8e7"
     },
     {
       "path": ".typescript-build/native/checksums.json",
@@ -19,11 +23,11 @@
     },
     {
       "path": ".typescript-build/src/auth.js",
-      "sha256": "c06a17e4cdd0934969ec956c6db0c3b4261d6f253331d053c5966f1fc70b439b"
+      "sha256": "bcf8d3c7ab8f554ffc8e2145346daf5decd2b15475877866ed54bdc3faaf4acf"
     },
     {
       "path": ".typescript-build/src/axi-credential.schema.json",
-      "sha256": "09f9cdb3e033a2b4e076ee82b46e57f8e04574f19e8917935473b9dbd975ba42"
+      "sha256": "77a833ed76c3ac3755aa2b73c7aa3374ddc5d9ea4403a4420cb2e0400777e40c"
     },
     {
       "path": ".typescript-build/src/bin.js",
@@ -31,11 +35,15 @@
     },
     {
       "path": ".typescript-build/src/cli.js",
-      "sha256": "8544efa3d31a6b25dcb4eaec581bb23a5a5ccdb2528cb820a5ee3b935e48613e"
+      "sha256": "247b0d835c90b72a81be873ab9a97f85f9c80ee2481ee8eb2ae8c695fef07259"
+    },
+    {
+      "path": ".typescript-build/src/command-effects.js",
+      "sha256": "58b2f8bf823deb528e0c2ed3ac324efcad31c9468d09f12608da721d78800d80"
     },
     {
       "path": ".typescript-build/src/core.js",
-      "sha256": "7314ddc90b7b48745a5902a4b57f9722e74c838aeb731513ea67a75f590827e6"
+      "sha256": "8589c0e5cfe0c40675afc2639e9996cac8d9e7c77d08809664528b9f2dbb9d81"
     },
     {
       "path": ".typescript-build/src/cql.js",
@@ -43,7 +51,7 @@
     },
     {
       "path": ".typescript-build/src/credentials.js",
-      "sha256": "241b541b1664bb3a5f47d3b75442d4b219a8bac61a38096e684512c301d4a425"
+      "sha256": "c1a63bcc1fc6cda0f11699d75014025143799bc72898e58566a1e6fb1d7c5d11"
     },
     {
       "path": ".typescript-build/src/cursor.js",
@@ -55,7 +63,7 @@
     },
     {
       "path": ".typescript-build/src/executable.js",
-      "sha256": "f09956740a152c3ac4049c240a17ed2109d728022c4d47c91cbf49a3d447cd96"
+      "sha256": "7373a3de7923480c89692439670a2fbe5a46bfd481765b9407b1bf2b3859b879"
     },
     {
       "path": ".typescript-build/src/exposure.js",
@@ -63,7 +71,7 @@
     },
     {
       "path": ".typescript-build/src/help.json",
-      "sha256": "b7cf0b2708fbf291c0880c027ea820cb4be14efe21ea132079eed5c3e4008854"
+      "sha256": "01fb9fb89fa5a16d0229861f4c951e77a74e83e989fe1b242249bb516cc59946"
     },
     {
       "path": ".typescript-build/src/hook.js",
@@ -75,11 +83,11 @@
     },
     {
       "path": ".typescript-build/src/identity-traffic.js",
-      "sha256": "6ccb1f0c16cdb152284b9f80e99cea79710730495308b049b052b31b542daa6e"
+      "sha256": "65e9537c7efc780122c98e80f68e1cbc9fb72090c0d9a70df1d24c5436dd364c"
     },
     {
       "path": ".typescript-build/src/identity.js",
-      "sha256": "7d303455bafe47b4c91d615a32708d477534ea52b484eff2af809eaae27ae6f1"
+      "sha256": "1e9f954a95c52a63985a9fd5ff02da382a999b143c84052277f7d1f5540fc73d"
     },
     {
       "path": ".typescript-build/src/inspection-commands.json",
@@ -95,7 +103,7 @@
     },
     {
       "path": ".typescript-build/src/investigation.js",
-      "sha256": "d804ac8744e722765296d6f766edeeb042f07c28afe24c6fde12bf9631d4263d"
+      "sha256": "d93a7fa9b03855f86677d6e25c46872d6917929735be804f18a77e3ac286abe2"
     },
     {
       "path": ".typescript-build/src/malquery.js",
@@ -103,7 +111,7 @@
     },
     {
       "path": ".typescript-build/src/metadata.js",
-      "sha256": "e57b67ec9dc4ca009ed5c844b3c55d978b46886be275340864e68cc31b793cd1"
+      "sha256": "58c3c6b014ea24cc3bfdd2abf1931a97f91bbc64eb85a5384e6a322d77821c4d"
     },
     {
       "path": ".typescript-build/src/origin.js",
@@ -111,15 +119,15 @@
     },
     {
       "path": ".typescript-build/src/parser.js",
-      "sha256": "111ca5c9f53bcfac677a3728109a4c5275a7516272ce859455333e312274034f"
+      "sha256": "2fad05a147388ac88076472fbea867d0ed172bc865a2923f31ededa0d4188d68"
     },
     {
       "path": ".typescript-build/src/raw.js",
-      "sha256": "b7b744f7b1365268d8dbf0a9ab36b2b9d7fb50baa7b20aa8e27c476f060ab6e0"
+      "sha256": "4785b2eb1577eccd3920df4106aecfa7e16cabef1a852c552ac1f28fa79ab6ed"
     },
     {
       "path": ".typescript-build/src/render.js",
-      "sha256": "129cde505e59bac4a5c152fec092d1a2e49d2ecff9a8125da056c08e7b9cad1c"
+      "sha256": "c788521c44d129bd3f0446e25635a061bd996824a533096ac0704042e4ab5d1e"
     },
     {
       "path": ".typescript-build/src/response.js",
@@ -131,11 +139,11 @@
     },
     {
       "path": ".typescript-build/src/rtr-policy.js",
-      "sha256": "8b25d7ab89428361727b59faf7478365dd4abe1c555c1c96b00562214db1474a"
+      "sha256": "fabba8daa215e0a53591748f4b492e12a8dee7ec68cc8a1500fabb0e485818b8"
     },
     {
       "path": ".typescript-build/src/rtr.js",
-      "sha256": "716abe6d2d49441e14d94bd3a123e110e44118745b480250bd93d7f5c651b84f"
+      "sha256": "f0628db649bff03a6e60a11ffb1bd2f6c802ed44aacf97c541492901094ba325"
     },
     {
       "path": ".typescript-build/src/search-commands.json",
@@ -143,7 +151,7 @@
     },
     {
       "path": ".typescript-build/src/search-help.json",
-      "sha256": "87509f9a1e4451c921170a128a8224f897c259b9ed5606d1d7573a7ec8a2b854"
+      "sha256": "75e147df951f3cb29470087d8fbf30a2665dffa6fca0b6396a0a3c5dc7f0f160"
     },
     {
       "path": ".typescript-build/src/search.js",
@@ -151,7 +159,7 @@
     },
     {
       "path": ".typescript-build/src/setup.js",
-      "sha256": "5cb93906b101e3c633f736b6d18fe7de8b5a562b61a412d44053e2a68fe0e7e9"
+      "sha256": "aa063c7e7c514157e829b4a669149456a3de5e7ef11e531df42d2c6974308be4"
     },
     {
       "path": ".typescript-build/src/skill.js",
@@ -159,7 +167,7 @@
     },
     {
       "path": ".typescript-build/src/transport/descriptors.json",
-      "sha256": "fe938e3fc3051a1a9761b44d924938b048668898ce9b697399bf8632176fb98a"
+      "sha256": "fa1e538b900791fccbc7df5f97a7a0c347b9f29c18bd24ef08f0a1e2aaaf58e7"
     },
     {
       "path": ".typescript-build/src/transport/dns-worker.js",
@@ -171,11 +179,11 @@
     },
     {
       "path": ".typescript-build/src/transport/https.js",
-      "sha256": "fa0437e61f2a207a195ff5c9d2a8bc663559af2fbdc60d4f4f20d4950eb96b7c"
+      "sha256": "754b523edb055c2e5badb4e2b196c256811bfc78caf11120c0ee91c7f91a88d3"
     },
     {
       "path": ".typescript-build/src/transport/operations.js",
-      "sha256": "b27de26d76a21374da852e6db46ebe4fb177c37346fef690a4e66a2210c20ee7"
+      "sha256": "1f6f0537aa857a5a91fe505b4bfedcfc8dfd2b65a24e3b300084fc0f03538f54"
     },
     {
       "path": ".typescript-build/src/transport/policy-rule.js",
@@ -199,11 +207,11 @@
     },
     {
       "path": ".typescript-build/src/version.js",
-      "sha256": "4cea48a8ae19fd9dd378065f1a82bcd0617d0dbd4c0d589205a0036beade6794"
+      "sha256": "c394f7c9f218c41319a7824c1c80a0847c5de68d3a937ef508a844389b9f6c3a"
     },
     {
       "path": ".typescript-build/src/windows-acl.js",
-      "sha256": "3bd31832901ce28f5d6cba8dbe1e22853fdc38bbef3b00b9eb262396f1ac2d58"
+      "sha256": "e575db744d9ca3c9386b989b7401c71f461810f653a67c752716070801c92638"
     },
     {
       "path": "native/prebuilds/linux-x64.node",
@@ -231,7 +239,7 @@
     },
     {
       "path": "skills/falcon-axi/references/agent-guide.md",
-      "sha256": "fae9ac802113a9a7627093dfb50774c85c0815c57994c4fa4798b4b8c3385467"
+      "sha256": "2b75bfb87f200cfd21a2b332f838314403ed46355588bd5b08cee452a94643da"
     },
     {
       "path": "skills/falcon-axi/references/application-list.md",
@@ -387,7 +395,7 @@
     },
     {
       "path": "skills/falcon-axi/references/identity-graphql.md",
-      "sha256": "280fdd587939ac39eaa0afd7f20ad63cd1c2ad02fed58cb71005b208bd749eed"
+      "sha256": "a3f1a2ed529888f077f07e686ba0ec5c438433e213973d3d0e9c1f04303c088e"
     },
     {
       "path": "skills/falcon-axi/references/identity-list.md",
@@ -395,11 +403,11 @@
     },
     {
       "path": "skills/falcon-axi/references/identity-rule-create.md",
-      "sha256": "2a5b585c1af85403d35311bb01e14fb47fc98849cb3bd5432659622a5ded377c"
+      "sha256": "e95be0167354faadb338fa51cf24a1633ddac0ccd0fb90bfb331c4740d193e1c"
     },
     {
       "path": "skills/falcon-axi/references/identity-rule-delete.md",
-      "sha256": "78ceddaf85c4ae8c368c4c3a73e5fbc2ded99a2d8bff7826e6843845010016bf"
+      "sha256": "a89dddd01d9ffceb530af27a423b4feb6c053dfa51b3e9b0fd5d25fb916b8e6b"
     },
     {
       "path": "skills/falcon-axi/references/identity-rule-list.md",
@@ -431,7 +439,7 @@
     },
     {
       "path": "skills/falcon-axi/references/identity-traffic-exclusion-remove.md",
-      "sha256": "db2816c928bbc82ad1e044e8803b896aa08cae0c52cfabc8f861f3096ca9f1a0"
+      "sha256": "fb00be100a06632e41cda1c01e39d9588ddb7268315c485411b03cee3a5291f7"
     },
     {
       "path": "skills/falcon-axi/references/image-list.md",
@@ -547,7 +555,7 @@
     },
     {
       "path": "skills/falcon-axi/references/raw-write.md",
-      "sha256": "c57922cbc63d618fc396bc1d2937b501134bcaa9a5ba58bcccee173a0b4bab40"
+      "sha256": "0f58d289a9233735cd4629145ba891c9dd9fb7ca8e77d961f4d01cc1599bc5b3"
     },
     {
       "path": "skills/falcon-axi/references/recon-notification-list.md",
@@ -587,7 +595,7 @@
     },
     {
       "path": "skills/falcon-axi/references/rtr-run.md",
-      "sha256": "ff9bda944fa139b8b8b3f857b2c420dbe35b12eafe293d04522230d231c49acc"
+      "sha256": "0db5435bdaa58807ab5b1fc4463d8b8beca4b7d98f70850035f80ed36c2ee010"
     },
     {
       "path": "skills/falcon-axi/references/rtr-session-list.md",
@@ -655,7 +663,7 @@
     },
     {
       "path": "skills/falcon-axi/SKILL.md",
-      "sha256": "8b4b67042f60ae531893fdafb375910f68cf6463a061824084daca0f59100b80"
+      "sha256": "9055fb9bca8fa2532369f810090746624c62174dc89b0f6c9b01c15c0a8a5b1a"
     }
   ],
   "credentialSchema": {
@@ -670,13 +678,9 @@
       "rtr": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "enabled"
-        ],
         "properties": {
           "enabled": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           },
           "commands": {
             "type": "array",
@@ -696,7 +700,39 @@
                 "netstat",
                 "ps",
                 "reg query",
-                "users"
+                "users",
+                "eventlog backup",
+                "eventlog export",
+                "cp",
+                "encrypt",
+                "get",
+                "kill",
+                "map",
+                "memdump",
+                "mkdir",
+                "mv",
+                "reg delete",
+                "reg load",
+                "reg set",
+                "reg unload",
+                "restart",
+                "rm",
+                "runscript",
+                "shutdown",
+                "tar",
+                "umount",
+                "unmap",
+                "update history",
+                "update install",
+                "update list",
+                "update query",
+                "xmemdump",
+                "zip",
+                "cswindiag",
+                "falconscript",
+                "put",
+                "put-and-run",
+                "run"
               ]
             }
           }
@@ -705,10 +741,6 @@
       "writes": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
         "properties": {
           "allowWrites": {
             "type": "boolean"
@@ -721,6 +753,9 @@
             }
           }
         }
+      },
+      "showSecrets": {
+        "type": "boolean"
       },
       "region": {
         "type": "string",
@@ -770,10 +805,10 @@
       }
     }
   },
-  "skillSha256": "8b4b67042f60ae531893fdafb375910f68cf6463a061824084daca0f59100b80",
+  "skillSha256": "9055fb9bca8fa2532369f810090746624c62174dc89b0f6c9b01c15c0a8a5b1a",
   "parser": {
     "path": ".typescript-build/src/parser.js",
-    "sha256": "111ca5c9f53bcfac677a3728109a4c5275a7516272ce859455333e312274034f",
+    "sha256": "2fad05a147388ac88076472fbea867d0ed172bc865a2923f31ededa0d4188d68",
     "aliases": {},
     "shortFlags": {},
     "repeats": "last value wins",

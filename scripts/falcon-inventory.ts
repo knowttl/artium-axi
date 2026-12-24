@@ -19,6 +19,18 @@ const inputFileFlags = ['body-file', 'query-file']
 const blockedCommands = ['setup', 'config', 'profile', 'credentials', 'credential', 'export', 'auth login', 'auth logout']
 const admitted = native.commands.filter(entry => !blockedCommands.includes(entry.command)
   && !blockedCommands.includes(entry.command.split(' ')[0]))
+// The published labels must agree with the reviewed classes. Two commands are labelled dynamic: a graphql call is classified from its document,
+// and in Artium rtr run stays a write that needs its selected operation, whichever RTR command it names.
+const dynamic: Record<string, 'read' | 'write'> = { 'identity graphql': 'read', 'rtr run': 'write' }
+const labelList = (JSON.parse(read('command-effects.json')) as { commands: { command: string, effect: 'read' | 'write' | 'local' | 'dynamic' }[] }).commands
+const labels = new Map(labelList.map(entry => [entry.command, entry.effect]))
+if (labelList.length !== labels.size || labels.size !== native.commands.length || native.commands.some(entry => !labels.has(entry.command)))
+  throw new Error('falcon-axi command-effects.json does not label every command exactly once')
+for (const [command, label] of labels) {
+  const effect = writeCommands.includes(command) ? 'write' : 'read'
+  if ((label === 'dynamic') !== Object.hasOwn(dynamic, command) || effect !== (label === 'dynamic' ? dynamic[command] : label === 'write' ? 'write' : 'read'))
+    throw new Error(`falcon-axi ${command} is labelled ${label}; review its read or write class before re-pinning`)
+}
 const globalFlags = Object.fromEntries(native.globalFlags.map(name => [name,
   ['help', 'allow-unknown-origin', 'no-member-cid'].includes(name) ? 'boolean' : 'value']))
 const commands = [{ command: 'home', flags: globalFlags, effect: 'read', positional: null },
@@ -28,7 +40,7 @@ function files(path: string): string[] {
   return readdirSync(new URL(path, base), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap(entry => entry.isDirectory()
     ? files(`${path}/${entry.name}`) : [`${path}/${entry.name}`])
 }
-const sources = ['package.json', 'artium-invocations.json', ...files('.typescript-build'), ...files('native/prebuilds'),
+const sources = ['package.json', 'artium-invocations.json', 'command-effects.json', ...files('.typescript-build'), ...files('native/prebuilds'),
   ...files('skills/falcon-axi')].map(path => ({ path, sha256: createHash('sha256').update(readFileSync(new URL(path, base))).digest('hex') }))
 const data = { generatedBy: 'scripts/falcon-inventory.ts', tool: 'falcon-axi', package: pkg.name, ...pins[pkg.name], sources,
   credentialSchema: JSON.parse(read('.typescript-build/src/axi-credential.schema.json')) as Record<string, unknown>,

@@ -58,12 +58,25 @@ test('raw get/write passthrough, revision binding, retired flags, and file/stdin
   expect(get).toMatchObject({ effect: 'read', environment: { FALCON_AXI_READ_ONLY: 'true', FALCON_AXI_CREDENTIAL_REVISION: 'synthetic:7' } })
   const write = await rawAdapter().prepare(['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', '--body-file', '-'], { ...synthetic, revision: 7 }, { stdin: '{}' })
   expect(write).toMatchObject({ effect: 'write', environment: { FALCON_AXI_READ_ONLY: 'false', FALCON_AXI_CREDENTIAL_REVISION: 'synthetic:7' } })
-  expect(nativeWrites(write)).toBeUndefined()
+  expect(nativeWrites(write)).toEqual({ allowWrites: false, operations: [] })
   await expect(rawAdapter().prepare(['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', '--execute'], synthetic)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   for (const [args, input] of [
     [['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', '--body-file', '/tmp/body.json'], {}],
     [['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1'], { stdin: '{}' }],
   ] as const) await expect(rawAdapter().prepare([...args], synthetic, input)).rejects.toMatchObject({ code: 'UNSUPPORTED_INPUT' })
+})
+
+test('every call hands the tool its write and RTR settings, with the read commands when no RTR list is saved', async () => {
+  const reads = ['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid', 'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users']
+  for (const [saved, handed] of [
+    [undefined, { enabled: false, commands: reads }], [{ enabled: false }, { enabled: false, commands: reads }], [{ enabled: true }, { enabled: true, commands: reads }],
+    [{ enabled: true, commands: ['ps'] }, { enabled: true, commands: ['ps'] }], [{ enabled: true, commands: [] }, { enabled: true, commands: [] }],
+  ] as const) {
+    const adapter = createFalconAdapter({ getCredential: async () => ({ ...rawCredential, ...saved ? { rtr: saved } : {} }) }, join(directory, 'writes.log'))
+    const profile = JSON.parse((await adapter.prepare(['detection', 'list'], synthetic)).files![0].content as string).profiles.artium
+    expect(profile).toMatchObject({ writes: { allowWrites: false, operations: [] }, rtr: handed })
+    expect(profile).not.toHaveProperty('showSecrets')
+  }
 })
 
 test('identity rule writes require exact grants and identity graphql classifies queries vs mutations/uploads', async () => {

@@ -1,16 +1,21 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { vi } from 'vitest'
 import { rewriteSuggestions } from '../../src/cli/rewrite.js'
 import type { Adapter, PreparedCall } from '../../src/server/adapters/types.js'
 import { Audit } from '../../src/server/audit/audit.js'
+import { createDelegation } from '../../src/server/auth/delegations.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { ProtectedResults, type ResultScope } from '../../src/server/protected-results.js'
 import { runTool } from '../../src/server/runner/run.js'
 import { Runner } from '../../src/server/runner/runner.js'
+import { toolPaths } from '../../src/server/config.js'
 import type { ToolName } from '../../src/server/store/credential-store.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
@@ -26,12 +31,15 @@ import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
 export type VendorRequest = { method: string, path: string, body: string }
 export type Vendor = (request: VendorRequest, response: ServerResponse) => void
-export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean }
-export type Step = { args: string[] | ((previousStdout: string[]) => string[]), artifact?: { operation: string, selector: string } }
+export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean, rawApi?: 'off' | 'read' | 'read-writes', rawRoutes?: { get: string[], write: string[] }, roleRawApi?: boolean,
+  /** Runs the steps with a delegated token of this scope in place of the full session. */
+  delegated?: { scope: Record<string, unknown>, readOnly: boolean } }
+export type Step = { args: string[] | ((previousStdout: string[]) => string[]), files?: Record<string, string>, artifact?: { operation: string, selector: string } }
 export type ParityCase = { name: string, access: Access, steps: Step[] }
 /** `handed` holds, per tool process, the tool's environment variables and the settings files Artium wrote for the call. */
 export type Handover = { environment: Record<string, string>, files: Record<string, unknown> }
-export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[], handed: Handover[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
+/** `results` holds the protected results the call stored for the caller to collect, when it stored any, and `journal` the tool's write journals of the call when the harness observes them. */
+export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[], handed: Handover[], results?: string[], journal?: string[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
 export type Recording = { tool: string, version: string, credentialSchema: Record<string, unknown>, cases: Record<string, Observation[]> }
 
 const fixedEnvironment = (tool: ToolName) => `ARTIUM_TEST_${tool.replace(/-axi$/, '').toUpperCase()}_ORIGIN`
@@ -51,9 +59,9 @@ export function earlierRecording(tool: ToolName): { recording: Recording, versio
 }
 
 /** Writes the observations of the package under ARTIUM_PARITY_RECORD_PACKAGE, and reports whether it did. */
-export function record(tool: ToolName, observed: Record<string, Observation[]>): boolean {
+export function record(tool: ToolName, observed: Record<string, Observation[]>, schema = 'axi-credential.schema.json'): boolean {
   if (!recordingRequested()) return false
-  writeFileSync(recordingPath(tool), JSON.stringify({ tool, version: packageFile(tool, 'package.json').version, credentialSchema: packageFile(tool, 'axi-credential.schema.json'), cases: observed }, null, 2) + '\n')
+  writeFileSync(recordingPath(tool), JSON.stringify({ tool, version: packageFile(tool, 'package.json').version, credentialSchema: packageFile(tool, schema), cases: observed }, null, 2) + '\n')
   return true
 }
 
@@ -61,14 +69,17 @@ export function record(tool: ToolName, observed: Record<string, Observation[]>):
 function stable(text: string, directory: string): string {
   return text.replaceAll(directory, '<dir>').replace(/artium-call-\w+/g, 'artium-call-<id>').replace(/\brun-[A-Za-z0-9]{6}\b/g, 'run-<id>')
     .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\b/g, '<time>')
-    .replace(/\b(?!11111111-1111-4111-8111-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<uuid>')
+    .replace(/\b1[789]\d{11}\b/g, '<milliseconds>')
+    .replace(/\b(?!11111111-1111-4111-8111-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<uuid>').replace(/<uuid>:\d+/g, '<uuid>:<revision>')
     .replace(/\b[0-9a-f]{16,}\b/g, '<hex>')
     .replace(/\b[A-Za-z0-9_-]{43}\b/g, '<digest>')
 }
 
 export async function parityHarness(options: {
   tool: ToolName, adapter: (source: EmbeddedSecretSource, writeLog: string) => Adapter<unknown>, credential: Record<string, unknown>,
-  bin: string, transport: string, vendor: Vendor,
+  bin: string, transport: string, vendor: Vendor, configEnvironment?: string,
+  /** Module files to put next to the started script, for a tool whose module Artium loads from there. The preloads then run inside a script of their own. */
+  beside?: Record<string, string>, journal?: boolean,
 }) {
   const directory = mkdtempSync(join(tmpdir(), 'artium-pin-parity-'))
   createTestCertificates(directory, ['localhost'])
@@ -96,15 +107,40 @@ export async function parityHarness(options: {
   const token = issueTestAccessToken(db, 'synthetic-development-user')
   const adapter = options.adapter(source, join(directory, 'writes.log'))
   const executable = join(packageRoot(options.tool), options.bin)
-  const handoverLog = join(directory, 'handover.jsonl')
-  const relocate = (call: PreparedCall): PreparedCall => ({ ...call, executable: process.execPath,
-    args: ['--import', join(process.cwd(), 'test/pin-parity/handover.mjs'), '--import', join(process.cwd(), options.transport), executable, ...call.args],
-    environment: { ...call.environment, [fixedEnvironment(options.tool)]: origin, ARTIUM_PARITY_HANDOVER: handoverLog, ARTIUM_PARITY_PREFIX: `${options.tool.toUpperCase().replaceAll('-', '_')}_` } })
+  const handoverLog = join(directory, 'handover.jsonl'), journals = join(directory, 'writes.log.runs')
+  // An adapter that starts the tool with Node itself already names the tool's script in its arguments, so only the preloads go in front.
+  const ownScript = toolPaths[options.tool as keyof typeof toolPaths]
+  const launcher = join(directory, 'launcher', 'launcher.mjs')
+  if (options.beside) {
+    mkdirSync(join(directory, 'launcher'))
+    for (const [name, content] of Object.entries(options.beside)) writeFileSync(join(directory, 'launcher', name), content)
+    writeFileSync(launcher, `${['test/pin-parity/handover.mjs', options.transport].map(p => `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), p)).href)})`).join('\n')}
+process.argv[1] = ${JSON.stringify(executable)}
+await import(${JSON.stringify(pathToFileURL(executable).href)})
+`)
+  }
+  const relocate = (call: PreparedCall): PreparedCall => {
+    const node = call.executable === process.execPath, script = node ? call.args.map(a => a === ownScript ? executable : a) : [executable, ...call.args]
+    const started = options.beside ? { args: script.map(a => a === executable ? launcher : a), fileArguments: call.fileArguments } : undefined
+    return { ...call, executable: process.execPath,
+    args: ['--import', join(process.cwd(), 'test/pin-parity/handover.mjs'), '--import', join(process.cwd(), options.transport), ...script], fileArguments: call.fileArguments?.map(i => i + (node ? 4 : 5)), ...started,
+    environment: { ...call.environment, [fixedEnvironment(options.tool)]: origin, ARTIUM_PARITY_HANDOVER: handoverLog, ARTIUM_PARITY_PREFIX: `${options.tool.toUpperCase().replaceAll('-', '_')}_`,
+      ...options.configEnvironment ? { ARTIUM_PARITY_CONFIG_ENVIRONMENT: options.configEnvironment } : {} } }
+  }
   const basePrepare = adapter.prepare.bind(adapter)
   vi.spyOn(adapter, 'prepare').mockImplementation(async (...args) => relocate(await basePrepare(...args)))
   let sequence = 0
+  const committed: string[] = []
+  class RecordingResults extends ProtectedResults {
+    override reserve(scope: ResultScope) {
+      const reservation = super.reserve(scope)
+      return { ...reservation, commit: (bytes: Buffer) => { committed.push(bytes.toString('utf8')); return reservation.commit(bytes) } }
+    }
+  }
+  const protectedResults = new RecordingResults()
 
   let storedCredential = JSON.stringify(options.credential)
+  let caller = token
   const configure = (access: Access) => {
     const credential = JSON.stringify({ ...options.credential, ...access.credential })
     if (credential !== storedCredential) {
@@ -114,6 +150,15 @@ export async function parityHarness(options: {
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(access.settings), options.tool)
     db.prepare('UPDATE role_tools SET writes = ? WHERE tool = ?').run(access.roleWrites === false ? 0 : 1, options.tool)
     db.prepare('UPDATE credentials SET read_only = ? WHERE tool = ?').run(access.readOnlyCredential ? 1 : 0, options.tool)
+    const raw = access.rawApi ?? 'off'
+    db.prepare('UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(raw, raw === 'off' ? null : JSON.stringify(access.rawRoutes ?? { get: [], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] }), options.tool)
+    db.prepare('UPDATE role_tools SET raw_api = ? WHERE tool = ?').run(raw !== 'off' && access.roleRawApi !== false ? 1 : 0, options.tool)
+    caller = token
+    if (access.delegated) {
+      db.exec('UPDATE delegation_settings SET minting_enabled = 1')
+      const delegation = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic parity', scope: access.delegated.scope as never, readOnly: access.delegated.readOnly, reusable: false, expiresAt: Date.now() + 600_000 }, [adapter])
+      caller = exchangeDelegation(db, delegation.token).accessToken
+    }
   }
   const reference = () => {
     const row = db.prepare('SELECT id, revision FROM credentials WHERE tool = ?').get(options.tool) as { id: string, revision: number }
@@ -127,15 +172,21 @@ export async function parityHarness(options: {
   }
   const step = async (s: Step, previousStdout: string[]): Promise<[Observation, string]> => {
     requests.length = 0
+    committed.length = 0
+    protectedResults.clear()
     rmSync(handoverLog, { force: true })
+    if (options.journal) rmSync(journals, { recursive: true, force: true })
     const args = typeof s.args === 'function' ? s.args(previousStdout) : s.args
     const sent = () => requests.map(r => ({ ...r, body: stable(r.body, directory) }))
     const handed = () => existsSync(handoverLog) ? readFileSync(handoverLog, 'utf8').trim().split('\n').map(line => JSON.parse(stable(line, directory)) as Handover) : []
+    const journaled = () => options.journal && existsSync(journals) ? readdirSync(journals).flatMap(run => existsSync(join(journals, run, 'writes.log')) ? [stable(readFileSync(join(journals, run, 'writes.log'), 'utf8'), directory)] : []) : []
     try {
       const result = s.artifact ? await artifact(args, s.artifact)
-        : await runTool(db, audit, runner, token, { args }, adapter, resolver, { requestId: `synthetic-parity-${sequence++}`, clientAddress: '192.0.2.1' })
+        : await runTool(db, audit, runner, caller, { args, ...s.files ? { files: Object.entries(s.files).map(([name, content]) => ({ name, contentBase64: Buffer.from(content).toString('base64') })) } : {} }, adapter, resolver, { requestId: `synthetic-parity-${sequence++}`, clientAddress: '192.0.2.1', protectedResults })
       const stdout = rewriteSuggestions(result.stdout, options.tool)
-      return [{ outcome: 'ran', exitCode: result.exitCode, stdout: stable(stdout, directory), stderr: stable(rewriteSuggestions(result.stderr, options.tool), directory), requests: sent(), handed: handed() }, stdout]
+      return [{ outcome: 'ran', exitCode: result.exitCode, stdout: stable(stdout, directory), stderr: stable(rewriteSuggestions(result.stderr, options.tool), directory), requests: sent(), handed: handed(),
+        ...journaled().length ? { journal: journaled() } : {},
+        ...committed.length ? { results: committed.map(text => stable(text, directory)) } : {} }, stdout]
     } catch (error) {
       return [{ outcome: 'refused', code: (error as { code?: string }).code ?? String(error), requests: sent() }, '']
     }
