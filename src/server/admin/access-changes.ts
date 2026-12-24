@@ -160,7 +160,7 @@ function operationEffects(db: Database.Database, measures: readonly (readonly [T
   return measures.flatMap(([tool, compare]): OperationEffect[] => {
     const preview = compare(); if (!preview) return []
     const { lists: { opens, closes, depends }, settingChanges, rawApi } = preview
-    if (preview.unavailable) return [{ tool, opened: [], closed: [], depends: [], settingChanges: [], notes: {}, unavailable: preview.unavailable, holders: [] }]
+    if (preview.unavailable) return [{ tool, opened: [], closed: [], depends: [], settingChanges: [], notes: {}, unavailable: preview.unavailable, ...(rawApi ? { rawApi } : {}), holders: [] }]
     if (!preview.changes) return []
     const changed = [...opens, ...closes, ...depends, ...settingChanges], levels = (['read', 'write'] as const).filter(l => changed.some(e => e.effect === l))
     const names = (list: readonly PreviewEntry[]) => list.map(e => e.command)

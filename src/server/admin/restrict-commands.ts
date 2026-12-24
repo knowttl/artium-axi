@@ -5,7 +5,7 @@ import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
 import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
-import { shodanOperationsAllowed, toolReadOnly, type ShodanOperations } from '../policy/policy.js'
+import { shodanOperationsAllowed, toolReadOnly, toolWriteCatalogues, type ShodanOperations } from '../policy/policy.js'
 import { prepareLimitRefusal, toolLimits } from '../policy/tool-limits.js'
 import { commandSettings, keepsStoredSettings, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -27,13 +27,15 @@ export interface SettingNote { label: string; value: string }
 export type SettingsFor = (commands: readonly string[]) => ToolSettings
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
-type ManifestRow = { command: string; operation?: string }
+type ManifestRow = { command: string; operation?: string; effect?: string }
 const manifestRows = (tool: ToolName) => sections.flatMap(s => ((toolManifests[tool] as Partial<Record<typeof sections[number], readonly ManifestRow[]>>)[s] ?? []).map(r => ({ ...r, stream: s === 'streamCommands' })))
 // A Shodan stream with an operation code is started through a stream session, so it is offered as its operations below, not as a command.
 const shodanOperationCode = /^OP-\d{3}$/
+// A blocked command never runs as a tool call. Some are offered as authenticated transfers instead, but only on tools with a write catalogue.
+const neverRuns = (tool: ToolName, r: ManifestRow) => r.effect === 'blocked' && !toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]
 /** Every command the tool offers through Artium, by name, and for Shodan every operation its sessions, scans, writes and exports offer. */
 export function offeredCommands(tool: ToolName): string[] {
-  const rows = manifestRows(tool).filter(r => !(tool === 'shodan-axi' && r.stream && shodanOperationCode.test(r.operation ?? '')))
+  const rows = manifestRows(tool).filter(r => !neverRuns(tool, r) && !(tool === 'shodan-axi' && r.stream && shodanOperationCode.test(r.operation ?? '')))
   return [...new Set([...rows.map(r => r.command || 'home'), ...shodanEntries(tool).map(e => e.command)])]
 }
 // Some tools list their dashboard as the bare tool name, which a run also calls home.

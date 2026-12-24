@@ -4,7 +4,7 @@ import type { Adapter } from '../adapters/types.js'
 import { namedWriteAllowed, namedWritesAllowed, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, toolWriteCatalogues } from '../policy/policy.js'
 import { rawApiEveryRouteCovered, rawApiRouteCovered, type RawApiRoutes } from '../policy/raw-api.js'
 import { checkOperationLimit } from '../policy/tool-limits.js'
-import { commandSettings, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
+import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
 import { canonical, type OperationMeasure } from './access-changes.js'
@@ -52,8 +52,8 @@ function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool:
     const step = own === 'allowed' && (off || limited && tool === 'awx-axi' && stepOf(() => awxCommandLimits(d.command, settings)) === 'refused') ? 'refused' : own
     return { ...d, off, ...(step ? { step } : {}), ...(note ? { note } : {}), settings: otherLimits(tool, settings) }
   })
-  // A Check Point event action is in no catalogue, so the ones the allow-list names count too.
-  const operations = new Map([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...allowedEventActions(tool, settingsFor([]))].map(o => [o, namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, o, settingsFor([o]))]))
+  // A Check Point event action is in no catalogue, so the ones the allow-list names count too. An operation that a protected command runs keeps the stored settings, as that command does.
+  const operations = new Map([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...allowedEventActions(tool, settingsFor([]))].map(o => [o, namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, o, settingsFor(protectedCommandsRunning(tool, o)))]))
   return { commands, operations }
 }
 
@@ -105,7 +105,7 @@ export const rawApiRoutesMeasure = (adapterOf: AdapterOf): OperationMeasure => (
   return () => {
     const after = read()
     if (canonical(after) === canonical(before)) return undefined
-    if (!adapter) return comparePreview(undefined, undefined)
+    if (!adapter) return { ...comparePreview(undefined, undefined), rawApi: true }
     const answers = ({ mode, routes }: { mode: string; routes: RawApiRoutes }) => (['get', 'write'] as const).flatMap(list => {
       const effect = list === 'get' ? 'read' as const : 'write' as const, on = rawApiModeAllows(adapter, mode, effect), unlimited = !routes[list].length && unlisted[list]
       const answer = (command: string, allowed: boolean): CommandDecision => ({ command, effect, answer: on && allowed ? 'allowed' : 'refused', open: false, kept: false, settings: '' })

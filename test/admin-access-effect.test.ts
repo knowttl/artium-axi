@@ -139,6 +139,17 @@ describe('Raw API routes', () => {
     expect((await preview('PUT', routesUrl, routes([devices], everyWrite.slice(0, 3)))).operations).toMatchObject([{ opened: [], closed: ['DELETE **', 'any other write route'] }])
   })
 
+  test('where an empty write list means no raw write, clearing the four method patterns closes them and opens no unmatched call', () => {
+    const { openPassthroughs: _open, ...closed } = adapters.find(a => a.name === 'falcon-axi')!
+    const run = (path: string) => { try { checkRawApiPolicy(db, 'wes', closed, ['raw', 'write', '--method', 'POST', '--path', path]); return 'allowed' } catch (e) { return (e as ArtiumError).code } }
+    const clear = () => { stored('read-writes', [devices]); return [run('/devices/a'), run('/devices/a:b')] }
+    stored('read-writes', [devices], everyWrite); expect([run('/devices/a'), run('/devices/a:b')]).toEqual(['allowed', 'RAW_API_DENIED'])
+    let after: string[] = []
+    const { operations } = previewAccessChange(db, { kind: 'raw-api-routes', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => closed) }, {}, () => { after = clear() })
+    expect(after).toEqual(['RAW_API_DENIED', 'RAW_API_DENIED'])
+    expect(operations).toMatchObject([{ opened: [], closed: ['DELETE **', 'PATCH **', 'POST **', 'PUT **', 'any other write route'] }])
+  })
+
   test('the same edit in another order has the same fingerprint', async () => {
     stored('read', [devices]); const other = 'hosts/queries/hosts/v1'
     const first = await preview('PUT', routesUrl, routes([devices, alerts, other])), second = await preview('PUT', routesUrl, routes([other, alerts, devices]))
@@ -146,8 +157,10 @@ describe('Raw API routes', () => {
   })
 
   test('a tool that is not installed cannot be asked, and says so only when the routes change', () => {
-    const change = (next: string[]) => { stored('read', [devices]); return previewAccessChange(db, { kind: 'raw-api-routes', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => undefined) }, {}, () => stored('read', next)).operations }
-    expect(change([devices, alerts])).toMatchObject([{ opened: [], closed: [], unavailable: expect.stringContaining('not installed') }]); expect(change([devices])).toEqual([])
+    const change = (next: string[]) => { stored('read', [devices]); return previewAccessChange(db, { kind: 'raw-api-routes', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => undefined) }, {}, () => stored('read', next)) }
+    const effect = change([devices, alerts])
+    expect(effect.operations).toMatchObject([{ opened: [], closed: [], unavailable: expect.stringContaining('not installed'), rawApi: true }]); expect(words(effect)).toContain('Raw API routes on CrowdStrike Falcon')
+    expect(change([devices]).operations).toEqual([])
   })
 
   test.each([
@@ -230,7 +243,7 @@ describe('named settings', () => {
   ])('%s is named', (_name, tool, before, after, expected) => { expect(edited(tool, before, after)).toMatchObject([expected]) })
 
   // A second switch opens nothing while the write switch or an empty allow-list refuses every change.
-  const off = { allowWrites: false, operations: [] }, deletes = /(?:^|[ -])delete$|^inventory host-bulk-create$/
+  const off = { allowWrites: false, operations: [] }
   test.each<[string, ToolName, object, object]>([
     ['Kubernetes token', 'kubernetes-axi', { allowWrites: false }, { acquireCredential: true }],
     ['Kubernetes bulk delete', 'kubernetes-axi', { allowWrites: false }, { collectionDelete: true }],
@@ -251,16 +264,71 @@ describe('named settings', () => {
     expect(effects.flatMap(e => e.holders.map(h => h.level))).not.toContain('write')
   })
 
-  test('the AWX delete switch opens exactly the deletes and bulk host creation that need no other switch', () => {
-    const [all] = edited('awx-axi', { allowWrites: true }, { allowWrites: true, allowDeletes: true, allowSecurityAdministration: true }), [effect] = edited('awx-axi', { allowWrites: true }, { allowWrites: true, allowDeletes: true })
-    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(effect!.opened).toContain('inventory delete')
-    expect(effect!.opened.filter(c => !deletes.test(c))).toEqual([]); expect(all!.opened).toEqual(expect.arrayContaining(effect!.opened)); expect(all!.opened.length).toBeGreaterThan(effect!.opened.length)
+  const awxDeletes = ['template delete', 'workflow node-delete', 'workflow delete', 'credential delete', 'project delete', 'inventory host-bulk-create', 'inventory host-bulk-delete', 'inventory group-delete', 'inventory source-delete', 'inventory delete', 'inventory host-delete', 'schedule delete', 'execution-environment delete', 'notification-template delete']
+  const awxSecurity = ['organization create', 'organization edit', 'organization delete', 'organization user-add', 'organization user-remove', 'organization admin-add', 'organization admin-remove', 'organization team-add', 'organization team-remove', 'user token-create', 'user token-revoke', 'user create', 'user edit', 'user delete', 'team user-add', 'team user-remove', 'team create', 'team edit', 'team delete', 'role grant', 'role revoke']
+  const awxLocal = ['auth login', 'auth logout', 'setup', 'config path', 'profile list', 'update']
+  const changesOn = { allowWrites: true }, deletesOn = { ...changesOn, allowDeletes: true }, securityOn = { ...deletesOn, allowSecurityAdministration: true }
+  const sorted = (list: readonly string[]) => [...list].sort()
+
+  test.each([
+    ['deletes, which leaves out the deletes that also need security administration', changesOn, deletesOn, awxDeletes],
+    ['security administration', deletesOn, securityOn, awxSecurity],
+    ['security administration while deletes are off, which leaves out its deletes', changesOn, { ...changesOn, allowSecurityAdministration: true }, awxSecurity.filter(c => !['organization delete', 'user delete', 'team delete'].includes(c))],
+  ])('with AWX changes on, turning on %s opens exactly the commands it unlocks', (_name, before, after, opened) => {
+    const [on] = edited('awx-axi', before, after), [off] = edited('awx-axi', after, before)
+    expect(on).toMatchObject({ closed: [], depends: [] }); expect(sorted(on!.opened)).toEqual(sorted(opened))
+    expect(off).toMatchObject({ opened: [], depends: [] }); expect(sorted(off!.closed)).toEqual(sorted(opened))
+  })
+
+  test('turning AWX changes and deletes on in one save opens both kinds, and nothing that needs security administration or that Artium never runs', () => {
+    const [both] = edited('awx-axi', {}, deletesOn)
+    expect(both).toMatchObject({ closed: [], depends: [] }); expect(both!.opened).toEqual(expect.arrayContaining(['job launch', 'inventory delete']))
+    for (const c of [...awxSecurity, ...awxLocal]) expect(both!.opened, c).not.toContain(c)
+  })
+
+  test('with Restrict commands off, the AWX security switch still opens the protected commands that keep their stored settings', () => {
+    db.exec("UPDATE tools SET restrict_commands = 0 WHERE name = 'awx-axi'")
+    const [effect] = edited('awx-axi', deletesOn, securityOn)
+    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(sorted(effect!.opened)).toEqual(['user create', 'user edit', 'user token-create'])
   })
 
   test('turning changes on leaves out the commands whose own switch is still off', () => {
-    const [awx] = edited('awx-axi', { allowWrites: false }, { allowWrites: true }), [kubernetes] = edited('kubernetes-axi', { allowWrites: false }, { allowWrites: true })
-    expect(awx!.opened).toContain('job launch'); expect(awx!.opened.filter(c => deletes.test(c) || c === 'user create')).toEqual([])
+    const [awx] = edited('awx-axi', { allowWrites: false }, changesOn), [kubernetes] = edited('kubernetes-axi', { allowWrites: false }, changesOn)
+    expect(awx!.opened).toContain('job launch'); for (const c of [...awxDeletes, ...awxSecurity]) expect(awx!.opened, c).not.toContain(c)
     expect(kubernetes!.opened).toContain('apply'); expect(kubernetes!.opened).not.toContain('create token')
+  })
+
+  test('turning Kubernetes changes and the token switch on in one save opens both, and bulk delete is reported once changes are on', () => {
+    const [both] = edited('kubernetes-axi', {}, { ...changesOn, acquireCredential: true }), [bulk] = edited('kubernetes-axi', changesOn, { ...changesOn, collectionDelete: true })
+    expect(both).toMatchObject({ closed: [], depends: [] }); expect(both!.opened).toEqual(expect.arrayContaining(['apply', 'create token']))
+    expect(bulk).toMatchObject({ opened: [], closed: [] }); expect(bulk!.depends).toContain('delete')
+  })
+
+  test('with changes on, adding the Microsoft Graph mail pack names the allowed mail change and the people who can make it', () => {
+    responders('mg-axi', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
+    const packs = (...enabledPacks: string[]) => ({ ...writes('mail.rule.create'), enabledPacks }), [effect] = edited('mg-axi', packs('entra'), packs('entra', 'mail'))
+    expect(effect).toMatchObject({ closed: [], depends: [], settingChanges: ['mail rule create'], holders: expect.arrayContaining(holders) })
+    expect(effect!.opened).toContain('mail message list'); expect(effect!.notes['mail rule create']).toBe('Needs the mail pack: off before, on after.')
+  })
+
+  // With Restrict commands off, an operation that a protected command runs still needs the allow-list, and one that only ordinary commands run does not.
+  test.each<[ToolName, string, string, string]>([
+    ['gitea-axi', 'updateRepoSecret', 'updateRepoSecret', 'activitypubPersonInbox'],
+    ['technitium-axi', 'OP-003', 'user create-token', 'OP-005'],
+    ['proxmox-axi', 'OP-PUT-58526f2846', 'set /access/password', 'OP-DELETE-5e826ea6b0'],
+    ['unifi-axi', 'createWifiBroadcast', 'wifi broadcast create', 'adoptDevice'],
+    ['beyondtrust-axi', 'scim.user.create', 'scim user create', 'admin-request.create'],
+    ['vectra-axi', 'qux.setting.kafka.set', 'setting kafka set', 'qux.account.assignment.create'],
+  ])('with Restrict commands off, taking the protected %s operation %s off the allow-list closes it and putting it back opens it', (tool, operation, shown, ordinary) => {
+    db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
+    db.exec("INSERT INTO roles (id, name) VALUES ('responders', 'Responders')"); person('ana', 'responders')
+    replaceRoleAccess(db, 'responders', { tools: { [tool]: { laterLevel: 'write', rawApi: false, instances: {} } }, sshHosts: {} }, null, 0)
+    const all = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]!, on = (operations: readonly string[]) => ({ allowWrites: true, operations })
+    const only = (operations: readonly string[]) => tool === 'proxmox-axi' ? { hostWrites: on(operations) } : tool === 'technitium-axi' ? { writes: on(all), hostWrites: on(operations) } : { writes: on(operations) }
+    const without = (o: string) => { expect(all).toContain(o); return only(all.filter(x => x !== o)) }, unchanged = { depends: [], settingChanges: [], holders }
+    expect(edited(tool, only(all), without(operation))).toMatchObject([{ opened: [], closed: [shown], ...unchanged }])
+    expect(edited(tool, without(operation), only(all))).toMatchObject([{ opened: [shown], closed: [], ...unchanged }])
+    expect(edited(tool, only(all), without(ordinary))).toEqual([]); expect(edited(tool, without(ordinary), only(all))).toEqual([])
   })
 
   test('the same Check Point event actions in another order change nothing, and an edit naming them in another order has the same effect', () => {
