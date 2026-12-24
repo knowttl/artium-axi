@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { useAdminBrowser } from './harness.mjs'
 
-const { browser } = useAdminBrowser('controls')
+const { browser } = useAdminBrowser('controls', 'controls')
 
 const helpers = `
   const settle = () => page.eval(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -24,6 +24,11 @@ const helpers = `
   // Keeps the page when a script navigates away, and records where it was going.
   const holdNavigation = () => page.eval(() => { window.__heldNavigation = null; navigation.addEventListener('navigate', e => { if (e.cancelable) { window.__heldNavigation = e.destination.url; e.preventDefault(); } }); });
   const unloadBlocked = () => page.eval(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
+  // An access change confirms only once its preview has loaded.
+  const confirmSave = async () => { await page.wait('#confirmation[open] [data-confirm-button]:enabled'); await page.click('#confirmation [data-confirm-button]'); };
+  // The role page's controls: Allow raw API calls for Vectra, and the level Azure gives instances added later.
+  const rawVectra = 'input[name="raw.vectra-axi"]', azureLater = level => 'input[name="later.az-axi"][value="' + level + '"]';
+  const tick = selector => page.eval('() => document.querySelector(' + JSON.stringify(selector) + ').click()');
 `
 
 test('O4: Raw API on a role is a checkbox in one tracked form, saved once through the save bar', () => {
@@ -31,18 +36,18 @@ test('O4: Raw API on a role is a checkbox in one tracked form, saved once throug
     await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
     const control = await page.eval(() => {
-      const box = document.querySelector('input[aria-label="Allow Raw API for Vectra"]');
-      return box && { type: box.type, role: box.getAttribute('role'), sameForm: box.form === document.querySelector('input[name=tools][value="vectra-axi"]').form };
+      const box = document.querySelector('input[name="raw.vectra-axi"]');
+      return box && { type: box.type, role: box.getAttribute('role'), disabled: box.disabled, sameForm: box.form === document.querySelector('input[name="later.az-axi"]').form };
     });
-    check(control && control.type === 'checkbox' && control.role === null, 'Raw API control is not a plain checkbox: ' + JSON.stringify(control));
-    check(control.sameForm, 'Raw API and tool grants are separate forms');
+    check(control && control.type === 'checkbox' && control.role === null && !control.disabled, 'Raw API control is not a plain checkbox: ' + JSON.stringify(control));
+    check(control.sameForm, 'Raw API and tool access are separate forms');
     check(await saveBar() === null, 'Save bar is shown before any change');
-    check(await page.eval(() => ![...document.querySelectorAll('main button')].some(b => /^Save/.test(b.textContent.trim()) && b.getClientRects().length && !b.disabled && b.getAttribute('aria-disabled') !== 'true')), 'An enabled Save button is shown on a clean page');
+    check(await page.eval(() => ![...document.querySelectorAll('main button')].some(b => /^(Save|Review and save)/.test(b.textContent.trim()) && b.getClientRects().length && !b.disabled && b.getAttribute('aria-disabled') !== 'true')), 'An enabled Save button is shown on a clean page');
 
-    await page.click('input[aria-label="Allow Raw API for Vectra"]');
+    await tick(rawVectra);
     await settle();
     const bar = await saveBar();
-    check(bar && bar.text.startsWith('1 unsaved change') && JSON.stringify(bar.buttons) === '["Discard","Save"]', 'Wrong save bar after one change: ' + JSON.stringify(bar));
+    check(bar && bar.text.startsWith('1 unsaved change') && JSON.stringify(bar.buttons) === '["Discard","Review and save"]', 'Wrong save bar after one change: ' + JSON.stringify(bar));
 
     await page.click('nav[aria-label=Administration] a[href="/admin/users"]');
     await settle();
@@ -50,37 +55,37 @@ test('O4: Raw API on a role is a checkbox in one tracked form, saved once throug
     check(leave && leave.title === 'Leave without saving?' && leave.buttons.includes('Keep editing') && leave.buttons.includes('Discard changes'), 'No leave prompt: ' + JSON.stringify(leave));
     await clickText('dialog[open] button', 'Keep editing');
     await settle();
-    check(await page.eval(() => location.pathname === '/admin/roles/synthetic-role' && document.querySelector('input[aria-label="Allow Raw API for Vectra"]').checked), 'Keep editing lost the page or the draft');
+    check(await page.eval(() => location.pathname === '/admin/roles/synthetic-role' && document.querySelector('input[name="raw.vectra-axi"]').checked), 'Keep editing lost the page or the draft');
 
-    await page.click('input[name=tools][value="az-axi"]');
+    await tick(azureLater('read'));
     await settle();
     check((await saveBar())?.text.startsWith('2 unsaved changes'), 'Save bar does not count both changes');
-    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    await page.wait('#confirmation[open]');
-    const confirm = await openDialog();
-    check(confirm.title.endsWith('?') && confirm.buttons.includes('Save changes'), 'Wrong role save confirmation: ' + JSON.stringify(confirm));
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('input[aria-label="Allow Raw API for Vectra"][checked]');
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Review and save');
+    await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    const review = await openDialog();
+    check(review.title === 'Review changes to Synthetic Role' && review.buttons.includes('Save role'), 'Wrong role save review: ' + JSON.stringify(review));
+    await page.click('#sheet-review [data-review-save]');
+    await page.wait('.toast');
     await hydrated();
-    const saved = await page.eval(() => ({ raw: document.querySelector('input[aria-label="Allow Raw API for Vectra"]').checked, azure: document.querySelector('input[name=tools][value="az-axi"]').checked }));
-    check(saved.raw && !saved.azure, 'One save did not apply both changes: ' + JSON.stringify(saved));
+    const saved = await page.eval(() => ({ raw: document.querySelector('input[name="raw.vectra-axi"]').checked, azure: document.querySelector('input[name="later.az-axi"]:checked').value }));
+    check(saved.raw && saved.azure === 'read', 'One save did not apply both changes: ' + JSON.stringify(saved));
     check(await saveBar() === null, 'Save bar is still shown after saving');
 
-    await page.click('input[aria-label="Allow Raw API for Vectra"]');
+    await tick(rawVectra);
     await settle();
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
     await settle();
-    check(await page.eval(() => document.querySelector('input[aria-label="Allow Raw API for Vectra"]').checked), 'Discard did not restore the saved value');
+    check(await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked), 'Discard did not restore the saved value');
     check(await saveBar() === null, 'Save bar is still shown after Discard');
 
-    await page.click('input[aria-label="Allow Raw API for Vectra"]');
+    await tick(rawVectra);
     await settle();
     await page.click('nav[aria-label=Administration] a[href="/admin/users"]');
     await settle();
     await clickText('dialog[open] button', 'Discard changes');
     await page.wait('nav[aria-label=Administration] a[href="/admin/users"][aria-current=page]');
     await page.open(base + '/admin/roles/synthetic-role');
-    check(await page.eval(() => document.querySelector('input[aria-label="Allow Raw API for Vectra"]').checked), 'Discard changes saved the abandoned draft');
+    check(await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked), 'Discard changes saved the abandoned draft');
   `)
 })
 
@@ -91,7 +96,7 @@ test('O4: the save bar is readable in both themes', () => {
       await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
       await page.wait('html[data-theme="${theme}"][data-astryx-theme]');
       await hydrated();
-      await page.click('input[name=tools][value="az-axi"]');
+      await tick(azureLater('none'));
       await settle();
       const ratio = await page.eval(() => {
         const bar = document.querySelector('[role=region][aria-label="Unsaved changes"]:not([hidden])');
@@ -172,10 +177,9 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     check(!await fieldError(), 'Validation message stays after fixing the field');
     await page.eval(() => { document.querySelector('form[action$="/write-access"] input[name=expectedRevision]').value = '999'; });
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    // This fixture runs in shadow, where the old model decides, so the save confirms as it did before previews and the conflict comes from the save.
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
+    // The save is previewed first, so the stale revision is refused by the preview, which closes the confirmation and saves nothing.
     await page.wait('form[action$="/write-access"] [data-sheet-message]:not(:empty)');
+    check(await page.eval(() => !document.querySelector('#confirmation').open), 'The confirmation stayed open after its preview was refused');
     const failure = await page.eval(() => { const m = document.querySelector('form[action$="/write-access"] [data-sheet-message]'); return { sentence: m.querySelector('[data-message-text]')?.textContent ?? m.textContent, detail: m.querySelector('[data-message-detail]')?.textContent ?? '' }; });
     check(!/REVISION_CONFLICT/.test(failure.sentence) && /REVISION_CONFLICT/.test(failure.detail), 'Error code is in the sentence: ' + JSON.stringify(failure));
     check(await page.eval(() => document.querySelector('form[action$="/write-access"] input[name=enabled]').checked), 'A failed save dropped the draft');
@@ -186,8 +190,7 @@ test('O6: Write permissions text follows Allow writes and an empty selection fai
     await page.click(allow);
     await page.eval(() => document.querySelector('input[name=operations]').click());
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
+    await confirmSave();
     await page.wait('form[action$="/write-access"] input[name=enabled][checked]');
     const after = await page.eval(() => ({ hint: document.getElementById(document.querySelector('form[action$="/write-access"] input[name=enabled]').getAttribute('aria-describedby')).textContent.trim(), writes: [...document.querySelectorAll('.badge')].map(b => b.textContent.trim()).find(t => / on$/.test(t)) }));
     check(after.hint.startsWith('On.') && after.writes === '1 operation on', 'Saved state disagrees: ' + JSON.stringify(after));
@@ -214,15 +217,14 @@ test('O7: a switch never sits in a form with its own Save, and clean Saves are n
       check(enabledSave.length === 0, path + ' shows an enabled Save with nothing changed: ' + enabledSave.join(', '));
     }
 
-    await page.open(base + '/admin/users/synthetic-development-user');
+    await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
     const opened = await page.eval(async () => {
-      const save = [...document.querySelectorAll('form[action$="/roles"] button')].find(b => b.textContent.trim().startsWith('Save'));
-      save?.click();
+      document.querySelector('#review-and-save').click();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return document.querySelector('#confirmation').open;
+      return document.querySelector('#sheet-review').open || document.querySelector('#confirmation').open;
     });
-    check(!opened, 'A clean person roles Save opened a confirmation');
+    check(!opened, 'A clean role access Review and save opened the review');
   `)
 })
 
@@ -248,10 +250,10 @@ test('O12: pages show no internal change wording', () => {
 
 test('O8: table rows and option cards are aligned', () => {
   browser(`${helpers}
-    await page.open(base + '/admin/roles/synthetic-role');
-    const borders = await page.eval(() => [...document.querySelectorAll('table[aria-label^="Members of"] tbody tr')].map(r => [...r.children].map(c => getComputedStyle(c).borderBottomWidth + ' ' + getComputedStyle(c).borderBottomStyle)));
-    check(borders.every(r => r.every(b => b === r[0])), 'Row borders do not span the row: ' + JSON.stringify(borders));
-    await page.open(base + '/admin/tools/vectra-axi?tab=access&sheet=instances-synthetic-role');
+    await page.open(base + '/admin/roles/synthetic-role?tab=people');
+    const borders = await page.eval(() => [...document.querySelectorAll('table[aria-label^="People with"] tbody tr')].map(r => [...r.children].map(c => getComputedStyle(c).borderBottomWidth + ' ' + getComputedStyle(c).borderBottomStyle)));
+    check(borders.length > 0 && borders.every(r => r.every(b => b === r[0])), 'Row borders do not span the row: ' + JSON.stringify(borders));
+    await page.open(base + '/admin/settings/sign-in?add=choose');
     await page.wait('dialog.sheet[open] label.option');
     await settle();
     const cards = await page.eval(() => [...document.querySelectorAll('dialog.sheet[open] label.option')].map(l => {
@@ -318,75 +320,97 @@ test('WCAG 2.4.11: the save bar never covers the focused control', () => {
   `)
 })
 
-test('a role save that stops after an earlier part saved says so and offers Reload latest', () => {
+test('a role access save that fails says nothing was saved and keeps the draft', () => {
   const failures = {
-    network: ['return Promise.reject(new TypeError("Failed to fetch"))', 'Raw API access for Vectra was saved. Tool access could not be confirmed. Reload latest to see what was saved.'],
-    reauth: ['return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })', 'Raw API access for Vectra was saved. Tool access was not saved because the confirmation was cancelled. Reload latest to see what was saved.'],
-    refused: ['return Response.json({ error: { code: "REVISION_CONFLICT", message: "This role changed since you opened it.", next: "Reload latest and try again." } }, { status: 409 })', 'Raw API access for Vectra was saved. Tool access was not saved. This role changed since you opened it. Reload latest and try again.'],
+    network: ['return Promise.reject(new TypeError("Failed to fetch"))', 'The request could not complete. Reload the page to check the current state before trying again.'],
+    reauth: ['return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })', 'Identity confirmation was cancelled. Nothing was saved. Confirm it is you to continue.'],
+    refused: ['return Response.json({ error: { code: "REVISION_CONFLICT", message: "This role changed since you opened it.", next: "Reload latest and try again." } }, { status: 409 })', 'This role changed since you opened it. Reload latest and try again.'],
   }
   for (const [kind, [failure, expected]] of Object.entries(failures)) {
     browser(`${helpers}
       await page.open(base + '/admin/roles/synthetic-role');
       await hydrated();
+      const before = await page.eval(() => ({ raw: document.querySelector('input[name="raw.vectra-axi"]').checked, azure: document.querySelector('input[name="later.az-axi"]:checked').value }));
       await page.eval(() => {
-        const action = document.querySelector('input[name=tools]').form.getAttribute('action'), orig = window.fetch.bind(window);
+        const action = document.querySelector('form[data-role-editor]').getAttribute('action'), orig = window.fetch.bind(window);
         window.fetch = async (url, opts) => { if (url === action && opts?.method === 'PUT') { ${failure} } return orig(url, opts); };
       });
-      await page.click('input[aria-label="Allow Raw API for Vectra"]');
-      await page.click('input[name=tools][value="az-axi"]');
+      await tick(rawVectra);
+      await tick(azureLater(before.azure === 'none' ? 'read' : 'none'));
       await settle();
-      await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-      await page.wait('#confirmation[open]');
-      await page.click('#confirmation [data-confirm-button]');
+      await clickText('[role=region][aria-label="Unsaved changes"] button', 'Review and save');
+      await page.wait('#sheet-review[open] [data-review-save]:enabled');
+      await page.click('#sheet-review [data-review-save]');
       ${kind === 'reauth' ? "await page.wait('#reauth-dialog[open]'); await page.click('[data-reauth-cancel]');" : ''}
-      await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
-      const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest') }; });
-      check(message.text === ${JSON.stringify(expected)} && message.reload, '${kind} after a saved part does not name what was saved: ' + JSON.stringify(message));
+      await page.wait('#sheet-review [data-sheet-message]:not(:empty)');
+      const message = await page.eval(() => document.querySelector('#sheet-review [data-sheet-message]').textContent);
+      check(message === ${JSON.stringify(expected)}, '${kind}: the failed save does not say why: ' + JSON.stringify(message));
+      check(await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked) !== before.raw && (await saveBar())?.text.startsWith('2 unsaved changes'), '${kind}: the failed save lost the draft');
+      await page.press('Escape');
+      await clickText('[role=region][aria-label="Unsaved changes"] button', 'Discard');
+      await page.open(base + '/admin/roles/synthetic-role');
+      await hydrated();
+      const after = await page.eval(() => ({ raw: document.querySelector('input[name="raw.vectra-axi"]').checked, azure: document.querySelector('input[name="later.az-axi"]:checked').value }));
+      check(JSON.stringify(after) === JSON.stringify(before), '${kind}: part of the failed save was saved: ' + JSON.stringify(after));
     `)
   }
 })
 
-test('a role save sent to sign in after an earlier part saved stays to say what was saved', () => {
+test('a role access save sent to sign in goes there, since nothing was saved', () => {
   browser(`${helpers}
     await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
+    const before = await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked);
     await page.eval(() => {
-      const action = document.querySelector('input[name=tools]').form.getAttribute('action'), orig = window.fetch.bind(window);
+      const action = document.querySelector('form[data-role-editor]').getAttribute('action'), orig = window.fetch.bind(window);
       window.fetch = async (url, opts) => url === action && opts?.method === 'PUT' ? orig('/admin/credentials') : orig(url, opts);
     });
-    await page.click('input[aria-label="Allow Raw API for Vectra"]');
-    await page.click('input[name=tools][value="az-axi"]');
+    await tick(rawVectra);
     await settle();
     await holdNavigation();
-    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('form[action$="/tools"] [data-sheet-message] [data-message-text]');
-    const message = await page.eval(() => { const m = document.querySelector('form[action$="/tools"] [data-sheet-message]'); return { text: m.querySelector('[data-message-text]').textContent, reload: [...m.querySelectorAll('button')].some(b => b.textContent.trim() === 'Reload latest'), to: window.__heldNavigation }; });
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Review and save');
+    await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    await page.click('#sheet-review [data-review-save]');
+    let to = null;
+    for (let tries = 0; to === null && tries < 50; tries++) { await settle(); to = await page.eval(() => window.__heldNavigation); }
     await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
-    check(message.text === 'Raw API access for Vectra was saved. Tool access was not saved. Reload latest to see what was saved.' && message.reload && message.to === null, 'A sign-in redirect after a saved part hides what was saved or leaves before it is read: ' + JSON.stringify(message));
+    check(typeof to === 'string' && new URL(to).pathname !== '/admin/roles/synthetic-role', 'A sign-in redirect of the save was not followed: ' + JSON.stringify(to));
+    await page.open(base + '/admin/roles/synthetic-role');
+    await hydrated();
+    check(await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked) === before, 'The redirected save saved the role');
   `)
 })
 
-test('a role save skips the Raw API part of a tool the same save removes', () => {
+test('a role save sends one request, even when it removes a tool and its Raw API calls together', () => {
   browser(`${helpers}
     await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
+    if (!await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked)) {
+      await tick(rawVectra);
+      await clickText('[role=region][aria-label="Unsaved changes"] button', 'Review and save');
+      await page.wait('#sheet-review[open] [data-review-save]:enabled');
+      await page.click('#sheet-review [data-review-save]');
+      await page.wait('.toast');
+      await hydrated();
+    }
     await page.eval(() => {
       sessionStorage.setItem('__requests', '[]');
       const orig = window.fetch.bind(window);
       window.fetch = async (url, opts) => { sessionStorage.setItem('__requests', JSON.stringify([...JSON.parse(sessionStorage.getItem('__requests')), (opts?.method ?? 'GET') + ' ' + url])); return orig(url, opts); };
     });
-    await page.click('input[aria-label="Allow Raw API for Vectra"]');
-    await page.click('input[name=tools][value="vectra-axi"]');
+    await tick(rawVectra);
+    await tick('input[name="later.vectra-axi"][value="none"]');
     await settle();
-    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Save');
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('input[name=tools][value="vectra-axi"]:not([checked])');
-    const requests = await page.eval(() => JSON.parse(sessionStorage.getItem('__requests')));
-    check(requests.some(r => /^PUT .*\\/tools$/.test(r)) && !requests.some(r => r.includes('/raw-api')), 'Wrong requests for a removed tool: ' + JSON.stringify(requests));
-    check(await page.eval(() => !document.querySelector('input[aria-label="Allow Raw API for Vectra"]')), 'The removed tool still offers Raw API');
+    await clickText('[role=region][aria-label="Unsaved changes"] button', 'Review and save');
+    await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    await page.click('#sheet-review [data-review-save]');
+    await page.wait('.toast');
+    const requests = await page.eval(() => JSON.parse(sessionStorage.getItem('__requests')).filter(r => !r.startsWith('GET ')));
+    check(requests.length === 2 && /^POST .*\\/access\\/preview\\/put$/.test(requests[0]) && /^PUT .*\\/access$/.test(requests[1]), 'Wrong requests for a removed tool: ' + JSON.stringify(requests));
+    await page.open(base + '/admin/roles/synthetic-role?show=all');
+    await hydrated();
+    const vectra = await page.eval(() => ({ raw: document.querySelector('input[name="raw.vectra-axi"]').checked, later: document.querySelector('input[name="later.vectra-axi"]:checked').value }));
+    check(!vectra.raw && vectra.later === 'none', 'The removed tool kept access: ' + JSON.stringify(vectra));
   `)
 })
 
@@ -414,8 +438,11 @@ test('a select left on the option the browser shows first is not an unsaved chan
     const status = await page.eval(async () => {
       const form = document.querySelector('form[action="/v1/admin/tools/mg-axi/instances"]');
       const body = { name: 'select-default', description: '', value: { mode: 'delegated', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', token: 'CANARY-mg-token' },
-        expectedToolRevision: Number(form.elements.expectedToolRevision.value), _csrf: form.elements._csrf.value, _confirm: form.dataset.confirmToken };
-      return (await fetch(form.action, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) })).status;
+        expectedToolRevision: Number(form.elements.expectedToolRevision.value), _csrf: form.elements._csrf.value };
+      const send = (url, extra) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, ...extra }) });
+      const preview = await send(form.action + '/preview/post', {});
+      if (preview.status !== 200) return preview.status;
+      return (await send(form.action, { _confirm: form.dataset.confirmToken, accessFingerprint: (await preview.json()).fingerprint })).status;
     });
     check(status === 200, 'Could not create the instance: ' + status);
     await page.open(base + '/admin/tools/mg-axi/instances/select-default');
@@ -431,69 +458,69 @@ test('a select left on the option the browser shows first is not an unsaved chan
     await settle();
     check(await saveBar() === null && await page.eval(() => document.querySelector('select[name="profile.cloud"]').value === ''), 'Discard did not restore the shown choice: ' + JSON.stringify(await saveBar()));
 
-    await page.open(base + '/admin/tools/kubernetes-axi?tab=access&sheet=grants-sessions-add');
-    await page.wait('dialog.sheet[open] select[name=userId]');
+    await page.open(base + '/admin/tools/mg-axi?sheet=edit-select-default');
+    await page.wait('dialog.sheet[open] input[name=readOnly]');
     await hydrated();
     await settle();
-    check(await page.eval(() => document.querySelector('dialog.sheet[open] [data-dirty-submit]').getAttribute('aria-disabled') === 'true'), 'An untouched grant sheet offers Save');
-    await page.eval(() => document.querySelector('dialog.sheet[open] input[type=checkbox][name=operations]').click());
+    check(await page.eval(() => document.querySelector('dialog.sheet[open] [data-dirty-submit]').getAttribute('aria-disabled') === 'true'), 'An untouched instance sheet offers Save');
+    await page.eval(() => document.querySelector('dialog.sheet[open] input[name=readOnly]').click());
     await settle();
-    check(await page.eval(() => document.querySelector('dialog.sheet[open] [data-dirty-submit]').getAttribute('aria-disabled') !== 'true'), 'Picking an operation does not offer Save');
-    await page.eval(() => document.querySelector('dialog.sheet[open] input[type=checkbox][name=operations]').click());
+    check(await page.eval(() => document.querySelector('dialog.sheet[open] [data-dirty-submit]').getAttribute('aria-disabled') !== 'true'), 'Changing the lock does not offer Save');
+    await page.eval(() => document.querySelector('dialog.sheet[open] input[name=readOnly]').click());
   `)
 })
 
 test('saving one form warns before it reloads away another form’s draft', () => {
   browser(`${helpers}
-    await page.open(base + '/admin/users/synthetic-development-user');
+    await page.open(base + '/admin/tools/vectra-axi?tab=raw-api');
     await hydrated();
-    const roles = 'form[action$="/roles"] input[type=checkbox][name=roleIds]', name = 'form[action="/v1/admin/users/synthetic-development-user"] input[name=displayName]';
-    const draft = () => page.eval(() => ({ role: document.querySelector('form[action$="/roles"] input[type=checkbox][name=roleIds]').checked, name: document.querySelector('input[name=displayName]').value, confirm: document.querySelector('#confirmation').open }));
-    const roleWas = (await draft()).role;
-    await page.click(roles);
-    await page.fill(name, 'Synthetic Renamed');
+    const modeForm = 'form[action$="/raw-api"]', routes = 'form[action$="/raw-api/routes"]', get = routes + ' textarea[name=get]';
+    const draft = () => page.eval(() => ({ mode: document.querySelector('form[action$="/raw-api"] input[name=mode]:checked').value, get: document.querySelector('form[action$="/raw-api/routes"] textarea[name=get]').value, confirm: document.querySelector('#confirmation').open }));
+    const was = await draft(), otherMode = was.mode === 'off' ? 'read' : 'off';
+    await page.click(modeForm + ' input[name=mode][value="' + otherMode + '"]');
+    await page.fill(get, 'synthetic/**');
     await settle();
-    await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());
+    await clickText(routes + ' [role=region][aria-label="Unsaved changes"] button', 'Save');
     await settle();
     const asked = await openDialog();
-    check(asked && asked.title === 'Discard your other changes?' && asked.buttons.includes('Keep editing') && asked.buttons.includes('Discard changes'), 'Saving the profile did not warn about the roles draft: ' + JSON.stringify(asked));
+    check(asked && asked.title === 'Discard your other changes?' && asked.buttons.includes('Keep editing') && asked.buttons.includes('Discard changes'), 'Saving the routes did not warn about the mode draft: ' + JSON.stringify(asked));
     check(await page.eval(() => !document.querySelector('#confirmation').open), 'The save confirmation opened before the draft warning was answered');
     const described = await page.eval(() => document.getElementById(document.querySelector('#leave').getAttribute('aria-describedby'))?.textContent.trim() ?? null);
     check(described === 'Saving reloads this page, so your unsaved changes in other sections of it will be lost.', 'The draft warning does not describe itself to assistive technology: ' + JSON.stringify(described));
     await clickText('dialog[open] button', 'Keep editing');
     await settle();
     const kept = await draft();
-    check(kept.role === !roleWas && kept.name === 'Synthetic Renamed' && !kept.confirm, 'Keep editing lost a draft or went on saving: ' + JSON.stringify(kept));
+    check(kept.mode === otherMode && kept.get === 'synthetic/**' && !kept.confirm, 'Keep editing lost a draft or went on saving: ' + JSON.stringify(kept));
 
-    await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());
+    await clickText(routes + ' [role=region][aria-label="Unsaved changes"] button', 'Save');
     await page.wait('#leave[open]');
     await clickText('dialog[open] button', 'Discard changes');
     await page.wait('#confirmation[open]');
     await page.eval(() => { sessionStorage.removeItem('__unloadWarned'); window.addEventListener('beforeunload', e => sessionStorage.setItem('__unloadWarned', String(e.defaultPrevented))); });
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('input[name=displayName][value="Synthetic Renamed"]');
+    await confirmSave();
+    await page.wait('.toast');
     await hydrated();
-    check((await draft()).role === roleWas, 'The discarded roles draft was saved');
+    const saved = await draft();
+    check(saved.get === 'synthetic/**' && saved.mode === was.mode, 'The routes were not saved, or the discarded mode draft was: ' + JSON.stringify(saved));
     check(await page.eval(() => sessionStorage.getItem('__unloadWarned')) === 'false', 'The reload after the save warned about the saved and discarded drafts');
 
-    await page.click(roles);
+    await page.click(modeForm + ' input[name=mode][value="' + otherMode + '"]');
     await settle();
-    check(await unloadBlocked(), 'Leaving with a roles draft does not warn');
+    check(await unloadBlocked(), 'Leaving with a mode draft does not warn');
     await page.eval(() => {
       const orig = window.fetch.bind(window);
-      window.fetch = (url, opts) => String(url).endsWith('/roles') && opts?.method === 'PUT' ? new Promise(() => {}) : orig(url, opts);
+      window.fetch = (url, opts) => String(url).endsWith('/raw-api') && opts?.method === 'PATCH' ? new Promise(() => {}) : orig(url, opts);
     });
-    await clickText('form[action$="/roles"] [role=region][aria-label="Unsaved changes"] button', 'Save');
+    await clickText(modeForm + ' [role=region][aria-label="Unsaved changes"] button', 'Save');
     await page.wait('#confirmation[open]');
     check(await unloadBlocked(), 'Closing the page while the save confirmation is open does not warn about its draft');
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('form[action$="/roles"][data-submit-pending]');
+    await confirmSave();
+    await page.wait(modeForm + '[data-submit-pending]');
     check(await unloadBlocked(), 'Closing the page before the save succeeds does not warn about its draft');
-    await page.fill(name, 'Synthetic Edited While Saving');
+    await page.fill(get, 'synthetic/edited/**');
     await settle();
     check(await unloadBlocked(), 'A pending save hides another form’s draft from the leave warning');
-    await page.fill(name, 'Synthetic Renamed');
-    await page.eval(() => document.querySelector('form[action$="/roles"]').reset());
+    await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
     await settle();
   `)
 })
@@ -502,36 +529,37 @@ test('agreeing to discard other drafts keeps them until the save succeeds', () =
   const failures = {
     cancelled: '',
     reauth: 'return Response.json({ error: { code: "REAUTH_REQUIRED", message: "Confirm it is you.", next: "Enter your password." } }, { status: 401 })',
-    conflict: 'return Response.json({ error: { code: "REVISION_CONFLICT", message: "This person changed since you opened it.", next: "Reload latest and try again." } }, { status: 409 })',
+    conflict: 'return Response.json({ error: { code: "REVISION_CONFLICT", message: "This tool changed since you opened it.", next: "Reload latest and try again." } }, { status: 409 })',
     server: 'return Response.json({ error: { code: "INTERNAL_ERROR", message: "The request failed.", next: "Try again." } }, { status: 500 })',
     network: 'return Promise.reject(new TypeError("Failed to fetch"))',
-    archive: '',
+    switch: '',
   }
   for (const [kind, failure] of Object.entries(failures)) {
     browser(`${helpers}
-      await page.open(base + '/admin/users/synthetic-development-user');
+      await page.open(base + '/admin/tools/vectra-axi?tab=raw-api');
       await hydrated();
-      const roleDraft = () => page.eval(() => { const box = document.querySelector('form[action$="/roles"] input[type=checkbox][name=roleIds]'); return { changed: box.checked !== box.defaultChecked, bar: !box.form.querySelector('[data-save-bar]').hidden }; });
+      const routes = 'form[action$="/raw-api/routes"]';
+      const modeDraft = () => page.eval(() => { const form = document.querySelector('form[action$="/raw-api"]'), boxes = [...form.querySelectorAll('input[name=mode]')]; return { changed: boxes.some(b => b.checked !== b.defaultChecked), bar: !form.querySelector('[data-save-bar]').hidden }; });
       await page.eval(() => {
         const orig = window.fetch.bind(window);
-        window.fetch = async (url, opts) => { if (String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH') { ${failure || 'return orig(url, opts)'} } return orig(url, opts); };
+        window.fetch = async (url, opts) => { if (String(url).endsWith('/raw-api/routes') && opts?.method === 'PUT') { ${failure || 'return orig(url, opts)'} } return orig(url, opts); };
       });
-      await page.click('form[action$="/roles"] input[type=checkbox][name=roleIds]');
-      ${kind === 'archive'
-        ? `await page.eval(() => [...document.querySelectorAll('form[action$="/archive"] button')].find(b => b.textContent.trim().startsWith('Archive')).click());`
-        : `await page.fill('input[name=displayName]', 'Synthetic Not Saved');
+      await page.eval(() => [...document.querySelectorAll('form[action$="/raw-api"] input[name=mode]')].find(b => !b.checked).click());
+      ${kind === 'switch'
+        ? `await page.click('form[action="/v1/admin/tools/vectra-axi"] button[role=switch]');`
+        : `await page.fill(routes + ' textarea[name=get]', 'synthetic/not-saved/**');
       await settle();
-      await page.eval(() => [...document.querySelectorAll('form[action="/v1/admin/users/synthetic-development-user"] button')].find(b => b.textContent.trim() === 'Save').click());`}
+      await clickText(routes + ' [role=region][aria-label="Unsaved changes"] button', 'Save');`}
       await page.wait('#leave[open]');
       await clickText('dialog[open] button', 'Discard changes');
       await page.wait('#confirmation[open]');
-      check((await roleDraft()).changed, '${kind}: the roles draft was discarded before the save was confirmed');
-      ${kind === 'cancelled' || kind === 'archive' ? "await page.click('#confirmation [data-confirm-cancel]');" : "await page.click('#confirmation [data-confirm-button]');"}
+      check((await modeDraft()).changed, '${kind}: the mode draft was discarded before the save was confirmed');
+      ${kind === 'cancelled' || kind === 'switch' ? "await page.click('#confirmation [data-confirm-cancel]');" : 'await confirmSave();'}
       ${kind === 'reauth' ? "await page.wait('#reauth-dialog[open]'); await page.click('[data-reauth-cancel]');" : ''}
-      ${kind === 'conflict' || kind === 'server' || kind === 'network' ? `await page.wait('form[action="/v1/admin/users/synthetic-development-user"] [data-sheet-message]:not(:empty)');` : ''}
+      ${kind === 'conflict' || kind === 'server' || kind === 'network' ? `await page.wait(routes + ' [data-sheet-message]:not(:empty)');` : ''}
       await settle();
-      const left = await roleDraft();
-      check(left.changed && left.bar, '${kind}: the roles draft was lost although nothing was saved: ' + JSON.stringify(left));
+      const left = await modeDraft();
+      check(left.changed && left.bar, '${kind}: the mode draft was lost although nothing was saved: ' + JSON.stringify(left));
       check(await unloadBlocked(), '${kind}: leaving does not warn about the kept draft');
       await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
       await settle();
@@ -588,22 +616,24 @@ test('Discard refreshes the native settings JSON check', () => {
 
 test('the save bar moves the control it appears over into view', () => {
   browser(`${helpers}
-    await page.open(base + '/admin/roles/synthetic-role');
+    await page.open(base + '/admin/roles/synthetic-role?show=all');
     await hydrated();
     check(await saveBar() === null, 'The role page starts with unsaved changes');
     const placed = await page.eval(() => {
-      const box = document.querySelector('form[action$="/tools"] input[type=checkbox][name=tools]'), target = box.closest('label') ?? box;
+      if (document.querySelector('#tool-vectra-axi-body').hidden) document.querySelector('[data-tool="vectra-axi"] [data-tool-toggle]').click();
+      const box = document.querySelector('input[name="raw.vectra-axi"]'), target = box.closest('label') ?? box;
       for (const place of ['before', 'after']) { const room = document.createElement('div'); room.style.height = '150vh'; box.form[place](room); }
       window.scrollBy(0, target.getBoundingClientRect().bottom - (innerHeight - 24));
       box.focus({ preventScroll: true });
+      const bottom = target.getBoundingClientRect().bottom;
       box.click();
-      return Math.abs(target.getBoundingClientRect().bottom - (innerHeight - 24)) < 2;
+      return { ok: Math.abs(bottom - (innerHeight - 24)) < 2, bottom, innerHeight };
     });
-    check(placed, 'The test could not place a tool near the bottom of the window');
+    check(placed.ok, 'The test could not place the control near the bottom of the window: ' + JSON.stringify(placed));
     await settle();
     const result = await page.eval(() => {
       const focused = document.activeElement, target = (focused.closest('label') ?? focused).getBoundingClientRect();
-      const bar = document.querySelector('form[action$="/tools"] [role=region][aria-label="Unsaved changes"]:not([hidden])')?.getBoundingClientRect();
+      const bar = document.querySelector('form[data-role-editor] [role=region][aria-label="Unsaved changes"]:not([hidden])')?.getBoundingClientRect();
       return { bar: Boolean(bar), targetBottom: target.bottom, barTop: bar?.top };
     });
     check(result.bar && result.targetBottom <= result.barTop, 'The save bar appeared over the control just edited: ' + JSON.stringify(result));
@@ -640,32 +670,34 @@ test('an edit made while its save is pending is still guarded after the save suc
 })
 
 test('a Save ignored because another save is pending leaves its edited draft guarded', () => {
-  const profile = 'form[action="/v1/admin/users/synthetic-development-user"]', rolesForm = 'form[action$="/roles"]', roles = rolesForm + ' input[type=checkbox][name=roleIds]'
+  const routes = 'form[action$="/raw-api/routes"]', modeForm = 'form[action$="/raw-api"]'
   browser(`${helpers}
-    await page.open(base + '/admin/users/synthetic-development-user');
+    await page.open(base + '/admin/tools/vectra-axi?tab=raw-api');
     await hydrated();
     await page.eval(() => {
       const orig = window.fetch.bind(window);
-      window.fetch = (url, opts) => String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH'
+      window.fetch = (url, opts) => String(url).endsWith('/raw-api/routes') && opts?.method === 'PUT'
         ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
     });
-    await page.click('${roles}');
-    await page.fill('${profile} input[name=displayName]', 'Synthetic Ignored Save');
+    const modes = await page.eval(() => [...document.querySelectorAll('form[action$="/raw-api"] input[name=mode]')].map(b => b.value + (b.checked ? ':saved' : '')));
+    const others = modes.filter(m => !m.endsWith(':saved'));
+    const pick = mode => page.click('${modeForm} input[name=mode][value="' + mode + '"]');
+    await pick(others[0]);
+    await page.fill('${routes} textarea[name=get]', 'synthetic/ignored/**');
     await settle();
-    await page.eval(() => [...document.querySelectorAll('${profile} button')].find(b => b.textContent.trim() === 'Save').click());
+    await clickText('${routes} [role=region][aria-label="Unsaved changes"] button', 'Save');
     await page.wait('#leave[open]');
     await clickText('dialog[open] button', 'Discard changes');
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('${profile}[data-submit-pending]');
-    await page.click('${roles}');
-    await page.click('${roles}');
+    await confirmSave();
+    await page.wait('${routes}[data-submit-pending]');
+    await pick(others[1]);
+    await pick(others[0]);
     await settle();
-    await page.eval(() => [...document.querySelectorAll('${rolesForm} button')].find(b => b.textContent.trim() === 'Save' && !b.closest('[hidden]')).click());
-    const ignored = await page.eval(() => !document.querySelector('${rolesForm}').hasAttribute('data-submit-pending'));
+    await page.eval(() => [...document.querySelectorAll('${modeForm} button')].find(b => b.textContent.trim() === 'Save' && !b.closest('[hidden]')).click());
+    const ignored = await page.eval(() => !document.querySelector('${modeForm}').hasAttribute('data-submit-pending'));
     await holdNavigation();
     await page.eval(() => window.__releaseSave());
-    await page.wait('${profile}:not([data-submit-pending])');
+    await page.wait('${routes}:not([data-submit-pending])');
     const after = { ignored, held: await page.eval(() => window.__heldNavigation), guarded: await unloadBlocked() };
     await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
     check(after.ignored && after.held && after.guarded, 'An ignored Save let the edited draft be reloaded away: ' + JSON.stringify(after));
@@ -724,29 +756,30 @@ test('retired saved operations are one unsaved change that only Save removes', (
 })
 
 test('another draft or a Select all made while a save is pending is still guarded after the save succeeds', () => {
-  const profile = 'form[action="/v1/admin/users/synthetic-development-user"]', roles = 'form[action$="/roles"] input[type=checkbox][name=roleIds]'
+  const routes = 'form[action$="/raw-api/routes"]', modeForm = 'form[action$="/raw-api"]'
   browser(`${helpers}
-    await page.open(base + '/admin/users/synthetic-development-user');
+    await page.open(base + '/admin/tools/vectra-axi?tab=raw-api');
     await hydrated();
     await page.eval(() => {
       const orig = window.fetch.bind(window);
-      window.fetch = (url, opts) => String(url).endsWith('/v1/admin/users/synthetic-development-user') && opts?.method === 'PATCH'
+      window.fetch = (url, opts) => String(url).endsWith('/raw-api/routes') && opts?.method === 'PUT'
         ? new Promise(resolve => { window.__releaseSave = () => resolve(Response.json({ revision: 99 })); }) : orig(url, opts);
     });
-    await page.click('${roles}');
-    await page.fill('${profile} input[name=displayName]', 'Synthetic Submitted Name');
+    const others = await page.eval(() => [...document.querySelectorAll('form[action$="/raw-api"] input[name=mode]')].filter(b => !b.checked).map(b => b.value));
+    const pick = mode => page.click('${modeForm} input[name=mode][value="' + mode + '"]');
+    await pick(others[0]);
+    await page.fill('${routes} textarea[name=get]', 'synthetic/submitted/**');
     await settle();
-    await page.eval(() => [...document.querySelectorAll('${profile} button')].find(b => b.textContent.trim() === 'Save').click());
+    await clickText('${routes} [role=region][aria-label="Unsaved changes"] button', 'Save');
     await page.wait('#leave[open]');
     await clickText('dialog[open] button', 'Discard changes');
-    await page.wait('#confirmation[open]');
-    await page.click('#confirmation [data-confirm-button]');
-    await page.wait('${profile}[data-submit-pending]');
-    await page.click('${roles}');
-    await page.click('${roles}');
+    await confirmSave();
+    await page.wait('${routes}[data-submit-pending]');
+    await pick(others[1]);
+    await pick(others[0]);
     await holdNavigation();
     await page.eval(() => window.__releaseSave());
-    await page.wait('${profile}:not([data-submit-pending])');
+    await page.wait('${routes}:not([data-submit-pending])');
     const otherDraft = { held: await page.eval(() => window.__heldNavigation), guarded: await unloadBlocked() };
     await page.eval(() => { sessionStorage.removeItem('artium-toast'); for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
     check(otherDraft.held && otherDraft.guarded, 'Leaving after the save does not warn about another draft edited while it was pending: ' + JSON.stringify(otherDraft));

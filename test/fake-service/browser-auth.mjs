@@ -68,6 +68,8 @@ if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') {
   setPersonRole(db, 'synthetic-development-user', { roleId: 'responder', ruleId: null })
   withoutSyntheticRole()
 }
+// The confusing-controls journeys tick Allow raw API calls for Vectra on a role, which needs its Raw API mode on.
+if (process.env.ARTIUM_BROWSER_FIXTURE === 'controls') db.exec("UPDATE tools SET raw_api_mode = 'read' WHERE name = 'vectra-axi'")
 const roleEditor = process.env.ARTIUM_BROWSER_FIXTURE === 'role-editor'
 if (roleEditor) {
   const repo = name => store.createInstance('gh-axi', { name, description: `Synthetic ${name} repositories` }, { origin: 'https://github.com', auth: 'token', token: `CANARY-github-${name}` }, 'synthetic-development-user', 1000).id

@@ -4,8 +4,9 @@
  * 'access-e2e' starts it with Hybrid Analysis and Tenable instances and Noor Haddad, a local user on Night Shift.
  * 'role-editor-scale' starts it with three instances of every tool, three SSH hosts and Operations, a role of 500 synthetic people.
  * 'tool-template' starts it with Vectra, Kubernetes and SSH instances, one locked on each, and SOC Analyst and Readers reaching them.
+ * 'controls' starts it with the Raw API mode of Vectra on, so a role can allow its raw API calls.
  */
-export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access' | 'access-e2e' | 'role-editor-scale' | 'tool-template'): {
+export function useAdminBrowser(name: string, fixture?: '' | 'role-editor' | 'access' | 'access-e2e' | 'role-editor-scale' | 'tool-template' | 'controls'): {
   browser: (script: string) => string
   browserTarget: (path: string) => Promise<string>
   resize: (width: number, height: number) => string

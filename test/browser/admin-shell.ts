@@ -38,21 +38,21 @@ test('local password sign-in opens the administration overview', () => {
   }
 })
 
-test('activating Save on clean role tool grants neither submits nor opens confirmation', () => {
+test('activating Review and save on a clean role access form neither submits nor opens the review', () => {
   browser(`
     await page.open(base + '/admin/roles/synthetic-role');
-    await page.wait('form[action$="/tools"] [name=tools][type=checkbox]:enabled');
-    const { submitted, confirmationOpen } = await page.eval(async () => {
-      const form = document.querySelector('form[action$="/tools"]');
+    await page.wait('form[data-role-editor] fieldset[data-hydration-gate]:not([disabled])');
+    const { submitted, reviewOpen, confirmationOpen } = await page.eval(async () => {
+      const form = document.querySelector('form[data-role-editor]');
       let submitted = false;
       form.addEventListener('submit', () => { submitted = true; }, { once: true });
-      const save = form.querySelector('button[type=submit]');
-      if (save.getAttribute('aria-disabled') !== 'true') throw new Error('Clean Save is not marked disabled');
+      const save = form.querySelector('#review-and-save');
+      if (save.getAttribute('aria-disabled') !== 'true') throw new Error('Clean Review and save is not marked disabled');
       save.click();
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      return { submitted, confirmationOpen: document.querySelector('#confirmation').open };
+      return { submitted, reviewOpen: !!document.querySelector('#sheet-review[open]'), confirmationOpen: !!document.querySelector('#confirmation[open]') };
     });
-    check(!submitted && !confirmationOpen, 'Clean Save: form submitted ' + submitted + ', confirmation opened ' + confirmationOpen);
+    check(!submitted && !reviewOpen && !confirmationOpen, 'Clean Review and save: form submitted ' + submitted + ', review opened ' + reviewOpen + ', confirmation opened ' + confirmationOpen);
   `)
 })
 
@@ -97,11 +97,12 @@ const createInstance = `
       await page.open(base + '/admin/tools/' + tool);
       const status = await page.eval('async () => (' + (async (tool, value, name) => {
         const form = document.querySelector('form[action="/v1/admin/tools/' + tool + '/instances"]');
-        const body = { name, description: '', value, expectedToolRevision: Number(form.elements.expectedToolRevision.value),
-          _csrf: form.elements._csrf.value, _confirm: form.dataset.confirmToken };
-        const response = await fetch(form.action, { method: 'POST',
-          headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
-        return response.status;
+        const body = { name, description: '', value, expectedToolRevision: Number(form.elements.expectedToolRevision.value), _csrf: form.elements._csrf.value };
+        const send = (url, extra) => fetch(url, { method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ ...body, ...extra }) });
+        const preview = await send(form.action + '/preview/post', {});
+        if (preview.status !== 200) return preview.status;
+        return (await send(form.action, { _confirm: form.dataset.confirmToken, accessFingerprint: (await preview.json()).fingerprint })).status;
       }).toString() + ')(...' + JSON.stringify([tool, value, name]) + ')');
       if (status !== 200) throw new Error('Could not create the ' + tool + ' instance: ' + status);
       await page.open(base + '/admin/tools/' + tool + '/instances/' + name);
@@ -427,6 +428,8 @@ test('the Graph operation picker filters pinned IDs and clears only the chosen g
 
 test('a created token stays in its one-time dialog without a document event', () => {
   browser(`
+    ${createInstance}
+    await createInstance('vectra-axi', { kind: 'qux', apiVersion: '2.5', origin: base, auth: 'token', token: 'CANARY-token-scope' }, 'token-scope');
     await page.open(base + '/admin/tools/vectra-axi');
     await page.click('form:has([name=enabled]) button');
     await page.wait('#confirmation[open]'); await page.click('#confirmation button[value=confirmed]');
