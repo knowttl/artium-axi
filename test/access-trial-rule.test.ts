@@ -11,6 +11,8 @@ import { checkInstanceChange, checkRawApiPolicy, checkToolPolicy, decideSshComma
 import { accessModel, replaceRoleAccess, setPersonRole, type AccessModel, type InstanceTool, type RoleAccess } from '../src/server/store/role-access.js'
 import { haWriteOperations } from '../src/shared/api.js'
 import { kubernetesSessionKind } from '../src/shared/kubernetes.js'
+import { toolSettings } from '../src/server/policy/tool-settings.js'
+import { testSettings } from './fixtures/tool-settings.js'
 
 // Proposal section 7.3: for every person, target and kind of call, the old code reading the copy answers the same as the role model or less, after every change, including going back and resuming.
 // The oracle below is an independent model of the role model, written from sections 2.1 and 6.2: what each person should be able to do given the levels, locks and limits the test itself chose.
@@ -86,7 +88,7 @@ function actual(m: Model, s: TrialStore, person: string): Record<string, boolean
   const { db } = s, hosts = keylessSshHosts(db), owner = { user: person, family: `family-${person}` }, out: Record<string, boolean> = {}
   for (const t of targetsOf(s)) {
     const adapter = adapters.find(a => a.name === t.tool)!, locked = m.locked[t.id]!, read = ok(() => checkToolPolicy(db, person, t.tool, t.id))
-    const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(t.tool) as { native_settings: string }).native_settings) as Record<string, unknown>
+    const settings = toolSettings(db, t.tool).native
     out[`read ${t.name}`] = read
     if (t.tool === 'falcon-axi') out[`change ${t.name}`] = read && ok(() => checkInstanceChange(db, person, t.tool, t.id, locked, () => true))
     else if (t.tool !== 'shodan-axi') {
@@ -146,7 +148,7 @@ const roleAccess = (m: Model, role: string, s: TrialStore): RoleAccess => {
   return { tools, sshHosts: Object.fromEntries(s.hosts.flatMap(h => r.hosts[h] ? [[h, r.hosts[h]!]] : [])) }
 }
 const giteaSettings = (named: boolean) => ({ writes: { allowWrites: named, operations: ['issueCreateIssue'] } })
-const haSettings = (named: boolean, op = haOperation) => ({ writes: { allowWrites: named, operations: [op] } })
+const haSettings = (named: boolean, op = haOperation) => testSettings({ writes: { allowWrites: named, operations: [op] } })
 const kubernetesSettings = (m: Model) => ({ allowWrites: m.named['kubernetes-axi'], sessions: { grants: {} }, allowedSessionKinds: m.kinds })
 const shodanPolicy = { maxQueryCredits: 10, maxRequests: 10 }, streamPolicy = { perUser: 1, perCredential: 1, total: 1, sessionEvents: 1, totalEvents: 1, sessionBytes: 1, totalBytes: 1, retentionSeconds: 1, leaseSeconds: 1 }
 const shodanSettings = (m: Model) => ({ sessions: { grants: {}, ...streamPolicy }, scans: { grants: {}, maxScanCredits: 10, maxRequests: 10 }, writes: { grants: {}, ...shodanPolicy }, exports: { grants: {}, ...shodanPolicy, maxRecords: 1, maxBytes: 1, retentionSeconds: 1 }, allowedOperations: m.shodan })

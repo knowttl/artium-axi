@@ -9,6 +9,7 @@ import { checkAccess, type AccessCheckContext } from './access-check.js'
 import { describe, toolProducts } from './design/status.js'
 import { stmt } from './forms.js'
 import { readEffectiveAccess } from './role-access-routes.js'
+import { toolSettings } from '../policy/tool-settings.js'
 
 // What a person can use, row by row, for the person page and the Account page (proposal sections 2.2 and 7.3).
 // The role model's answer always comes from effectiveAccess. Where the old model enforces (shadow and a paused trial) the enforced answer comes from the Check a call gates.
@@ -86,8 +87,8 @@ export const rawChangesOnlyWords = (reach: WriteReach): string | null => !reach.
   ? "Named changes are off in the tool's Safety limits for everyone. Raw API changes still follow the role's Raw API checkbox and the listed routes." : null
 export function toolRawChangesOnly(db: Database.Database, tool: ToolName): string | null {
   if (tool === 'ssh-axi') return null
-  const r = stmt(db, 'SELECT native_settings, raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(tool) as { native_settings: string; raw_api_mode: string; raw_api_routes: string | null }
-  return rawChangesOnlyWords(writeReach(tool, JSON.parse(r.native_settings), r.raw_api_mode, r.raw_api_routes))
+  const r = toolSettings(db, tool)
+  return rawChangesOnlyWords(writeReach(tool, r.native, r.rawApiMode, r.rawApiRoutes))
 }
 
 /** Plain words for what decided, as the person page's "Why" column says it. `rawOnly` is the tool's words where only Raw API changes remain. */

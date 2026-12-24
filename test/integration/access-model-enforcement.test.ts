@@ -22,6 +22,7 @@ import { replaceRoleAccess, setPersonRole, type AccessModel, type InstanceLevel,
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 // Expected answers come from the proposal: section 7.3 decides who answers, 6.2 and 7.5 name the re-checks, 2.2 the messages.
 
@@ -34,7 +35,7 @@ let ids: Record<'lab' | 'production', string>
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-model-'))
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
-  db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider)
+  db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec(`UPDATE tools SET enabled = 1 WHERE name IN ('hybrid-axi', 'tenable-axi'); INSERT INTO roles (id, name) VALUES ('new-role', 'New role')`)
   db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: ['submitUrl'] } }), 'hybrid-axi')

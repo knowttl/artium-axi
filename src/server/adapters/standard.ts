@@ -91,7 +91,7 @@ export function createCheckpointAdapter(source: SecretSource, writeLog: string):
     },
     prepareArtifact: (args, reference, scope) => prepareArtifactCall({ tool: 'checkpoint-axi', source, writeLog, profile: checkpointProfile, policy: checkpointWritePolicy, args, reference, scope, checkTransferTool: true, patchData: d => ({ ...d, downloads: { allow: true }, writes: { allowWrites: false, operations: [] } }) }),
     async prepare(norm, _a, ref, input) {
-      const data = await loadCheckedCredential('checkpoint-axi', source, ref, checkpointCredentialSchema), profile = checkpointProfile.prepare('checkpoint-axi', { ...data, downloads: { allow: false } }, writeLog, isReadOnlyCall('checkpoint-axi', data, source, ref))
+      const data = await loadCheckedCredential('checkpoint-axi', source, ref, checkpointCredentialSchema), profile = checkpointProfile.prepare('checkpoint-axi', { ...data, downloads: { allow: false }, writes: (data as { writes?: unknown }).writes ?? { allowWrites: false, operations: [] } }, writeLog, isReadOnlyCall('checkpoint-axi', data, source, ref))
       const staged = stageUploads(norm.args, norm.fileArguments, input, n => `checkpoint-axi/uploads/${n}`)
       return { executable: toolPaths['checkpoint-axi'], ...norm, ...profile, args: staged.args, files: [...profile.files, ...staged.files], fileArguments: [], limits: { timeoutMs: runnerLimits.timeoutMs } }
     },

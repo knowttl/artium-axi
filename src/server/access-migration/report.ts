@@ -12,6 +12,7 @@ import type { SshHosts } from '../store/ssh-hosts.js'
 import { readOperationDecisions, shodanOperation, writeChosenOperationLists, type OperationChoice, type OperationDecision, type OperationTool, type ShodanOperationCategory } from './decisions.js'
 import { generatedRoleInvitationsSql, generatedRolePeopleSql } from './needs-review.js'
 import { ensureShadowRebuild } from './rebuild.js'
+import { storedToolSettings } from '../policy/tool-settings.js'
 
 // The comparison report of proposal section 7.2.
 // Old answers come from today's enforcement functions and new answers from effectiveAccess, both evaluated in one transaction that is always rolled back.
@@ -76,7 +77,7 @@ type ShodanSettings = ReturnType<typeof nativeSettingsSchemas['shodan-axi']['par
 
 function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
   const environment = deps.environment, adapters = new Map(deps.adapters.map(a => [a.name, a]))
-  const settingsOf = (tool: ToolName) => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, unknown>
+  const settingsOf = (tool: ToolName) => storedToolSettings(db, tool).native
   const shodanSettings = (): ShodanSettings => nativeSettingsSchemas['shodan-axi'].parse(settingsOf('shodan-axi'))
   const shodanOps = (category: ShodanOperationCategory) => { const s = shodanSettings(); return [...new Set([...Object.values(s[shodanGrantKey[category]]?.grants ?? {}).flat(), ...s.allowedOperations?.[category] ?? []])].sort() }
   const owner = (userId: string) => ({ user: userId, family: `access-report:${userId}` })
@@ -98,7 +99,7 @@ function evaluator(db: Database.Database, deps: AccessMigrationDependencies) {
     }
     const probe = rawApiProbeArguments[tool]
     if (adapter?.rawApi && probe) {
-      const routes = parseRawApiRoutes((stmt(db, 'SELECT raw_api_routes FROM tools WHERE name = ?').get(tool) as { raw_api_routes: string | null }).raw_api_routes)
+      const routes = parseRawApiRoutes(storedToolSettings(db, tool).rawApiRoutes)
       for (const route of routes.get.length ? routes.get : ['*']) out.push({ call: 'raw-read', detail: route, old: read && allowed(() => checkRawApiPolicy(db, userId, adapter, probe.read, undefined, credentialId, routeCall(route, false))), new: a.rawApi.level !== 'none' })
       if (probe.change) for (const route of routes.write.length ? routes.write : adapter.openPassthroughs?.length ? ['*'] : [])
         out.push({ call: 'raw-change', detail: route, old: read && !locked && allowed(() => checkRawApiPolicy(db, userId, adapter, probe.change!, undefined, credentialId, routeCall(route, true))), new: a.rawApi.level === 'write' })
@@ -224,7 +225,7 @@ function compare(db: Database.Database, deps: AccessMigrationDependencies, decis
 }
 
 function operationCards(db: Database.Database, decisions: readonly OperationDecision[], levels: ReadonlyMap<string, AccessLevel>, people: readonly string[]): OperationCard[] {
-  const settings = (tool: ToolName) => JSON.parse((stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings) as Record<string, { grants?: Record<string, string[]> } | undefined>
+  const settings = (tool: ToolName) => storedToolSettings(db, tool).native as Readonly<Record<string, { grants?: Record<string, string[]> } | undefined>>
   const holders = new Map<string, Set<string>>(), add = (key: string, user: string) => (holders.get(key) ?? holders.set(key, new Set()).get(key)!).add(user)
   for (const [user, kinds] of Object.entries(settings('kubernetes-axi').sessions?.grants ?? {})) for (const k of kinds) add(`kubernetes-axi\0${k}`, user)
   const shodan = settings('shodan-axi')
