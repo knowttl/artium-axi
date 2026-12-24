@@ -84,7 +84,7 @@ export const ACCESS_RESTORE_REVIEW_SQL = `CREATE TABLE access_restore_review ( i
 CREATE TABLE access_restore_accepted ( line TEXT PRIMARY KEY CHECK (length(line) BETWEEN 1 AND 2000), accepted_by TEXT NOT NULL REFERENCES users(id), accepted_at INTEGER NOT NULL );
 CREATE TABLE access_restore_confirmed_roles ( role_id TEXT PRIMARY KEY REFERENCES roles(id) ON DELETE CASCADE, confirmed_by TEXT NOT NULL REFERENCES users(id), confirmed_at INTEGER NOT NULL );`
 // A tool's "Restrict commands" setting. On means its stored Safety limits (write switch, operation lists, toggles, Raw API mode and routes, and each role's Raw API checkbox) narrow what Read and Read/write allow.
-// Every tool row that exists when this runs keeps today's settings, so it starts on. This version also seeds new tool rows on: the setting can be off only once the unrestricted path exists.
+// Every tool row that exists when this runs keeps today's settings, so it starts on. A tool row added later starts off.
 export const COMMAND_RESTRICTIONS_SQL = 'ALTER TABLE tools ADD COLUMN restrict_commands INTEGER NOT NULL DEFAULT 1 CHECK (restrict_commands IN (0, 1));'
 
 const sourceTriggerNames = sourceTriggers.flatMap(([table, events]) => events.map(event => `access_migration_source_${table}_${event.split(' ')[0]!.toLowerCase()}`))

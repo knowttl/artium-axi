@@ -13,7 +13,7 @@ const t2 = [
   'PUT /v1/admin/users/:id/role', 'PUT /v1/admin/roles/:id/access', 'PUT /v1/admin/roles/:id/members',
   'PATCH /v1/admin/token-settings', 'PATCH /v1/admin/users/:id', 'PATCH /v1/admin/sso/providers/:id', 'PATCH /v1/admin/sso/providers/:id/activation',
   'PATCH /v1/admin/sso/providers/:id/credential', 'PATCH /v1/admin/sso/role-rules/:id', 'PATCH /v1/admin/tools/:tool', 'PATCH /v1/admin/tools/:tool/credential',
-  'PATCH /v1/admin/tools/:tool/write-access', 'PATCH /v1/admin/tools/:tool/raw-api', 'PATCH /v1/admin/tools/:tool/instances/:name', 'PATCH /v1/admin/tools/:tool/instances/:name/credential',
+  'PATCH /v1/admin/tools/:tool/write-access', 'PATCH /v1/admin/tools/:tool/raw-api', 'PATCH /v1/admin/tools/:tool/restrict-commands', 'PATCH /v1/admin/tools/:tool/instances/:name', 'PATCH /v1/admin/tools/:tool/instances/:name/credential',
   'DELETE /v1/admin/tools/:tool/certificates', 'DELETE /v1/admin/tools/:tool/instances/:name/certificates',
   'POST /v1/admin/access-restore/review/resolve', 'POST /v1/admin/access-restore/review/close',
 ]

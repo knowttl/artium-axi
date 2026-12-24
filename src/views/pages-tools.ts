@@ -184,7 +184,9 @@ export interface WritesProps {
 }
 const SAVED = 'Saving keeps the credential and other settings. Audited.'
 
-export function renderWrites({ csrf, name, api, product, revision, panel: p }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps }): RawHtml {
+/** With `stillApply`, the panel sits under "Limits that still apply", where it decides only the commands and operations listed there. */
+export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply = false }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: boolean }): RawHtml {
+  const p = stillApply ? { ...given, switches: given.switches.map(s => s.name === 'enabled' ? { ...s, text: 'Decides only the commands and operations listed above. Everything else follows the role\'s level and the vendor\'s permissions.' } : s) } : given
   const opsPanel = () => {
     if (!p.operations) return raw('')
     const { supported, familyNote, q, show, deleteCount, groups } = p.operations
@@ -206,7 +208,7 @@ export function renderWrites({ csrf, name, api, product, revision, panel: p }: {
         })}</div>
       </details>`
     })
-    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. Unselected operations stay blocked. At least one is required to turn writes on.${familyNote}`,
+    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. ${stillApply ? 'For the commands and operations listed above, unselected operations stay blocked.' : 'Unselected operations stay blocked.'} At least one is required to turn writes on.${familyNote}`,
       children: html`<div class="stack gap-3"${attrs({ 'data-require-checked': p.minimum ? 'operations' : undefined, 'data-require-when': p.minimum ? 'enabled' : undefined, 'data-require-message': p.minimum ?? undefined })}><p class="field-error" data-field-error="" role="alert" hidden></p><div class="filters row center wrap gap-2">${textInput({ label: 'Filter operations', hideLabel: true, type: 'search', name: 'q', value: q, startIcon: 'search', size: 'sm', placeholder: 'Filter operations, for example note or close', form: 'ops-filter' })}<div class="seg" role="radiogroup" aria-label="Show">${(['all', 'selected', 'deletes'] as const).map(v => html`<label><input class="sr-only" type="radio" name="show" value="${v}" form="ops-filter"${show === v ? raw(' checked') : ''} />${labels[v]}</label>`)}</div>${btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm', attrs: { form: 'ops-filter', 'data-hide-on-hydrate': '' } })}</div>${selCtrl('shown operations')}<div class="ops">${list}</div><p class="supporting" data-ops-empty=""${any ? raw(' hidden') : ''}>No operations match this filter.</p></div>` })
   }
   return html`<div class="split has-aside" data-write-access="">
@@ -255,7 +257,14 @@ export function renderToolAccess({ product, panel: a }: { product: string, panel
 export interface RawApiProps { mode: string, options: { mode: string, label: string, detail: string }[], writeRoutes: boolean, openWrites: boolean, write: string, get: string }
 /** The tool-wide lists that decide which Kubernetes sessions or Shodan operations anyone may start, read only here and set in Advanced. */
 export interface SessionListProps { title: string, description: string, items: { label: string, allowed: string }[] }
-export interface LimitsProps { writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
+/**
+ * The "Restrict commands" switch. `kept` names why a tool keeps its limits whatever the switch says, and then no switch is shown.
+ */
+export interface PreviewEntryProps { command: string, note?: string }
+/** What still decides something with the switch off and in effect, set only then. `unavailable` says why the commands could not be worked out. */
+export interface StillApplyProps { unavailable?: string, keptCommands: string[], stillRefused: PreviewEntryProps[], depends: PreviewEntryProps[], storedSettings: PreviewEntryProps[] }
+export interface RestrictProps { on: boolean, kept: string | null, stillApply: StillApplyProps | null }
+export interface LimitsProps { restrict: RestrictProps | null, writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
 
 function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, api: string, product: string, revision: number, raw: RawApiProps }): RawHtml {
   return html`<div class="split has-aside"><div class="stack gap-4">
@@ -266,12 +275,40 @@ function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, 
   </div>${panel({ title: 'Two settings are required', description: `A raw call needs this mode and Allow raw API calls on the role of the caller. Set it on the role’s Access tab.` })}</div>`
 }
 
+function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: string, api: string, product: string, revision: number, restrict: RestrictProps }): RawHtml {
+  if (r.kept) return panel({ title: 'Restrict commands', description: r.kept })
+  const toggle = asSwitch(html`${hid('restrict', String(!r.on), 'boolean')}<button type="submit" class="toggle" role="switch" aria-checked="${String(r.on)}"><span class="switch${r.on ? ' on' : ''}" aria-hidden="true"></span>Restrict commands</button>`)
+  const confirmation = r.on
+    ? { title: `Turn off Restrict commands for ${product}?` as const, action: 'Turn off', consequence: `${product}'s own permissions decide what each role's Read only or Read/write gives, beyond the limits stored below. Commands that handle credentials stay limited. This change is audited.` }
+    : { title: `Turn on Restrict commands for ${product}?` as const, action: 'Turn on', consequence: 'The stored limits below apply again to every caller. This change is audited.' }
+  return panel({ title: 'Restrict commands', description: r.on ? 'On. The limits below narrow what each role can do. Read only and Read/write on the role are the recommended way to control access, and these limits are an optional extra.' : `Off. ${product}'s own permissions decide, and commands that handle credentials stay limited.`,
+    actions: actionForm({ action: `${api}/restrict-commands`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }) })
+}
+
+const namesList = (title: string, entries: readonly (string | PreviewEntryProps)[]) => entries.length ? html`<details${entries.length <= 8 ? raw(' open') : ''}><summary>${title} (${entries.length})</summary><ul class="item-list">${entries.map(e => typeof e === 'string' ? html`<li><code>${e}</code></li>` : html`<li><code>${e.command}</code>${e.note ? html` <span class="supporting">${e.note}</span>` : ''}</li>`)}</ul></details>` : ''
+
 export function renderLimits({ csrf, name, api, product, revision, panel: l }: { csrf: string, name: string, api: string, product: string, revision: number, panel: LimitsProps }): RawHtml {
+  const r = l.restrict, raw_ = l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''
+  // With the switch off and in effect, a stored limit that no longer decides anything is hidden. The ones that still decide something stay, editable as before.
+  if (r && !r.on && !r.kept && r.stillApply) {
+    const { unavailable, keptCommands, stillRefused, depends, storedSettings } = r.stillApply, writes = l.writes.capable && (keptCommands.length > 0 || storedSettings.length > 0)
+    return html`<div class="stack gap-4">
+    ${renderRestrict({ csrf, api, product, revision, restrict: r })}
+    <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
+      ${unavailable ? html`<p class="supporting" data-preview-unavailable="">${unavailable} The stored write settings are shown below as they are kept.</p>` : ''}
+      <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the commands that read a stored setting. ' : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
+      ${namesList('Commands that handle credentials or confidential data', keptCommands)}${namesList('Commands that read a stored setting', storedSettings)}${namesList('Commands still refused', stillRefused)}${namesList('Commands whose answer depends on the request', depends)}
+      ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: !unavailable }) : ''}
+      ${raw_}
+    </section>
+  </div>`
+  }
   return html`<div class="stack gap-4">
+    ${r ? renderRestrict({ csrf, api, product, revision, restrict: r }) : ''}
     <p class="supporting">Limits apply to everyone, whatever their role. A role can never go above them.</p>
     ${renderWrites({ csrf, name, api, product, revision, panel: l.writes })}
     ${l.lists ? panel({ title: l.lists.title, description: l.lists.description, children: tbl(l.lists.title, ['Kind', 'Allowed for everyone'], l.lists.items.map(i => html`<tr><th scope="row">${i.label}</th><td data-label="Allowed for everyone">${i.allowed}</td></tr>`)) }) : ''}
-    ${l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''}
+    ${raw_}
   </div>`
 }
 

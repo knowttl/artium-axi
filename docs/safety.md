@@ -33,7 +33,7 @@ Origin-only AWX credentials are not usable instances; see [instance health and a
 An unknown or disabled name is refused, and an instance marked read-only blocks writes while allowing supported previews, except Shodan scan, write and export previews.
 A person has one role or no role, and each existing instance has a level of **No access**, **Read only** or **Read/write** on the role.
 The role's level for instances added later applies when an instance is created.
-Effective access also respects tool and instance enablement, instance locks and the tool's safety limits.
+Effective access also respects tool and instance enablement, instance locks and, while [Restrict commands](#restrict-commands) applies, the tool's safety limits.
 An instance outside the caller's grants returns `INSTANCE_NOT_FOUND`, whether it exists or not.
 Administrators edit scope in the role editor.
 SSH uses caller-specific credentials and rejects an `instance` field.
@@ -51,6 +51,36 @@ Azure, Azure DevOps and Falcon `rtr run` use a boolean confirmation or a value t
 AWX named writes use `--confirm`, with a matching preview required for security administration and deletes as described under [Raw API access](#raw-api-access).
 Each execution is authorized afresh against the selected instance's grant, read-only state and write policy.
 External secret sources and per-user credentials for shared-credential tools are unsupported.
+
+## Restrict commands
+
+Artium keeps each tool's secrets in one place and decides who may use which tool, without giving the secrets to agents.
+The vendor's own permissions on the saved credential stay the main boundary.
+Giving each role **Read only** or **Read/write** on a tool is the recommended way to control what agents can run.
+Each tool's **Restrict commands** setting decides whether its Safety limits narrow that further, as an optional extra.
+With the setting on, every Safety limit applies as configured.
+With it off, Read only gives the tool's reads and Read/write gives its writes, as far as the vendor's permissions allow.
+The stored limits are kept and apply again when the setting is turned back on.
+These keep their stored settings with the setting off:
+
+- Commands that create, return, rotate or set a credential, listed with their reasons in the [credential command list](../src/server/policy/credential-commands.ts), by name and inside nested calls.
+- The confidential Technitium reads: user session get, zone export, zone record get and settings get.
+- Commands that no reviewed inventory names, such as a command typed in another case.
+- Raw API mode, route patterns and each role's Raw API checkbox, because a raw call can reach credential routes.
+- Budgets that cost money, such as Shodan query credits, and scopes, such as Azure subscriptions.
+- The Check Point event actions on the stored write list.
+  Only the stored ones are known, so only they apply, but with the setting off they apply even when the stored write switch is off.
+- The Shodan notifier grants that set the provider's secrets.
+- Every Kubernetes limit, because its manifest writes can create a Secret that a command name cannot show.
+
+Turning the setting off or on previews, for every command the tool offers, how Artium answers it before and after, from the same classify, limit and prepare steps a call runs.
+Each command is in exactly one list: opens, closes, unchanged, still refused, or depends on the request.
+A command whose answer needs the request's arguments, such as one whose effect or checked operation the arguments decide, or one decided while the call is prepared, is listed as depending on the request and is never counted as decided.
+Settings the vendor's tool reads itself are explained next to the commands that need them: the Microsoft Graph pack, Falcon's RTR switch and command list, and the Check Point event actions.
+When the tool is not installed on the server, the preview says it cannot work out the commands rather than that nothing changes.
+Preview, confirmation and dry-run steps, instance locks, disabled tools and instances, host, URL and header protections, secret redaction and delegated token scopes do not change.
+A delegated token never gets more than its scope or more than the person who created it.
+An upgraded store keeps the setting on for every tool it already has, and a tool first added by a later release starts with it off.
 
 ## Agent session context
 

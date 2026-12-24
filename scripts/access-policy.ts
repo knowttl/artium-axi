@@ -39,6 +39,7 @@ const toolLimitReaders: Record<string, string> = {
   'server/health/health.ts': 'The read-only flag in tool health. To move behind the wrapper',
   'server/admin/tools.ts': 'The write-access audit compares the saved allow-lists before and after a save, to record what changed',
   'server/access-migration/access-calls.ts': 'The access export lists each named change the Safety limits allow, for the restore review',
+  'server/admin/restrict-commands.ts': 'Explains in words the settings a command also needs, such as Tenable raw-write and Check Point event actions, for the Restrict commands preview. It decides no access',
   'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch. To move behind the wrapper',
 }
 // Only these owners may query a tool's stored settings columns. Every other reader takes the settings that apply from toolSettings,

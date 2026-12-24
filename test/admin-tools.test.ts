@@ -54,6 +54,7 @@ function fakeAdapter(name: Adapter<unknown>['name'], rawApiWrites = false): Adap
     classify: () => ({ command: 'health', effect: 'read' }),
     validateArgs: () => {},
     rawApi: { commands: ['api'], writes: rawApiWrites, help: () => false },
+    argumentDependentCommands: [],
     prepare: async () => ({
       executable: process.execPath,
       args: ['-e', 'process.stdout.write(JSON.stringify({ok:true}))'],

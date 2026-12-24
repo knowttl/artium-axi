@@ -164,7 +164,7 @@ Each person has at most one role, and access is set in the role editor.
 On the role's **Access** tab, set a tool's instances together or choose **No access**, **Read only** or **Read/write** for each instance.
 Use **Instances added later** to set the level copied to newly added instances.
 SSH hosts have **No access** or **Read/write**, with a separate sudo selection when the host has a sudo account, and each new host must be granted explicitly.
-Read/write remains subject to instance locks, tool enablement and Safety limits.
+Read/write remains subject to instance locks, tool enablement and, while the tool's **Restrict commands** setting applies, Safety limits.
 Choose **Review and save** in the save bar to review who gains or loses access before saving the role.
 Leaving with unsaved changes prompts you to discard them or keep editing.
 On **People**, search or page through members, select **Add people** to move people from their existing roles after seeing their gains and losses, or remove a member.
@@ -308,7 +308,19 @@ When selected, it runs a harmless credential check after the save and shows the 
 After saving, the page reports applied normalizations and reloads stored non-secret values; secret notices name only the field and change, never the value.
 See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`) for API inputs and complete replacement semantics.
 See [credential rotation](runbook.md#roles-credentials-and-health).
-Use the **Safety limits** tab on a tool page to change writes without replacing other native settings.
+The **Safety limits** tab on a tool page starts with the **Restrict commands** switch.
+**Read only** and **Read/write** on each role are the recommended way to control what agents can run, and the limits below the switch are an optional extra that narrows them.
+With the switch off, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
+The tab then shows only what still applies, under **Limits that still apply**: the commands that handle credentials, the commands that read a stored setting, the commands still refused and the ones whose answer depends on the request.
+The write settings stay editable there when the tool has commands that handle credentials or read a stored setting, and the Raw API settings stay editable too.
+The limits that no longer decide anything are hidden but kept.
+The Tools list, the Overview page and the tool header then say **Restrict commands off** in place of the write state, for a tool the switch changes something for.
+Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
+The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.
+For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
+A new install starts with **Restrict commands** off, so the vendor's own permissions decide which commands a Read/write role can run, and Artium still enforces roles, levels, instance locks and the commands that handle credentials.
+Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
+Use the limits on the tab to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.

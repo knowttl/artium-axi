@@ -1115,9 +1115,9 @@ A later duplicate rule that no person's role came from is deleted with an `admin
 A duplicate that set someone's role stops the upgrade with `STORE_SCHEMA_INVALID` naming the rules, so nobody's access is given or taken by the upgrade.
 Delete or change those rules on 0.0.70, then start the current image again.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool row the store has, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
-This release has no way to change the setting.
 A new store created by this release, or a tool first added by this or a later release, starts with the setting off, while an upgraded store keeps it on for every tool it already had.
-With the setting off, a tool's roles' Read only and Read/write decide.
+With the setting off, a tool's roles' Read only and Read/write decide, except that commands that handle credentials or confidential data, and every command of a tool that keeps its settings such as Kubernetes, still use the stored settings.
+An administrator turns the setting off or on from the tool's **Safety limits** tab, as [Restrict commands](safety.md#restrict-commands) describes.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
 Migration 43 added the role-based access model in shadow mode, preserving existing role grants and enforcement until the move finished.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.

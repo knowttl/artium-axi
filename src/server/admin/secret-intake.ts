@@ -61,7 +61,7 @@ const authFailures: readonly ErrorCode[] = ['REAUTH_REQUIRED', 'TOKEN_INVALID', 
 const codeQuery = z.strictObject({ code: intakeCodeSchema.optional() })
 const submitBody = z.record(z.string(), z.string())
 const reviewBody = z.union([z.strictObject({ _csrf: z.string().optional(), accessFingerprint: z.string() }), z.strictObject({ _csrf: z.string().optional(), cancel: z.literal('1') })])
-const affects = (effect: AccessEffectShape) => effect.peopleAffected > 0 || effect.laterInstances.length > 0
+const affects = (effect: AccessEffectShape) => effect.peopleAffected > 0 || effect.laterInstances.length > 0 || (effect.operations?.length ?? 0) > 0
 const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const expectRevision = (actual: number, expected: number) => { if (actual !== expected) throw new ArtiumError('REVISION_CONFLICT') }
 

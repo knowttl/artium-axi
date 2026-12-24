@@ -236,28 +236,34 @@ function shodanBaseBinding(db: Database.Database, owner: ShodanOwner, credential
   return { settings, instance: cur.name, readOnly: cur.read_only === 1, hash: createHash('sha256').update(JSON.stringify({ credential: { id: cur.id, revision: cur.revision }, enabled: tool.enabled, pinnedVersion: tool.pinned_version, trust: readCredentialTrust(db, credential), settings })).digest('hex') }
 }
 const shodanAccess = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference) => { const a = effectiveAccess(db, owner.user, 'shodan-axi', credential.id); if (!a?.shodanOperations) throw new ArtiumError('INSTANCE_NOT_FOUND'); return a as InstanceAccess & { shodanOperations: ShodanOperations } }
-// A stream needs the operation on the tool-wide list. Scans, changes and exports also need Read/write.
-function roleShodanStream(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, configured: boolean, operation: string) {
-  const a = shodanAccess(db, owner, credential); if (a.level === 'none') throw accessRefusal(a.decidedBy)
-  if (!configured || !a.shodanOperations.streams.includes(operation)) throw toolLimitError()
+const shodanPolicies = { streams: 'sessions', scans: 'scans', writes: 'writes', exports: 'exports' } as const
+/** Whether the Shodan settings allow the operations of one kind: the kind's settings object, which holds its budgets, exists, and the tool-wide list names each operation. */
+export function shodanOperationsAllowed(settings: ToolSettings, key: keyof ShodanOperations, ops: readonly string[]): boolean {
+  const lists = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations)
+  return !!settings[shodanPolicies[key]] && ops.every(o => lists?.[key]?.includes(o) === true)
 }
-function roleShodanChange(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, configured: boolean, key: 'scans' | 'writes' | 'exports', ops: readonly string[]) {
+// A stream needs the operation on the tool-wide list. Scans, changes and exports also need Read/write.
+function roleShodanStream(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, operation: string) {
+  const a = shodanAccess(db, owner, credential); if (a.level === 'none') throw accessRefusal(a.decidedBy)
+  if (!shodanOperationsAllowed(toolSettings(db, 'shodan-axi').native, 'streams', [operation])) throw toolLimitError()
+}
+function roleShodanChange(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, key: 'scans' | 'writes' | 'exports', ops: readonly string[]) {
   const a = shodanAccess(db, owner, credential); if (a.level !== 'write') throw accessRefusal(a.decidedBy)
-  if (!configured || ops.some(o => !a.shodanOperations[key].includes(o))) throw toolLimitError()
+  if (!shodanOperationsAllowed(toolSettings(db, 'shodan-axi').native, key, ops)) throw toolLimitError()
 }
 export function shodanBinding(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, operation: string) {
   const r = shodanBaseBinding(db, owner, credential), s = r.settings.sessions
-  roleShodanStream(db, owner, credential, !!s, operation)
+  roleShodanStream(db, owner, credential, operation)
   return { settings: s!, instance: r.instance, hash: r.hash }
 }
 function shodanWritable<K extends 'scans' | 'writes' | 'exports'>(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, key: K, ops: readonly string[]) {
   const r = shodanBaseBinding(db, owner, credential), s = r.settings[key] as NonNullable<typeof r.settings[K]> | undefined
-  roleShodanChange(db, owner, credential, !!s, key, ops)
+  roleShodanChange(db, owner, credential, key, ops)
   return { settings: s!, sessions: r.settings.sessions, instance: r.instance, hash: r.hash }
 }
 export function shodanScanBinding(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, ops: readonly string[], streamOp?: string) {
   const { settings, sessions, instance, hash } = shodanWritable(db, owner, credential, 'scans', ops)
-  if (streamOp) roleShodanStream(db, owner, credential, !!sessions, streamOp)
+  if (streamOp) roleShodanStream(db, owner, credential, streamOp)
   return { settings, instance, hash }
 }
 export const shodanWriteBinding = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference, ops: readonly string[]) => { const { settings, instance, hash } = shodanWritable(db, owner, credential, 'writes', ops); return { settings, instance, hash } }
