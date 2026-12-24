@@ -44,8 +44,8 @@
     "integrity": "sha512-HWCP4xvRkvO2ESQSr2Vns8Z2BEiMBRqEkAs/BoQAFkGmyxhV0ZL7KnZSQ3M8oXhZnz+DgOGtose3QKaIqdYGSA=="
   },
   "@knowttl/checkpoint-axi": {
-    "version": "0.1.6",
-    "integrity": "sha512-G1r8SnyLl0e34GBDfsG1rpR0W06A9+cYprnHgEHMQlv45NaI9kUNwdIvPF+vAcpWlwiThIFy0Ss1V9HvrXXiEg=="
+    "version": "0.2.0",
+    "integrity": "sha512-1eF6R5qwSNk+s05vHOdhn7JBDSpQIYSqWGYsH+I9XReAoR/W/En4A1YIkgDlaq16ZZBE/453EGGcEvUtNthiJg=="
   },
   "@knowttl/beyondtrust-axi": {
     "version": "0.2.0",

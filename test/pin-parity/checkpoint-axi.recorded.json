@@ -1,0 +1,652 @@
+{
+  "tool": "checkpoint-axi",
+  "version": "0.1.6",
+  "credentialSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://github.com/knowttl/checkpoint-axi/axi-credential.schema.json",
+    "title": "Check Point AXI credential profile",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "region",
+      "clientId"
+    ],
+    "properties": {
+      "region": {
+        "title": "Region",
+        "description": "Required region code for your tenant's regional gateway: us, eu, ca, au, uk, uae or in. Obtain it from your tenant administrator. There is no default; URLs are not accepted.",
+        "type": "string",
+        "enum": [
+          "us",
+          "eu",
+          "ca",
+          "au",
+          "uk",
+          "uae",
+          "in"
+        ]
+      },
+      "clientId": {
+        "title": "Client ID",
+        "description": "Required non-blank API client ID from your tenant's API credentials. There is no default.",
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      },
+      "clientSecret": {
+        "title": "Client secret reference",
+        "description": "Reference the environment variable or absolute private file containing your API client secret, never the secret itself. If omitted, reads CHECKPOINT_AXI_CLIENT_SECRET; a missing or blank secret prevents authentication.",
+        "$ref": "#/$defs/secretRef",
+        "x-secret": true,
+        "default": {
+          "env": "CHECKPOINT_AXI_CLIENT_SECRET"
+        }
+      },
+      "saas": {
+        "title": "SaaS application name",
+        "description": "One non-blank SaaS application name for the tenant, not a gateway, host or authentication URL; slash (/) is not allowed. Obtain the exact API application name from your tenant administrator or Check Point support. If omitted, defaults to office365_emails, selecting Microsoft 365 email; supply the appropriate name for another application. A profile takes one value, while --saas on event list accepts a comma-separated list.",
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S",
+        "not": {
+          "pattern": "/"
+        },
+        "default": "office365_emails"
+      },
+      "scope": {
+        "title": "Download scope",
+        "description": "Download scope value supplied by your tenant administrator or Check Point support for the intended download. Use printable ASCII with no spaces (characters ! through ~); comma-separated values are sent verbatim. There is no default: omitted means unset, so email download fails because it requires the profile scope as its scopes header. Attachment download uses this only as the default scope query; --scope overrides it, and neither supplied means no scope query. Tenant scope authorization and the relationship between these selectors remain unverified; do not guess a value.",
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^[!-~]+$"
+      },
+      "downloads": {
+        "title": "Download permission",
+        "description": "Separate file-profile download opt-in. If omitted, downloads are disabled. Environment profiles cannot enable downloads.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allow"
+        ],
+        "default": {
+          "allow": false
+        },
+        "properties": {
+          "allow": {
+            "title": "Allow downloads",
+            "description": "Set true to permit download commands; each command still requires a new private output file.",
+            "type": "boolean"
+          }
+        }
+      },
+      "writes": {
+        "title": "Write permissions",
+        "description": "File-profile write opt-in and exact operation allow-list. If omitted, writes are disabled with no allowed operations. Forced read-only always wins.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allowWrites",
+          "operations"
+        ],
+        "default": {
+          "allowWrites": false,
+          "operations": []
+        },
+        "properties": {
+          "allowWrites": {
+            "title": "Allow writes",
+            "description": "Set true to permit listed operations, subject to preview, exact confirmation and durable redacted intent.",
+            "type": "boolean"
+          },
+          "operations": {
+            "title": "Allowed write operations",
+            "description": "Exact operation names to allow, such as email.quarantine. An empty list permits no writes.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][A-Za-z0-9_.-]*$"
+            }
+          }
+        }
+      }
+    },
+    "$defs": {
+      "secretRef": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "env"
+            ],
+            "properties": {
+              "env": {
+                "title": "Secret environment variable",
+                "description": "Name of the environment variable holding the secret, such as CHECKPOINT_AXI_CLIENT_SECRET. Use letters, digits and underscores, starting with a letter or underscore.",
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "title": "Secret file path",
+                "description": "Absolute path to a private UTF-8 file holding the secret. Symlinks and insecure permissions are rejected; a leading BOM and trailing whitespace are removed from its content.",
+                "type": "string",
+                "pattern": "^(?:/|[A-Za-z]:[\\\\/])"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "cases": {
+    "reads with writes off": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "emails[1]{id,subject,state,verdict}:\n  synthetic-email,Synthetic email,unactioned,null\ncount: 1\ncomplete: true\nhelp[1]: \"Run artium-axi checkpoint-axi email show <id> for verdicts, actions and available actions\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/search/query",
+            "body": "{\"requestData\":{\"entityFilter\":{\"saas\":\"office365_emails\",\"startDate\":\"<time>\",\"endDate\":\"<time>\"}}}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "email:\n  entityInfo:\n    entityId: synthetic-email\n    entityActionState: unactioned\n    saasEntityType: office365_emails_email\n  entityPayload:\n    subject: Synthetic email\n    isQuarantined: false\n    isRestored: false\n  entityAvailableActions[2]{entityActionName}:\n    quarantine\n    restore\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "events[1]{id,type,state,severity}:\n  synthetic-event,phishing,open,high\ncount: 1\ncomplete: true\nhelp[1]: Run artium-axi checkpoint-axi event show <id> for event details and available actions\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/event/query",
+            "body": "{\"requestData\":{\"saas\":[\"office365_emails\"],\"startDate\":\"<time>\",\"endDate\":\"<time>\"}}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "task:\n  id: synthetic-task\n  status: completed\n  actions[1]{action_status}:\n    completed\n  progress: 1\n  total: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/task/synthetic-task",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "exceptions: []\ncount: 0\ncomplete: true\nhelp[1]: No phishing-allow exceptions found\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/exceptions/whitelist",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nsource: config-default\nregion: us\norigin: \"https://cloudinfra-gw-us.portal.checkpoint.com\"\nsaas: office365_emails\nclientSecret: env\nreadOnly: true\n",
+        "stderr": "",
+        "requests": []
+      }
+    ],
+    "listed write previews and executes": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.quarantine\n  effect: disruptive\n  targets[1]: synthetic-email\n  noop: false\n  currentState[1]{id,noop,isQuarantined,isRestored}:\n    synthetic-email,false,false,false\n  confirm: email.quarantine synthetic-email\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[1]{entityId,taskId,outcome}:\n  synthetic-email,synthetic-task,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/entity",
+            "body": "{\"requestData\":{\"entityIds\":[\"synthetic-email\"],\"entityActionName\":[\"quarantine\"],\"entityActionParam\":[\"\"]}}"
+          }
+        ]
+      }
+    ],
+    "listed event action previews and executes": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: event.action.dismiss\n  effect: disruptive\n  targets[1]: synthetic-event\n  noop: false\n  currentState[1]{id,state,action}:\n    synthetic-event,open,dismiss\n  confirm: event.action.dismiss synthetic-event\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-event",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[1]{entityId,taskId,eventId,outcome}:\n  synthetic-email,synthetic-task,synthetic-event,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-event",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/event/synthetic-event",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/event",
+            "body": "{\"requestData\":{\"eventIds\":[\"synthetic-event\"],\"eventActionName\":[\"dismiss\"],\"eventActionParam\":[\"\"]}}"
+          }
+        ]
+      }
+    ],
+    "unlisted write is refused": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write listed in the settings but not in the credential": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.restore\n  effect: disruptive\n  targets[1]: synthetic-email\n  noop: false\n  currentState[1]{id,noop,isQuarantined,isRestored}:\n    synthetic-email,false,false,false\n  confirm: email.restore synthetic-email\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "write with a credential that has no writes block": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.quarantine\n  effect: disruptive\n  targets[1]: synthetic-email\n  noop: false\n  currentState[1]{id,noop,isQuarantined,isRestored}:\n    synthetic-email,false,false,false\n  confirm: email.quarantine synthetic-email\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[1]{entityId,taskId,outcome}:\n  synthetic-email,synthetic-task,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/entity",
+            "body": "{\"requestData\":{\"entityIds\":[\"synthetic-email\"],\"entityActionName\":[\"quarantine\"],\"entityActionParam\":[\"\"]}}"
+          }
+        ]
+      }
+    ],
+    "write with writes off in the credential": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.quarantine\n  effect: disruptive\n  targets[1]: synthetic-email\n  noop: false\n  currentState[1]{id,noop,isQuarantined,isRestored}:\n    synthetic-email,false,false,false\n  confirm: email.quarantine synthetic-email\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "write with writes off in the settings": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\nhelp: []\n",
+        "stderr": "",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write with writes removed from the settings": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\nhelp: []\n",
+        "stderr": "",
+        "requests": []
+      }
+    ],
+    "write with writes removed from the settings and none in the credential": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\nhelp: []\n",
+        "stderr": "",
+        "requests": []
+      }
+    ],
+    "write on a read-only credential is refused": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: WRITES_DISABLED\n  message: Writes are disabled for the selected profile\nhelp: []\n",
+        "stderr": "",
+        "requests": []
+      }
+    ],
+    "write for a role without writes": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.quarantine\n  effect: disruptive\n  targets[1]: synthetic-email\n  noop: false\n  currentState[1]{id,noop,isQuarantined,isRestored}:\n    synthetic-email,false,false,false\n  confirm: email.quarantine synthetic-email\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: accepted\nauditId: <uuid>\ntasks[1]{entityId,taskId,outcome}:\n  synthetic-email,synthetic-task,accepted\nhelp[1]: Run artium-axi checkpoint-axi task show <taskId> to inspect asynchronous execution; accepted does not mean completed\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-email",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/entity",
+            "body": "{\"requestData\":{\"entityIds\":[\"synthetic-email\"],\"entityActionName\":[\"quarantine\"],\"entityActionParam\":[\"\"]}}"
+          }
+        ]
+      }
+    ],
+    "vendor 503 on a sent write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "outcome: preview\npreview:\n  operation: email.quarantine\n  effect: disruptive\n  targets[1]: synthetic-unavailable\n  noop: false\n  currentState[1]{id,noop,isQuarantined,isRestored}:\n    synthetic-unavailable,false,false,false\n  confirm: email.quarantine synthetic-unavailable\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-unavailable",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Action outcome is unknown; never replay automatically\nhelp[2]: \"Audit ID: <uuid>\",Inspect the write journal and read back every target before deciding what to do next\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-unavailable",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/search/entity/synthetic-unavailable",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/app/hec-api/v1.0/action/entity",
+            "body": "{\"requestData\":{\"entityIds\":[\"synthetic-unavailable\"],\"entityActionName\":[\"quarantine\"],\"entityActionParam\":[\"\"]}}"
+          }
+        ]
+      }
+    ],
+    "tool-run download is refused": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "managed download with the operation selected": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "path: /proc/self/cwd/artifact.eml\nsize: 37\nsha256: <hex>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/auth/external",
+            "body": "{\"clientId\":\"synthetic-client\",\"accessKey\":\"CANARY-checkpoint-secret\"}"
+          },
+          {
+            "method": "GET",
+            "path": "/app/hec-api/v1.0/download/entity/synthetic-email?original=false",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "managed download without the operation selected": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "agent-visible help": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "bin: artium-axi checkpoint-axi\ndescription: Investigate Check Point Email Security with managed credentials.\ncommands[17]: auth status,doctor,email quarantine,email restore,email search,email show,event action,event list,event show,exception create,exception list,exception remove,exception remove-items,exception show,exception update,home,task show\nhelp[1]: \"artium-axi checkpoint-axi email search [--limit <n>]\\nArtium manages region, client ID and secret. Writes require administrator-enabled exact operations and native preview, --execute and exact --confirm. Upload private JSON with --input. Use artium-axi download for authenticated email and attachment saving with host-owned confirmation; ordinary downloads and local configuration are blocked.\\n\"\n",
+        "stderr": "",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi checkpoint-axi email quarantine\ndescription: Preview or request asynchronous email quarantine through the gated write coordinator (guide pages 28-30)\nflags:\n  fields: Comma-separated output fields; default all\n  full: Show full strings instead of 500-character previews; default false\n  help: Show concise command help; default false\n  ids: Required comma-separated unique entity IDs; maximum 20\n  execute: Send once after all write gates; default false (preview)\n  \"dry-run\": Explicit preview; cannot combine with --execute\n  confirm: Exact operation followed by a space and the comma-separated IDs in supplied order\nexamples[2]: artium-axi checkpoint-axi email quarantine --ids <id>,artium-axi checkpoint-axi email quarantine --ids <id> --execute --confirm 'email.quarantine <id>'\nhelp[1]: \"artium-axi checkpoint-axi email search [--limit <n>]\\nArtium manages region, client ID and secret. Writes require administrator-enabled exact operations and native preview, --execute and exact --confirm. Upload private JSON with --input. Use artium-axi download for authenticated email and attachment saving with host-owned confirmation; ordinary downloads and local configuration are blocked.\\n\"\n",
+        "stderr": "",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi checkpoint-axi event action\ndescription: \"Preview or request a name-only event action; parameterized actions refuse ENDPOINT_UNVERIFIED pending commissioning (guide pages 35-37, 42-45)\"\nflags:\n  fields: Comma-separated output fields; default all\n  full: Show full strings instead of 500-character previews; default false\n  help: Show concise command help; default false\n  ids: Required comma-separated unique event IDs; maximum 20\n  execute: Send once after all write gates; default false (preview)\n  \"dry-run\": Explicit preview; cannot combine with --execute\n  confirm: Exact operation followed by a space and the comma-separated IDs in supplied order\n  name: Required available action name; nonempty action parameters are unverified\nexamples[2]: artium-axi checkpoint-axi event action --ids <id> --name dismiss,artium-axi checkpoint-axi event action --ids <id> --name dismiss --execute --confirm 'event.action.dismiss <id>'\nhelp[1]: \"artium-axi checkpoint-axi email search [--limit <n>]\\nArtium manages region, client ID and secret. Writes require administrator-enabled exact operations and native preview, --execute and exact --confirm. Upload private JSON with --input. Use artium-axi download for authenticated email and attachment saving with host-owned confirmation; ordinary downloads and local configuration are blocked.\\n\"\n",
+        "stderr": "",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi checkpoint-axi exception remove-items\ndescription: Preview or remove 1-20 click-time items by caller-supplied IDs; existence is unverified (guide pages 97-98)\nflags:\n  fields: Comma-separated output fields; default all\n  full: Show full strings instead of 500-character previews; default false\n  help: Show concise command help; default false\n  execute: Send once after all write gates; default false (preview)\n  \"dry-run\": Explicit preview; cannot combine with --execute\n  confirm: \"Exact operation followed by a space and every target from preview (payload sha256 for create and malware/url/dlp update, exception ID or comma-separated item IDs otherwise)\"\n  ids: Required 1-20 unique comma-separated click-time item IDs\nexamples[2]: \"artium-axi checkpoint-axi exception remove-items click-time --ids <id1>,<id2>\",\"artium-axi checkpoint-axi exception remove-items click-time --ids <id1>,<id2> --execute --confirm 'exception.click-time.remove-items <id1>,<id2>'\"\nhelp[1]: \"artium-axi checkpoint-axi email search [--limit <n>]\\nArtium manages region, client ID and secret. Writes require administrator-enabled exact operations and native preview, --execute and exact --confirm. Upload private JSON with --input. Use artium-axi download for authenticated email and attachment saving with host-owned confirmation; ordinary downloads and local configuration are blocked.\\n\"\n",
+        "stderr": "",
+        "requests": []
+      }
+    ],
+    "write with twenty-one targets": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"--ids must name 1-20 unique comma-separated entity IDs\"\nhelp: []\n",
+        "stderr": "",
+        "requests": []
+      }
+    ]
+  }
+}

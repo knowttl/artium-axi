@@ -77,6 +77,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   } },
   'checkpoint-axi': { patch: s => {
     s.required = ['region', 'clientId', 'clientSecret']; s.properties.clientSecret.title = 'Client secret'; s.properties.clientSecret.description = 'Enter the API client secret itself. Leave blank to keep a stored secret for the same identity.'; s.properties.downloads.description = dlDesc
+    s.properties.downloads.default = { allow: false }; s.properties.downloads.properties.allow.description = 'Set true to permit download commands; each command still requires a new private output file.'
+    const w = s.properties.writes; w.required = ['allowWrites', 'operations']; w.default = { allowWrites: false, operations: [] }
+    w.description = 'File-profile write opt-in and exact operation allow-list. If omitted, writes are disabled with no allowed operations. Forced read-only always wins.'
+    w.properties.allowWrites.description = 'Set true to permit listed operations, subject to preview, exact confirmation and durable redacted intent.'
+    w.properties.operations.description = 'Exact operation names to allow, such as email.quarantine. An empty list permits no writes.'
     s.properties.scope.description = 'Download scope supplied by your tenant administrator or Check Point support. Use printable ASCII with no spaces (characters ! through ~); comma-separated values are sent verbatim. Email downloads require this value as the scopes header. Attachment downloads use it as the scope query when set, and omit that query when unset. Artium uses this stored value for hosted transfers; there is no per-download scope override. Tenant scope authorization and the relationship between these selectors remain unverified; do not guess a value.'
   } },
   'mg-axi': { patch: s => {

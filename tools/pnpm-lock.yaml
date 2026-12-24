@@ -21,8 +21,8 @@ importers:
         specifier: 0.2.0
         version: 0.2.0
       '@knowttl/checkpoint-axi':
-        specifier: 0.1.6
-        version: 0.1.6
+        specifier: 0.2.0
+        version: 0.2.0
       '@knowttl/falcon-axi':
         specifier: 1.4.0
         version: 1.4.0
@@ -95,9 +95,6 @@ packages:
   '@fast-csv/parse@4.3.6':
     resolution: {integrity: sha512-uRsLYksqpbDmWaSmzvJcuApSEe38+6NQZBUsuAyMZKqHxH0g1wcJgsKUvN3WC8tewaqFjBMMGrkHmC+T7k8LvA==}
 
-  '@iarna/toml@2.2.5':
-    resolution: {integrity: sha512-trnsAYxU3xnS1gPHPyU961coFyLkh4gAD/0zQ5mymY4yOZ+CYvsPqUbOFSw0aDM4y0tV7tiFxL/1XfXPNC6IPg==}
-
   '@isaacs/fs-minipass@4.0.1':
     resolution: {integrity: sha512-wgm9Ehl2jpeqP3zw/7mo3kRHFp5MEDhqAdwy1fTGkHAwnkGOVsgpvQhL8B5n1qlb01jV3n/bI0ZfZp5lWA1k4w==}
     engines: {node: '>=18.0.0'}
@@ -122,8 +119,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/checkpoint-axi@0.1.6':
-    resolution: {integrity: sha512-G1r8SnyLl0e34GBDfsG1rpR0W06A9+cYprnHgEHMQlv45NaI9kUNwdIvPF+vAcpWlwiThIFy0Ss1V9HvrXXiEg==}
+  '@knowttl/checkpoint-axi@0.2.0':
+    resolution: {integrity: sha512-1eF6R5qwSNk+s05vHOdhn7JBDSpQIYSqWGYsH+I9XReAoR/W/En4A1YIkgDlaq16ZZBE/453EGGcEvUtNthiJg==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1243,8 +1240,6 @@ snapshots:
       lodash.isundefined: 3.0.1
       lodash.uniq: 4.5.0
 
-  '@iarna/toml@2.2.5': {}
-
   '@isaacs/fs-minipass@4.0.1':
     dependencies:
       minipass: 7.1.3
@@ -1276,9 +1271,8 @@ snapshots:
       axi-sdk-js: 0.1.13
       zod: 4.3.6
 
-  '@knowttl/checkpoint-axi@0.1.6':
+  '@knowttl/checkpoint-axi@0.2.0':
     dependencies:
-      '@iarna/toml': 2.2.5
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13
       zod: 4.3.6

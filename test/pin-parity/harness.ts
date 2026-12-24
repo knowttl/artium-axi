@@ -26,7 +26,7 @@ import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
 export type VendorRequest = { method: string, path: string, body: string }
 export type Vendor = (request: VendorRequest, response: ServerResponse) => void
-export type Access = { settings: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean }
+export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean }
 export type Step = { args: string[] | ((previousStdout: string[]) => string[]), artifact?: { operation: string, selector: string } }
 export type ParityCase = { name: string, access: Access, steps: Step[] }
 export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
@@ -100,7 +100,13 @@ export async function parityHarness(options: {
   vi.spyOn(adapter, 'prepare').mockImplementation(async (...args) => relocate(await basePrepare(...args)))
   let sequence = 0
 
+  let storedCredential = JSON.stringify(options.credential)
   const configure = (access: Access) => {
+    const credential = JSON.stringify({ ...options.credential, ...access.credential })
+    if (credential !== storedCredential) {
+      store.replaceCredential(options.tool, JSON.parse(credential) as Record<string, unknown>, reference().revision, 'synthetic-development-user', Date.now())
+      storedCredential = credential
+    }
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(access.settings), options.tool)
     db.prepare('UPDATE role_tools SET writes = ? WHERE tool = ?').run(access.roleWrites === false ? 0 : 1, options.tool)
     db.prepare('UPDATE credentials SET read_only = ? WHERE tool = ?').run(access.readOnlyCredential ? 1 : 0, options.tool)
@@ -150,9 +156,9 @@ export async function parityHarness(options: {
 }
 
 /** Reads the confirmation a native preview printed, so the next step can execute exactly what was previewed. */
-export function previewField(previousStdout: string[], field: 'confirmation' | 'deleteConfirmation'): string {
-  const line = previousStdout.at(-1)?.split('\n').find(l => l.startsWith(`${field}: `))
+export function previewField(previousStdout: string[], field: string): string {
+  const line = previousStdout.at(-1)?.split('\n').find(l => l.trimStart().startsWith(`${field}: `))
   if (!line) return '<no preview>'
-  const value = line.slice(field.length + 2)
+  const value = line.trimStart().slice(field.length + 2)
   return value.startsWith('"') ? JSON.parse(value) as string : value
 }
