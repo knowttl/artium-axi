@@ -11,10 +11,19 @@ export const shodanWriteCommands = {
   'alert notifier remove': { positional: 2, grants: ['OP-024'], flags: [] }, 'notifier create': { positional: 0, grants: ['OP-027'], flags: ['--body-file'] },
   'notifier update': { positional: 1, grants: ['OP-030'], flags: ['--body-file'] }, 'notifier remove': { positional: 1, grants: ['OP-028'], flags: [] },
   'org add': { positional: 1, grants: ['OP-037'], flags: ['--silent'] }, 'org remove': { positional: 1, grants: ['OP-038'], flags: [] },
-  'alert clear': { positional: 0, grants: ['OP-015'], flags: [] }, 'alert domain': { positional: 1, grants: ['OP-013', 'OP-019', 'OP-040'], flags: ['--triggers'] },
+  'alert clear': { positional: 0, grants: ['OP-015'], flags: [] }, 'alert domain': { positional: 1, grants: ['OP-040', 'OP-013', 'OP-019'], flags: ['--triggers'] },
   'alert import': { positional: 1, grants: ['OP-013', 'OP-019', 'OP-021', 'OP-023', 'OP-027'], flags: [] },
 } as const
 export type ShodanWriteCommand = keyof typeof shodanWriteCommands
+/**
+ * The operations a run of the confirmed write asks for, all of which the writes list must name: `needs` on every run, and those of `byRequest` that its request names.
+ * `alert ignore --vulns` runs an operation of its own, and an `alert import` file always creates alerts and may need the rest.
+ */
+export function shodanWriteGrants(command: ShodanWriteCommand, vulns = false): { needs: readonly string[]; byRequest: readonly string[] } {
+  const grants: readonly string[] = shodanWriteCommands[command].grants
+  if (command === 'alert import') return { needs: grants.slice(0, 1), byRequest: grants.slice(1) }
+  return { needs: command === 'alert ignore' && vulns ? ['OP-070'] : grants, byRequest: [] }
+}
 
 const pObj = <T extends z.ZodRawShape>(s: T) => z.object(s).passthrough()
 export const shodanWriteEffect = pObj({ operation: z.string(), method: z.string(), target: z.string(), networks: z.array(z.string()).optional(), notify: z.boolean().optional(), downgrade: z.boolean().optional() })

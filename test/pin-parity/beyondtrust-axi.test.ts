@@ -57,7 +57,8 @@ const stdout = (step: number, ...replacements: [string, string][]) => (recorded:
 const preview21 = ['status: preview', 'operation: computer.archive', 'preview:', '  count: 21', `  hosts[21]: ${ids.join(',')}`, `  ids[21]: ${ids.join(',')}`,
   `confirmation: computer.archive ${ids.join(' ')}`, "help[1]: Repeat with --execute --confirm '<exact confirmation>' to send once", ''].join('\n')
 const token = { method: 'POST', path: '/oauth/connect/token', body: 'grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi' }
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the dropped twenty-target limit. */
+const readOnlyPreview = () => expectedDifferences['write on a read-only credential is refused']!(earlierRecording('beyondtrust-axi')!.recording.cases['write on a read-only credential is refused']!)[0]!
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the dropped twenty-target limit and the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // auth status reports the new setting, which Artium never passes.
   'read with writes off': stdout(2, ['readOnly: true\n', 'readOnly: true\nshowSecrets: false\n']),
@@ -73,6 +74,9 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
       ['requires file-profile permission for computer.authorise;', 'write operation computer.authorise;'])(recorded)[2]!,
     stdout(3, ['description: "Read scim user show', 'effect: read\ndescription: "Read scim user show'], ['fields[15]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,active,', 'fields[16]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,password,active,'])(recorded)[3]!,
     stdout(4, ['description: Read scim user list', 'effect: read\ndescription: Read scim user list'], ['fields[15]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,active,', 'fields[16]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,password,active,'])(recorded)[4]!],
+  // The recording is from the old access model, where a role without writes still changed the computer. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
   // The earlier version refused more than twenty explicit targets locally. The operation, its grant and its confirmation are unchanged.
   'write with twenty-one targets': recorded => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/management-api/v3/Computers/${i}`, body: '' }))],
     handed: (recorded[0] as Extract<Observation, { outcome: 'ran' }>).handed }],

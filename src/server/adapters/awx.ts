@@ -86,13 +86,17 @@ function awxArguments(args: readonly string[], input: RunnerInput = {}) {
 }
 
 type AwxCall = ReturnType<typeof awxArguments>
-const awxSecurity = (norm: AwxCall) => norm.mutation && index.byCommand.get(norm.invocation.command)?.securityAdministration === true
+const awxSecurityCommand = (command: string) => index.byCommand.get(command)?.securityAdministration === true
+const awxDestructiveCommand = (command: string) => !openSet.has(command) && /(?:^|[ -])delete$|^inventory host-bulk-create$/.test(command)
+const awxSecurity = (norm: AwxCall) => norm.mutation && awxSecurityCommand(norm.invocation.command)
 // Deletes, bulk host creation and security administration need their own switch, on a preview as on a confirmed change.
-function awxMutationLimits(norm: AwxCall, s: Record<string, unknown>): void {
-  const destructive = !norm.invocation.help && !openSet.has(norm.invocation.command) && /(?:^|[ -])delete$|^inventory host-bulk-create$/.test(norm.invocation.command)
+function awxSwitchLimits(destructive: boolean, security: boolean, s: Record<string, unknown>): void {
   if (destructive && s.allowDeletes !== true) throw new ArtiumError('FLAG_BLOCKED', 'Destructive deletes and bulk host operations are disabled for this tool.', 'Ask an administrator to enable Allow destructive deletes, then preview with --dry-run and repeat with --confirm.')
-  if (awxSecurity(norm) && s.allowSecurityAdministration !== true) throw new ArtiumError('FLAG_BLOCKED', 'Security administration is disabled for this tool.', 'Ask an administrator to enable Allow security administration (allowSecurityAdministration), then preview with --dry-run and repeat with --confirm.')
+  if (security && s.allowSecurityAdministration !== true) throw new ArtiumError('FLAG_BLOCKED', 'Security administration is disabled for this tool.', 'Ask an administrator to enable Allow security administration (allowSecurityAdministration), then preview with --dry-run and repeat with --confirm.')
 }
+const awxMutationLimits = (norm: AwxCall, s: Record<string, unknown>) => awxSwitchLimits(!norm.invocation.help && awxDestructiveCommand(norm.invocation.command), awxSecurity(norm), s)
+/** The switches a write command needs besides Allow writes, checked from its name alone for the access preview. */
+export const awxCommandLimits = (command: string, s: Record<string, unknown>) => awxSwitchLimits(awxDestructiveCommand(command), awxSecurityCommand(command), s)
 const awxLimits = (norm: AwxCall, s: Record<string, unknown>) => { awxMutationLimits(norm, s); if (norm.mutation && !norm.invocation.help && s.allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED') }
 
 export function createAwxAdapter(source: SecretSource): Adapter<unknown> {

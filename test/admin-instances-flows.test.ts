@@ -19,6 +19,7 @@ import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ArtiumError, errors } from '../src/shared/errors.js'
 import { createTestCertificates } from './fake-service/certificates.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -111,11 +112,11 @@ test('awx-origin saves origin and two-step credential save completes without lea
   expect(dry.stdout).toContain('status: dry-run')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'awx-axi'").get() as { n: number }).n).toBe(0)
 
-  const saved = await runAdmin(['instances', 'awx-origin', 'ctrl', '--origin', 'https://awx.example.test'])
+  const saved = await previewThenSave(runAdmin, ['instances', 'awx-origin', 'ctrl', '--origin', 'https://awx.example.test'])
   expect(saved.stdout).toContain('status: saved')
   expect(saved.stdout).toContain('https://awx.example.test')
 
-  const cred = await runAdmin(['instances', 'credential', 'awx-axi', 'ctrl', '--field', 'signIn=token', '--secret-file', `token=${tokenFile}`])
+  const cred = await previewThenSave(runAdmin, ['instances', 'credential', 'awx-axi', 'ctrl', '--field', 'signIn=token', '--secret-file', `token=${tokenFile}`])
   expect(cred.stdout).toContain('status: saved')
   expect(cred.stdout).toContain('configured: true')
   expect(cred.stdout).not.toContain(awxToken)
@@ -132,7 +133,7 @@ test('certificatePem secret file creates az-axi instance and derives thumbprintS
   writeFileSync(combinedPath, `${certPem}\n${keyPem}`, { mode: 0o600 })
   chmodSync(combinedPath, 0o600)
 
-  const res = await runAdmin([
+  const res = await previewThenSave(runAdmin, [
     'instances', 'create', 'az-axi', 'azure-prod',
     '--field', 'tenantId=00000000-0000-4000-8000-000000000001',
     '--field', 'clientId=00000000-0000-4000-8000-000000000002',
@@ -153,6 +154,23 @@ test('gh-connect --cancel --dry-run previews cancellation without sending a POST
   expect(res.stdout).toContain('status: dry-run')
   expect(res.stdout).toContain('action: instances.gh-connect.cancel')
   expect(res.stdout).toContain(cancelId)
+})
+
+test.each([[['--cancel', '00000000-0000-4000-8000-000000000099']], [['--cancel=00000000-0000-4000-8000-000000000099']]])('gh-connect %j reaches the server without a fingerprint, and its dry run does not', async cancel => {
+  const args = ['instances', 'gh-connect', ...cancel]
+  await expect(runAdmin(args)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  requestCount = 0
+  expect((await runAdmin([...args, '--dry-run'])).stdout).toContain('action: instances.gh-connect.cancel')
+  expect(requestCount).toBe(0)
+})
+
+test.each([
+  ['--dry-run=true', ['tools', 'disable', 'gh-axi']],
+  ['--browser-secret-intake=true', ['instances', 'create', 'gh-axi', 'gh-new']],
+])('%s is refused offline, so a flag that takes no value cannot turn a dry run or an intake into a save', async (flag, args) => {
+  requestCount = 0
+  await expect(runAdmin([...args, flag, '--access-fingerprint', 'A'.repeat(43)])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  expect(requestCount).toBe(0)
 })
 
 test('gh-connect supports --dry-run and --cancel and rejects unknown flags offline', async () => {

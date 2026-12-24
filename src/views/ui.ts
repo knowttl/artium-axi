@@ -206,9 +206,10 @@ export function filterRow(o: {
 }
 
 export interface RoleOption { id: string, name: string, detail: string }
-export const roleOptions = (legend: string, roles: RoleOption[], selected: string[]) =>
+/** An optional single choice, because a person has at most one role. The API takes it as a list, which stays empty for "No role". */
+export const roleOptions = (legend: string, roles: RoleOption[]) =>
   html`<fieldset class="options"><legend>${legend}</legend><input type="hidden" name="roleIds" disabled data-type="array" />${roles.length
-    ? roles.map(r => chk('roleIds', r.name, { desc: r.detail, value: r.id, checked: selected.includes(r.id) }))
+    ? [{ id: '', name: 'No role', detail: 'Assign one later on the person page.' }, ...roles].map(r => html`<label class="check"><input type="radio" name="roleIds" value="${r.id}"${attrs({ checked: r.id === '' || undefined })} /><span><strong>${r.name}</strong><span>${r.detail}</span></span></label>`)
     : html`<p class="hint">No roles yet. Create a role on Roles to grant tool access.</p>`}</fieldset>`
 
 /** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. */
@@ -221,15 +222,6 @@ export function withConfirmations<T>(tokens: ConfirmationTokens, fn: () => T): T
   activeConfirmations = tokens
   try { return fn() } finally { activeConfirmations = prev }
 }
-export type AccessModelName = 'shadow' | 'trial' | 'trial-paused' | 'final'
-let activeAccessModel: AccessModelName | undefined
-/** Renders with the access model the server read for this page. In `shadow` the old model decides, so access forms save as they did before previews. */
-export function withAccessModel<T>(model: AccessModelName | undefined, fn: () => T): T {
-  const prev = activeAccessModel
-  activeAccessModel = model
-  try { return fn() } finally { activeAccessModel = prev }
-}
-
 interface ActionFormBase {
   action: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf: string, confirmation?: Confirmation, successUrl?: string, successMessage?: string
   trackChanges?: boolean, claimLink?: boolean, bodyMode?: 'token-settings' | 'create-token', createdToken?: boolean, saveTool?: string, retestUrl?: string
@@ -255,8 +247,8 @@ export function actionForm(p: ActionFormProps): RawHtml {
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)
-  // Outside shadow the save needs the fingerprint of a preview that only the page script fetches, so the form stays gated until scripts load.
-  const previewInDialog = access && !p.previewedOnPage && activeAccessModel !== 'shadow', native = Boolean(route?.native) && !previewInDialog
+  // The save needs the fingerprint of a preview that only the page script fetches, so the form stays gated until scripts load.
+  const previewInDialog = access && !p.previewedOnPage, native = Boolean(route?.native) && !previewInDialog
   const token = confirmation && mintToken(method, action, confirmation.typedName)
   return html`<form${attrs({
     class: className, 'data-api': '', 'data-method': method, action, method: 'post',
@@ -279,13 +271,6 @@ export function trackedForm<C extends HtmlPart>(p: TrackedFormProps<C>): RawHtml
 
 /** The save bar of a form marked data-tracked. Discard resets the form and the primary button submits it. */
 export const saveBar = (submit: string, submitId?: string) => html`<div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span class="save-bar-count" data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm' })}${btn({ type: 'submit', label: submit, variant: 'primary', size: 'sm', id: submitId, ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}</div></div>`
-
-/** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
-export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, part: string, tool: string, children: C & NoSwitch<C> }): RawHtml {
-  if (!confirmationRouteFor(o.method, o.action)) throw new Error(`${o.method} ${o.action} is not a confirmed route`)
-  if (isAccessChangeRoute(o.method, o.action)) throw new Error(`${o.method} ${o.action} changes access, so it needs its own form with a preview, not a subrequest`)
-  return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-part': o.part, 'data-method': o.method, 'data-action': o.action, 'data-tool': o.tool, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
-}
 
 export const revisionInput = (value: number) => hid('expectedRevision', value, 'number')
 export const formMessage = () => raw('<p class="message" data-sheet-message="" role="alert" tabindex="-1"></p>')

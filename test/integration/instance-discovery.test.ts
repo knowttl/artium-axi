@@ -28,7 +28,7 @@ beforeEach(async () => {
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   db = openStore(join(directory, 'artium.db'), provider)
   await seedToolUser(db)
-  db.exec("DELETE FROM role_tools WHERE tool != 'falcon-axi'; UPDATE tools SET enabled = 1")
+  db.exec('UPDATE tools SET enabled = 1')
   store = createCredentialStore(db, provider)
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), environment: {},
     adapters: [createFalconAdapter({ getCredential: async () => ({}) })], resolver: new SharedIdentityResolver(store, db) })
@@ -47,7 +47,7 @@ const falcon = async () => (await app.inject({ url: '/v1/tools', headers })).jso
 const skill = async () => (await app.inject({ url: '/v1/skills', headers })).json().skills[0].content as string
 
 test('discovery lists the usable instances with per-instance health and read-only state, without endpoints', async () => {
-  expect((await falcon()).instances).toEqual([])
+  expect((await app.inject({ url: '/v1/tools', headers })).json().tools).toEqual([])
   const lab = store.createInstance('falcon-axi', { name: 'lab', description: 'Lab tenant. Safe for tests.' }, value, 'synthetic-development-user', 1000)
   const production = store.createInstance('falcon-axi', { name: 'production', description: 'Production tenant.' }, value, 'synthetic-development-user', 1000)
   const retired = store.createInstance('falcon-axi', { name: 'retired', description: 'Old tenant.' }, value, 'synthetic-development-user', 1000)
@@ -95,8 +95,7 @@ test('the served skill gains the instance paragraph only while several instances
 test.each(['full', 'delegated'] as const)('%s discovery only exposes instances granted to the caller', async session => {
   const lab = store.createInstance('falcon-axi', { name: 'lab', description: 'Lab tenant.' }, value, 'synthetic-development-user', 1000)
   store.createInstance('falcon-axi', { name: 'production', description: 'Production tenant.' }, value, 'synthetic-development-user', 1000)
-  db.prepare("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'falcon-axi'").run()
-  db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('synthetic-role', 'falcon-axi', ?)").run(lab.id)
+  db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'synthetic-role' AND tool = 'falcon-axi' AND credential_id != ?").run(lab.id)
   const grant = session === 'delegated' ? createDelegation(db, 'synthetic-development-user',
     { label: 'Synthetic', scope: { tools: [{ tool: 'falcon-axi' }] }, readOnly: true, reusable: true, expiresAt: Date.now() + 600000 }, []) : undefined
   const caller = grant ? { authorization: `Bearer ${exchangeDelegation(db, grant.token).accessToken}` } : headers

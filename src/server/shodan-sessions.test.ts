@@ -34,9 +34,9 @@ async function sessionFixture(capacity = 1, leaseSeconds = 1) {
   await seedToolUser(db)
   const store = createCredentialStore(db, provider)
   store.replaceCredential('shodan-axi', { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }, 0, 'synthetic-development-user', Date.now())
-  const sessions = { grants: { 'synthetic-development-user': ['OP-046'] }, perUser: capacity, perCredential: capacity, total: capacity,
+  const sessions = { perUser: capacity, perCredential: capacity, total: capacity,
     sessionEvents: 10, totalEvents: 10 * capacity, sessionBytes: 4096, totalBytes: 4096 * capacity, retentionSeconds: 60, leaseSeconds }
-  db.prepare("UPDATE tools SET enabled=1,native_settings=? WHERE name='shodan-axi'").run(JSON.stringify({ sessions }))
+  db.prepare("UPDATE tools SET enabled=1,native_settings=? WHERE name='shodan-axi'").run(JSON.stringify({ allowedOperations: { streams: ['OP-046'] }, sessions }))
   const runner = await Runner.create(join(directory, 'calls'))
   const app = createApp({ db, runner, audit: new Audit(db), credentialStore: store, environment: {},
     resolver: new SharedIdentityResolver(store, db), adapters: [createShodanAdapter(new EmbeddedSecretSource(store))] })
@@ -107,7 +107,7 @@ test('multi-instance binding, denial attribution, and instance deletion isolatio
   try {
     const settings = JSON.parse((db.prepare("SELECT native_settings FROM tools WHERE name='shodan-axi'").get() as { native_settings: string }).native_settings)
     db.prepare("UPDATE tools SET native_settings=? WHERE name='shodan-axi'").run(JSON.stringify({ ...settings,
-      scans: { grants: { 'synthetic-development-user': ['OP-009'] }, maxScanCredits: 10, maxRequests: 10 } }))
+      allowedOperations: { ...settings.allowedOperations, scans: ['OP-009'] }, scans: { maxScanCredits: 10, maxRequests: 10 } }))
     const def = store.findInstance('shodan-axi', 'default')!
     const lab = store.createInstance('shodan-axi', { name: 'lab', description: '' }, store.readCredential(def), 'synthetic-development-user', Date.now())
     expect((await app.inject({ method: 'POST', url: `${prefix}/preview`, headers, payload: input })).json()).toMatchObject({ error: { code: 'INSTANCE_REQUIRED' } })
@@ -119,7 +119,8 @@ test('multi-instance binding, denial attribution, and instance deletion isolatio
     const sDef = await app.inject({ method: 'POST', url: `${prefix}/start`, headers, payload: { ...input, instance: 'default', confirm: pDef.json().confirm } })
 
     const scanPrefix = '/v1/tools/shodan-axi/scan-collections'
-    const scan = { scope: { kind: 'targets', targets: '192.0.2.1', force: false }, waitSeconds: 1, limit: 10, maxBytes: 4096, idleTimeout: 1000, scanCreditBudget: 1, maxRequests: 1, acceptUnknownCost: true }
+    // The collecting stream outlives the scan, and the test stops it once the scan is submitted, so no step races a lease.
+    const scan = { scope: { kind: 'targets', targets: '192.0.2.1', force: false }, waitSeconds: 30, limit: 10, maxBytes: 4096, idleTimeout: 1000, scanCreditBudget: 1, maxRequests: 1, acceptUnknownCost: true }
     expect((await app.inject({ method: 'POST', url: `${scanPrefix}/preview`, headers, payload: { ...scan, instance: 'lab' } })).json()).toMatchObject({ error: { code: 'FLAG_BLOCKED' } })
     const wLab = store.setInstanceFlags('shodan-axi', 'lab', { readOnly: false }, lab.id, lab.revision, 'synthetic-development-user', Date.now())
     const spLab = await app.inject({ method: 'POST', url: `${scanPrefix}/preview`, headers, payload: { ...scan, instance: 'lab' } })
@@ -128,7 +129,12 @@ test('multi-instance binding, denial attribution, and instance deletion isolatio
     const spLab2 = await app.inject({ method: 'POST', url: `${scanPrefix}/preview`, headers, payload: { ...scan, instance: 'lab' } })
     const ssLab = await app.inject({ method: 'POST', url: `${scanPrefix}/start`, headers, payload: { ...scan, instance: 'lab', confirm: spLab2.json().confirm } })
     expect(ssLab.statusCode, ssLab.body).toBe(200)
-    expect((await app.inject({ method: 'GET', url: `${scanPrefix}/${ssLab.json().id}?waitMs=5000`, headers })).json()).toMatchObject({ state: 'completed', result: { scanId: 'synthetic-scan' } })
+    await vi.waitFor(() => expect(db.prepare("SELECT 1 FROM audit WHERE event = 'run-terminal' AND action = 'write' AND outcome = 'completed'").get()).toBeDefined(), { timeout: 30_000, interval: 10 })
+    const stream = db.prepare(`SELECT request_id AS id FROM audit WHERE event = 'run-start' AND instance = 'lab' AND arguments LIKE '%"stream"%' ORDER BY id DESC LIMIT 1`).get() as { id: string }
+    expect((await app.inject({ method: 'DELETE', url: `${prefix}/${stream.id}`, headers })).json()).toMatchObject({ state: 'closed' })
+    let collection = (await app.inject({ method: 'GET', url: `${scanPrefix}/${ssLab.json().id}?waitMs=5000`, headers })).json()
+    while (collection.state === 'running') collection = (await app.inject({ method: 'GET', url: `${scanPrefix}/${ssLab.json().id}?waitMs=5000`, headers })).json()
+    expect(collection).toMatchObject({ state: 'completed', result: { scanId: 'synthetic-scan' } })
 
     store.deleteInstance('shodan-axi', 'lab', wLab.id, wLab.revision)
     await app.inject({ method: 'GET', url: `${prefix}/${sLab.json().id}`, headers })

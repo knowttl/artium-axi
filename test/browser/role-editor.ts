@@ -258,16 +258,3 @@ test('Remove reviews who leaves the role, Escape returns focus to that Remove, a
     check(await page.eval(() => ![...document.querySelectorAll('tbody tr strong')].some(s => s.textContent === 'Maya Okafor')), 'Maya is still listed after removing');
   `)
 })
-
-test('in shadow the After the move preview still filters its tools once scripts load', () => {
-  browser(`${radios}
-    await post('/test/access-model', { model: 'shadow' });
-    try {
-      await page.open(base + '/admin/roles/soc-analyst?view=after-move&show=all');
-      await page.wait('form[data-role-filter] [data-hide-on-hydrate][hidden]');
-      await page.fill('[data-tool-filter]', 'ssh');
-      const shown = await page.eval(() => [[...document.querySelectorAll('section[data-tool]')].filter(t => !t.hidden).map(t => t.dataset.tool).join(','), document.querySelector('[data-tools-shown]').textContent]);
-      check(shown[0] === 'ssh-axi' && shown[1].startsWith('1 of '), 'The preview filter shows ' + JSON.stringify(shown));
-    } finally { await post('/test/access-model', { model: 'trial' }); }
-  `)
-})

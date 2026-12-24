@@ -22,11 +22,13 @@ let db: Database.Database
 let app: ReturnType<typeof createApp>
 let headers: { authorization: string }
 const loadToolSkill = toolSkills.loadToolSkill
+/** Adds an instance, which the synthetic role reaches at its added-later level. */
+const instance = (tool: 'falcon-axi' | 'ldap-axi' | 'az-axi', id = `${tool}-default`) => new FakeCredentialStore([{ reference: { tool, id }, name: id, value: {} }]).seed(db)
 beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-skills-api-'))
   db = openStore(join(directory, 'artium.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') }))
   await seedToolUser(db)
-  db.exec("DELETE FROM role_tools WHERE tool NOT IN ('falcon-axi', 'ldap-axi')")
+  instance('falcon-axi'); instance('ldap-axi')
   db.exec('UPDATE tools SET enabled = 1')
   const runner = await Runner.create(join(directory, 'calls'))
   app = createApp({ db, runner, audit: new Audit(db), environment: {},
@@ -48,12 +50,12 @@ test('the authenticated skill snapshot follows current grants independently of t
   expect(first.statusCode).toBe(200)
   expect(first.headers['cache-control']).toBe('no-store')
   expect(skillsResponseSchema.parse(first.json()).skills.map(skill => skill.name)).toEqual(['falcon-axi', 'ldap-axi'])
-  db.exec("DELETE FROM role_tools WHERE tool = 'ldap-axi'; UPDATE tools SET enabled = 0 WHERE name = 'falcon-axi'")
+  db.exec("DELETE FROM role_instance_levels WHERE tool = 'ldap-axi'; UPDATE tools SET enabled = 0 WHERE name = 'falcon-axi'")
   expect(skillsResponseSchema.parse((await app.inject({ url: '/v1/skills', headers })).json()).skills.map(skill => skill.name)).toEqual(['falcon-axi'])
   expect((await app.inject({ url: '/v1/tools', headers })).json()).toEqual({ tools: [] })
   expect((await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers,
     payload: { args: ['detection', 'list'] } })).json().error.code).toBe('TOOL_DISABLED')
-  db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'ldap-axi')")
+  db.exec("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('synthetic-role', 'ldap-axi', 'ldap-axi-default', 'read')")
   expect((await app.inject({ url: '/v1/skills', headers })).json().skills).toEqual([
     { name: 'falcon-axi', content: expect.stringContaining('artium-axi falcon-axi') },
     { name: 'ldap-axi', content: expect.stringContaining('artium-axi ldap-axi user list') },
@@ -61,16 +63,14 @@ test('the authenticated skill snapshot follows current grants independently of t
 })
 
 test('granted tools without runtime adapters still receive skills', async () => {
-  db.exec("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'az-axi')")
+  instance('az-axi')
   const response = await app.inject({ url: '/v1/skills', headers })
   expect(response.statusCode).toBe(200)
   expect(skillsResponseSchema.parse(response.json()).skills.map(skill => skill.name)).toEqual(['az-axi', 'falcon-axi', 'ldap-axi'])
 })
 
-test('overlapping role grants produce one skill per tool', async () => {
-  db.exec(`INSERT INTO roles (id, name) VALUES ('overlapping-role', 'Overlapping Role');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-development-user', 'overlapping-role');
-    INSERT INTO role_tools (role_id, tool) VALUES ('overlapping-role', 'falcon-axi')`)
+test('a tool given on two instances produces one skill', async () => {
+  instance('falcon-axi', 'falcon-axi-second')
   const response = await app.inject({ url: '/v1/skills', headers })
   expect(skillsResponseSchema.parse(response.json()).skills.map(skill => skill.name)).toEqual(['falcon-axi', 'ldap-axi'])
 })
