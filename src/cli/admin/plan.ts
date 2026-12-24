@@ -139,10 +139,12 @@ export function emitStructured(guard: AdminOutputGuard, payload: unknown, json: 
   guard.write('stdout', (json ? JSON.stringify(payload) : encode(payload)) + '\n')
 }
 
+export type SecretMarker = '[provided]' | '[unchanged]' | '[required]' | '[if in JSON]'
+
 export function computeChanges(
   before: Record<string, unknown>,
   after: Record<string, unknown>,
-  secretMarkers: Readonly<Record<string, '[provided]' | '[unchanged]' | '[required]'>> = {},
+  secretMarkers: Readonly<Record<string, SecretMarker>> = {},
 ): PlannedChange[] {
   const keys = new Set([...Object.keys(before), ...Object.keys(after), ...Object.keys(secretMarkers)])
   const changes: PlannedChange[] = []

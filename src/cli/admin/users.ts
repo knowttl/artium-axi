@@ -3,9 +3,10 @@ import { adminRoleRoutes, adminUserRoutes, accountSessionRoutes } from '../../sh
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
-import { type AdminOutputGuard, readSecrets } from '../secrets.js'
+import { type AdminOutputGuard, readSecrets, secretSources } from '../secrets.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
-import { computeChanges, computeListDelta, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
+import { secretInputOptions } from './fields.js'
+import { computeChanges, computeListDelta, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs, type SecretMarker } from './plan.js'
 import { type AccessRun, confirmed, savingRun } from './access-change.js'
 
 type AdminUserDetail = z.infer<typeof adminUserRoutes.get.response>
@@ -91,27 +92,23 @@ export async function resolveUser(client: Client, ticket: string, selector: stri
   throw new ArtiumError('NOT_FOUND', `User ${JSON.stringify(selector)} was not found.`, 'Run artium-axi admin users list to see existing users.')
 }
 
+const temporaryPasswordSpec = [
+  { name: 'temporaryPassword', label: 'Temporary password', required: true },
+  { name: 'password', label: 'Temporary password', required: false },
+]
+
+/** The temporary password marker of a dry run, from the flags alone. */
+function temporaryPasswordMarker(parsed: ReturnType<typeof parseCommandArgs>): SecretMarker {
+  const sources = secretSources(temporaryPasswordSpec, secretInputOptions(parsed))
+  return sources.named.size || sources.prompts ? '[provided]' : sources.json ? '[if in JSON]' : '[required]'
+}
+
 async function readTemporaryPassword(
   parsed: ReturnType<typeof parseCommandArgs>,
   dryRun: boolean,
   guard: AdminOutputGuard,
 ): Promise<string | undefined> {
-  const result = await readSecrets(
-    [
-      { name: 'temporaryPassword', label: 'Temporary password', required: true },
-      { name: 'password', label: 'Temporary password', required: false },
-    ],
-    {
-      secretFiles: parsed.repeatables.get('--secret-file'),
-      secretsJsonFile: parsed.strings.get('--secrets-json-file'),
-      secretStdin: parsed.strings.get('--secret-stdin'),
-      secretsJsonStdin: parsed.booleans.has('--secrets-json-stdin'),
-      secretFds: parsed.repeatables.get('--secret-fd'),
-      promptSecrets: parsed.booleans.has('--prompt-secrets'),
-      rawSecret: parsed.booleans.has('--raw-secret'),
-      dryRun,
-    },
-  )
+  const result = await readSecrets(temporaryPasswordSpec, { ...secretInputOptions(parsed), dryRun })
   guard.addSecrets(result.rawSecrets)
   const password = (result.values.temporaryPassword ?? result.values.password) as string | undefined
   if (result.values.temporaryPassword !== undefined && result.values.password !== undefined) {
@@ -232,6 +229,7 @@ export async function adminUsersCommand(
     const roleIds = roleSelectors.length ? (() => fetchAllRoles(client, ticket).then(all => roleSelectors.map(sel => resolveRoleId(all, sel))))() : Promise.resolve([] as string[])
     const resolvedRoles = [...new Set(await roleIds)]
     const administrator = parsed.booleans.has('--administrator')
+    if (access.previewing) access.showChanges(computeChanges({}, { username, displayName, administrator, roleIds: resolvedRoles }, { temporaryPassword: temporaryPasswordMarker(parsed) }))
     const created = adminUserRoutes.create.response.parse(
       browser && !access.previewing
         ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-create' }, nonSecretFields: { username, displayName, administrator, roleIds: resolvedRoles } })

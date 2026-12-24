@@ -227,13 +227,16 @@ test('non-admin, delegated callers, and unknown flags are rejected cleanly on ad
 test('a users create dry run reads and sends no password, quotes its next step, and its fingerprint saves with the password', async () => {
   const password = 'CANARY-user-dry-run-pass-333', passwordFile = join(directory, 'written-after-dry-run.txt')
   const create = ['users', 'create', '--username', 'alice', '--display-name', "Alice O'Brien $1", '--role', 'viewer']
-  const dry = JSON.parse((await runAdmin([...create, '--secret-file', `temporaryPassword=${passwordFile}`, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
+  const dry = JSON.parse((await runAdmin([...create, '--secret-file', `temporaryPassword=${passwordFile}`, '--dry-run', '--json'])).stdout) as { status: string, changes: unknown[], accessFingerprint: string, next: string }
   expect(dry.status).toBe('dry-run')
+  expect(dry.changes).toContainEqual({ field: 'temporaryPassword', before: '[redacted]', after: '[provided]' })
   expect(dry.next).toBe(`artium-axi admin users create --username alice --display-name 'Alice O'\\''Brien $1' --role viewer --secret-file temporaryPassword=${passwordFile} --json --access-fingerprint ${dry.accessFingerprint}`)
   expect(nextStepArgs(dry.next)).toEqual([...create, '--secret-file', `temporaryPassword=${passwordFile}`, '--json', '--access-fingerprint', dry.accessFingerprint])
   const previews = seenRequests.filter(r => r.url.endsWith('/preview/post')).map(r => JSON.parse(r.body) as Record<string, unknown>)
   expect(previews).toEqual([{ username: 'alice', displayName: "Alice O'Brien $1", administrator: false, roleIds: ['00000000-0000-4000-8000-000000000021'] }])
   expect(db.prepare("SELECT 1 FROM users WHERE username = 'alice'").get()).toBeUndefined()
+  const missing = JSON.parse((await runAdmin([...create, '--dry-run', '--json'])).stdout) as { changes: unknown[] }
+  expect(missing.changes).toContainEqual({ field: 'temporaryPassword', before: '[redacted]', after: '[required]' })
 
   writeFileSync(passwordFile, `${password}\n`, { mode: 0o600 })
   const saved = JSON.parse((await runAdmin(nextStepArgs(dry.next))).stdout)

@@ -174,6 +174,7 @@ test('Stage 2 end-to-end live workflow passes with zero canary secret leaks in s
   ], adminEnv)
   expect(dryBefore.code, dryBefore.stdout).toBe(0)
   expect(dryBefore.stdout).toContain('status: dry-run')
+  expect(dryBefore.stdout).toMatch(/clientSecret,"\[redacted\]","\[required\]"/)
 
   const missingSecret = await run([
     'admin', 'instances', 'create', 'falcon-axi', 'prod',
@@ -185,9 +186,10 @@ test('Stage 2 end-to-end live workflow passes with zero canary secret leaks in s
   const dryAfter = await run([
     'admin', 'instances', 'create', 'falcon-axi', 'prod',
     '--field', 'clientId=falcon-cid-1', '--field', 'region=us-1',
-    '--secret-file', `clientSecret=${falconSecretFile}`, '--dry-run',
+    '--secret-file', `clientSecret=${join(directory, 'never-written.txt')}`, '--dry-run',
   ], adminEnv)
-  expect(dryAfter.code).toBe(0)
+  expect(dryAfter.code, dryAfter.stdout + dryAfter.stderr).toBe(0)
+  expect(dryAfter.stdout).toMatch(/clientSecret,"\[redacted\]","\[provided\]"/)
   expect(fingerprintOf(dryAfter.stdout)).toBe(fingerprintOf(dryBefore.stdout))
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi'").get() as { n: number }).n).toBe(0)
 

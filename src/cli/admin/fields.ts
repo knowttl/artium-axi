@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import type { ToolSchemaField, ToolSchemaResponse, ToolSchemaSecretField } from '../../server/admin/parity-api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions } from '../secrets.js'
-import type { FlagKind, ParsedCommandArgs } from './plan.js'
+import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources } from '../secrets.js'
+import type { FlagKind, ParsedCommandArgs, SecretMarker } from './plan.js'
 
 export const credentialInputFlags: Readonly<Record<string, FlagKind>> = {
   '--field': 'repeatable',
@@ -21,7 +21,7 @@ export interface AssembledCredentialInput {
   nonSecretFields: Record<string, unknown>
   secretFields: Record<string, unknown>
   payload: Record<string, unknown>
-  secretMarkers: Record<string, '[provided]' | '[unchanged]' | '[required]'>
+  secretMarkers: Record<string, SecretMarker>
 }
 
 function parseFieldAssignment(entry: string): [string, string] {
@@ -143,17 +143,10 @@ function toSecretSpecs(secretFields: readonly ToolSchemaSecretField[]): SecretFi
   }))
 }
 
-export async function assembleCredentialInput(
-  schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>,
-  parsed: ParsedCommandArgs,
-  guard: AdminOutputGuard,
-  options: {
-    mode: 'create' | 'patch' | 'replace'
-    configured?: boolean
-    dryRun?: boolean
-    secretOptions?: Partial<SecretInputOptions>
-  },
-): Promise<AssembledCredentialInput> {
+type CredentialMode = { mode: 'create' | 'patch' | 'replace', configured?: boolean }
+
+/** The non-secret fields of the flags, checked against the schema. A secret is refused here, so it never travels as a field. */
+function nonSecretInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>, parsed: ParsedCommandArgs): Record<string, unknown> {
   const { rawFields, configObject } = parseOfflineNonSecretInput(parsed)
   const fieldByName = new Map(schema.fields.map(field => [field.name, field]))
   const secretNames = new Set(schema.secretFields.map(field => field.name))
@@ -181,31 +174,61 @@ export async function assembleCredentialInput(
     const spec = fieldByName.get(key)
     nonSecretFields[key] = coerceFieldValue(spec, key, rawValue)
   }
+  return nonSecretFields
+}
 
-  const secretResult = await readSecrets(toSecretSpecs(schema.secretFields), {
-    secretFiles: parsed.repeatables.get('--secret-file'),
-    secretsJsonFile: parsed.strings.get('--secrets-json-file'),
-    secretStdin: parsed.strings.get('--secret-stdin'),
-    secretsJsonStdin: parsed.booleans.has('--secrets-json-stdin'),
-    secretFds: parsed.repeatables.get('--secret-fd'),
-    promptSecrets: parsed.booleans.has('--prompt-secrets'),
-    rawSecret: parsed.booleans.has('--raw-secret'),
-    dryRun: options.dryRun,
-    ...options.secretOptions,
-  })
-  guard.addSecrets(secretResult.rawSecrets)
-
-  const secretMarkers: Record<string, '[provided]' | '[unchanged]' | '[required]'> = {}
+/** What the save sends for each secret field. A field a JSON source can supply is marked `[if in JSON]` when the source was not read. */
+function secretMarkersFor(secretFields: readonly ToolSchemaSecretField[], supplied: (field: ToolSchemaSecretField) => boolean, json: boolean, options: CredentialMode): Record<string, SecretMarker> {
+  const secretMarkers: Record<string, SecretMarker> = {}
   const retainedPossible = options.mode === 'patch' && options.configured === true
-  for (const field of schema.secretFields) {
-    if (Object.hasOwn(secretResult.values, field.name)) {
+  for (const field of secretFields) {
+    if (supplied(field)) {
       secretMarkers[field.name] = '[provided]'
+    } else if (json) {
+      secretMarkers[field.name] = '[if in JSON]'
     } else if (field.required) {
       secretMarkers[field.name] = retainedPossible ? '[unchanged]' : '[required]'
     } else if (retainedPossible && !field.ephemeral) {
       secretMarkers[field.name] = '[unchanged]'
     }
   }
+  return secretMarkers
+}
+
+export const secretInputOptions = (parsed: ParsedCommandArgs): SecretInputOptions => ({
+  secretFiles: parsed.repeatables.get('--secret-file'),
+  secretsJsonFile: parsed.strings.get('--secrets-json-file'),
+  secretStdin: parsed.strings.get('--secret-stdin'),
+  secretsJsonStdin: parsed.booleans.has('--secrets-json-stdin'),
+  secretFds: parsed.repeatables.get('--secret-fd'),
+  promptSecrets: parsed.booleans.has('--prompt-secrets'),
+  rawSecret: parsed.booleans.has('--raw-secret'),
+})
+
+/** The checked non-secret fields and the secret markers of a dry run, from the flags and the schema alone. No secret source is read and no prompt is shown. */
+export function previewCredentialInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>, parsed: ParsedCommandArgs, options: CredentialMode): Pick<AssembledCredentialInput, 'nonSecretFields' | 'secretMarkers'> {
+  const nonSecretFields = nonSecretInput(schema, parsed)
+  const sources = secretSources(toSecretSpecs(schema.secretFields), secretInputOptions(parsed))
+  return { nonSecretFields, secretMarkers: secretMarkersFor(schema.secretFields, field => sources.named.has(field.name) || (sources.prompts && field.required !== false), sources.json, options) }
+}
+
+export async function assembleCredentialInput(
+  schema: Pick<ToolSchemaResponse, 'fields' | 'secretFields'>,
+  parsed: ParsedCommandArgs,
+  guard: AdminOutputGuard,
+  options: CredentialMode & {
+    dryRun?: boolean
+    secretOptions?: Partial<SecretInputOptions>
+  },
+): Promise<AssembledCredentialInput> {
+  const nonSecretFields = nonSecretInput(schema, parsed)
+  const secretResult = await readSecrets(toSecretSpecs(schema.secretFields), {
+    ...secretInputOptions(parsed),
+    dryRun: options.dryRun,
+    ...options.secretOptions,
+  })
+  guard.addSecrets(secretResult.rawSecrets)
+  const secretMarkers = secretMarkersFor(schema.secretFields, field => Object.hasOwn(secretResult.values, field.name), false, options)
 
   return {
     nonSecretFields,

@@ -2,7 +2,7 @@ import { isAccessChangeRoute, previewPath } from '../../shared/access-change-rou
 import { ArtiumError } from '../../shared/errors.js'
 import { Client } from '../http.js'
 import type { AdminOutputGuard } from '../secrets.js'
-import { emitStructured } from './plan.js'
+import { emitStructured, type PlannedChange } from './plan.js'
 
 // The admin commands that save through a route in accessChangeRoutes. A save there needs the fingerprint of its preview (proposal section 6.3).
 export const accessChangingCommands = [
@@ -13,16 +13,16 @@ export const accessChangingCommands = [
   'ssh hosts save', 'ssh hosts delete', 'ssh credentials delete', 'ssh bindings save',
 ] as const
 
-export type AccessChangeMode = { command: string; preview: true; args: string[]; confirm?: string } | { command: string; preview: false; fingerprint: string | undefined; again: string }
+export type AccessChangeMode = { command: string; preview: true; args: string[]; confirm?: string; changes?: readonly PlannedChange[] } | { command: string; preview: false; fingerprint: string | undefined; again: string }
 export interface AccessCommand { args: string[]; mode?: AccessChangeMode; help?: boolean }
 
 /**
  * How a handler runs: a dry run changes nothing, so it needs no confirmation and must not read, prompt for or send a secret.
- * A delete's dry run passes its confirmation name, so the printed next step can save.
+ * A delete's dry run passes its confirmation name, so the printed next step can save. A dry run with credential input shows the fields and secret markers it would send.
  */
-export interface AccessRun { readonly previewing: boolean; confirmWith(name: string): void }
-export const savingRun: AccessRun = { previewing: false, confirmWith: () => {} }
-export const accessRun = (mode: AccessChangeMode | undefined): AccessRun => mode?.preview ? { previewing: true, confirmWith: name => { mode.confirm = name } } : savingRun
+export interface AccessRun { readonly previewing: boolean; confirmWith(name: string): void; showChanges(changes: readonly PlannedChange[]): void }
+export const savingRun: AccessRun = { previewing: false, confirmWith: () => {}, showChanges: () => {} }
+export const accessRun = (mode: AccessChangeMode | undefined): AccessRun => mode?.preview ? { previewing: true, confirmWith: name => { mode.confirm = name }, showChanges: changes => { mode.changes = changes } } : savingRun
 /** The headers of a delete. A save sends its typed confirmation. A dry run needs none and passes the target's name to its next step. */
 export function confirmed(headers: Record<string, string>, access: AccessRun, name: string, confirm: string | undefined): Record<string, string> {
   if (access.previewing) { access.confirmWith(name); return headers }
@@ -89,7 +89,7 @@ export class AccessChangeClient extends Client {
 
 export function emitAccessPreview(guard: AdminOutputGuard, mode: Extract<AccessChangeMode, { preview: true }>, { effect }: AccessPreviewed, json: boolean): void {
   emitStructured(guard, {
-    status: 'dry-run', command: mode.command, peopleAffected: effect.peopleAffected, groups: effect.groups, laterInstances: effect.laterInstances,
+    status: 'dry-run', command: mode.command, ...mode.changes && { changes: mode.changes }, peopleAffected: effect.peopleAffected, groups: effect.groups, laterInstances: effect.laterInstances,
     accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? mode.args : [...mode.args, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
   }, json)
 }

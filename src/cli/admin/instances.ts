@@ -7,7 +7,7 @@ import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
-import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput } from './fields.js'
+import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput } from './fields.js'
 import { computeChanges, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 import { type AccessRun, confirmed, savingRun } from './access-change.js'
 
@@ -163,6 +163,10 @@ export async function adminInstancesCommand(
     const { client, headers } = authed()
     const schema = await readToolSchema(client, headers, tool)
     // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
+    if (access.previewing) {
+      const planned = previewCredentialInput(schema, parsed, { mode: 'create' })
+      access.showChanges(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers))
+    }
     const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
     const created = adminInstanceRoutes.create.response.parse(
@@ -279,6 +283,11 @@ export async function adminInstancesCommand(
       ? {}
       : Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
     const mergedNonSecrets = { ...preservedNonSecrets, ...assembled?.nonSecretFields }
+    if (access.previewing) {
+      const planned = previewCredentialInput(schema, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
+      const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
+      access.showChanges(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers))
+    }
     const payloadValue = assembled ? { ...mergedNonSecrets, ...assembled.secretFields } : {}
 
     const adminTool = await readTool(client, headers, tool)
