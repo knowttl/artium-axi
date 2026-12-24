@@ -90,10 +90,11 @@ describe('every command the tool offers', () => {
 
   test('a command Artium never runs is not offered, unless a transfer offers it', () => {
     for (const c of ['auth login', 'auth logout', 'setup', 'config path', 'profile list', 'update']) expect(offeredCommands('awx-axi'), c).not.toContain(c)
-    for (const c of ['work-item attach', 'work-item attachment get', 'config', 'config init', 'update']) expect(offeredCommands('ado-axi'), c).not.toContain(c)
+    for (const c of ['work-item attach', 'work-item attachment get', 'config', 'config list', 'config show', 'config path', 'config init', 'config add', 'update']) expect(offeredCommands('ado-axi'), c).not.toContain(c)
+    for (const c of ['config path', 'export attack download', 'export inventory download', 'hook', 'profile list', 'setup hooks']) expect(offeredCommands('tenable-axi'), c).not.toContain(c)
     expect(offeredCommands('awx-axi')).toEqual(expect.arrayContaining(['job launch', 'auth status'])); expect(offeredCommands('ado-axi')).toContain('work-item get')
     expect(preview('beyondtrust-axi', {}).lists.opens.map(e => e.command)).toContain('policy download')
-    expect(offeredCommands('checkpoint-axi')).toContain('attachment download')
+    expect(offeredCommands('checkpoint-axi')).toContain('attachment download'); expect(offeredCommands('hybrid-axi')).toEqual(expect.arrayContaining(['hash file', 'report file']))
   })
 
   test('a tool that is not installed has no preview, and says so rather than that nothing changes', () => {

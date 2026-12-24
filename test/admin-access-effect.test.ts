@@ -314,6 +314,7 @@ describe('named settings', () => {
   // With Restrict commands off, an operation that a protected command runs still needs the allow-list, and one that only ordinary commands run does not.
   test.each<[ToolName, string, string, string]>([
     ['gitea-axi', 'updateRepoSecret', 'updateRepoSecret', 'activitypubPersonInbox'],
+    ['gitea-axi', 'updateOrgSecret', 'updateOrgSecret', 'activitypubPersonInbox'],
     ['technitium-axi', 'OP-003', 'user create-token', 'OP-005'],
     ['proxmox-axi', 'OP-PUT-58526f2846', 'set /access/password', 'OP-DELETE-5e826ea6b0'],
     ['unifi-axi', 'createWifiBroadcast', 'wifi broadcast create', 'adoptDevice'],
