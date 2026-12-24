@@ -3621,6 +3621,757 @@
         ]
       }
     ],
+    "own credential in base64": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/90",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/90",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2.5/detections/90/notes",
+            "body": "{\"note\":\"Synthetic note\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/90",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/90",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/90",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2.5/tagging/host/90",
+            "body": "{\"tags\":[\"fresh\"]}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nid: 91\ndetection_type: Synthetic detection 91\nstate: active\nthreat: 10\ncertainty: 20\ndescription: see Q0FOQVJZLXZlY3RyYS10b2tlbj8 now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/91",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\noperation: qux.detection.show\nresult:\n  id: 91\n  detection_type: Synthetic detection 91\n  state: active\n  description: see Q0FOQVJZLXZlY3RyYS10b2tlbj8 now\n  threat: 10\n  certainty: 20\ncomplete: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/91",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nrequest:\n  method: POST\n  url: \"https://localhost:46125/api/v2.5/detections/91/notes\"\nstatus: 200\nresponse:\n  id: 91\n  detection_type: Synthetic detection 91\n  name: synthetic-91\n  state: active\n  status: active\n  threat: 10\n  certainty: 20\n  note: null\n  notes: []\n  tags[1]: kept\n  detection_set: []\n  description: see Q0FOQVJZLXZlY3RyYS10b2tlbj8 now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2.5/detections/91/notes",
+            "body": "{\"note\":\"Synthetic note\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\ntype: host\nid: 91\noperation: qux.host.tag.set\ncurrent[1]: see Q0FOQVJZLXZlY3RyYS10b2tlbj8 now\ndesired[1]: fresh\nadded[1]: fresh\nremoved[1]: see Q0FOQVJZLXZlY3RyYS10b2tlbj8 now\nhelp[1]: Re-run with --execute --confirm 'host 91' to replace the tags for host 91\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/91",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\ntype: host\nid: 91\noperation: qux.host.tag.set\ntags[1]: fresh\nadded[1]: fresh\nremoved[1]: see Q0FOQVJZLXZlY3RyYS10b2tlbj8 now\naudit: <uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/91",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/91",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2.5/tagging/host/91",
+            "body": "{\"tags\":[\"fresh\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nid: 92\ndetection_type: Synthetic detection 92\nstate: active\nthreat: 10\ncertainty: 20\ndescription: see dXNlcjpDQU5BUlktdmVjdHJhLXRva2Vu now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/92",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\noperation: qux.detection.show\nresult:\n  id: 92\n  detection_type: Synthetic detection 92\n  state: active\n  description: see dXNlcjpDQU5BUlktdmVjdHJhLXRva2Vu now\n  threat: 10\n  certainty: 20\ncomplete: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/92",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nrequest:\n  method: POST\n  url: \"https://localhost:46125/api/v2.5/detections/92/notes\"\nstatus: 200\nresponse:\n  id: 92\n  detection_type: Synthetic detection 92\n  name: synthetic-92\n  state: active\n  status: active\n  threat: 10\n  certainty: 20\n  note: null\n  notes: []\n  tags[1]: kept\n  detection_set: []\n  description: see dXNlcjpDQU5BUlktdmVjdHJhLXRva2Vu now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2.5/detections/92/notes",
+            "body": "{\"note\":\"Synthetic note\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\ntype: host\nid: 92\noperation: qux.host.tag.set\ncurrent[1]: see dXNlcjpDQU5BUlktdmVjdHJhLXRva2Vu now\ndesired[1]: fresh\nadded[1]: fresh\nremoved[1]: see dXNlcjpDQU5BUlktdmVjdHJhLXRva2Vu now\nhelp[1]: Re-run with --execute --confirm 'host 92' to replace the tags for host 92\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/92",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\ntype: host\nid: 92\noperation: qux.host.tag.set\ntags[1]: fresh\nadded[1]: fresh\nremoved[1]: see dXNlcjpDQU5BUlktdmVjdHJhLXRva2Vu now\naudit: <uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/92",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/92",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2.5/tagging/host/92",
+            "body": "{\"tags\":[\"fresh\"]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "own cloud credential in base64": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "grant_type=client_credentials"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v3.4/detections/93/",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "grant_type=client_credentials"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v3.4/detections/93/notes",
+            "body": "{\"note\":\"Synthetic note\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nid: 94\ndetection_type: Synthetic detection 94\nstate: active\nthreat: 10\ncertainty: 20\ndescription: see ***redacted*** now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "grant_type=client_credentials"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v3.4/detections/94/",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "true",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "rux",
+                    "apiVersion": "3.4",
+                    "origin": "https://localhost:46125",
+                    "auth": "oauth",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nrequest:\n  method: POST\n  url: \"https://localhost:46125/api/v3.4/detections/94/notes\"\nstatus: 200\nresponse:\n  id: 94\n  detection_type: Synthetic detection 94\n  name: synthetic-94\n  state: active\n  status: active\n  threat: 10\n  certainty: 20\n  note: null\n  notes: []\n  tags[1]: kept\n  detection_set: []\n  description: see ***redacted*** now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "grant_type=client_credentials"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v3.4/detections/94/notes",
+            "body": "{\"note\":\"Synthetic note\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "rux",
+                    "apiVersion": "3.4",
+                    "origin": "https://localhost:46125",
+                    "auth": "oauth",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nid: 95\ndetection_type: Synthetic detection 95\nstate: active\nthreat: 10\ncertainty: 20\ndescription: see Q0FOQVJZLXZlY3RyYS1hY2Nlc3M= now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "grant_type=client_credentials"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v3.4/detections/95/",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "true",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "rux",
+                    "apiVersion": "3.4",
+                    "origin": "https://localhost:46125",
+                    "auth": "oauth",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nrequest:\n  method: POST\n  url: \"https://localhost:46125/api/v3.4/detections/95/notes\"\nstatus: 200\nresponse:\n  id: 95\n  detection_type: Synthetic detection 95\n  name: synthetic-95\n  state: active\n  status: active\n  threat: 10\n  certainty: 20\n  note: null\n  notes: []\n  tags[1]: kept\n  detection_set: []\n  description: see Q0FOQVJZLXZlY3RyYS1hY2Nlc3M= now\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "grant_type=client_credentials"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v3.4/detections/95/notes",
+            "body": "{\"note\":\"Synthetic note\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "rux",
+                    "apiVersion": "3.4",
+                    "origin": "https://localhost:46125",
+                    "auth": "oauth",
+                    "clientId": "synthetic-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "writes without write settings": [
       {
         "outcome": "ran",
@@ -5525,59 +6276,9 @@
         ]
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "profile: artium\ntype: host\nid: 7\noperation: qux.host.tag.set\ntags[1]: fresh\nadded[1]: fresh\nremoved[1]: kept\naudit: <uuid>\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api/v2.5/tagging/host/7",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/api/v2.5/tagging/host/7",
-            "body": ""
-          },
-          {
-            "method": "PATCH",
-            "path": "/api/v2.5/tagging/host/7",
-            "body": "{\"tags\":[\"fresh\"]}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "VECTRA_AXI_HOSTED": "1",
-              "VECTRA_AXI_READ_ONLY": "false",
-              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
-            },
-            "files": {
-              "vectra-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "kind": "qux",
-                    "apiVersion": "2.5",
-                    "origin": "https://localhost:46125",
-                    "auth": "token",
-                    "token": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "qux.host.tag.set"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "raw calls off": [

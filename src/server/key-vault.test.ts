@@ -10,6 +10,7 @@ import { createTestCertificates } from '../../test/fake-service/certificates.js'
 import { FakeTokenTransport, azureTestTenant as tenantId, azureTestToken } from '../../test/fixtures/azure-token-transport.js'
 import { confirmBrowserRequests } from '../../test/fixtures/confirmation.js'
 import { seedToolUser } from '../../test/fixtures/tokens.js'
+import { restrictEveryTool } from '../../test/fixtures/tool-settings.js'
 import type { ArtiumError } from '../shared/errors.js'
 import { parseSecretReference, referenceableSecretFields } from '../shared/key-vault.js'
 import { createGhAdapter } from './adapters/gh.js'
@@ -155,7 +156,7 @@ describe('Key Vault authentication, storage, rotation, and custody', () => {
     expect(await cli('check', 'main')).toContain('status: ok')
     expect(await cli('remove', 'main')).toContain('status: removed')
 
-    db = openStore(file, key)
+    db = openStore(file, key); restrictEveryTool(db)
     vaults = new KeyVaults(db, key)
     keyVaults = new KeyVaultSecrets(vaults, { network, fetch: vault.fetch, filesystemType: () => tmpfs })
     const authorizations: (string | undefined)[] = []
@@ -175,7 +176,9 @@ describe('Key Vault authentication, storage, rotation, and custody', () => {
       headers['x-artium-reauth-ticket'] = (await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })).json().ticket
       expect((await app.inject({ method: 'PUT', url: '/v1/admin/key-vaults', headers, payload: { ...settings, name: 'main', expectedRevision: 0 } })).json()).toMatchObject({ status: 'created' })
       const rev = (await app.inject({ method: 'GET', url: '/v1/admin/tools/rest-axi', headers })).json().revision
-      expect((await app.inject({ method: 'POST', url: '/v1/admin/tools/rest-axi/instances', headers, payload: { name: 'api', value: { baseUrl: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`, auth: { type: 'bearer', token: 'keyvault:api-token' } }, expectedToolRevision: rev } })).statusCode).toBe(200)
+      const instance = { name: 'api', value: { baseUrl: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`, auth: { type: 'bearer', token: 'keyvault:api-token' } }, expectedToolRevision: rev }
+      const { fingerprint } = (await app.inject({ method: 'POST', url: '/v1/admin/tools/rest-axi/instances/preview/post', headers, payload: instance })).json()
+      expect((await app.inject({ method: 'POST', url: '/v1/admin/tools/rest-axi/instances', headers, payload: { ...instance, accessFingerprint: fingerprint } })).statusCode).toBe(200)
       expect((await app.inject({ method: 'POST', url: '/v1/tools/rest-axi/run', headers, payload: { args: ['call', 'api', 'GET', '/items'] } })).statusCode).toBe(200)
       expect(authorizations.at(-1)).toBe(`Bearer ${fetched}`)
       const ghRef = store.createInstance('gh-axi', { name: 'm', description: '' }, { origin: 'https://github.synthetic.test', auth: 'token', token: 'keyvault:api-token' }, null as never, Date.now())

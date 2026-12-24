@@ -6,6 +6,7 @@ interface ParityOperation {
   domain: string
   operation: string
   command: string[]
+  removed?: true
 }
 
 const PARITY_MATRIX_82: readonly ParityOperation[] = [
@@ -17,7 +18,7 @@ const PARITY_MATRIX_82: readonly ParityOperation[] = [
   { id: 3, domain: 'Users', operation: 'Get user detail & effective tools', command: ['admin', 'users', 'show'] },
   { id: 4, domain: 'Users', operation: 'Create local user', command: ['admin', 'users', 'create'] },
   { id: 5, domain: 'Users', operation: 'Update user', command: ['admin', 'users', 'update'] },
-  { id: 6, domain: 'Users', operation: 'Assign/replace direct user roles', command: ['admin', 'users', 'roles'] },
+  { id: 6, domain: 'Users', operation: 'Assign/replace direct user roles', command: ['admin', 'users', 'roles'], removed: true },
   { id: 7, domain: 'Users', operation: 'Unlock locked-out user', command: ['admin', 'users', 'unlock'] },
   { id: 8, domain: 'Users', operation: 'Reset local user password', command: ['admin', 'users', 'reset-password'] },
   { id: 9, domain: 'Users', operation: 'Archive user', command: ['admin', 'users', 'archive'] },
@@ -32,10 +33,10 @@ const PARITY_MATRIX_82: readonly ParityOperation[] = [
   { id: 16, domain: 'Roles', operation: 'Create role', command: ['admin', 'roles', 'create'] },
   { id: 17, domain: 'Roles', operation: 'Rename role', command: ['admin', 'roles', 'rename'] },
   { id: 18, domain: 'Roles', operation: 'Delete role', command: ['admin', 'roles', 'delete'] },
-  { id: 19, domain: 'Roles', operation: 'Set role granted tools', command: ['admin', 'roles', 'tools'] },
-  { id: 20, domain: 'Roles', operation: 'Scope role instances for a tool', command: ['admin', 'roles', 'instances'] },
-  { id: 21, domain: 'Roles', operation: 'Toggle role Raw API grant for a tool', command: ['admin', 'roles', 'raw-api'] },
-  { id: 22, domain: 'Roles', operation: 'Toggle role write grant for a tool', command: ['admin', 'roles', 'writes'] },
+  { id: 19, domain: 'Roles', operation: 'Set role granted tools', command: ['admin', 'roles', 'tools'], removed: true },
+  { id: 20, domain: 'Roles', operation: 'Scope role instances for a tool', command: ['admin', 'roles', 'instances'], removed: true },
+  { id: 21, domain: 'Roles', operation: 'Toggle role Raw API grant for a tool', command: ['admin', 'roles', 'raw-api'], removed: true },
+  { id: 22, domain: 'Roles', operation: 'Toggle role write grant for a tool', command: ['admin', 'roles', 'writes'], removed: true },
 
   // Domain 4: Tools, Write Access, Raw API & Native Settings (9 ops)
   { id: 23, domain: 'Tools', operation: 'List all tools with admin status', command: ['admin', 'tools', 'list'] },
@@ -43,7 +44,7 @@ const PARITY_MATRIX_82: readonly ParityOperation[] = [
   { id: 25, domain: 'Tools', operation: 'Discover tool credential schema', command: ['admin', 'tools', 'schema'] },
   { id: 26, domain: 'Tools', operation: 'Enable/disable tool or update native settings', command: ['admin', 'tools', 'enable'] },
   { id: 27, domain: 'Tools', operation: 'Configure write access', command: ['admin', 'tools', 'write-access'] },
-  { id: 28, domain: 'Tools', operation: 'Configure per-user tool grants', command: ['admin', 'tools', 'user-grants'] },
+  { id: 28, domain: 'Tools', operation: 'Configure per-user tool grants', command: ['admin', 'tools', 'user-grants'], removed: true },
   { id: 29, domain: 'Tools', operation: 'Set tool Raw API mode', command: ['admin', 'tools', 'raw-api'] },
   { id: 30, domain: 'Tools', operation: 'Set tool Raw API route allowlists', command: ['admin', 'tools', 'raw-api-routes'] },
   { id: 31, domain: 'Tools', operation: 'Test tool credentials', command: ['admin', 'tools', 'test'] },
@@ -89,7 +90,7 @@ const PARITY_MATRIX_82: readonly ParityOperation[] = [
   // Domain 10: SSH Administration & SSH Audit (5 ops)
   { id: 60, domain: 'SSH', operation: 'List/save/delete SSH hosts', command: ['admin', 'ssh', 'hosts', 'list'] },
   { id: 61, domain: 'SSH', operation: 'Save SSH host credential binding', command: ['admin', 'ssh', 'bindings', 'save'] },
-  { id: 62, domain: 'SSH', operation: 'Save per-user SSH host grant', command: ['admin', 'ssh', 'grants', 'save'] },
+  { id: 62, domain: 'SSH', operation: 'Save per-user SSH host grant', command: ['admin', 'ssh', 'grants', 'save'], removed: true },
   { id: 63, domain: 'SSH', operation: 'List/save/delete SSH credentials', command: ['admin', 'ssh', 'credentials', 'list'] },
   { id: 64, domain: 'SSH', operation: 'Read/export SSH execution & connection audit', command: ['admin', 'ssh', 'audit', 'list'] },
 
@@ -158,12 +159,16 @@ async function runHelp(command: readonly string[]): Promise<{ exitCode: number, 
   }
 }
 
-test('design parity matrix reaches 82 of 82 operations and every command handles --help offline', async () => {
+test('design parity matrix accounts for 82 of 82 operations, every kept command handles --help offline and every removed one fails', async () => {
   expect(PARITY_MATRIX_82).toHaveLength(82)
   expect(new Set(PARITY_MATRIX_82.map(entry => entry.id)).size).toBe(82)
 
   for (const entry of PARITY_MATRIX_82) {
     const res = await runHelp(entry.command)
+    if (entry.removed) {
+      expect(res.exitCode, `#${entry.id} ${entry.command.join(' ')} was removed with the old access model`).toBe(2)
+      continue
+    }
     expect(res.exitCode, `#${entry.id} ${entry.command.join(' ')} (${entry.operation}): ${res.stderr}`).toBe(0)
     expect(res.stdout.length, `#${entry.id} ${entry.command.join(' ')}`).toBeGreaterThan(0)
   }

@@ -50,7 +50,7 @@ async function withAccess(check: (execute: (delegated: boolean) => Promise<Runne
     return access.execute({ userId, familyId: verifyPrincipal(db, token).familyId, credential, delegated, requestId: 'synthetic-request' }, call,
       limits => runner.run('proxmox-axi', userId, process.execPath, ['-e', 'console.log("synthetic result")'], {}, [], { ...limits, delegated }), () => {})
   }
-  try { await check(execute, () => { db.exec("UPDATE role_tools SET all_instances=0 WHERE role_id='synthetic-role' AND tool='proxmox-axi'") }) }
+  try { await check(execute, () => { db.exec("DELETE FROM role_instance_levels WHERE role_id='synthetic-role' AND tool='proxmox-axi'") }) }
   finally { await access.close(); results.clear(); db.close() }
 }
 

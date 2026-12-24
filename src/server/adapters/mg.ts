@@ -1,1 +1,1 @@
-export { mgCredentialSchema, type MgCredential, mgManifest, mgWritePolicy, createMgAdapter } from './standard.js'
+export { mgCredentialSchema, type MgCredential, mgManifest, mgOperation, mgWritePolicy, createMgAdapter } from './standard.js'

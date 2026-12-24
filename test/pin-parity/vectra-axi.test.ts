@@ -35,6 +35,9 @@ const hiddenBefore: Record<number, Record<string, unknown>> = {
   84: { destination_params: { url: 'https://ab7:cd8@vendor.invalid/?code=ef9' }, description: 'sent ab7 cd8 ef9 out' },
   85: { api_token: 'VENDORPAGESECRET', description: 'page VENDORPAGESECRET' },
 }
+// Answers that repeat the tool's own credential in base64, alone and inside a longer text, and the access token it got.
+const base64 = (text: string) => Buffer.from(text).toString('base64')
+const repeated: Record<number, string> = { 90: base64(token), 91: encoded(`${token}?`), 92: base64(`user:${token}`), 93: base64(rux.clientSecret), 94: base64(`${rux.clientId}:${rux.clientSecret}`), 95: base64('CANARY-vectra-access') }
 const vendor: Vendor = ({ method, path, body }, res) => {
   const url = new URL(path, origin), p = decodeURIComponent(url.pathname).replace(/^\/api\/v[\d.]+/, '').replace(/\/$/, '')
   if (url.pathname === '/oauth2/token') return json(res, 200, { access_token: 'CANARY-vectra-access', token_type: 'Bearer', expires_in: 3600 })
@@ -50,6 +53,7 @@ const vendor: Vendor = ({ method, path, body }, res) => {
     if (method === 'GET' && p.startsWith('/tagging/')) return json(res, 200, { status: 'success', tag_ids: {}, tags: [control(i), text, ...chunk.canaries.map(c => `${c.key}=${c.value}`)] })
     return json(res, 200, method === 'GET' ? { ...row(id), ...answer, id, name: control(i), description: text } : { ...answer, id })
   }
+  if (repeated[id]) return json(res, 200, p.startsWith('/tagging/') ? { status: 'success', tag_ids: {}, tags: [`see ${repeated[id]} now`] } : { ...row(id), description: `see ${repeated[id]} now` })
   if (hiddenBefore[id]) return json(res, 200, { ...row(id), ...hiddenBefore[id] })
   if (p === '/detections' && url.searchParams.get('host_id') === '85') return json(res, 200, { count: 300, next: `${origin}/api/v2.5/detections?host_id=85&page=2&page_size=1&state=VENDORPAGESECRET`, results: [{ ...row(1), ...hiddenBefore[85] }] })
   if (method !== 'GET') return json(res, method === 'POST' ? 201 : 200, { id: 9, status: 'success', tags: ['fresh'], assignment: { id: 9 }, note: 'Synthetic note' })
@@ -125,6 +129,9 @@ const cases: ParityCase[] = [
     ...forge(c => { c.operation = 'qux.host.list' }), ...forge(c => { c.profile.origin = 'https://vendor.invalid' }), ...forge(c => { c.page = { page: '2', extra: '1' } }), ...forge(c => { c.page = { page: '3' }; c.offset = 0 }), ...forge(c => { c.offset = 9999 }), ...forge(c => { c.query = { fields: 'id' } }), ...forge(c => { c.pathParams = { id: '../sensor_token' } }), ...forge(c => { delete c.page })] },
   { name: 'values the earlier version hid', access: { settings: {}, rawApi: 'read-writes' }, steps: [...Object.keys(hiddenBefore).flatMap(id => [step('detection', 'show', '--id', id, '--full'), step('api', 'get', '--operation', 'qux.detection.show', '--path', `id=${id}`), post(`detections/${id}/notes`)]),
     step('detection', 'list', '--host-id', '85', '--limit', '1'), { args: out => ['detection', 'list', '--host-id', '85', '--limit', '1', '--cursor', cursorOf(out)] }] },
+  { name: 'own credential in base64', access: { settings: writes(['qux.host.tag.set']), rawApi: 'read-writes' }, steps: [90, 91, 92].flatMap(id => [step('detection', 'show', '--id', `${id}`), step('api', 'get', '--operation', 'qux.detection.show', '--path', `id=${id}`), post(`detections/${id}/notes`),
+    step('host', 'tag', 'set', '--id', `${id}`, '--tags', 'fresh'), confirmed(['host', 'tag', 'set', '--id', `${id}`, '--tags', 'fresh'], `host ${id}`)]) },
+  { name: 'own cloud credential in base64', access: { credential: rux, settings: {}, rawApi: 'read-writes' }, steps: [93, 94, 95].flatMap(id => [step('detection', 'show', '--id', `${id}`), post(`detections/${id}/notes`)]) },
   { name: 'writes without write settings', access: { settings: {} }, steps: everyWrite.flatMap(args => twice(args, 'host 7')) },
   { name: 'write settings without a list', access: { settings: { writes: { allowWrites: true } } }, steps: [step('detection', 'list'), ...twice(tagSet, 'host 7')] },
   { name: 'write settings without allowWrites', access: { settings: { writes: { operations: ['qux.host.tag.set'] } } }, steps: [step('detection', 'list'), ...twice(tagSet, 'host 7')] },
@@ -168,6 +175,11 @@ const refusedEarly = edited(({ stdout }) => /^code: WRITES_DISABLED$/m.test(stdo
 const home = (steps: number, rawWrites: string) => edited(({ stdout }, i) => i < steps ? { stdout: text(/^( {2}writes: .*)$/m, `$1\n  rawWrites: ${rawWrites}\n  secrets: hidden`, stdout) } : {})
 const sensitive = 'error: Refusing sensitive Vectra route\ncode: OPERATION_BLOCKED\nhelp[1]: "Credential, token and secret routes stay blocked on every surface, including raw api writes"\n'
 const refusedWrite = (status: string) => `error: The API refused the write with HTTP ${status} and nothing was changed`
+// What a call prints whose own answer Artium refused: the recorded answer for the next record, which differs only in its number.
+const answerLike = (recorded: Observation[], from: number, to: number) => JSON.parse(JSON.stringify(recorded).replace(new RegExp(`\\b${from}\\b`, 'g'), `${to}`)) as Observation[]
+// Base64 has no place where the credential ends, so the last character can still show up to four bits of it.
+const hiddenAs: Record<number, string> = { 90: '***redacted***g==', 91: '***redacted***j8', 92: 'dXNlcjp***redacted***', 93: '***redacted***Q=', 94: '***redacted***', 95: '***redacted***M=' }
+const ownHidden = edited(({ stdout, requests }) => ({ stdout: stdout.replace(/see \S+ now/g, `see ${hiddenAs[Number(/\/(9\d)\b/.exec(requests.at(-1)!.path)![1])]} now`) }))
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   'reads with default settings': home(2, 'disabled'),
   'cloud reads and writes': recorded => home(1, 'allowed')(refusedEarly(recorded)),
@@ -177,6 +189,9 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'unlisted write is refused': refusedEarly,
   // Both the old and the new rule for a token hide a part of this text, so more of it is hidden.
   'values the earlier version hid': edited(({ stdout }, i) => i >= 6 && i <= 8 ? { stdout: text('see eyJa.***redacted***', 'see ***redacted***', stdout) } : {}),
+  // Artium ended a call when the answer held its credential alone in base64, and a write then had an unknown outcome. 0.1 printed the credential inside longer base64 text and in tags. 0.2 hides all of them, so each call answers.
+  'own credential in base64': recorded => ownHidden([...answerLike(recorded.slice(10), 92, 90), ...recorded.slice(5)]),
+  'own cloud credential in base64': recorded => ownHidden([...answerLike(recorded.slice(2, 4), 94, 93), ...recorded.slice(2)]),
   'raw writes to blocked routes': edited(({ stdout }) => /^code: OPERATION_BLOCKED$/m.test(stdout) ? { stdout: text('raw writes"', 'raw api writes"', stdout) } : {}),
   // 0.1 blocked only the exact routes. 0.2 blocks every spelling of them and every route below them, and a path with a semicolon.
   'raw writes to paths 0.2 refuses': edited(({ requests }) => ({ exitCode: 1, requests: [], stdout: requests[0]!.path.includes(';')

@@ -11,6 +11,7 @@ import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.j
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
+import { accessRecords } from './fixtures/access-records.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 let directory: string
@@ -113,4 +114,29 @@ test('GET /v1/admin/overview returns non-secret summary behind authorizeAdmin', 
   })
   expect(noTicket.statusCode).toBe(401)
   expect(noTicket.json().error.code).toBe('REAUTH_REQUIRED')
+})
+
+test('People with access counts only the people who can use something now', async () => {
+  const records = accessRecords(db); db.exec("UPDATE tools SET enabled = 1 WHERE name = 'ssh-axi'; UPDATE tools SET enabled = 0 WHERE name = 'gitea-axi'")
+  records.instance('on', 'falcon-axi'); records.instance('locked', 'falcon-axi', { locked: true }); records.instance('off', 'falcon-axi', { enabled: false }); records.instance('tool-off', 'gitea-axi')
+  records.host('host-on'); records.host('host-locked', { locked: true }); records.host('host-off', { enabled: false }); records.host('host-bare'); records.host('host-sudo-only')
+  db.exec("DELETE FROM ssh_bindings WHERE host_id = 'host-bare' OR (host_id = 'host-sudo-only' AND sudo = 0)")
+  const roles: string[] = [], give = (role: string, reach: () => void) => { roles.push(role); records.role(role); reach() }
+  give('uses-instance', () => records.give('uses-instance', 'falcon-axi', { on: 'read' })); give('uses-locked', () => records.give('uses-locked', 'falcon-axi', { locked: 'write' }))
+  give('uses-one-of-two', () => records.give('uses-one-of-two', 'falcon-axi', { on: 'read', off: 'write' })); give('uses-host', () => records.sshHost('uses-host', 'host-on'))
+  give('uses-locked-host', () => records.sshHost('uses-locked-host', 'host-locked')); give('uses-sudo-host', () => records.sshHost('uses-sudo-host', 'host-sudo-only', true))
+  give('no-instance-on', () => records.give('no-instance-on', 'falcon-axi', { off: 'write' })); give('no-tool-on', () => records.give('no-tool-on', 'gitea-axi', { 'tool-off': 'write' }))
+  give('no-host-on', () => records.sshHost('no-host-on', 'host-off', true)); give('no-account', () => records.sshHost('no-account', 'host-bare', true)); give('no-sudo-given', () => records.sshHost('no-sudo-given', 'host-sudo-only')); give('empty', () => {})
+  const count = async () => {
+    const reply = await app.inject({ method: 'GET', url: '/v1/admin/overview', headers: { authorization: `Bearer ${adminToken}`, 'x-artium-reauth-ticket': adminTicket } }), body = reply.json()
+    expect(body.stats).toContainEqual(expect.objectContaining({ label: 'People with access', value: String(body.counts.usersWithAccess) })); return body.counts.usersWithAccess as number
+  }
+
+  const counted: Record<string, number> = {}
+  for (const role of roles) { const before = await count(); for (const n of [1, 2]) { records.person(`${role}-${n}`); records.hold(`${role}-${n}`, role) } counted[role] = await count() - before }
+  expect(counted).toEqual(Object.fromEntries(roles.map(role => [role, role.startsWith('uses-') ? 2 : 0])))
+
+  const before = await count()
+  records.person('disabled', { disabled: true }); records.hold('disabled', 'uses-instance'); records.person('archived', { archived: true }); records.hold('archived', 'uses-instance')
+  expect(await count()).toBe(before)
 })
