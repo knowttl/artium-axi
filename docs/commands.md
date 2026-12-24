@@ -253,6 +253,7 @@ This explicit revoke flow is the managed logout equivalent; raw `auth logout` di
 See the [AWX security boundary](safety.md#write-gates-by-tool) for authorization and managed-account behavior, and [recovery guidance](runbook.md#retention-and-export) for token lookup limitations.
 
 Create a PAT with `artium-axi awx-axi user token-create <user-id|username> --scope read|write --dry-run`, then replace `--dry-run` with `--confirm`.
+AWX issues it for the account Artium signs in with, whatever user you name.
 Confirmed creation returns token metadata and a protected `result.path` in the decoded tool stdout.
 Save the result bytes through an authenticated GET to that path using the requesting caller's Artium bearer session, keeping authentication headers in protected input rather than process arguments.
 Follow the [AWX security boundary](safety.md#write-gates-by-tool) for retrieval scope, expiry and one-time consumption, and [AWX recovery guidance](runbook.md#retention-and-export) if delivery fails.

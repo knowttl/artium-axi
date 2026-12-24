@@ -264,7 +264,7 @@ export async function runTool<Credential>(
           { ...input, fileArguments: prepared.fileArguments, decodedFiles }, prepared.files, () => {
             if (adapter.name === 'shodan-axi') try { checkShodanQueryCredits(db, args) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
             recheck(true); const now = requestToolSettings(db, adapter, args, input, picked)
-            if (callSettings.showSecrets && !now.showSecrets) throw new ArtiumError('FLAG_BLOCKED', 'Show secrets was turned off while this call was prepared.', 'Run the command again.')
+            if (callSettings.showSecrets && !now.showSecrets) throw new ArtiumError('FLAG_BLOCKED', 'The tool\'s safety settings changed while this call was prepared.', 'Run the command again.')
             withCallSettings(adapter.name, now, () => prepared.beforeSpawn?.())
           }, prepared.pathPrefix))
         if (prepared.proxmox && reference && context.proxmox) return context.proxmox.execute({ userId, familyId: family(), credential: reference, requestId: context.requestId, signal: context.signal, delegated: !!delegationId }, prepared, invoke, b => { privateBytes = b })

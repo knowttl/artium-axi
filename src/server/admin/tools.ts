@@ -205,7 +205,8 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   })
   onAccess(adminToolRoutes.showSecrets, 'show-secrets', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.showSecrets.input, req.body), current = readTool(tool)
-    if (!showSecretsMatters(adapterMap.get(tool), tool)) throw new ArtiumError('INVALID_INPUT', `"Show secrets" changes nothing for ${tool}.`, settingsKeptTools[tool] ?? 'None of its commands returns or shows a secret that the switch could open.')
+    // Turning it off always works, also when the tool or its schema is missing or the switch no longer opens anything.
+    if (input.show && !showSecretsMatters(adapterMap.get(tool), tool)) throw new ArtiumError('INVALID_INPUT', `"Show secrets" changes nothing for ${tool}.`, settingsKeptTools[tool] ?? 'None of its commands returns or shows a secret that the switch could open.')
     const saved = () => { const t = readTool(tool); requireExpectedRevision(t.revision, input.expectedRevision); return t }, reach: AccessReach = { ...toolReach(tool), operations: showSecretsMeasure(adapterOf) }
     requireExpectedRevision(current.revision, input.expectedRevision); if (current.showSecrets === input.show) return save.change(reach, [], saved)
     return save.adminChange(reach, `set-tool-show-secrets-${input.show ? 'on' : 'off'}`, tool, (actor, now) => { saved(); stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify({ ...storedSettings(tool), showSecrets: input.show }), now, actor, tool); return readTool(tool) }, { tool })

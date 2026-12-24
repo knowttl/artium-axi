@@ -40,8 +40,8 @@ export function keepsStoredSettings(tool: ToolName, command: string, showSecrets
   const effect = secretEffect(tool, command)
   return effect === 'own' || effect === 'returns' && !(showSecrets && (picked?.(command) ?? true))
 }
-/** What a call is answered with: the tool's settings, and whether the tool is told to show secrets. */
-export type CallAnswerSettings = Pick<AppliedToolSettings, 'native' | 'showSecrets'>
+/** What a call is answered with: the tool's settings, whether the vendor decides them, and whether the tool is told to show secrets. */
+export type CallAnswerSettings = Pick<AppliedToolSettings, 'native' | 'vendorDecides' | 'showSecrets'>
 /**
  * The settings `toolSettings` applies to one call of the commands from `stored`, with "Restrict commands" in effect and off (`unrestricted`) or not.
  * For the previews of "Restrict commands" and "Show secrets", which ask the run's own steps with the settings before and after the switch.

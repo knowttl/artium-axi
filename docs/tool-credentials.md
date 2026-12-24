@@ -580,7 +580,7 @@ Artium encrypts the value and supplies a private SecretRef for each invocation.
 Changing the origin, authentication or token kind requires a replacement secret.
 Saved `caFile` PEM is displayed read-only; use the certificate controls to replace or remove it.
 **Certificate name to verify** edits `tlsServerName`, which selects the name verified by native calls, manual preflight and certificate inspection.
-For writes while [Restrict commands](safety.md#restrict-commands) is on, and for commands that return a secret unless [Show secrets](safety.md#show-secrets) opens them, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants.
+For writes while [Restrict commands](safety.md#restrict-commands) is on, and for writes that [Show secrets](safety.md#show-secrets) lists as limited or does not open, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants.
 See the [write boundary](safety.md#technitium-dns).
 The connection test uses authenticated `user session get`; the unauthenticated `status` read alone does not validate a token.
 

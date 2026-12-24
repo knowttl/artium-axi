@@ -5,7 +5,7 @@ import { shodanCollectionStream, shodanOperationCatalogues } from '../../shared/
 import { shodanWriteCommands, shodanWriteGrants, type ShodanWriteCommand } from '../../shared/shodan-write.js'
 import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
-import { settingsKeptTools } from '../policy/credential-commands.js'
+import { mayShowSecrets, settingsKeptTools } from '../policy/credential-commands.js'
 import { shodanOperationsAllowed, toolReadOnly, type ShodanOperations } from '../policy/policy.js'
 import { beyondtrustDeleteCommand, prepareLimitRefusal, settingsPastSecondGate, toolLimits } from '../policy/tool-limits.js'
 import { commandAnswerSettings, keepsStoredSettings, type CallAnswerSettings, type ToolSettings } from '../policy/tool-settings.js'
@@ -128,13 +128,15 @@ export function commandDecisions(adapter: Adapter<unknown> | undefined, tool: To
   const decisions = offeredCommands(tool).map((command): CommandDecision => {
     // Shodan sessions, scans, writes and exports are started through their bindings, never through a tool call.
     const entry = hosted.get(command); if (entry) return shodanDecision(entry, settingsFor([]).native)
-    const { native, showSecrets } = settingsFor([command]), settings = settingsPastSecondGate(tool, native), note = noteFor(tool, command, settings)
-    return { ...decide(adapter, command, settings), kept: keepsStoredSettings(tool, command, showSecrets), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
+    const { native, vendorDecides } = settingsFor([command]), settings = settingsPastSecondGate(tool, native), note = noteFor(tool, command, settings)
+    return { ...decide(adapter, command, settings), kept: !vendorDecides && keepsStoredSettings(tool, command), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
   })
-  return toolKnowsShowSecrets(adapter) ? [...decisions, secretValuesDecision(settingsFor([]).showSecrets === true)] : decisions
+  return toolToldShowSecrets(adapter) ? [...decisions, secretValuesDecision(settingsFor([]).showSecrets === true)] : decisions
 }
 /** Whether the installed version of the tool has its own setting to show the secrets it returns. */
 export const toolKnowsShowSecrets = (adapter: Adapter<unknown> | undefined): boolean => (adapter?.knowsShowSecrets ?? adapter?.credentialProfile?.knowsShowSecrets) === true
+/** Whether such a tool is ever told to show them: not when its named commands can return a credential of the account Artium signs in with. */
+export const toolToldShowSecrets = (adapter: Adapter<unknown> | undefined): boolean => !!adapter && toolKnowsShowSecrets(adapter) && mayShowSecrets(adapter.name, [])
 /** The name of the entry for the secrets such a tool returns, which it hides unless it is told to show them. */
 export const secretValues = 'Secret values in the tool\'s output'
 const secretValuesDecision = (shown: boolean): CommandDecision => { const answer = shown ? 'allowed' as const : 'refused' as const; return { command: secretValues, effect: 'read', answer, step: answer, open: false, kept: false, settings: '' } }
@@ -220,13 +222,13 @@ export const readOnlyAfter = (adapter: Adapter<unknown> | undefined, preview: Re
 export interface LimitsThatStillApply { unavailable?: string; keptCommands: string[]; stillRefused: PreviewEntry[]; depends: PreviewEntry[]; storedSettings: PreviewEntry[] }
 /**
  * The stored limits that still decide something while "Restrict commands" is off and in effect, from the same answers:
- * the commands that keep their stored settings, the commands still refused, the ones whose answer needs the request,
+ * the commands that keep their stored settings, without the reads that run with nothing stored, the commands still refused, the ones whose answer needs the request,
  * and the commands whose setting note still reads a stored value, found by asking again as if nothing were stored.
  */
 export function limitsThatStillApply(adapter: Adapter<unknown> | undefined, tool: ToolName, stored: Record<string, unknown>, showSecrets = false): LimitsThatStillApply {
   const after = (from: Record<string, unknown>) => ask(adapter, tool, from, true, showSecrets)
   const preview = restrictPreview(adapter, tool, stored, showSecrets), decided = after(stored), blank = new Map(after({})?.map(d => [d.command, d]) ?? [])
-  const kept = new Set(decided?.filter(d => d.kept).map(d => d.command) ?? []), notKept = (e: PreviewEntry) => !kept.has(e.command)
+  const kept = new Set(decided?.filter(d => d.kept && !(d.effect === 'read' && blank.get(d.command)?.answer === 'allowed')).map(d => d.command) ?? []), notKept = (e: PreviewEntry) => !kept.has(e.command)
   const storedSettings = (decided ?? []).filter(d => !d.kept && d.note && d.note.value !== blank.get(d.command)?.note?.value).map(d => ({ command: d.command, effect: d.effect, note: `${d.note!.label}: ${d.note!.value}.` }))
   return { ...(preview.unavailable ? { unavailable: preview.unavailable } : {}), keptCommands: [...kept].sort(), stillRefused: [...preview.lists.refused, ...preview.lists.closes].filter(notKept), depends: preview.lists.depends.filter(notKept), storedSettings }
 }

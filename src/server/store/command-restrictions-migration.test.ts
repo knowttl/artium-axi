@@ -13,7 +13,7 @@ import { createSshAdapter } from '../adapters/ssh.js'
 import { authorizeDelegatedOperation, delegatedDiscovery } from '../auth/delegations.js'
 import { SharedIdentityResolver, checkRawApiCall, checkSshCommand, checkToolPolicy, effectiveAccess, instanceGranted, kubernetesBinding, rawApiGranted, roleWriteGranted, shodanBinding, shodanScanBinding, sshHostChangeable, sshHostReached } from '../policy/policy.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
-import { protectedCommand } from '../policy/credential-commands.js'
+import { protectedCommand, setOnlyCommands } from '../policy/credential-commands.js'
 import { requestToolSettings, toolLimits } from '../policy/tool-limits.js'
 import { storedToolSettings, toolSettings } from '../policy/tool-settings.js'
 import { migrate, openStore, validateSchema, type ToolName } from './db.js'
@@ -234,9 +234,11 @@ test('with "Restrict commands" off, discovery through instances still gives a Re
   expect(listed('has-writer').filter(t => !t.readOnly).length).toBeGreaterThan(5)
 }, 120_000)
 
-test('with "Restrict commands" off, every protected command keeps today\'s settings by name, alias, nested call, other case and token', () => {
+test('with "Restrict commands" off, every protected command keeps today\'s settings by name, alias, nested call, other case and token, except one that only sets a secret', () => {
   seedMatrix(db); migrate(db); db.prepare("UPDATE tools SET native_settings = '{}', enabled = 1").run()
-  const all = toolSchema.options, protectedByTool = new Map(adapters.map(a => [a.name, (['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const).flatMap(s => ((toolManifests[a.name] as Routes)[s] ?? []).map(c => c.command)).filter(c => protectedCommand(a.name, c))]))
+  const all = toolSchema.options, protectedByTool = new Map(adapters.map(a => [a.name, (['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const).flatMap(s => ((toolManifests[a.name] as Routes)[s] ?? []).map(c => c.command)).filter(c => protectedCommand(a.name, c) && !setOnlyCommands[a.name]?.includes(c))]))
+  const decides = (adapter: Adapter<unknown>, args: string[]) => requestToolSettings(db, adapter, args, undefined).vendorDecides
+  const setOnly = adapters.flatMap(adapter => (setOnlyCommands[adapter.name] ?? []).map(command => ({ adapter, command })))
   const protectedAnswers = (d: Database.Database) => Object.fromEntries(adapters.flatMap(adapter => protectedByTool.get(adapter.name)!.map(command => {
     const args = command.split(' '), applied = requestToolSettings(d, adapter, args, undefined)
     return [`${adapter.name} ${command}`, { vendorDecides: applied.vendorDecides, refusal: outcome(() => { const l = toolLimits(adapter, args, undefined, applied.native); return l.refusal instanceof ArtiumError ? l.refusal.code : l.refusal === undefined ? null : 'other' }) }]
@@ -247,10 +249,12 @@ test('with "Restrict commands" off, every protected command keeps today\'s setti
     const before = protectedAnswers(db), beforeToken = token(db), beforeWrites = writeAnswers(db, all)
     unrestrict(db)
     const after = protectedAnswers(db)
-    expect(Object.keys(after).length).toBeGreaterThan(80)
+    expect(Object.keys(after).length).toBeGreaterThan(60)
     expect(after).toEqual(before)
     expect(Object.values(after).every(a => !a.vendorDecides)).toBe(true)
     expect(token(db)).toEqual(beforeToken)
+    expect(setOnly.length).toBeGreaterThan(20)
+    expect(setOnly.filter(({ adapter, command }) => !decides(adapter, [...command.split(' '), ...adapter.name === 'proxmox-axi' ? ['--preview'] : []])).map(({ adapter, command }) => `${adapter.name} ${command}`)).toEqual([])
     // Every other command the vendor decides on: the settings checked here and handed to the tool process no longer refuse it.
     const writes = writeAnswers(db, all), refusal = (a: unknown) => (a as { refusal: unknown }).refusal, opened = Object.keys(writes).filter(k => refusal(writes[k]) !== refusal(beforeWrites[k]) || (writes[k] as { settings: string }).settings !== (beforeWrites[k] as { settings: string }).settings)
     expect(new Set(opened.map(k => k.split(' ')[0]))).toEqual(new Set(['ado-axi', 'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'proxmox-axi', 'shodan-axi', 'ssh-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi']))
@@ -265,10 +269,9 @@ test('with "Restrict commands" off, every protected command keeps today\'s setti
   db.prepare('UPDATE tools SET restrict_commands = 1').run(); expect(cpRefusal()).toMatch(/not enabled for the tool/); unrestrict(db)
   const px = adapters.find(a => a.name === 'proxmox-axi')!, tech = adapters.find(a => a.name === 'technitium-axi')!
   const execute = (...children: { path: string; method: string }[]) => ['create', '/nodes/{node}/execute', '--api-node', 'n1', '--api-commands', JSON.stringify(children), '--preview']
-  const decides = (adapter: Adapter<unknown>, args: string[]) => requestToolSettings(db, adapter, args, undefined).vendorDecides
   expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }))).toBe(true)
-  expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }, { path: 'certificates/custom', method: 'POST' }))).toBe(false)
-  expect(decides(px, execute({ path: 'qemu/100/config', method: 'PUT' }))).toBe(false)
+  expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }, { path: 'qemu/100/vncproxy', method: 'POST' }))).toBe(false)
+  expect(decides(px, execute({ path: 'certificates/custom', method: 'POST' }, { path: 'qemu/100/config', method: 'PUT' }))).toBe(true)
   expect(decides(px, ['put', '/access/password', '--preview'])).toBe(false)
   expect(decides(px, ['SET', '/access/password', '--preview'])).toBe(false)
   expect(decides(tech, ['user', 'create-token'])).toBe(false)

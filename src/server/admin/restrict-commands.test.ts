@@ -10,9 +10,10 @@ import { shodanWriteCommands, type ShodanWriteCommand } from '../../shared/shoda
 import { createServerAdapters } from '../adapters/all.js'
 import { AzureTokenCache } from '../adapters/azure-token-cache.js'
 import type { Adapter } from '../adapters/types.js'
+import { redactArguments } from '../audit/redact.js'
 import { toolCredentialSchemaPaths } from '../config.js'
 import mainAnswers from '../../../test/fixtures/main-command-answers.json' with { type: 'json' }
-import { confidentialReads, credentialCommands, moreCredentialCommands, protectedCommand, setOnlyCommands, settingsKeptTools } from '../policy/credential-commands.js'
+import { confidentialReads, credentialCommands, mayShowSecrets, moreCredentialCommands, protectedCommand, setOnlyCommands, settingsKeptTools, shownAnswers } from '../policy/credential-commands.js'
 import { shodanOperationsAllowed, toolWriteCatalogues } from '../policy/policy.js'
 import { prepareLimitRefusal, toolLimits } from '../policy/tool-limits.js'
 import { commandAnswerSettings, commandSettings, keepsStoredSettings, toolSettings, type ToolSettings } from '../policy/tool-settings.js'
@@ -98,7 +99,9 @@ type Switches = { unrestricted: boolean; showSecrets: boolean }
 /** Whether the credential schema the installed package publishes has the setting, read from the package itself. */
 const knowsSetting = (tool: ToolName) => { const path = toolCredentialSchemaPaths[tool as keyof typeof toolCredentialSchemaPaths]; return !!path && (JSON.parse(readFileSync(path, 'utf8')) as { properties?: Record<string, unknown> }).properties?.showSecrets !== undefined }
 // The tool is told to show the secrets it returns only on the vendor's path with "Show secrets" on, and only a version that knows the setting hides them otherwise.
-const showsSecrets = (tool: ToolName, w: Switches) => w.unrestricted && w.showSecrets && !settingsKeptTools[tool] && knowsSetting(tool)
+// LDAP would show the password attributes of the entry Artium binds as, so it is never told.
+const everTold = (tool: ToolName) => !settingsKeptTools[tool] && tool !== 'ldap-axi' && knowsSetting(tool)
+const showsSecrets = (tool: ToolName, w: Switches) => w.unrestricted && w.showSecrets && everTold(tool)
 /** The run's answer with the settings the tool process would get with the switches. */
 function runAnswer(tool: ToolName, stored: Record<string, unknown>, c: string, w: Switches): Answer {
   if (c === secretValues) return showsSecrets(tool, w) ? 'allowed' : 'refused'
@@ -109,7 +112,7 @@ function runAnswer(tool: ToolName, stored: Record<string, unknown>, c: string, w
 /** Every offered command sits in exactly one list, and in the list the run's own answers before and after put it. */
 function checkAgainstRun(tool: ToolName, stored: Record<string, unknown>, context: string, from: Switches = { unrestricted: false, showSecrets: false }, to: Switches = { unrestricted: true, showSecrets: false }): void {
   const p = from.showSecrets === to.showSecrets ? restrictPreview(adapter(tool), tool, stored, to.showSecrets) : showSecretsPreview(adapter(tool), tool, stored, to.unrestricted)
-  const offered = [...offeredCommands(tool), ...knowsSetting(tool) ? [secretValues] : []]
+  const offered = [...offeredCommands(tool), ...everTold(tool) || tool === 'kubernetes-axi' && knowsSetting(tool) ? [secretValues] : []]
   expect(p.unavailable, context).toBeUndefined()
   const listed = Object.values(p.lists).flat().map(e => e.command)
   // The preview of "Show secrets" leaves out a command that depends on its request and keeps the same settings, because the switch cannot change its answer.
@@ -378,18 +381,49 @@ describe('the tools and calls told to show secrets', () => {
     expect([...knowing].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'ldap-axi', 'mg-axi', 'shodan-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
   })
 
-  test('are calls with Restrict commands off and Show secrets on, never a command on Artium\'s own account, a Kubernetes command or a raw Graph POST', () => {
+  test('are calls with Restrict commands off and Show secrets on, never a command on Artium\'s own account, a Kubernetes or LDAP command, a raw Graph POST or a raw Hybrid Analysis call', () => {
     for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) {
-      const never = settingsKeptTools[tool] !== undefined || keepsStoredSettings(tool, c, true) || tool === 'mg-axi' && c === 'api post'
+      // Azure DevOps and GitHub have their decisions but no setting yet, so their tools ignore being told.
+      const never = (tool === 'ado-axi' ? c === 'api' : tool !== 'gh-axi' && !everTold(tool)) || keepsStoredSettings(tool, c, true) || tool === 'mg-axi' && c === 'api post' || tool === 'hybrid-axi' && /^api /.test(c)
       const told = (unrestricted: boolean, showSecrets: boolean) => commandAnswerSettings(tool, {}, unrestricted, [c], showSecrets).showSecrets
       expect([told(true, true), told(true, false), told(false, true), told(false, false)], `${tool} ${c}`).toEqual([never ? undefined : true, undefined, undefined, undefined])
     }
   })
 
+  /** Every raw API command, and every tool with one or with its own setting, without a decision on whether its answers can hold a credential of Artium's own account. */
+  const undecided = (decisions: typeof shownAnswers) => toolSchema.options.flatMap(tool => {
+    const raw = adapter(tool).rawApi?.commands ?? [], d = decisions[tool] ?? {}
+    return raw.length || knowsSetting(tool) ? ['named', ...raw].filter(c => (d[c]?.reason.trim().length ?? 0) < 20).map(c => `${tool} ${c}`) : []
+  })
+  test('each have a decision with a reason for their named commands and for every raw API command, and one without a decision is never told', () => {
+    expect(undecided(shownAnswers)).toEqual([])
+    const decided = Object.entries(shownAnswers).flatMap(([t, d]) => Object.keys(d!).filter(c => c !== 'named' && !adapter(t as ToolName).rawApi?.commands.includes(c)).map(c => `${t} ${c}`))
+    expect(decided, 'a decision on a command that is not a raw API command').toEqual([])
+    const { 'api post': _, ...mg } = shownAnswers['mg-axi']!, { 'gitea-axi': __, ...rest } = shownAnswers
+    expect(undecided({ ...rest, 'mg-axi': mg })).toEqual(['mg-axi api post', 'gitea-axi named', 'gitea-axi api'].sort((a, b) => toolSchema.options.indexOf(a.split(' ')[0] as ToolName) - toolSchema.options.indexOf(b.split(' ')[0] as ToolName)))
+    for (const tool of toolSchema.options.filter(t => !shownAnswers[t])) expect(mayShowSecrets(tool, []), tool).toBe(false)
+  })
+
   test('the Show secrets switch is offered where it can open something, and with it on the Restrict commands switch is offered too', () => {
     const offered = toolSchema.options.filter(t => showSecretsMatters(adapter(t), t))
-    expect([...offered].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'ldap-axi', 'mg-axi', 'proxmox-axi', 'shodan-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
+    expect([...offered].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'shodan-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
     for (const tool of offered) expect(restrictMatters(adapter(tool), tool, true), tool).toBe(true)
-    expect([restrictMatters(adapter('ldap-axi'), 'ldap-axi'), restrictMatters(adapter('kubernetes-axi'), 'kubernetes-axi', true)]).toEqual([false, false])
+    expect([restrictMatters(adapter('ldap-axi'), 'ldap-axi', true), restrictMatters(adapter('kubernetes-axi'), 'kubernetes-axi', true)]).toEqual([false, false])
+  })
+})
+
+describe('an option a command does not have', () => {
+  test('is refused before the run is recorded, or its value is hidden in the audit log, for every command of every tool', () => {
+    const canary = 'CANARY-unknown-option-value', accepted = new Set<string>(), shown: string[] = []
+    const forms = [['--zz-secret', canary], [`--zz-secret=${canary}`], ['-Z', canary], [`-Z${canary}`], ['--zz-secret', 'synthetic', canary]]
+    for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) for (const form of forms) {
+      const args = [...c === 'home' && !namesHome(tool) ? [] : c.split(' '), ...form]
+      try { adapter(tool).validateArgs(args) } catch { continue }
+      accepted.add(tool)
+      if (JSON.stringify(redactArguments(args, adapter(tool).sensitiveArguments(args))).includes(canary)) shown.push(`${tool} ${args.join(' ')}`)
+    }
+    expect(shown).toEqual([])
+    // Only Vectra's adapter passes such an option on to its own tool. A new name here is a tool that started to.
+    expect([...accepted]).toEqual(['vectra-axi'])
   })
 })

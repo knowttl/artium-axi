@@ -284,9 +284,10 @@ export interface StillApplyProps { unavailable?: string, keptCommands: string[],
 export interface RestrictProps { on: boolean, kept: string | null, stillApply: StillApplyProps | null }
 /**
  * The "Show secrets" switch, for a tool where it can open something. It has an effect only while "Restrict commands" is off (`restrictOn`), whose own switch may be hidden (`restrictShown`).
+ * `matters` is false where it is stored as on and opens nothing, so the page offers only to turn it off.
  * `toolKnows` says whether the installed version has its own setting for it, so the page never promises a value the tool always hides.
  */
-export interface ShowSecretsProps { on: boolean, restrictOn: boolean, restrictShown: boolean, opens: string[], version: string, toolKnows: boolean }
+export interface ShowSecretsProps { on: boolean, matters: boolean, restrictOn: boolean, restrictShown: boolean, opens: string[], version: string, toolKnows: boolean }
 export interface LimitsProps { restrict: RestrictProps | null, showSecrets: ShowSecretsProps | null, writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
 
 function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, api: string, product: string, revision: number, raw: RawApiProps }): RawHtml {
@@ -305,6 +306,7 @@ function renderShowSecrets({ csrf, api, product, revision, show: s }: { csrf: st
   const confirmation = s.on
     ? { title: `Turn off Show secrets for ${product}?` as const, action: 'Turn off', consequence: 'The commands that return a password, key or token keep the stored limits again, and the tool hides the secrets it returns. This change is audited.' }
     : { title: `Turn on Show secrets for ${product}?` as const, action: 'Turn on', consequence: 'With Restrict commands off, agents of people with access can see the passwords, keys and tokens the tool returns. This change is audited.' }
+  if (!s.matters) return panel({ title: 'Show secrets', description: `On, but it opens nothing for ${product} on this server. Turning it off is always possible.`, actions: actionForm({ action: `${api}/show-secrets`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }) })
   const noEffect = !s.restrictOn ? '' : `It has no effect while Restrict commands is on, because the stored limits apply and the tool is not told to show secrets.${s.restrictShown ? '' : ' Turn this on first, and the Restrict commands switch appears here.'}`
   const tool = s.toolKnows
     ? `${product} ${s.version} hides the secrets it returns unless this is on and Restrict commands is off.`
@@ -312,7 +314,7 @@ function renderShowSecrets({ csrf, api, product, revision, show: s }: { csrf: st
   return panel({ title: 'Show secrets', description: s.on ? 'On. With Restrict commands off, the entries below follow the vendor\'s permissions, and they can return passwords, keys and tokens.' : 'Off. The entries below stay limited, because they can return a password, key or token.',
     actions: actionForm({ action: `${api}/show-secrets`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }),
     children: html`<div class="stack gap-2" data-show-secrets="">${noEffect ? html`<p class="supporting" data-show-secrets-no-effect="">${noEffect}</p>` : ''}<p class="supporting">${tool}</p>
-      <p class="supporting">A delegated token gets this only for commands it was made with an exact pick of. Commands on the account Artium signs in with stay limited, and the credential Artium stores is never shown.</p>
+      <p class="supporting">A delegated token gets this only for commands it was made with an exact pick of. Writes on the account Artium signs in with stay limited, and an answer that shows the credential Artium stores is refused.</p>
       ${namesList('Opens with Restrict commands off', s.opens)}</div>` })
 }
 
@@ -320,7 +322,7 @@ function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: s
   if (r.kept) return panel({ title: 'Restrict commands', description: r.kept })
   const toggle = asSwitch(html`${hid('restrict', String(!r.on), 'boolean')}<button type="submit" class="toggle" role="switch" aria-checked="${String(r.on)}"><span class="switch${r.on ? ' on' : ''}" aria-hidden="true"></span>Restrict commands</button>`)
   const confirmation = r.on
-    ? { title: `Turn off Restrict commands for ${product}?` as const, action: 'Turn off', consequence: `${product}'s own permissions decide what each role's Read only or Read/write gives, beyond the limits stored below. ${setOnlySentence} Commands that return a secret or touch the account Artium signs in with stay limited. This change is audited.` }
+    ? { title: `Turn off Restrict commands for ${product}?` as const, action: 'Turn off', consequence: `${product}'s own permissions decide what each role's Read only or Read/write gives, beyond the limits stored below. ${setOnlySentence} Writes that return a secret or touch the account Artium signs in with stay limited. This change is audited.` }
     : { title: `Turn on Restrict commands for ${product}?` as const, action: 'Turn on', consequence: 'The stored limits below apply again to every caller. This change is audited.' }
   return panel({ title: 'Restrict commands', description: r.on ? 'On. The limits below narrow what each role can do. Read only and Read/write on the role are the recommended way to control access, and these limits are an optional extra.' : `Off. ${product}'s own permissions decide, and commands that handle credentials stay limited. ${setOnlySentence}`,
     actions: actionForm({ action: `${api}/restrict-commands`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }) })
@@ -340,7 +342,7 @@ export function renderLimits({ csrf, name, api, product, revision, panel: l }: {
     <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
       ${unavailable ? html`<p class="supporting" data-preview-unavailable="">${unavailable} The stored write settings are shown below as they are kept.</p>` : ''}
       <p class="supporting">${writes ? `The write settings below still decide ${[keptCommands.length ? 'the commands that handle credentials' : '', storedSettings.length ? 'the commands that read a stored setting' : ''].filter(Boolean).join(' and ')}. ` : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
-      ${namesList('Commands that handle credentials or confidential data', keptCommands)}${namesList('Commands that read a stored setting', storedSettings)}${namesList('Commands still refused', stillRefused)}${namesList('Commands whose answer depends on the request', depends)}
+      ${namesList('Commands that handle credentials', keptCommands)}${namesList('Commands that read a stored setting', storedSettings)}${namesList('Commands still refused', stillRefused)}${namesList('Commands whose answer depends on the request', depends)}
       ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: unavailable ? undefined : keptCommands.length ? 'listed' : 'eventActions' }) : ''}
       ${raw_}
     </section>

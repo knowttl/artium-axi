@@ -7,16 +7,20 @@ import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import { createBeyondtrustAdapter } from '../../src/server/adapters/beyondtrust.js'
 import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
+import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { authorizeDelegatedCall, exactPick } from '../../src/server/auth/delegations.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { confidentialReads, credentialCommands, moreCredentialCommands, ownCredentialCommands } from '../../src/server/policy/credential-commands.js'
 import { withCallSettings, withStoredSettings, type AppliedToolSettings } from '../../src/server/policy/call-settings.js'
+import { ProtectedResults } from '../../src/server/protected-results.js'
 import { requestToolSettings } from '../../src/server/policy/tool-limits.js'
 import { toolSettings, withAppliedSettings } from '../../src/server/policy/tool-settings.js'
 import { runTool } from '../../src/server/runner/run.js'
+import { toolManifests } from '../../src/shared/tool-manifests.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
 import { SecretScanner } from '../../src/server/runner/scan.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
@@ -75,10 +79,10 @@ const profilesOf = (files: Parameters<Runner['run']>[8], environment: Readonly<R
   .map(text => JSON.parse(text) as { profiles?: Record<string, Record<string, unknown>> })
 type CallInput = { files?: { name: string; contentBase64: string }[]; stdin?: string }
 /** A call through `runTool`, with the native tool replaced by a runner that records the profiles handed to the tool process. */
-async function realCall(adapter: Adapter<unknown>, args: string[], handed: Record<string, unknown>[] = [], input: CallInput = {}, errors: string[] = [], environments: Readonly<Record<string, string>>[] = []) {
-  const started = vi.spyOn(runner, 'run').mockImplementation(async (...a: Parameters<Runner['run']>) => { environments.push(a[4]); handed.push(...profilesOf(a[8], a[4]).flatMap(c => Object.values(c.profiles ?? {}))); a[9]?.(); return nativeResult })
+async function realCall(adapter: Adapter<unknown>, args: string[], handed: Record<string, unknown>[] = [], input: CallInput = {}, errors: string[] = [], environments: Readonly<Record<string, string>>[] = [], protectedResults?: ProtectedResults) {
+  const started = vi.spyOn(runner, 'run').mockImplementation(async (...a: Parameters<Runner['run']>) => { environments.push(a[4]); handed.push(...profilesOf(a[8], a[4]).flatMap(c => Object.values(c.profiles ?? {}))); a[9]?.(); return { ...nativeResult, ...(protectedResults ? { stdout: '{}' } : {}) } })
   try {
-    const result = await runTool(db, audit, runner, issueTestAccessToken(db, user), { args, ...input }, adapter, resolver, { requestId: `show-secrets-${requests++}`, clientAddress: '192.0.2.1' })
+    const result = await runTool(db, audit, runner, issueTestAccessToken(db, user), { args, ...input }, adapter, resolver, { requestId: `show-secrets-${requests++}`, clientAddress: '192.0.2.1', ...(protectedResults ? { protectedResults } : {}) })
     return started.mock.calls.length === 1 && result.exitCode === 0 ? 'allowed' : `not run: exit ${result.exitCode}`
   } catch (e) { errors.push(JSON.stringify({ message: (e as Error).message, ...e as object })); return `denied:${(e as { code?: string }).code}` } finally { started.mockRestore() }
 }
@@ -154,6 +158,53 @@ describe('Technitium', () => {
   })
 })
 
+// The lists are read from docs/safety.md, so a command the page calls limited or open must answer that way, and a command that joins or leaves a list is covered without a change here.
+describe('the commands docs/safety.md lists', () => {
+  const safety = readFileSync(join(process.cwd(), 'docs/safety.md'), 'utf8'), names = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map(m => m[1]!)
+  const limitedSection = safety.slice(safety.indexOf('These writes stay limited whatever both switches say'), safety.indexOf('"Limited" means'))
+  const limited = (product: string) => names(limitedSection.split('\n').find(l => l.startsWith(`- ${product}: `)) ?? '')
+  const openFor = (label: string) => names(safety.split('\n').find(l => l.startsWith(`These Technitium reads run for **${label}** `))!.split(': ')[1]!)
+  const readOnly = openFor('Read only'), readWrite = openFor('Read/write'), reads = [...readOnly, ...readWrite]
+  const inputFile = (body: unknown) => ({ files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify(body)).toString('base64') }] })
+  const tools = {
+    'technitium-axi': { product: 'Technitium', adapter: () => createTechnitiumAdapter(source, join(directory, 'writes.log')), credential: { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }, args: (c: string) => [...c.split(' '), '--input-file', 'input.json'], input: inputFile({ parameters: {} }) },
+    'proxmox-axi': { product: 'Proxmox', adapter: () => createProxmoxAdapter(source, join(directory, 'writes.log')), credential: { origin: 'https://pve.example.test:8006', auth: 'token', tokenId: 'reader@pve!artium', tokenSecret: '00000000-0000-4000-8000-00000000000a' }, args: (c: string) => [...c.split(' '), '--preview'], input: {} },
+    'awx-axi': { product: 'AWX', adapter: () => createAwxAdapter(source), credential: { origin: 'https://awx.example.test', token: 'CANARY-awx-token' }, args: (c: string) => [...c.split(' '), 'synthetic', '--dry-run'], input: {} },
+  } as const
+  const tunnels = Object.keys(ownCredentialCommands['proxmox-axi']!).filter(c => /proxy|shell|mtunnel/.test(c))
+
+  test('name every write on the account Artium signs in with, and every read in the credential command list', () => {
+    for (const [tool, { product }] of Object.entries(tools)) {
+      const own = Object.keys(ownCredentialCommands[tool as keyof typeof tools]!)
+      expect([...limited(product), ...tool === 'proxmox-axi' ? tunnels : [], ...tool === 'technitium-axi' ? reads.filter(c => own.includes(c)) : []].sort(), tool).toEqual([...own].sort())
+    }
+    const listed = [...credentialCommands['technitium-axi']!, ...Object.keys(moreCredentialCommands['technitium-axi']!), ...Object.keys(confidentialReads['technitium-axi']!)]
+    const { commands } = toolManifests['technitium-axi'] as { commands: readonly { command: string; effect?: string }[] }
+    expect([...reads].sort()).toEqual(commands.filter(r => r.effect === 'read' && listed.includes(r.command)).map(r => r.command).sort())
+    expect(Object.keys(ownCredentialCommands).sort()).toEqual([...Object.keys(tools), 'kubernetes-axi'].sort())
+  })
+
+  test.each(Object.entries(tools))('%s refuses every command it calls limited with empty stored limits, whatever both switches say', async (tool, t) => {
+    configure(tool as InstanceTool, t.credential)
+    const listed = limited(t.product), errors: string[] = []; expect(listed.length).toBeGreaterThan(0)
+    for (const [restrict, show] of combinations) {
+      switches(tool, restrict, show)
+      for (const c of listed) expect(await realCall(t.adapter(), t.args(c), [], t.input, errors), `${c}, ${restrict} ${show}, ${errors.at(-1)}`).toBe('denied:FLAG_BLOCKED')
+    }
+  })
+
+  test('Technitium runs the reads it calls open with empty stored limits, for the level it names, whatever both switches say', async () => {
+    const t = tools['technitium-axi']; configure('technitium-axi', t.credential)
+    const answer = async (c: string) => { const results = new ProtectedResults(); try { return await realCall(t.adapter(), c.split(' '), [], {}, [], [], results) } finally { results.clear() } }
+    expect([readOnly.length, readWrite.length]).not.toContain(0)
+    for (const [restrict, show] of combinations) {
+      switches('technitium-axi', restrict, show)
+      level('technitium-axi', 'read'); for (const c of reads) expect(await answer(c), `${c}, Read only, ${restrict} ${show}`).toBe(readOnly.includes(c) ? 'allowed' : 'denied:READ_ONLY_ACCESS')
+      level('technitium-axi', 'write'); for (const c of reads) expect(await answer(c), `${c}, Read/write, ${restrict} ${show}`).toBe('allowed')
+    }
+  })
+})
+
 describe('BeyondTrust', () => {
   const adapter = () => createBeyondtrustAdapter(source, join(directory, 'writes.log'))
   beforeEach(() => configure('beyondtrust-axi', { host: 'example.pm.beyondtrustcloud.com', clientId: 'c', clientSecret: 'CANARY-beyondtrust-secret' }))
@@ -211,8 +262,8 @@ describe('every installed tool that has the setting', () => {
       expect(Object.keys(environments[0]!).filter(k => /SHOW_SECRETS/i.test(k))).toEqual([])
       told.push(`${restrict ? 'restricted' : 'unrestricted'} ${show ?? 'absent'}: ${Object.hasOwn(handed[0]!, 'showSecrets') ? handed[0]!.showSecrets : 'left out'}`)
     }
-    // Kubernetes keeps every stored limit whatever its switches say, so it is never told.
-    expect(told).toEqual(['restricted absent: left out', 'restricted false: left out', 'restricted true: left out', 'unrestricted absent: left out', 'unrestricted false: left out', `unrestricted true: ${name === 'kubernetes-axi' ? 'left out' : 'true'}`])
+    // Kubernetes keeps every stored limit whatever its switches say, and LDAP would show the password attributes of the entry Artium binds as, so neither is ever told.
+    expect(told).toEqual(['restricted absent: left out', 'restricted false: left out', 'restricted true: left out', 'unrestricted absent: left out', 'unrestricted false: left out', `unrestricted true: ${['kubernetes-axi', 'ldap-axi'].includes(name) ? 'left out' : 'true'}`])
   })
 
   test('is told nothing by a session, stream, transfer or check of Artium\'s own, which run outside a person\'s call', async () => {
@@ -240,12 +291,19 @@ describe('every installed tool that has the setting', () => {
     expect(requestToolSettings(db, adapter, ['api', 'get', 'users'], undefined, undefined).showSecrets).toBe(true)
   })
 
-  test('a call prepared while Show secrets was on is refused before the tool starts once it is off', async () => {
+  test('is not told for any raw Hybrid Analysis call, which can read an API key', async () => {
+    const adapter = (await serverAdapters()).get('hybrid-axi')!
+    configure('hybrid-axi', everyTool['hybrid-axi']!.credential); switches('hybrid-axi', false, true)
+    for (const verb of ['get', 'post', 'patch', 'delete']) expect(requestToolSettings(db, adapter, ['api', verb, 'key/current'], undefined, undefined).showSecrets, verb).toBeUndefined()
+    expect(requestToolSettings(db, adapter, ['system', 'stats'], undefined, undefined).showSecrets).toBe(true)
+  })
+
+  test.each([['Show secrets is turned off', false, false], ['Restrict commands is turned on', true, true]])('a call prepared with both switches set for it is refused before the tool starts once %s, and the message names neither switch', async (_, restrict, show) => {
     const adapter = (await serverAdapters()).get('gitea-axi')!, errors: string[] = []
     configure('gitea-axi', everyTool['gitea-axi']!.credential); switches('gitea-axi', false, true)
-    const turnedOff: Adapter<unknown> = { ...adapter, prepare: async (...a) => { const prepared = await adapter.prepare(...a); switches('gitea-axi', false, false); return prepared } }
-    expect(await realCall(turnedOff, ['repo', 'list'], [], {}, errors)).toBe('denied:FLAG_BLOCKED')
-    expect(errors.join()).toContain('Show secrets was turned off while this call was prepared.')
+    const changed: Adapter<unknown> = { ...adapter, prepare: async (...a) => { const prepared = await adapter.prepare(...a); switches('gitea-axi', restrict, show); return prepared } }
+    expect(await realCall(changed, ['repo', 'list'], [], {}, errors)).toBe('denied:FLAG_BLOCKED')
+    expect(errors.join()).toContain('The tool\'s safety settings changed while this call was prepared.')
   })
 })
 
@@ -272,6 +330,17 @@ describe('the caller\'s secret input, on a command the switches open', () => {
     configure('awx-axi', { origin: 'https://awx.example.test', token: 'CANARY-awx-token' })
     const canary = 'CANARY-caller-argument-secret'
     await noCanary('awx-axi', createAwxAdapter(source), canary, ['user', 'create', canary, '--password-file', 'pw.txt', '--dry-run'], ['user', 'create', canary, '--password-file', 'pw.txt', '--confirm'], { files: file('pw.txt', 'synthetic-password') })
+  })
+
+  test('an option the command does not have, which Artium passes on to Vectra\'s own tool', async () => {
+    configure('vectra-axi', { kind: 'qux', apiVersion: '2.5', origin: 'https://vectra.example.test', auth: 'token', token: 'CANARY-vectra-token' })
+    const canary = 'CANARY-caller-unknown-option-secret', adapter = createVectraAdapter(source, join(directory, 'writes.log'))
+    switches('vectra-axi', false, true)
+    for (const words of [['--password', canary], [`--password=${canary}`], ['-p', canary], [`-p${canary}`], ['--password', 'synthetic', canary]]) expect(await realCall(adapter, ['setting', 'kafka', 'set', ...words, '--preview']), words.join(' ').replace(canary, '…')).toBe('allowed')
+    const rows = db.prepare("SELECT * FROM audit WHERE event = 'run-start'").all()
+    expect(rows).toHaveLength(5)
+    expect(JSON.stringify(rows)).toContain('--password')
+    expect(everything()).not.toContain(canary)
   })
 
   test('an input file', async () => {

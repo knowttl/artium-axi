@@ -49,14 +49,20 @@ const protectedOperations: Partial<Record<InstanceTool, Readonly<Record<string, 
     'OP-PUT-224f55de4f': 'set /nodes/{node}/lxc/{vmid}/config', 'OP-PUT-41cd6542bd': 'set /nodes/{node}/qemu/{vmid}/config',
   },
 }
+/** The ones above that only set a credential and never return one, which follow the vendor with "Restrict commands" off. */
+const setOnlyOperations: Partial<Record<InstanceTool, readonly string[]>> = {
+  'gitea-axi': ['updateRepoSecret', 'updateOrgSecret'], 'unifi-axi': ['createWifiBroadcast', 'updateWifiBroadcast'], 'beyondtrust-axi': ['scim.user.create', 'scim.user.replace', 'scim.user.patch'], 'vectra-axi': ['qux.setting.syslog.set', 'qux.setting.kafka.set'],
+  'technitium-axi': ['OP-022', 'OP-035', 'OP-043', 'OP-047', 'OP-049', 'OP-051', 'OP-102', 'OP-115', 'OP-142'], 'proxmox-axi': ['OP-POST-cc95340692', 'OP-PUT-224f55de4f', 'OP-PUT-41cd6542bd'],
+}
 /** One write operation of each tool that handles no credential. */
 const ordinaryOperation: Partial<Record<InstanceTool, string>> = { 'gitea-axi': 'issueCreateIssue', 'unifi-axi': 'deleteNetwork', 'beyondtrust-axi': 'group.create', 'vectra-axi': 'qux.group.create', 'technitium-axi': 'OP-119', 'proxmox-axi': 'OP-POST-345014c6ff' }
 
 describe('with "Restrict commands" off', () => {
-  test.each(Object.keys(protectedOperations) as InstanceTool[])('%s lists a protected change only when the stored settings allow it', tool => {
+  test.each(Object.keys(protectedOperations) as InstanceTool[])('%s lists a protected change only when the stored settings allow it, except one that only sets a credential', tool => {
     const kept = Object.keys(protectedOperations[tool]!).sort(), ordinary = ordinaryOperation[tool]!, changes = exporter(tool)
     const listedKept = (native: Record<string, unknown>) => { const listed = changes(native, false); expect(listed).toContain(ordinary); return listed.filter(op => kept.includes(op)).sort() }
-    expect(listedKept({})).toEqual([]); expect(listedKept(stored(tool, [kept[0]!]))).toEqual([kept[0]]); expect(listedKept(stored(tool, kept))).toEqual(kept)
+    const setOnly = setOnlyOperations[tool]!, first = kept.find(op => !setOnly.includes(op)) ?? kept[0]!
+    expect(listedKept({})).toEqual([...setOnly].sort()); expect(listedKept(stored(tool, [first]))).toEqual([...new Set([...setOnly, first])].sort()); expect(listedKept(stored(tool, kept))).toEqual(kept)
   })
 })
 

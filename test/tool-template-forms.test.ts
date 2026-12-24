@@ -297,7 +297,7 @@ describe('Restrict commands', () => {
     db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'vectra-axi'").run()
     const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
     expect(words(still)).toContain('The write settings below still decide the commands that handle credentials')
-    const listed = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials or confidential data'))!).filter(e => e.tagName === 'code').map(words)
+    const listed = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials ('))!).filter(e => e.tagName === 'code').map(words)
     expect(listed.length).toBeGreaterThan(0)
     for (const c of listed) expect(protectedCommand('vectra-axi', c)).toBe(true)
     expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
@@ -745,12 +745,37 @@ describe('Show secrets', () => {
     db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(id)
     db.prepare("UPDATE tools SET enabled = 1, restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
     replaceRoleAccess(db, 'analyst', { tools: { 'technitium-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: 'write' } } }, sshHosts: {} }, null, 1000)
-    const changed = ['admin cluster primary join', 'admin cluster primary update-secondary', 'admin session create-token', 'settings set', 'app config set', 'admin ldap test']
+    const changed = ['settings set', 'app config set', 'admin ldap test']
     const p = await toolPage('/admin/tools/technitium-axi?tab=limits'), text = words(p.all.find(e => e.tagName === 'main')!)
     expect(text).toContain(`Opens with Restrict commands off (${changed.length}) ${changed.join(' ')}`)
     const r = await post(p.form('/v1/admin/tools/technitium-axi/show-secrets', 'Show secrets')!, p.headers)
     expect(r.statusCode, r.body).toBe(200)
     expect(previewed!.operations).toEqual([expect.objectContaining({ tool: 'technitium-axi', opened: [], closed: [], depends: changed })])
+  })
+
+  // Azure's adapter is not installed here, Microsoft Graph is installed without its credential schema, and Check Point has nothing the switch could open.
+  test.each(['az-axi', 'mg-axi', 'checkpoint-axi'])('a stored choice of on can always be turned off, although the switch opens nothing for %s here, and cannot be turned on again', async tool => {
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = ?").run(tool)
+    const p = await toolPage(`/admin/tools/${tool}?tab=limits`), toggle = p.form(`/v1/admin/tools/${tool}/show-secrets`, 'Show secrets')!
+    expect(words(p.all.find(e => e.tagName === 'main')!)).toContain('Turning it off is always possible.')
+    const off = await post(toggle, p.headers)
+    expect(off.statusCode, off.body).toBe(200)
+    expect(JSON.parse((db.prepare('SELECT native_settings AS s FROM tools WHERE name = ?').get(tool) as { s: string }).s)).toEqual({ showSecrets: false })
+    expect(db.prepare("SELECT action, tool FROM audit WHERE action LIKE 'set-tool-show-secrets-%'").all()).toEqual([{ action: 'set-tool-show-secrets-off', tool }])
+    const again = await toolPage(`/admin/tools/${tool}?tab=limits`)
+    expect(again.form(`/v1/admin/tools/${tool}/show-secrets`, 'Show secrets')).toBeUndefined()
+    const on = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/show-secrets/preview/patch`, headers: again.headers, payload: { _csrf: csrfOf(again), show: true, expectedRevision: 2 } })
+    expect([on.statusCode, on.json().error.code]).toEqual([400, 'INVALID_INPUT'])
+  })
+
+  test('the commands listed as handling credentials are the ones the stored limits still refuse, never a read that runs anyway', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
+    const listed = async () => { const p = await toolPage('/admin/tools/technitium-axi?tab=limits'); return nodes(p.all.find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials ('))!).filter(e => e.tagName === 'code').map(words) }
+    const off = await listed(), reads = ['user session get', 'settings get', 'settings backup', 'app config get', 'zone export', 'zone record get', 'admin cluster primary transfer-config']
+    expect(off).toEqual(expect.arrayContaining(['settings set', 'app config set', 'admin ldap test', 'user create-token', 'admin session create-token']))
+    expect(off.filter(c => reads.includes(c))).toEqual([])
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = 'technitium-axi'").run()
+    expect(await listed()).toEqual(off.filter(c => !['settings set', 'app config set', 'admin ldap test'].includes(c)))
   })
 
   test('a tool it changes nothing for gets no switch, and its route refuses', async () => {
