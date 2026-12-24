@@ -5,10 +5,10 @@ const clusterCanary = 'CANARY-cluster-secret'
 const jwt = (claims: object) => `${['{"alg":"none"}', JSON.stringify(claims)].map(part => Buffer.from(part).toString('base64url')).join('.')}.c2lnbmF0dXJl`
 const echo = `denied password: ${clusterCanary} Bearer ${clusterCanary} https://user:${clusterCanary}@example.test/?sig=${clusterCanary}#end "token": "${clusterCanary}"`
 const status = (code: number, reason: string) => ({ kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', message: echo, reason, code, details: { name: 'settings', causes: [{ message: echo, field: 'spec.password' }] } })
-const reasons: Record<number, string> = { 400: 'BadRequest', 401: 'Unauthorized', 403: 'Forbidden', 404: 'NotFound', 409: 'Conflict', 422: 'Invalid', 500: 'InternalError', 503: 'ServiceUnavailable' }
+const reasons: Record<number, string> = { 400: 'BadRequest', 401: 'Unauthorized', 403: 'Forbidden', 404: 'NotFound', 409: 'Conflict', 422: 'Invalid', 500: 'InternalError', 502: 'BadGateway', 503: 'ServiceUnavailable', 504: 'GatewayTimeout' }
 const formats: Record<string, (code: number) => [string, string]> = {
   json: code => ['application/json', JSON.stringify(status(code, reasons[code]!))], string: () => ['application/json', JSON.stringify(echo)], list: () => ['application/json', JSON.stringify([{ message: echo }])],
-  text: () => ['text/plain', echo], html: () => ['text/html', `<html><body>${echo}</body></html>`], cut: code => ['application/json', JSON.stringify(status(code, reasons[code]!)).slice(0, 180)], empty: () => ['application/json', ''],
+  text: () => ['text/plain', echo], html: () => ['text/html', `<html><body>${echo}</body></html>`], cut: code => ['application/json', JSON.stringify(status(code, reasons[code]!)).slice(0, 180)], uncoded: code => ['application/json', JSON.stringify({ ...status(code, reasons[code]!), code: undefined })], empty: () => ['application/json', ''],
 }
 /** Namespaces whose reads or writes answer with a refusal, such as `write-json-403`. */
 export const refusing = (kind: 'read' | 'write', format: string, code: number) => `${kind}-${format}-${code}`
@@ -17,6 +17,11 @@ const refuse = (response: ServerResponse, [, format, code]: RegExpExecArray) => 
 
 const uid = (n: number) => `11111111-1111-4111-8111-00000000000${n}`
 const lastApplied = { 'kubectl.kubernetes.io/last-applied-configuration': JSON.stringify({ kind: 'ConfigMap', data: { password: clusterCanary, color: 'shown-applied' } }) }
+/** Forms of the caller's own token that a cluster can return, by the namespace `echo-<form>` that holds them. */
+const echoes: Record<string, (token: string) => string> = {
+  base64url: token => Buffer.from(token).toString('base64url'), unpadded: token => Buffer.from(token).toString('base64').replace(/=+$/, ''), escaped: token => encodeURIComponent(Buffer.from(token).toString('base64')),
+  aligned: token => jwt({ a: token }).replace(/[^.]+$/, ''), unsigned: token => jwt({ token }).replace(/[^.]+$/, ''),
+}
 const meta = (name: string, namespace: string, n: number, more: object = {}) => ({ name, namespace, uid: uid(n), resourceVersion: '7', ...more })
 const configMap = (namespace: string, name = 'settings') => ({ kind: 'ConfigMap', apiVersion: 'v1', metadata: meta(name, namespace, 1, { annotations: lastApplied, managedFields: [{ manager: 'synthetic', operation: 'Update', apiVersion: 'v1' }] }),
   data: { color: 'shown-blue', password: clusterCanary, enabled: 'true', url: `https://user:${clusterCanary}@example.test/a?sig=${clusterCanary}&page=2`, header: `Authorization: Bearer ${clusterCanary}`, session: jwt({ token: clusterCanary }),
@@ -48,9 +53,9 @@ export function answerAsCluster({ method, path, body }: { method: string, path: 
   if (p === '/apis/apps/v1') { send({ kind: 'APIResourceList', apiVersion: 'v1', groupVersion: 'apps/v1', resources: [resource('deployments', 'Deployment'), { ...resource('deployments/scale', 'Scale', ['get', 'patch', 'update']), group: 'autoscaling', version: 'v1' }] }); return }
   if (['/healthz', '/livez', '/readyz', '/metrics', '/logs'].some(prefix => p === prefix || p.startsWith(prefix + '/'))) { response.setHeader('content-type', 'text/plain'); response.end('ok'); return }
   if (p.startsWith('/apis/authorization.k8s.io/')) {
-    const refusal = /^write-(\w+)-(\d+)$/.exec((JSON.parse(body) as { spec: { resourceAttributes?: { namespace?: string } } }).spec.resourceAttributes?.namespace ?? '')
+    const { spec } = JSON.parse(body) as { spec: { namespace?: string, resourceAttributes?: { namespace?: string } } }, refusal = /^write-(\w+)-(\d+)$/.exec(spec.resourceAttributes?.namespace ?? spec.namespace ?? '')
     if (refusal) { refuse(response, refusal); return }
-    send({ kind: 'SelfSubjectAccessReview', apiVersion: 'authorization.k8s.io/v1', metadata: {}, spec: (JSON.parse(body) as { spec: unknown }).spec, status: { allowed: true, reason: 'shown-reason' } }, 201); return
+    send({ kind: 'SelfSubjectAccessReview', apiVersion: 'authorization.k8s.io/v1', metadata: {}, spec, status: { allowed: true, reason: 'shown-reason' } }, 201); return
   }
   if (p.startsWith('/apis/authentication.k8s.io/')) { send({ kind: 'SelfSubjectReview', apiVersion: 'authentication.k8s.io/v1', metadata: {}, status: { userInfo: { username: 'synthetic-user', groups: ['synthetic-group'] } } }, 201); return }
   const match = /^\/(?:api\/v1|apis\/apps\/v1)\/(?:namespaces\/([^/]+)\/)?([^/]+)(?:\/([^/]+)(?:\/(.+))?)?$/.exec(p), [, namespace = 'synthetic', kind = '', name, sub] = match ?? []
@@ -67,8 +72,9 @@ export function answerAsCluster({ method, path, body }: { method: string, path: 
     const sent = body.startsWith('{') ? JSON.parse(body) as { metadata?: object } : make(namespace)
     send({ ...sent, metadata: { ...sent.metadata, namespace, uid: uid(8), resourceVersion: '8' } }, 201); return
   }
-  const object = make(namespace)
-  if (method === 'DELETE') { send({ kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Success', details: { name, kind, uid: uid(1) } }); return }
+  const object = make(namespace), echoed = echoes[/^echo-(\w+)$/.exec(namespace)?.[1] ?? '']
+  if (echoed) Object.assign(object, { data: { note: echoed(token), color: 'shown-blue' } })
+  if (method === 'DELETE') { send({ kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Success', details: { name, kind, uid: uid(1) }, ...echoed ? { message: echoed(token) } : {} }); return }
   if (write) { send({ ...object, metadata: { ...object.metadata, resourceVersion: '8' } }); return }
   if (name) { if (name === object.metadata.name) send(object); else send({ ...status(404, 'NotFound'), message: `${kind} "${name}" not found` }, 404); return }
   // A list continues once, with a token that carries text a caller could edit.

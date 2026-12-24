@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createServer } from 'node:https'
@@ -61,9 +62,11 @@ export function record(tool: ToolName, observed: Record<string, Observation[]>, 
   return true
 }
 
-/** Masks values that change between runs, such as audit IDs, digests, timestamps, certificates and private directories. */
-function stable(text: string, directory: string): string {
-  return text.replace(/(?:-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----(?:\\n|\s)*)+/gs, '<certificates>').replaceAll(directory, '<dir>').replace(/artium-call-\w+/g, 'artium-call-<id>').replace(/\brun-[A-Za-z0-9]{6}\b/g, 'run-<id>')
+const withoutBreaks = (pem: string) => pem.replace(/\\n|\s/g, '')
+/** Masks values that change between runs, such as audit IDs, digests, timestamps and private directories. A certificate of the case's own credential keeps a fingerprint. */
+function stable(text: string, directory: string, credential: string): string {
+  return text.replace(/-----BEGIN CERTIFICATE-----(.+?)-----END CERTIFICATE-----(?:\\n|\s)*/gs, (_, pem: string) => withoutBreaks(credential).includes(withoutBreaks(pem))
+    ? `<own certificate ${createHash('sha256').update(withoutBreaks(pem)).digest('hex').slice(0, 8)}>` : '<certificate>').replace(/(?:<certificate>)+/g, '<certificates>').replaceAll(directory, '<dir>').replace(/artium-call-\w+/g, 'artium-call-<id>').replace(/\brun-[A-Za-z0-9]{6}\b/g, 'run-<id>')
     .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z\b/g, '<time>')
     .replace(/\b(?!11111111-1111-4111-8111-)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<uuid>')
     .replace(/\b[0-9a-f]{16,}\b/g, '<hex>')
@@ -158,14 +161,14 @@ export async function parityHarness(options: {
     protectedResults.clear()
     rmSync(handoverLog, { force: true })
     const args = typeof s.args === 'function' ? s.args(previousStdout) : s.args
-    const sent = () => requests.map(r => ({ ...r, body: stable(r.body, directory) }))
-    const handed = () => existsSync(handoverLog) ? readFileSync(handoverLog, 'utf8').trim().split('\n').map(line => JSON.parse(stable(line, directory)) as Handover) : []
+    const sent = () => requests.map(r => ({ ...r, body: stable(r.body, directory, storedCredential) }))
+    const handed = () => existsSync(handoverLog) ? readFileSync(handoverLog, 'utf8').trim().split('\n').map(line => JSON.parse(stable(line, directory, storedCredential)) as Handover) : []
     try {
       const result = s.artifact ? await artifact(args, s.artifact)
         : await runTool(db, audit, runner, token, { args, ...s.files ? { files: Object.entries(s.files).map(([name, content]) => ({ name, contentBase64: Buffer.from(content).toString('base64') })) } : {} }, adapter, resolver, { requestId: `synthetic-parity-${sequence++}`, clientAddress: '192.0.2.1', protectedResults })
       const stdout = rewriteSuggestions(result.stdout, options.tool)
-      return [{ outcome: 'ran', exitCode: result.exitCode, stdout: stable(stdout, directory), stderr: stable(rewriteSuggestions(result.stderr, options.tool), directory), requests: sent(), handed: handed(),
-        ...committed.length ? { results: committed.map(text => stable(text, directory)) } : {} }, stdout]
+      return [{ outcome: 'ran', exitCode: result.exitCode, stdout: stable(stdout, directory, storedCredential), stderr: stable(rewriteSuggestions(result.stderr, options.tool), directory, storedCredential), requests: sent(), handed: handed(),
+        ...committed.length ? { results: committed.map(text => stable(text, directory, storedCredential)) } : {} }, stdout]
     } catch (error) {
       return [{ outcome: 'refused', code: (error as { code?: string }).code ?? String(error), requests: sent() }, '']
     }

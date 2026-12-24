@@ -477,7 +477,7 @@ Confirmation still needs **Read/write** on an instance that is not locked.
 Saved requests bind the caller, sign-in family, credential identity/revision and native identity; a different family or replacement credential cannot use them.
 Administrator write-setting changes rotate the credential revision and invalidate earlier requests; prepare again after the intended policy is saved.
 Confirmation claims the native request atomically and preserves native partial and uncertain outcomes; repeated confirmation reconciles or reports the recorded result without replaying mutations.
-A confirmed change the cluster refuses with a 401 or 403 status object is reported as `refused` with `changed: false`, and one that ends in a 5xx answer is reported as `uncertain`.
+A confirmed change the cluster refuses with a 401 or 403 status object that names the same code is reported as `refused` with `changed: false`, and one that ends in a 5xx answer is reported as `uncertain`.
 `server-dry-run -- <mutation>` requires the same administrator permission and explicitly sends `dryRun=All` without persisting a mutation.
 Bulk deletion in the guarded workflow additionally requires administrator `collectionDelete: true` in advanced native settings.
 Preparation freezes each selected target and confirmation preserves its UID/resourceVersion preconditions.

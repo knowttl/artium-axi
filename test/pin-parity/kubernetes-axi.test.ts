@@ -70,7 +70,7 @@ const rawPaths = ['/version', '/api', '/apis', '/api/v1', '/apis/apps/v1', '/api
 const oddDeletes = ['/api/v1/namespaces/synthetic/configmaps?labelSelector=app in (a, b)', '/apis/x.io/v1/namespaces/n/widgets/a;b', '/api/v1/namespaces/synthetic/configmaps/', '/api/v1/namespaces/synthetic/configmaps/settings/'].map(path => native('delete', `--raw=${path}`))
 // Routes that ask for a stream in a repeated or differently spelled parameter, and routes a proxy could read another way.
 const streams = ['/api/v1/pods?watch=false&watch=true', '/api/v1/pods?Watch=true', '/api/v1/namespaces/synthetic/pods/web/log?follow=false&follow=true', '/api/v1/namespaces/synthetic/pods/web/log?Follow=true']
-const ambiguousDeletes = ['/api/v1/namespaces/synthetic/configmaps;x/settings', '/api/v1/namespaces/synthetic/configmaps/settings\t'].map(path => native('delete', `--raw=${path}`))
+const ambiguousDeletes = ['/api/v1/namespaces/synthetic/configmaps;x/settings', '/api/v1/namespaces/synthetic/configmaps/settings/status;x', '/api/v1/namespaces/synthetic/configmaps/settings\t'].map(path => native('delete', `--raw=${path}`))
 const impersonation = [['--as=admin'], ['--as='], ['--as=admin', '--as-group=system:masters'], ['--as-uid=1']]
 // Odd spellings of the stored origin. Artium accepts only the canonical one.
 const oddOrigins = [`${origin} `, ` ${origin}`, `${origin}/`, `https://loc\talhost:${port}`, `https://localhost:46\n372`, `https://@localhost:${port}`, `https://:@localhost:${port}`, `https://user:pw@localhost:${port}`, `HTTPS://localhost:${port}`, `${origin}?x=1`, `${origin}#x`, `http://localhost:${port}`]
@@ -100,6 +100,9 @@ const cases: ParityCase[] = [
   { name: 'native writes for a role without writes', access: { ...rawWrites, roleWrites: false }, steps: run(nativeWrites[0]!, nativeWrites[4]!, native('get', 'pods')) },
   { name: 'refused native writes', access: rawWrites, steps: run(...refusals.map(([format, code]) => native(...patch(refusing('write', format, code)))), native(...patch(refusing('write', 'json', 500))), native(...patch(refusing('write', 'json', 503)))) },
   { name: 'refused reads', access: rawReads, steps: ['json', 'text'].flatMap(format => [401, 403, 500].map(code => refusing('read', format, code))).flatMap(ns => run(['get', 'configmaps', '-n', ns], native('get', 'configmap', 'settings', '-n', ns))) },
+  { name: 'own token returned in other forms', access: rawReads, steps: run(...['base64url', 'unpadded', 'escaped', 'aligned', 'unsigned'].map(form => native('get', 'configmap', 'settings', '-n', `echo-${form}`, '-o', 'yaml'))) },
+  { name: 'own token returned to a write', access: rawWrites, steps: run(...['synthetic', 'echo-base64url'].map(ns => native('delete', `--raw=/api/v1/namespaces/${ns}/configmaps/settings`))) },
+  { name: 'refused access review in other commands', access: rawReads, steps: ['json', 'text'].flatMap(format => [401, 403].map(code => refusing('write', format, code))).flatMap(ns => run(['auth', 'can-i', '--list', '-n', ns], native('auth', 'can-i', 'get', 'pods', '-n', ns), native('auth', 'can-i', '--list', '-n', ns))) },
   { name: 'refused access review', access: { settings: {} }, steps: ['json', 'string', 'text', 'html'].flatMap(format => [401, 403].map(code => refusing('write', format, code))).flatMap(ns => run(['auth', 'can-i', 'get', 'pods', '-n', ns])) },
   { name: 'guarded patch', access: writing, steps: workflow(...patch()) },
   { name: 'guarded create', access: writing, steps: workflow('create', 'configmap', 'fresh', '--from-literal=password=CANARY-caller-value') },
@@ -113,6 +116,7 @@ const cases: ParityCase[] = [
   { name: 'guarded bulk delete', access: { settings: { allowWrites: true, collectionDelete: true } }, steps: workflow('delete', 'configmaps', '--all', '--wait=false') },
   { name: 'token without its setting', access: writing, steps: run(['prepare', '--', 'create', 'token', 'reader', '--duration=600s']) },
   { name: 'token', access: { settings: { allowWrites: true, acquireCredential: true } }, steps: workflow('create', 'token', 'reader', '--duration=600s') },
+  ...[401, 403].map((code): ParityCase => ({ name: `token refused with ${code} as json`, access: { settings: { allowWrites: true, acquireCredential: true } }, steps: workflow('create', 'token', 'reader', '--duration=600s', '-n', refusing('write', 'json', code)) })),
   { name: 'wrong digest and unknown request', access: writing, steps: [{ args: ['prepare', '--', ...patch()] }, { args: out => ['confirm', field(out[0], 'request'), '--digest', 'a'.repeat(64)] }, ...run(['preview', '11111111-1111-4111-8111-111111111111'])] },
   { name: 'writes off in the settings', access: { settings: { allowWrites: false } }, steps: run(['prepare', '--', ...patch()], ['server-dry-run', '--', ...patch()], ['get', 'pods']) },
   { name: 'writes missing from the settings', access: { settings: {} }, steps: run(['prepare', '--', ...patch()], ['get', 'pods']) },
@@ -121,7 +125,8 @@ const cases: ParityCase[] = [
   { name: 'writes on a read-only credential', access: { ...writing, readOnlyCredential: true }, steps: workflow(...patch()) },
   { name: 'writes for a role without writes', access: { ...writing, roleWrites: false }, steps: workflow(...patch()) },
   ...refusals.map(([format, code]): ParityCase => ({ name: `guarded patch refused with ${code} as ${format}`, access: writing, steps: workflow(...patch(refusing('write', format, code))) })),
-  ...[500, 503].map((code): ParityCase => ({ name: `guarded patch refused with ${code} as json`, access: writing, steps: workflow(...patch(refusing('write', 'json', code))) })),
+  ...[['text', 401], ['uncoded', 401], ['uncoded', 403]].map(([format, code]): ParityCase => ({ name: `guarded patch refused with ${code} as ${format}`, access: writing, steps: workflow(...patch(refusing('write', String(format), Number(code)))) })),
+  ...[500, 502, 503, 504].map((code): ParityCase => ({ name: `guarded patch refused with ${code} as json`, access: writing, steps: workflow(...patch(refusing('write', 'json', code))) })),
   ...oddOrigins.map((value): ParityCase => ({ name: `stored origin ${JSON.stringify(value)}`, access: { settings: {}, credential: { origin: value } }, steps: run(['get', 'pods']) })),
   { name: 'stored showSecrets', access: { settings: {}, credential: { showSecrets: false } }, steps: run(['get', 'pods']) },
   { name: 'agent-visible help', access: { ...rawWrites, settings: { allowWrites: true } }, steps: run(['--help'], ['get', '--help'], native('get', '--help'), native('patch', '--help'), ['prepare', '--help'], ['confirm', '--help'], ['preview', '--help'], ['auth', 'can-i', '--help'], native('--help')) },
@@ -151,6 +156,16 @@ const reworded = (changes: Record<number, [string | RegExp, string][]>): Differe
 const refusedBeforeRunning = (steps: number[], code: string): Difference => recorded => recorded.map((o, i) => steps.includes(i) ? { outcome: 'refused', code, requests: [] } : o)
 const reviewRefused = (status: 401 | 403): [string, string][] => [['  code: UPSTREAM_INVALID\n  message: The API returned an invalid JSON envelope.\n', `  code: ${status === 401 ? 'AUTH_REQUIRED' : 'ACCESS_DENIED'}\n  message: The selected identity cannot create this review.\n  upstreamStatus: ${status}\n`]]
 const patchRefused = (status: number, format: string) => `guarded patch refused with ${status} as ${format}`
+/** The first confirm no longer reads the object after a proven refusal. */
+const refusedChange = (before: string, status: number, change: string): Difference => recorded => {
+  const [prepared, preview, confirm, ...rest] = reworded({
+    2: [[/results\[1\]:\n[^]*?"7"\n/, `results[1]{operation,method,path,outcome,upstreamStatus,changed}:\n  ${change},refused,${status},false\n`]],
+    3: [[new RegExp(`outcome: ${before}\\n(?: +upstreamStatus: \\d+\\n)? +observed[^\\n]*\\n[^\\n]*\\n`), `outcome: refused\n    upstreamStatus: ${status}\n    changed: false\n`]],
+  })(recorded)
+  expect(confirm!.requests.at(-1)).toMatchObject({ method: 'GET' })
+  return [prepared!, preview!, { ...confirm!, requests: confirm!.requests.slice(0, -1) }, ...rest]
+}
+const jwtHeader = Buffer.from('{"alg":"none"}').toString('base64url')
 const inBothConfirms = (change: [string, string]) => reworded({ 2: [change], 3: [change] })
 
 const secondLine: [RegExp, string] = [/(?<=client-key-data: \[REDACTED\]\n) *CANARY-cluster-secret\n/, '']
@@ -167,34 +182,54 @@ const expectedDifferences: Record<string, Difference> = {
   'refused access review': reworded({ 2: reviewRefused(401), 3: reviewRefused(403), 4: reviewRefused(401), 5: reviewRefused(403), 6: reviewRefused(401), 7: reviewRefused(403) }),
   // The same answer to a preparation or a server dry run was reported as an invalid answer too. It is reported as a failed command now.
   'refused preparation': reworded(Object.fromEntries([2, 3, 4, 5, 8, 9, 10, 11].map(i => [i, [['  code: UPSTREAM_INVALID\n  message: The API returned an invalid JSON envelope.\n', '  code: UPSTREAM_FAILED\n  message: "The command failed; no prepared request was issued. Check its arguments, targets and permissions."\n']]]))),
+  'refused access review in other commands': reworded(Object.fromEntries([401, 403].flatMap((status, at) => [0, 1, 2].map(i => [6 + at * 3 + i, reviewRefused(status as 401 | 403)])))),
+  // 0.1.7 did not know these forms of the own token. Artium's own check ended the call for most of them, and the last one went through with the token readable.
+  // The tool hides the token now, so the call returns its output. Up to four bits at each end of the token can stay visible.
+  'own token returned in other forms': recorded => {
+    expect(recorded.slice(0, 4).map(o => o.outcome === 'refused' && o.code)).toEqual(Array(4).fill('SECRET_IN_OUTPUT'))
+    const printed = recorded[4] as Extract<Observation, { outcome: 'ran' }>, note = `note: ${jwtHeader}.${Buffer.from(JSON.stringify({ token })).toString('base64url')}.\n`
+    expect(printed.stdout).toContain(note)
+    return [['base64url', '[REDACTED]4'], ['unpadded', '[REDACTED]4'], ['escaped', '[REDACTED]4%3D'], ['aligned', `${jwtHeader}.eyJhIjoi[REDACTED]4ifQ.`], ['unsigned', `${jwtHeader}.eyJ0b2tlbiI6Ik[REDACTED]In0.`]]
+      .map(([form, shown], i) => ({ ...printed, requests: recorded[i]!.requests, stdout: printed.stdout.replace(note, `note: ${shown}\n`).replace('echo-unsigned', `echo-${form}`) }))
+  },
+  // The same for a write, which Artium had to report as an unknown outcome because it was already sent.
+  'own token returned to a write': ([plain, echoed]) => {
+    expect(echoed).toMatchObject({ outcome: 'refused', code: 'UNKNOWN_OUTCOME' })
+    const ran = plain as Extract<Observation, { outcome: 'ran' }>
+    return [ran, { ...ran, requests: echoed!.requests, stdout: ran.stdout.replace(/\}(?=\s*$)/, ',"message":"[REDACTED]4"}') }]
+  },
+  // A token the cluster refused to issue was reported as uncertain. It is reported as refused now, as below.
+  ...Object.fromEntries([401, 403].map(status => [`token refused with ${status} as json`, refusedChange('uncertain', status, `OP-030,POST,/api/v1/namespaces/${refusing('write', 'json', status)}/serviceaccounts/reader/token?timeout=5s`)])),
   // A confirmed write refused with a 401 or 403 status object is reported as refused and unchanged, so the read that checked the object afterwards is gone.
-  ...Object.fromEntries([401, 403].map(status => [patchRefused(status, 'json'), (recorded: Observation[]) => {
-    const path = `/api/v1/namespaces/${refusing('write', 'json', status)}/configmaps/settings?fieldManager=kubectl-patch&timeout=5s`
-    const [prepared, preview, confirm, ...rest] = reworded({
-      2: [[/results\[1\]:\n[^]*?"7"\n/, `results[1]{operation,method,path,outcome,upstreamStatus,changed}:\n  OP-014,PATCH,${path},refused,${status},false\n`]],
-      3: [[/outcome: failed\n +upstreamStatus: \d+\n +observed[^\n]*\n[^\n]*\n/, `outcome: refused\n    upstreamStatus: ${status}\n    changed: false\n`]],
-    })(recorded)
-    expect(confirm!.requests.at(-1)).toMatchObject({ method: 'GET' })
-    return [prepared!, preview!, { ...confirm!, requests: confirm!.requests.slice(0, -1) }, ...rest]
-  }])),
-  // A 403 in another format was reported as an uncertain write. It is reported as failed, with its status.
-  ...Object.fromEntries(['string', 'list', 'text', 'html', 'cut'].map(format => [patchRefused(403, format), inBothConfirms(['outcome: uncertain\n', 'outcome: failed\n    upstreamStatus: 403\n'])])),
+  ...Object.fromEntries([401, 403].map(status => [patchRefused(status, 'json'), refusedChange('failed', status, `OP-014,PATCH,/api/v1/namespaces/${refusing('write', 'json', status)}/configmaps/settings?fieldManager=kubectl-patch&timeout=5s`)])),
+  // A 401 or 403 in another format was reported as an uncertain write. It is reported as failed, with its status.
+  ...Object.fromEntries([['text', 401], ...['string', 'list', 'text', 'html', 'cut'].map(format => [format, 403])].map(([format, status]) => [patchRefused(Number(status), String(format)), inBothConfirms(['outcome: uncertain\n', `outcome: failed\n    upstreamStatus: ${status}\n`])])),
   // A server error after a sent write does not prove that nothing changed, so it is reported as uncertain.
-  ...Object.fromEntries([500, 503].map(status => [patchRefused(status, 'json'), inBothConfirms(['outcome: failed\n', 'outcome: uncertain\n'])])),
+  ...Object.fromEntries([500, 502, 503, 504].map(status => [patchRefused(status, 'json'), inBothConfirms(['outcome: failed\n', 'outcome: uncertain\n'])])),
 }
 
-let harness: Awaited<ReturnType<typeof parityHarness>>
-beforeAll(async () => {
+// Each lane has its own fake cluster, database and adapter, and all of them take their cases from one queue. Every lane's address reads as the first one's.
+const lanes: { port: number, harness: Awaited<ReturnType<typeof parityHarness>> }[] = []
+const readdressed = <T>(value: T, from: number, to: number) => JSON.parse(JSON.stringify(value).replaceAll(`localhost:${from}`, `localhost:${to}`)) as T
+async function observe(all: ParityCase[]): Promise<Record<string, Observation[]>> {
+  const seen: Record<string, Observation[]> = {}, queue = [...all]
+  await Promise.all(lanes.map(async lane => {
+    for (let c = queue.shift(); c; c = queue.shift()) Object.assign(seen, readdressed(await lane.harness.observe([{ ...c, access: readdressed(c.access, port, lane.port) }]), lane.port, port))
+  }))
+  return Object.fromEntries(all.map(c => [c.name, seen[c.name]!]))
+}
+const startLane = async (lane: number) => {
   let stored: SecretSource
   const adapter = await createKubernetesAdapter({ getCredential: reference => stored.getCredential(reference), getSettings: reference => stored.getSettings!(reference) }, join(pkg, 'bin/kubernetes-axi.js'), requestRoot)
   // The harness puts its preload in front of the arguments, so the place of the private pipe flag moves with them.
   const moved: typeof adapter = { ...adapter, prepare: async (...args) => { const call = await adapter.prepare(...args), pipe = call.protectedResult; return pipe?.source === 'pipe' ? { ...call, protectedResult: { ...pipe, argumentIndex: pipe.argumentIndex + 2 } } : call } }
-  harness = await parityHarness({ tool: 'kubernetes-axi', adapter: source => { stored = source; return moved }, bin: 'bin/kubernetes-axi.js', vendor, credential, port, configEnvironment: 'KUBERNETES_AXI_CONFIG' })
-}, 60_000)
-afterAll(async () => { await harness?.close(); rmSync(requestRoot, { recursive: true, force: true }) })
+  return { port: port + lane, harness: await parityHarness({ tool: 'kubernetes-axi', adapter: source => { stored = source; return moved }, bin: 'bin/kubernetes-axi.js', vendor, credential: readdressed(credential, port, port + lane), port: port + lane, configEnvironment: 'KUBERNETES_AXI_CONFIG' }) }
+}
+beforeAll(async () => { for (let lane = 0; lane < 6; lane++) lanes.push(await startLane(lane)) }, 60_000)
+afterAll(async () => { await Promise.all(lanes.map(lane => lane.harness.close())); rmSync(requestRoot, { recursive: true, force: true }) })
 
 test('re-pinned kubernetes-axi gives every case the access, requests and visible output of the recorded earlier version', async () => {
-  const observed = settledAll(await harness.observe(cases)), earlier = earlierRecording('kubernetes-axi')
+  const observed = settledAll(await observe(cases)), earlier = earlierRecording('kubernetes-axi')
   if (record('kubernetes-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   const earlierCases = settledAll(earlier.recording.cases)
@@ -240,13 +275,10 @@ test('re-pinned kubernetes-axi prints no returned value the earlier version hid'
     describe: reading('describe', ns => ['describe', 'configmap', 'settings', '-n', ns.replace('hidden', 'hiddenplain')]), logs: reading('logs', ns => ['logs', 'web', '-n', ns]), 'native logs': reading('native logs', ns => native('logs', 'web', '-n', ns)),
     'raw write answer': { name: 'hidden raw write answer', access: rawWrites, steps: chunks.map((_, i) => ({ args: native('delete', `--raw=/api/v1/namespaces/hidden-${i}/configmaps/settings`) })) },
     'native write error': { name: 'hidden native write error', access: rawWrites, steps: chunks.map((_, i) => ({ args: native(...patch(`hiddenrefused-${i}`)) })) },
-    preview: { name: 'hidden preview', access: writing, steps: chunks.flatMap((_, i) => workflow(...patch(`hiddenrefused-${i}`)).map(({ args }) => ({ args: typeof args === 'function' ? (out: string[]) => args(out.slice(i * 5)) : args }))) },
   }
-  const observed: Record<string, Observation[]> = {}
-  for (const [surface, c] of Object.entries(surfaces)) observed[surface] = (await harness.observe([c]))[c.name]!
-  const guarded = observed.preview!
-  delete observed.preview
-  for (const [at, step] of ['prepare', 'preview', 'refused confirm', 'repeated confirm', 'preview after confirm'].entries()) observed[step] = guarded.filter((_, i) => i % 5 === at)
+  const guarded = chunks.map((_, i): ParityCase => ({ name: `hidden preview ${i}`, access: writing, steps: workflow(...patch(`hiddenrefused-${i}`)) }))
+  const seen = await observe([...guarded, ...Object.values(surfaces)]), observed = Object.fromEntries(Object.entries(surfaces).map(([surface, c]) => [surface, seen[c.name]!]))
+  for (const [at, step] of ['prepare', 'preview', 'refused confirm', 'repeated confirm', 'preview after confirm'].entries()) observed[step] = guarded.map(c => seen[c.name]![at]!)
   // The guarded steps print none of the cluster's text, in either version, so they show the request instead.
   expect(missingControls(observed, (surface, i) => surface === 'prepare' ? 'state: prepared' : /preview|confirm/.test(surface) ? `hiddenrefused-${i}` : control(i))).toEqual([])
   const counts = hiddenFieldCounts(observed, chunks), runs = hiddenFieldRuns(observed), earlier = earlierRecording('kubernetes-axi')
