@@ -11,7 +11,7 @@ import { prepareRunJournal } from '../adapters/run-journal.js'
 import type { Adapter, PreparedCall } from '../adapters/types.js'
 import type { RunnerInput } from './input.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
-import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, passthroughReadOnly } from '../auth/delegations.js'
+import { authorizeDelegatedCall, authorizeDelegatedOperation, credentialIssuingCommand, delegatedDiscovery, delegatedDiscoveryRequest, delegatedInstanceIds, delegationIncludesTool, exactPick, passthroughReadOnly } from '../auth/delegations.js'
 import { verifyAccessFamily, verifyAccessToken, verifyPrincipal } from '../auth/tokens.js'
 import { toolFailure, toolFailureCode } from '../health/diagnostic.js'
 import type { IdentityResolver } from '../policy/identity-resolver.js'
@@ -135,7 +135,7 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
     const execWrite = (instanceReadOnly || adapter.authorizeOperation) && executing
     if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
     if (execWrite && adapter.authorizeOperation) {
-      const limits = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native)
+      const limits = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input, delegation ? exactPick(delegation.scopeJson, adapter.name, reference?.id) : undefined).native)
       if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
       if (limits.refusal !== undefined) throw toolLimitRefusal(db, limits.refusal)
     }
@@ -175,6 +175,7 @@ export async function runTool<Credential>(
       throw error
     }
     const { userId, delegation, delegationId, familyId, readOnly, instanceReadOnly, readGrant, rawReadWrites, credentialCommands, reference, resolutionFailure, continuation, continuationCommand, args, instance, input, decodedFiles, apiCall } = authorized
+    const picked = delegation ? exactPick(delegation.scopeJson, adapter.name, reference?.id) : undefined
     const writeRequested = () => requestsWrite(adapter, args, input, continuationCommand)
     const identity = { userId, delegationId, tool: adapter.name, requestId: context.requestId, clientAddress: context.clientAddress, credentialId: reference?.id ?? resolutionFailure?.credentialId, instance: reference ? instance : resolutionFailure?.instance }
     const family = () => familyId ?? verifyAccessFamily(db, token); let apiResultRecorded = false
@@ -195,7 +196,7 @@ export async function runTool<Credential>(
     try {
       if (resolutionFailure) throw resolutionFailure.error
       // Every adapter step of this call, including the runner's callbacks, reads the call's settings. beforeSpawn reads them afresh, so a change since prepare is seen.
-      const callSettings = requestToolSettings(db, adapter, args, input)
+      const callSettings = requestToolSettings(db, adapter, args, input, picked)
       if (isRestAdapter(adapter)) {
         let restMeta: { instance?: string; credentialId?: string } = {}
         try {
@@ -235,7 +236,7 @@ export async function runTool<Credential>(
         checkInstanceChange(db, userId, adapter.name, reference.id, cur.read_only === 1, writes)
         if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
           if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
-          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
+          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input, picked).native); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
         }
         return cur
       }
@@ -260,7 +261,7 @@ export async function runTool<Credential>(
             protectedPipe: protectedResult?.source === 'pipe' ? { ...protectedResult, receive: b => { privateBytes = Buffer.from(b) } } : undefined, ...overrides },
           { ...input, fileArguments: prepared.fileArguments, decodedFiles }, prepared.files, () => {
             if (adapter.name === 'shodan-axi') try { checkShodanQueryCredits(db, args) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
-            recheck(true); withCallSettings(adapter.name, requestToolSettings(db, adapter, args, input), () => prepared.beforeSpawn?.())
+            recheck(true); withCallSettings(adapter.name, requestToolSettings(db, adapter, args, input, picked), () => prepared.beforeSpawn?.())
           }, prepared.pathPrefix))
         if (prepared.proxmox && reference && context.proxmox) return context.proxmox.execute({ userId, familyId: family(), credential: reference, requestId: context.requestId, signal: context.signal, delegated: !!delegationId }, prepared, invoke, b => { privateBytes = b })
         if (prepared.proxmox) throw new ArtiumError('UNSUPPORTED_INPUT')

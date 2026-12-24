@@ -4,9 +4,9 @@ import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { Adapter } from '../adapters/types.js'
-import { protectedCommand, shodanCredentialGrants } from './credential-commands.js'
+import { secretEffect, shodanCredentialGrants } from './credential-commands.js'
 import { toolWriteCatalogues } from './policy.js'
-import { applied, parsed, row, toolUnrestricted, withCallSettings, type AppliedToolSettings } from './call-settings.js'
+import { applied, parsed, row, storedShowSecrets, toolUnrestricted, withCallSettings, type AppliedToolSettings } from './call-settings.js'
 export { callToolSettings, noToolSettings, processToolSettings, storedToolSettings, toolUnrestricted, withCallSettings, withStoredSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
 
 
@@ -15,12 +15,15 @@ export { callToolSettings, noToolSettings, processToolSettings, storedToolSettin
  * The settings that apply to the tool, or with `commands` to one call whose own and nested commands those are.
  * With "Restrict commands" on, or when the old model decides, they are today's stored settings.
  * With it off, the vendor decides: the write switch, the allow-lists and the delete, security and pack toggles let every write through.
- * A call that runs a protected command, or a command no inventory names, still gets today's stored settings.
+ * A call still gets today's stored settings when it runs a command no inventory names, a command on a credential Artium itself uses,
+ * or a command that returns a secret while "Show secrets" is off. With `picked`, for a delegated token, such a command also needs the token's exact pick of it.
+ * Commands that only set a secret follow the vendor.
  */
-export function toolSettings(db: Database.Database, tool: ToolName, commands?: readonly string[]): AppliedToolSettings {
-  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}
-  if (!toolUnrestricted(db, tool) || commands?.some(c => protectedCommand(tool, c) || !inventoried(tool, c))) return applied(r, stored, false)
-  return applied(r, vendorDecided(tool, stored), true)
+export function toolSettings(db: Database.Database, tool: ToolName, commands?: readonly string[], picked?: (command: string) => boolean): AppliedToolSettings {
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, showSecrets = r ? storedShowSecrets(r.native_settings) : undefined
+  const keeps = (c: string) => { const effect = secretEffect(tool, c); return !inventoried(tool, c) || effect === 'own' || (effect === 'returns' && !(showSecrets && (picked?.(c) ?? true))) }
+  if (!toolUnrestricted(db, tool) || commands?.some(keeps)) return applied(r, stored, false)
+  return applied(r, vendorDecided(tool, stored, showSecrets === true), true, showSecrets)
 }
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
@@ -38,13 +41,13 @@ function inventoried(tool: ToolName, command: string): boolean {
 const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
 const shodanCatalogue = (policy: string) => userGrantPolicies['shodan-axi']![policy]!.operations.map(o => o.id)
 /** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
-export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)
+export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>, showSecrets = false): Record<string, unknown> => vendorDecided(tool, stored, showSecrets)
 /**
  * The tool's settings with every permission the vendor decides opened, and every other setting as stored.
  * Kept as stored: budgets and limits, scopes such as Azure subscriptions, Graph preview, Raw API writes kept in an allow-list (Tenable raw-write),
- * Check Point event actions (each is named, so only the stored ones are known) and the Shodan grants that set a notifier's secrets.
+ * Check Point event actions (each is named, so only the stored ones are known) and, unless `showSecrets`, the Shodan grants that set a notifier's secrets.
  */
-function vendorDecided(tool: ToolName, s: Record<string, unknown>): Record<string, unknown> {
+function vendorDecided(tool: ToolName, s: Record<string, unknown>, showSecrets: boolean): Record<string, unknown> {
   const catalogue = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []
   const listed = (key: string) => ((s[key] as { operations?: unknown } | undefined)?.operations as string[] | undefined) ?? []
   const writes = (key: string, operations: readonly string[] = catalogue, extra: Record<string, unknown> = {}) => ({ ...s[key] as object | undefined, allowWrites: true, operations: [...new Set(operations)], ...extra })
@@ -62,7 +65,7 @@ function vendorDecided(tool: ToolName, s: Record<string, unknown>): Record<strin
     case 'shodan-axi': {
       // A category opens only where its policy object, which holds the budgets and grants, exists. Without one every binding refuses, so nothing opens.
       const stored = (s.allowedOperations ?? {}) as Partial<Record<'streams' | 'scans' | 'writes' | 'exports', string[]>>
-      const writeCodes = shodanCatalogue('writes').filter(c => !shodanCredentialGrants[c] || stored.writes?.includes(c))
+      const writeCodes = shodanCatalogue('writes').filter(c => showSecrets || !shodanCredentialGrants[c] || stored.writes?.includes(c))
       const open = (policy: string, codes: string[], kept: string[] | undefined) => s[policy] ? codes : kept
       const allowedOperations = { streams: open('sessions', shodanCatalogue('sessions'), stored.streams), scans: open('scans', shodanCatalogue('scans'), stored.scans), writes: open('writes', writeCodes, stored.writes), exports: open('exports', shodanCatalogue('exports'), stored.exports) }
       return { ...s, allowedOperations: Object.fromEntries(Object.entries(allowedOperations).filter(([, v]) => v !== undefined)) }

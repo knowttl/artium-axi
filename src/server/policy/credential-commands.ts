@@ -150,6 +150,49 @@ export const settingsKeptTools: Partial<Record<ToolName, string>> = {
 export const protectedCommand = (tool: ToolName, command: string): boolean =>
   credentialCommand(tool, command) || Object.hasOwn(moreCredentialCommands[tool] ?? {}, command) || Object.hasOwn(confidentialReads[tool] ?? {}, command) || (exceptionsThatSetACredential[tool]?.includes(command) ?? false)
 
+/**
+ * Protected commands that read, change or open a session of a credential Artium itself uses, or the account it signs in with, each with the reason.
+ * They keep today's settings whatever "Restrict commands" and "Show secrets" say.
+ */
+export const ownCredentialCommands: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
+  'technitium-axi': {
+    'user 2fa init': 'Sets up a second factor for the account Artium signs in with.',
+    'user 2fa enable': 'Turns on a second factor for the account Artium signs in with.',
+    'user 2fa disable': 'Removes the second factor of the account Artium signs in with.',
+    'user change-password': 'Changes the password of the account Artium signs in with.',
+    'user session get': 'Returns a session of the account Artium signs in with.',
+    'user create-single-use-token': 'Issues a token for the account Artium signs in with.',
+    'admin user set': 'Can change the password of the account Artium signs in with.',
+    'admin cluster init-join': 'Uses the primary\'s administrator password and TOTP code.',
+    'settings restore': 'Replaces every server setting and user, the account Artium signs in with included.',
+  },
+  'proxmox-axi': {
+    ...Object.fromEntries((credentialCommands['proxmox-axi'] ?? []).filter(c => !c.startsWith('create /access/users/')).map(c => [c, 'Returns a ticket or second factor secret, or changes an API token, which can be the one Artium uses.'])),
+    'set /access/password': 'Can change the password of the account Artium signs in with.',
+    'set /access/tfa/{userid}/{id}': 'Can change the second factor of the account Artium signs in with.',
+    'delete /access/tfa/{userid}/{id}': 'Can remove the second factor of the account Artium signs in with.',
+  },
+  'awx-axi': { 'user edit': 'Can change the password of the account Artium signs in with.' },
+}
+
+/** Protected commands that set a password or key and never return or show one. With "Restrict commands" off the role's level and the vendor decide them. */
+export const setOnlyCommands: Partial<Record<ToolName, readonly string[]>> = {
+  'technitium-axi': ['admin user create', 'admin sso set', 'admin ldap set', 'zone dnssec sign', 'zone dnssec properties add-private-key', 'zone dnssec properties rollover-dns-key', ...exceptionsThatSetACredential['technitium-axi']!],
+  'proxmox-axi': ['create /nodes/{node}/certificates/custom', ...exceptionsThatSetACredential['proxmox-axi']!],
+  'awx-axi': ['credential create', 'credential edit', 'team credential-create', 'user create', 'notification-template create', 'notification-template edit'],
+  'gitea-axi': ['secret set'], 'unifi-axi': ['wifi broadcast create', 'wifi broadcast update'], 'beyondtrust-axi': ['scim user create', 'scim user replace', 'scim user patch'],
+  'vectra-axi': ['setting syslog set', 'setting kafka set'],
+  'kubernetes-axi': ['create secret', 'create secret generic', 'create secret tls', 'create secret docker-registry', 'native -- create secret generic'],
+}
+
+/**
+ * How a protected command touches a secret: `own` for a credential Artium itself uses, `sets` for one that only sets a secret, and `returns` for every other one.
+ * A command not known to only set a secret counts as returning one. Undefined for a command that is not protected.
+ */
+export type SecretEffect = 'own' | 'sets' | 'returns'
+export const secretEffect = (tool: ToolName, command: string): SecretEffect | undefined =>
+  !protectedCommand(tool, command) ? undefined : Object.hasOwn(ownCredentialCommands[tool] ?? {}, command) ? 'own' : setOnlyCommands[tool]?.includes(command) ? 'sets' : 'returns'
+
 /** Shodan write grants that set a notifier's provider secrets, which keep today's settings when "Restrict commands" is off. */
 export const shodanCredentialGrants: Readonly<Record<string, string>> = {
   'OP-027': 'notifier create sets the notifier provider\'s webhook address or key.',
