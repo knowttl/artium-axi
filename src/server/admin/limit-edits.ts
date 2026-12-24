@@ -3,7 +3,7 @@ import { awxCommandLimits } from '../adapters/awx.js'
 import type { Adapter } from '../adapters/types.js'
 import { namedWriteAllowed, namedWritesAllowed, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, toolWriteCatalogues } from '../policy/policy.js'
 import { rawApiEveryRouteCovered, rawApiRouteCovered, type RawApiRoutes } from '../policy/raw-api.js'
-import { checkOperationLimit } from '../policy/tool-limits.js'
+import { checkOperationLimit, operationLimitAllows, secondGates } from '../policy/tool-limits.js'
 import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
@@ -22,13 +22,23 @@ export const restrictCommandsMeasure = (adapterOf: AdapterOf): OperationMeasure 
 
 // Settings that decide no call by command: budgets, a description, a switch the adapter ignores, the session kinds effectiveAccess answers, and the ones the commands' own notes or checks read.
 const otherwiseShown: Partial<Record<ToolName, readonly string[]>> = {
-  'az-axi': ['description'], 'awx-axi': ['allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], 'kubernetes-axi': ['sessions', 'allowedSessionKinds'], 'falcon-axi': ['rtr'], 'mg-axi': ['enabledPacks'],
+  'az-axi': ['description'], 'awx-axi': ['allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], 'kubernetes-axi': ['sessions', 'allowedSessionKinds'], 'falcon-axi': ['rtr'], 'mg-axi': ['enabledPacks'], 'proxmox-axi': ['writes'], 'technitium-axi': ['writes'],
 }
 const listKey = (tool: ToolName) => tool === 'proxmox-axi' || tool === 'technitium-axi' ? 'hostWrites' : 'writes'
 // Every list in a tool's settings is a set, so another order is the same setting.
 const sortedLists = (value: unknown): unknown => Array.isArray(value) ? [...value].sort() : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sortedLists(v)])) : value
 /** The limits besides the write switch and allow-list, whose effect on a call only the request shows. */
 const otherLimits = (tool: ToolName, settings: ToolSettings) => canonical(sortedLists(Object.fromEntries(Object.entries(settings).filter(([k]) => k !== 'allowWrites' && k !== listKey(tool) && !otherwiseShown[tool]?.includes(k)))))
+
+type OperationList = { allowWrites?: boolean; operations?: readonly string[] } | undefined
+/** The settings with each of the tool's operation lists cut to the operations. */
+const listsCutTo = (settings: ToolSettings, operations: ReadonlySet<string>): ToolSettings =>
+  Object.fromEntries(Object.entries(settings).map(([k, v]) => [k, k === 'writes' || k === 'hostWrites' ? { ...v as object, operations: (v as OperationList)?.operations?.filter(o => operations.has(o)) ?? [] } : v])) as ToolSettings
+/** The settings with the allow-list cut to the operations that a run lets through both gates. */
+const asRun = (tool: ToolName, settings: ToolSettings): ToolSettings => {
+  const listed = (settings[listKey(tool)] as OperationList)?.operations, passes = secondGates[tool]
+  return listed && passes ? listsCutTo(settings, new Set(listed.filter(o => passes(o, settings)))) : settings
+}
 
 // The restrict preview counts Falcon's RTR commands. An edit can replace one with another, so here they are named. BeyondTrust's own tool reads the delete switch.
 function noteOf(tool: ToolName, d: CommandDecision, settings: ToolSettings): CommandDecision['note'] {
@@ -40,26 +50,52 @@ function noteOf(tool: ToolName, d: CommandDecision, settings: ToolSettings): Com
   return d.note
 }
 
-/** `off` marks a write while the tool's write switch or an empty allow-list refuses every named write. */
-interface SettingsDecision extends CommandDecision { off: boolean }
+/** `off` marks a write while the tool's write switch or an empty allow-list refuses every named write. `batch` marks one whose request names further operations, each of which must be allowed too. */
+interface SettingsDecision extends CommandDecision { off: boolean; batch: boolean }
+interface Runs { needs: ReadonlySet<string>; batch: boolean }
+const runsOf = new WeakMap<Adapter<unknown>, Map<string, Runs>>()
+const everyList = (tool: ToolName, operations: Iterable<string>): ToolSettings => { const list = { allowWrites: true, operations: [...operations] }; return commandSettings(tool, { allowWrites: true, writes: list, hostWrites: list }, false, []) }
+/** The operations a write command always needs, asked of the adapter's own check by leaving one out at a time. A batch, such as Proxmox's node execute, is refused with those alone. */
+function runs(adapter: Adapter<unknown>, tool: ToolName, command: string): Runs {
+  let known = runsOf.get(adapter); if (!known) runsOf.set(adapter, known = new Map())
+  let r = known.get(command)
+  if (!r) {
+    const all = toolWriteCatalogues[tool as InstanceTool] ?? [], some = !!adapter.authorizeOperation && operationLimitAllows(adapter, command, everyList(tool, all))
+    const needs = new Set(some ? all.filter(o => !operationLimitAllows(adapter, command, everyList(tool, all.filter(x => x !== o)))) : [])
+    known.set(command, r = { needs, batch: needs.size > 0 && !operationLimitAllows(adapter, command, everyList(tool, needs)) })
+  }
+  return r
+}
+const isBatch = (adapter: Adapter<unknown>, tool: ToolName, command: string) => runs(adapter, tool, command).batch
+/** Whether the command's own check can let it run the operation, by itself or in its batch. */
+function runsOperation(adapter: Adapter<unknown>, tool: ToolName, command: string, operation: string): boolean {
+  if (!adapter.authorizeOperation) return false
+  const { needs, batch } = runs(adapter, tool, command)
+  return needs.has(operation) || (batch || !needs.size) && operationLimitAllows(adapter, command, everyList(tool, [...needs, operation]))
+}
+/** Whether a run through the command may use the operation with the settings, asked of the command's own check. */
+const operationRuns = (adapter: Adapter<unknown>, tool: ToolName, command: string, operation: string, settings: ToolSettings) => {
+  const { needs, batch } = runs(adapter, tool, command)
+  return namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, operation, settings) && operationLimitAllows(adapter, command, batch && needs.has(operation) ? settings : listsCutTo(settings, new Set([...needs, operation])))
+}
+
 function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool: ToolName) {
-  const settingsFor = toolSettingsSnapshot(db, tool)
+  const applied = toolSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => asRun(tool, applied(commands))
   const commands = commandDecisions(adapter, tool, settingsFor)!.map((d): SettingsDecision => {
-    const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
+    const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, batch = limited && isBatch(adapter, tool, d.command), off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
     // An operation's own check answers even where the request's arguments decide the rest.
     const own = d.step ?? (d.answer === 'depends' && d.effect === 'write' && adapter.authorizeOperation ? stepOf(() => checkOperationLimit(db, adapter, d.command, settings)) : undefined)
     // A run checks the write switch, and AWX's delete and security switches, only once it prepares the request.
     const step = own === 'allowed' && (off || limited && tool === 'awx-axi' && stepOf(() => awxCommandLimits(d.command, settings)) === 'refused') ? 'refused' : own
-    return { ...d, off, ...(step ? { step } : {}), ...(note ? { note } : {}), settings: otherLimits(tool, settings) }
+    return { ...d, off, batch, ...(step ? { step } : {}), ...(note ? { note } : {}), settings: otherLimits(tool, settings) }
   })
-  // A Check Point event action is in no catalogue, so the ones the allow-list names count too. An operation that a protected command runs keeps the stored settings, as that command does.
-  const operations = new Map([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...allowedEventActions(tool, settingsFor([]))].map(o => [o, namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, o, settingsFor(protectedCommandsRunning(tool, o)))]))
-  return { commands, operations }
+  return { commands, settingsFor, eventActions: allowedEventActions(tool, settingsFor([])) }
 }
 
 /**
  * Settles a pair of answers that need the request, so an edit lists only the commands it can change.
  * A changed own check opens or closes the command. With the same check, it can change only through another limit that differs, which matters to writes alone.
+ * A batch whose own check opens still needs every operation its request names, so it stays one that depends on the request.
  * An open passthrough is never limited by these settings, and while every named write is refused before and after, no other setting changes one.
  */
 function settle(b: SettingsDecision, a: SettingsDecision): [CommandDecision, CommandDecision] {
@@ -68,6 +104,7 @@ function settle(b: SettingsDecision, a: SettingsDecision): [CommandDecision, Com
   if (b.answer === 'depends' || a.answer === 'depends') {
     if (a.open) pair = [answered(b, 'allowed'), answered(a, 'allowed')]
     else if (b.off && a.off) pair = [answered(b, 'refused'), answered(a, 'refused')]
+    else if (a.batch && stepB !== stepA) pair = stepB === 'refused' ? [answered(b, 'refused'), a] : [b, answered(a, 'refused')]
     else if (stepB !== stepA || a.effect === 'read' || b.settings === a.settings || stepA === 'refused') pair = [answered(b, stepB), answered(a, stepA)]
   }
   // A setting that a refused command also needs changes nothing.
@@ -82,14 +119,20 @@ export const settingsMeasure = (adapterOf: AdapterOf, storedOf: (tool: ToolName)
     if (!before) return comparePreview(undefined, undefined)
     const after = settingsAnswers(adapter, db, tool), was = new Map(before.commands.map(d => [d.command, d])), pairs = after.commands.map(a => settle(was.get(a.command)!, a))
     const preview = comparePreview(pairs.map(([b]) => b), pairs.map(([, a]) => a))
-    const shown = { opens: [...preview.lists.opens], closes: [...preview.lists.closes] }
-    for (const operation of [...new Set([...before.operations.keys(), ...after.operations.keys()])].sort()) {
-      const allowed = after.operations.get(operation) ?? false; if (allowed === (before.operations.get(operation) ?? false)) continue
-      const alone = { allowWrites: true, operations: [operation] }, settings = commandSettings(tool, { allowWrites: true, writes: alone, hostWrites: alone }, false, [])
-      const list = allowed ? 'opens' : 'closes', named = shown[list].some(e => e.effect === 'write' && adapter.authorizeOperation && stepOf(() => checkOperationLimit(db, adapter, e.command, settings)) === 'allowed')
-      if (!named) preview.lists[list].push({ command: operation, effect: 'write' })
+    const shown = new Map(Object.entries(preview.lists).map(([list, entries]) => [list, new Set(entries.map(e => e.command))])), writes = after.commands.filter(d => d.effect === 'write' && !d.open).map(d => d.command)
+    // An operation is asked through the commands that run it, so one that a second list or a missing batch child still refuses is not named. A Check Point event action is in no catalogue, so the ones the allow-list names count too.
+    for (const operation of [...new Set([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...before.eventActions, ...after.eventActions])].sort()) {
+      const runners = writes.filter(c => runsOperation(adapter, tool, c, operation)), alone = runners.filter(c => !isBatch(adapter, tool, c))
+      const allowedBy = ({ settingsFor }: typeof after, commands: readonly string[]) => commands.some(c => operationRuns(adapter, tool, c, operation, settingsFor([c])))
+      // No command's name says it runs the operation, as for Gitea's, so its place in the allow-list answers. One that a protected command runs keeps the stored settings, as that command does.
+      const listed = ({ settingsFor }: typeof after) => namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, operation, settingsFor(protectedCommandsRunning(tool, operation)))
+      const answers = (commands: readonly string[]) => runners.length ? [allowedBy(before, commands), allowedBy(after, commands)] : [listed(before), listed(after)]
+      const [was, is] = answers(alone), list = is ? 'opens' : 'closes'
+      if (was !== is) { if (!alone.some(c => shown.get(list)!.has(c))) preview.lists[list].push({ command: operation, effect: 'write' }); continue }
+      const [batchWas, batchIs] = answers(runners), batch = runners.find(c => !alone.includes(c))
+      if (!is && batchWas !== batchIs && batch && !shown.get('depends')!.has(batch)) preview.lists.depends.push({ command: operation, effect: 'write', note: `Runs only inside ${batch}, with the other operations the request names.` })
     }
-    return { ...preview, changes: preview.changes || preview.lists.opens.length > 0 || preview.lists.closes.length > 0 }
+    return { ...preview, changes: preview.changes || preview.lists.opens.length > 0 || preview.lists.closes.length > 0 || preview.lists.depends.length > 0 }
   }
 }
 

@@ -49,7 +49,7 @@ export interface AccountShape { administrator: boolean, canSignIn: boolean, brea
 interface PersonShape { id: string, username: string, displayName: string }
 export interface EffectGroup { count: number, people: PersonShape[], account?: { before: AccountShape | null, after: AccountShape } | null, role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
-export interface OperationEffectShape { tool: string, opened: string[], closed: string[], depends: string[], settingChanges?: string[], notes: Record<string, string>, unavailable?: string, rawApi?: true, holders: { level: 'read' | 'write', roles: string[], count: number, people: PersonShape[] }[] }
+export interface OperationEffectShape { tool: string, opened: string[], closed: string[], depends: string[], settingChanges?: string[], notes: Record<string, string>, unavailable?: string, rawApi?: true, holders: { level: 'read' | 'write', roles: string[], targets: { role: string, names: string[] }[], count: number, people: PersonShape[] }[] }
 export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], operations?: OperationEffectShape[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
@@ -150,6 +150,10 @@ const holdersText = ({ level, roles, count }: OperationEffectShape['holders'][nu
   return roles.length ? `${what}: ${held} is held by ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(esc).join(', ')}, ${count === 1 ? '1 person' : `${count} people`}.`
     : `${what}: no role holds ${held} on this tool yet, so the change reaches people once a role gets it.`
 }
+const targetsHtml = (targets: OperationEffectShape['holders'][number]['targets'], ssh: boolean) => {
+  const count = new Set(targets.flatMap(t => t.names)).size; if (!count) return ''
+  return `<details${count <= 10 ? ' open' : ''}><summary>On ${count} ${ssh ? 'host' : 'instance'}${count === 1 ? '' : 's'}</summary><ul class="effect-people" data-holder-targets="">${targets.map(t => `<li>${esc(t.role)}: ${t.names.map(esc).join(', ')}</li>`).join('')}</ul></details>`
+}
 /** The commands or Raw API routes a save opens or closes on a tool, which no instance level shows, the ones whose answer then needs the request, or why they could not be worked out, and the people who hold the level they need. */
 export function operationEffectsHtml(operations: readonly OperationEffectShape[], toolNames: Record<string, string>): string {
   return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>${o.rawApi ? 'Raw API routes' : 'Commands'} on ${esc(toolNames[o.tool] ?? o.tool)}</h3>`
@@ -158,7 +162,7 @@ export function operationEffectsHtml(operations: readonly OperationEffectShape[]
       : commandNames('1 command becomes allowed', 'commands become allowed', o.opened, o.notes) + commandNames('1 command becomes refused', 'commands become refused', o.closed, o.notes))
     + commandNames('1 command depends on the request', 'commands depend on the request', o.depends, o.notes)
     + commandNames('1 command keeps its answer, and a setting it needs changes', 'commands keep their answer, and a setting they need changes', o.settingChanges ?? [], o.notes)
-    + o.holders.map(h => `<p class="supporting" data-holders="${h.level}">${holdersText(h, !!o.rawApi)}</p>${h.people.length ? peopleHtml(h.count, h.people) : ''}`).join('') + '</section>').join('')
+    + o.holders.map(h => `<p class="supporting" data-holders="${h.level}">${holdersText(h, !!o.rawApi)}</p>${targetsHtml(h.targets, o.tool === 'ssh-axi')}${h.people.length ? peopleHtml(h.count, h.people) : ''}`).join('') + '</section>').join('')
 }
 export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
   const later = laterInstanceLines(effect.laterInstances, toolNames), { groups, lines } = mergedGroups(effect.groups, toolNames), operations = effect.operations ?? []

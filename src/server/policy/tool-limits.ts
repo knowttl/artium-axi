@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -82,4 +83,14 @@ export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, sett
 /** The adapter's own Safety limits step for an already classified operation, for callers that classify the call themselves. */
 export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: ToolSettings, args?: readonly string[], input?: RunnerInput): void {
   try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(e) }
+}
+
+/** Whether the adapter's own Safety limits step lets the command run with the settings, asked without a request. */
+export const operationLimitAllows = (adapter: Adapter<unknown>, command: string, settings: ToolSettings): boolean => refusalOf(() => adapter.authorizeOperation?.(command, settings)) === undefined
+
+/** The second gate a run asks of an operation on the allow-list, which the adapter's step for the operation alone does not read: Proxmox's own list, the Microsoft Graph pack and BeyondTrust's delete switch. */
+export const secondGates: Partial<Record<ToolName, (operation: string, settings: ToolSettings) => boolean>> = {
+  'proxmox-axi': (o, s) => !!(s.writes as { operations?: readonly string[] } | undefined)?.operations?.includes(o),
+  'mg-axi': (o, s) => { const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[o.replaceAll('.', ' ')]; return !pack || Array.isArray(s.enabledPacks) && s.enabledPacks.includes(pack) },
+  'beyondtrust-axi': (o, s) => !o.split('.').includes('delete') || (s.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes === true,
 }

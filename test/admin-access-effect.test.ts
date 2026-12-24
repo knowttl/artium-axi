@@ -89,10 +89,10 @@ describe('Raw API routes', () => {
   test('a GET route added to a nonempty list names the route and the people who can call it, and nobody without the role\'s raw API checkbox', async () => {
     stored('read', [devices])
     const effect = await preview('PUT', routesUrl, routes([devices, alerts]))
-    expect(effect.operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [`GET ${alerts}`], closed: [], ...quiet, holders: [{ level: 'read', roles: ['Readers', 'Writers'], count: 2, people: [named('ana'), named('wes')] }] }])
+    expect(effect.operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [`GET ${alerts}`], closed: [], ...quiet, holders: [{ level: 'read', roles: ['Readers', 'Writers'], targets: [{ role: 'Readers', names: ['lab'] }, { role: 'Writers', names: ['lab'] }], count: 2, people: [named('ana'), named('wes')] }] }])
     expect(effect.peopleAffected).toBe(2)
     const shown = words(effect)
-    expect(shown).toContain('Raw API routes on CrowdStrike Falcon'); expect(shown).toContain(`1 route opens GET ${alerts}`)
+    expect(shown).toContain('Raw API routes on CrowdStrike Falcon'); expect(shown).toContain(`1 route opens GET ${alerts}`); expect(shown).toContain('On 1 instance Readers: lab Writers: lab')
     expect(shown).toContain('ana ana.user'); expect(shown).not.toContain('ben.user'); expect(shown).not.toContain(nobodyAffectedText)
   })
 
@@ -111,9 +111,9 @@ describe('Raw API routes', () => {
   test('a write route removed from the list is named with the people whose role gives raw API changes on an unlocked instance', async () => {
     const kept = 'POST devices/entities/devices-actions/v2', removed = 'DELETE alerts/entities/alerts/v1'
     stored('read-writes', [devices], [kept, removed])
-    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [], closed: [removed], ...quiet, holders: [{ level: 'write', roles: ['Writers'], count: 1, people: [named('wes')] }] }])
+    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [], closed: [removed], ...quiet, holders: [{ level: 'write', roles: ['Writers'], targets: [{ role: 'Writers', names: ['lab'] }], count: 1, people: [named('wes')] }] }])
     db.exec('UPDATE credentials SET read_only = 1')
-    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations[0]!.holders).toEqual([{ level: 'write', roles: [], count: 0, people: [] }])
+    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations[0]!.holders).toEqual([{ level: 'write', roles: [], targets: [], count: 0, people: [] }])
   })
 
   test('the first route on an empty list closes every other route, and clearing the list opens them again', async () => {
@@ -182,7 +182,7 @@ describe('named settings', () => {
   const settings = (tool: ToolName, native: unknown) => db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(native), tool)
   const writes = (...operations: string[]) => ({ writes: { allowWrites: true, operations } })
   const writeAccess = (tool: Tool, operations: string[]) => ['PATCH', `/v1/admin/tools/${tool}/write-access`, { enabled: true, operations, expectedRevision: revision('tools', tool) }] as const
-  const holders = [{ level: 'write', roles: ['Responders'], count: 1, people: [named('ana')] }]
+  const holders = [{ level: 'write', roles: ['Responders'], targets: [{ role: 'Responders', names: ['default'] }], count: 1, people: [named('ana')] }]
   const responders = (tool: Tool, value?: Record<string, unknown>) => { role('responders', 'Responders', tool, instance(tool, 'default', value), 'write', false); person('ana', 'responders') }
 
   test.each([
@@ -225,20 +225,77 @@ describe('named settings', () => {
     settings(tool, before); return previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: settingsMeasure(t => adapters.find(a => a.name === t), stored) }, {}, () => settings(tool, after)).operations
   }
 
-  // The property the finding asks for: whichever allowed write an edit removes or adds back, while others stay allowed, the effect names exactly one side of it.
-  test.each(Object.keys(toolWriteCatalogues) as (keyof typeof toolWriteCatalogues)[])('every %s operation taken off or put back on a nonempty allow-list is reported on the right side', tool => {
-    const all = toolWriteCatalogues[tool]!.filter(o => !(tool === 'tenable-axi' && o === 'raw-write')), key = tool === 'proxmox-axi' || tool === 'technitium-axi' ? 'hostWrites' : 'writes'
-    const only = (operations: readonly string[]) => ({ [key]: { allowWrites: true, operations } })
-    for (let i = 0; i < all.length; i += Math.ceil(all.length / 6)) {
-      const without = all.filter((_, n) => n !== i), [removed] = edited(tool, only(all), only(without)), [added] = edited(tool, only(without), only(all))
-      expect([removed?.opened, removed?.depends, added?.closed, added?.depends], all[i]).toEqual([[], [], [], []])
-      expect(removed!.closed.length, all[i]).toBeGreaterThan(0); expect(added!.opened, all[i]).toEqual(removed!.closed)
+  // Both lists of Proxmox and Technitium, the BeyondTrust delete switch and the Microsoft Graph mail pack are on, so the allow-list alone decides.
+  const allowing = (tool: ToolName, operations: readonly string[]) => {
+    const list = { allowWrites: true, operations }
+    return tool === 'proxmox-axi' || tool === 'technitium-axi' ? { writes: list, hostWrites: list } : tool === 'mg-axi' ? { writes: list, enabledPacks: ['entra', 'mail'] } : { writes: tool === 'beyondtrust-axi' ? { ...list, allowDeletes: true } : list }
+  }
+  // The commands each operation runs, from the tool's inventory, or the operation's own code where no command's name shows it.
+  const byCode = (...operations: string[]) => Object.fromEntries(operations.map(o => [o, [o]]))
+  const sameName = (...commands: string[]) => Object.fromEntries(commands.map(c => [c, [c]]))
+  const commandsOf: { [tool in ToolName]?: Record<string, string[]> } = {
+    'gitea-axi': byCode('activitypubPersonInbox', 'repoEdit', 'issueCreateIssueCommentAttachment', 'issueAddSubscription', 'repoCreateRelease', 'orgRemoveTeamMember'),
+    'unifi-axi': { ...byCode('createNetwork:SWITCH'), adoptDevice: ['device adopt'], deleteFirewallPolicy: ['firewall policy delete'], executeAdoptedDeviceAction: ['device action'], patchFirewallPolicy: ['firewall policy patch'], updateFirewallZone: ['firewall zone update'] },
+    'ha-axi': { 'actions.call': ['actions call'], 'dashboards.delete': ['dashboards delete'], 'helpers.create': ['helpers create'], 'registries.delete': ['registries areas delete', 'registries floors delete', 'registries labels delete'], 'scenes.write': ['scenes create', 'scenes update'], 'states.set': ['states set'] },
+    'gh-axi': sameName('issue create', 'pr edit', 'label edit', 'release create', 'repo edit', 'issue transfer'),
+    'proxmox-axi': { 'OP-DELETE-5e826ea6b0': ['delete /nodes/{node}/qemu/{vmid}'], 'OP-GET-48e0b9a8fa': ['get /nodes/{node}/scan/cifs'], 'OP-POST-45ae134aef': ['create /nodes/{node}/lxc/{vmid}/mtunnel', 'duplex create /nodes/{node}/lxc/{vmid}/mtunnel'], 'OP-POST-9db93dca1d': ['create /nodes/{node}/vncshell', 'duplex create /nodes/{node}/vncshell'], 'OP-POST-f9dce48db7': ['create /nodes/{node}/lxc/{vmid}/status/shutdown'] },
+    'technitium-axi': { 'OP-003': ['user create-token'], 'OP-029': ['zone delete'], 'OP-049': ['zone record add'], 'OP-073': ['app update'], 'OP-097': ['dhcp scope delete'], 'OP-122': ['admin cluster primary remove-secondary'], 'OP-077.import': ['dns-client resolve'] },
+    'falcon-axi': sameName('host usb', 'search start', 'identity rule create', 'identity traffic-exclusion remove', 'rtr run'),
+    'beyondtrust-axi': { ...byCode('policy.delete.force'), 'admin-request.create': ['admin-request create'], 'computer.delete': ['computer delete'], 'domain.update': ['domain update'], 'group.set-default': ['group set-default'], 'policy.discard-draft': ['policy discard-draft'], 'user.assign-roles': ['user assign-roles'], 'user.preferences': ['user preferences set'] },
+    'checkpoint-axi': { ...byCode('exception.anomaly.create', 'exception.click-time.update', 'exception.phishing-allow.create', 'exception.phishing-block.update', 'exception.url.update'), 'attachment.download': ['attachment download'], 'exception.click-time.remove-items': ['exception remove-items'] },
+    'hybrid-axi': { ...byCode('report-download-dropped-files'), convertQuickScan: ['quick-scan submit'], huntingMatches: ['hunting matches'], submitDroppedFile: ['submit dropped-file'], submitUrl: ['submit url'], yaraDelete: ['hunting yara delete'], 'hash-download-bin': ['hash file'] },
+    'tenable-axi': { 'apa-export-attack-path': ['export attack-path start'], 'combinations-delete': ['combination delete'], 'initiatives-update': ['initiative update'], 'tags-create-tag-category': ['tag category create'], 'tags-delete-tag-values-bulk': ['tag value bulk-delete'], 'tags-assign-asset-tags': ['tag assignment add', 'tag assignment remove'] },
+    'mg-axi': { ...byCode('mail.attachment.save', 'mail.message.export'), 'entra.conditional-access.policy.update': ['entra conditional-access policy update'], 'mail.message.copy': ['mail message copy'], 'mail.message.move': ['mail message move'], 'mail.rule.delete': ['mail rule delete'], 'mg.entra.group.member.add': ['entra group member add'] },
+    'vectra-axi': { ...byCode('qux.account.assignment.create', 'qux.detection.open-bulk', 'qux.host.tag.set', 'rux.account.assignment.resolve', 'rux.detection.open-bulk', 'rux.host.tag.bulk-set'), 'qux.setting.kafka.set': ['setting kafka set'] },
+  }
+  // Whichever allowed write an edit removes or adds back, while every other one stays allowed, the effect names exactly its commands on one side.
+  test('every tool with a list of write operations has its commands pinned', () => { expect(Object.keys(commandsOf).sort()).toEqual(Object.keys(toolWriteCatalogues).sort()) })
+  test.each(Object.entries(commandsOf))('a %s operation taken off or put back on a nonempty allow-list names exactly the commands it runs', (name, expected) => {
+    const tool = name as keyof typeof toolWriteCatalogues, all = toolWriteCatalogues[tool]!.filter(o => !(tool === 'tenable-axi' && o === 'raw-write')), side = (e: ReturnType<typeof edited>[number] | undefined) => e && [[...e.opened].sort(), [...e.closed].sort(), e.depends]
+    for (const [operation, commands] of Object.entries(expected)) {
+      expect(all).toContain(operation); const without = all.filter(o => o !== operation)
+      expect(side(edited(tool, allowing(tool, all), allowing(tool, without))[0]), operation).toEqual([[], commands, []])
+      expect(side(edited(tool, allowing(tool, without), allowing(tool, all))[0]), operation).toEqual([commands, [], []])
     }
+  })
+
+  const lists = (host: readonly string[], native: readonly string[]) => ({ hostWrites: { allowWrites: true, operations: host }, writes: { allowWrites: true, operations: native } })
+  const both = (tool: ToolName, before: unknown, after: unknown) => [edited(tool, before, after), edited(tool, after, before)]
+  const suspend = 'OP-POST-0c0c166e83', suspendCommand = 'create /nodes/{node}/lxc/{vmid}/status/suspend', execute = 'OP-POST-c4fdd6f30b', executeCommand = 'create /nodes/{node}/execute', batchRead = 'OP-GET-2b0a4d1f88'
+
+  test.each<[ToolName, string, string, string]>([
+    ['technitium-axi', 'OP-029', 'OP-003', 'user create-token'],
+    ['proxmox-axi', 'OP-DELETE-5e826ea6b0', suspend, suspendCommand],
+  ])('a %s operation on one of its two write lists opens nothing until the other list has it too', (tool, listed, added, command) => {
+    const one = lists([listed, added], [listed]), other = lists([listed], [listed, added]), full = lists([listed, added], [listed, added])
+    for (const half of [one, other]) {
+      expect(both(tool, lists([listed], [listed]), half)).toEqual([[], []])
+      expect(both(tool, half, full)).toMatchObject([[{ opened: [command], closed: [], depends: [] }], [{ opened: [], closed: [command], depends: [] }]])
+    }
+  })
+
+  test('a Proxmox node execute opens nothing alone, and depends on the request once an operation it can run in its batch is allowed too', () => {
+    const on = (...operations: string[]) => lists(operations, operations)
+    expect(both('proxmox-axi', on('OP-DELETE-5e826ea6b0'), lists(['OP-DELETE-5e826ea6b0', execute], ['OP-DELETE-5e826ea6b0']))).toEqual([[], []])
+    expect(both('proxmox-axi', on(suspend), on(suspend, execute))).toMatchObject([[{ opened: [], closed: [], depends: [executeCommand] }], [{ opened: [], closed: [], depends: [executeCommand] }]])
+    expect(edited('proxmox-axi', on(execute), on(execute, suspend))).toMatchObject([{ opened: [suspendCommand], closed: [], depends: [executeCommand] }])
+    const [read] = edited('proxmox-axi', on(suspend, execute), on(suspend, execute, batchRead))
+    expect(read).toMatchObject({ opened: [], closed: [], depends: [batchRead], notes: { [batchRead]: `Runs only inside ${executeCommand}, with the other operations the request names.` } })
+    expect(both('proxmox-axi', on(suspend), on(suspend, batchRead))).toEqual([[], []])
+  })
+
+  test('a Microsoft Graph mail operation opens nothing while the mail pack is off, and the ones a transfer runs are named by their code', () => {
+    const mail = ['mail.attachment.save', 'mail.message.export', 'mail.rule.create'], shown = ['mail rule create', 'mail.attachment.save', 'mail.message.export']
+    const on = (operations: string[], ...packs: string[]) => ({ ...writes('mg.entra.group.member.add', ...operations), enabledPacks: ['entra', ...packs] }), sides = ([[a], [b]]: ReturnType<typeof both>) => [[...a!.opened].sort(), a!.closed, b!.opened, [...b!.closed].sort()]
+    expect(both('mg-axi', on([]), on(mail))).toEqual([[], []])
+    expect(sides(both('mg-axi', on([], 'mail'), on(mail, 'mail')))).toEqual([shown, [], [], shown])
+    const [pack] = edited('mg-axi', on(mail), on(mail, 'mail'))
+    expect(pack!.opened).toEqual(expect.arrayContaining(shown)); expect(pack!.settingChanges).toEqual([])
   })
 
   test.each<[string, ToolName, unknown, unknown, object]>([
     ['a Check Point event action replaced by another', 'checkpoint-axi', writes('event.action.alpha'), writes('event.action.beta'), { opened: ['event.action.beta'], closed: ['event.action.alpha'] }],
-    ['the BeyondTrust delete switch, which its own tool reads', 'beyondtrust-axi', { writes: { ...writes('computer.delete', 'admin-request.create').writes, allowDeletes: false } }, { writes: { ...writes('computer.delete', 'admin-request.create').writes, allowDeletes: true } }, { opened: [], closed: [], notes: { 'computer delete': 'Needs Allow deletes: off before, on after.' } }],
+    ['the BeyondTrust delete switch, which its own tool reads', 'beyondtrust-axi', { writes: { ...writes('computer.delete', 'admin-request.create').writes, allowDeletes: false } }, { writes: { ...writes('computer.delete', 'admin-request.create').writes, allowDeletes: true } }, { opened: ['computer delete'], closed: [], settingChanges: [], notes: { 'computer delete': 'Needs Allow deletes: off before, on after.' } }],
     ['the Kubernetes token switch', 'kubernetes-axi', { allowWrites: true }, { allowWrites: true, acquireCredential: true }, { opened: ['create token'], closed: [] }],
   ])('%s is named', (_name, tool, before, after, expected) => { expect(edited(tool, before, after)).toMatchObject([expected]) })
 
@@ -307,8 +364,8 @@ describe('named settings', () => {
   test('with changes on, adding the Microsoft Graph mail pack names the allowed mail change and the people who can make it', () => {
     responders('mg-axi', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
     const packs = (...enabledPacks: string[]) => ({ ...writes('mail.rule.create'), enabledPacks }), [effect] = edited('mg-axi', packs('entra'), packs('entra', 'mail'))
-    expect(effect).toMatchObject({ closed: [], depends: [], settingChanges: ['mail rule create'], holders: expect.arrayContaining(holders) })
-    expect(effect!.opened).toContain('mail message list'); expect(effect!.notes['mail rule create']).toBe('Needs the mail pack: off before, on after.')
+    expect(effect).toMatchObject({ closed: [], depends: [], settingChanges: [], holders: expect.arrayContaining(holders) })
+    expect(effect!.opened).toEqual(expect.arrayContaining(['mail message list', 'mail rule create'])); expect(effect!.notes['mail rule create']).toBe('Needs the mail pack: off before, on after.')
   })
 
   // With Restrict commands off, an operation that a protected command runs still needs the allow-list, and one that only ordinary commands run does not.
@@ -323,9 +380,9 @@ describe('named settings', () => {
   ])('with Restrict commands off, taking the protected %s operation %s off the allow-list closes it and putting it back opens it', (tool, operation, shown, ordinary) => {
     db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
     db.exec("INSERT INTO roles (id, name) VALUES ('responders', 'Responders')"); person('ana', 'responders')
-    replaceRoleAccess(db, 'responders', { tools: { [tool]: { laterLevel: 'write', rawApi: false, instances: {} } }, sshHosts: {} }, null, 0)
-    const all = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]!, on = (operations: readonly string[]) => ({ allowWrites: true, operations })
-    const only = (operations: readonly string[]) => tool === 'proxmox-axi' ? { hostWrites: on(operations) } : tool === 'technitium-axi' ? { writes: on(all), hostWrites: on(operations) } : { writes: on(operations) }
+    db.prepare("INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag, read_only) VALUES (?, ?, 'default', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0)").run(`${tool}-default`, tool)
+    replaceRoleAccess(db, 'responders', { tools: { [tool]: { laterLevel: 'none', rawApi: false, instances: { [`${tool}-default`]: 'write' } } }, sshHosts: {} }, null, 0)
+    const all = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]!, only = (operations: readonly string[]) => allowing(tool, operations)
     const without = (o: string) => { expect(all).toContain(o); return only(all.filter(x => x !== o)) }, unchanged = { depends: [], settingChanges: [], holders }
     expect(edited(tool, only(all), without(operation))).toMatchObject([{ opened: [], closed: [shown], ...unchanged }])
     expect(edited(tool, without(operation), only(all))).toMatchObject([{ opened: [shown], closed: [], ...unchanged }])
@@ -334,16 +391,18 @@ describe('named settings', () => {
 
   test('the same Check Point event actions in another order change nothing, and an edit naming them in another order has the same effect', () => {
     const [a, b, c] = ['event.action.alpha', 'event.action.beta', 'event.action.gamma'] as const
-    expect(edited('checkpoint-axi', writes(a, b), writes(b, a))).toEqual([]); expect(edited('checkpoint-axi', writes(a), writes(c, b))).toEqual(edited('checkpoint-axi', writes(a), writes(b, c)))
+    expect(edited('checkpoint-axi', writes(a, b), writes(b, a))).toEqual([])
+    for (const after of [writes(b, c), writes(c, b)]) expect(edited('checkpoint-axi', writes(a), after)).toMatchObject([{ opened: ['event.action.beta', 'event.action.gamma'], closed: ['event.action.alpha'], depends: [], settingChanges: ['event action'] }])
   })
 
-  test('a measurement reads the tool\'s row once before and once after, however many commands the tool has', () => {
-    settings('proxmox-axi', { hostWrites: { allowWrites: true, operations: toolWriteCatalogues['proxmox-axi']!.slice(0, 2) } })
-    let reads = 0
-    const counted = { prepare: (sql: string) => ({ get: (...args: unknown[]) => { reads++; return db.prepare(sql).get(...args) } }) } as unknown as Database.Database
-    const compare = settingsMeasure(t => adapters.find(a => a.name === t), stored)(counted, 'proxmox-axi')
-    settings('proxmox-axi', { hostWrites: { allowWrites: true, operations: toolWriteCatalogues['proxmox-axi']!.slice(0, 1) } })
-    expect(compare()!.lists.closes).toHaveLength(1); expect(reads).toBe(2)
+  test('a measurement reads the tool\'s row twice before and twice after, for the stored settings and the ones that apply, however many commands the tool has', () => {
+    const [first, second] = toolWriteCatalogues['proxmox-axi']!; settings('proxmox-axi', allowing('proxmox-axi', [first!, second!]))
+    let applied = 0, saved = 0
+    const counted = { prepare: (sql: string) => ({ get: (...args: unknown[]) => { applied++; return db.prepare(sql).get(...args) }, all: (...args: unknown[]) => { applied++; return db.prepare(sql).all(...args) } }) } as unknown as Database.Database
+    const compare = settingsMeasure(t => adapters.find(a => a.name === t), tool => { saved++; return stored(tool) })(counted, 'proxmox-axi')
+    expect([applied, saved]).toEqual([1, 1])
+    settings('proxmox-axi', allowing('proxmox-axi', [first!]))
+    expect(compare()!.lists.closes).toHaveLength(1); expect([applied, saved]).toEqual([2, 2])
   })
 
   test.each<[string, ToolName, unknown, unknown]>([
@@ -355,6 +414,73 @@ describe('named settings', () => {
     responders('falcon-axi'); settings('falcon-axi', writes('host usb', 'search start'))
     const effect = await preview(...writeAccess('falcon-axi', ['search start', 'host usb']))
     expect([effect.peopleAffected, effect.operations]).toEqual([0, []]); expect(words(effect)).toContain(nobodyAffectedText)
+  })
+})
+
+// A change of the tool's limits reaches the instances of the roles that hold the level it needs, so the preview names them and the fingerprint covers them.
+describe('the instances an operation change reaches', () => {
+  const rev = () => revision('tools', 'falcon-axi'), url = '/v1/admin/tools/falcon-axi', kept = { writes: { allowWrites: true, operations: ['host usb'] } }, added = { writes: { allowWrites: true, operations: ['host usb', 'search start'] } }
+  const readRoute = 'devices/queries/devices/v1', writeRoute = 'POST devices/entities/devices-actions/v2'
+  const saves: Record<string, () => readonly [Method, string, Record<string, unknown>]> = {
+    'Safety limits': () => ['PATCH', `${url}/write-access`, { enabled: true, operations: ['host usb', 'search start'], expectedRevision: rev() }],
+    'Raw API read routes': () => ['PUT', `${url}/raw-api/routes`, { get: [readRoute, 'alerts/queries/alerts/v2'], write: [writeRoute], expectedRevision: rev() }],
+    'Raw API write routes': () => ['PUT', `${url}/raw-api/routes`, { get: [readRoute], write: [writeRoute, 'DELETE alerts/entities/alerts/v1'], expectedRevision: rev() }],
+    'Restrict commands': () => ['PATCH', `${url}/restrict-commands`, { restrict: false, expectedRevision: rev() }],
+    'Advanced settings': () => ['PATCH', url, { nativeSettings: added, expectedRevision: rev() }],
+    'the tool-level credential': () => ['PUT', `${url}/credential`, { value: { ...falconValue, ...added }, expectedRevision: 1, expectedToolRevision: rev() }],
+  }
+  // The tool-level credential is saved only while the tool has one instance.
+  const oneInstance = 'the tool-level credential', levelOf = (kind: string) => kind === 'Raw API read routes' ? 'read' : 'write'
+  let lab: string, production: string
+  const reach = (levels: Record<string, 'read' | 'write'>, laterLevel: 'none' | 'write' = 'none') => replaceRoleAccess(db, 'responders', { tools: { 'falcon-axi': { laterLevel, rawApi: true, instances: levels } }, sshHosts: {} }, null, 0)
+  const holderOf = (kind: string, effect: AccessEffect) => effect.operations[0]!.holders.find(h => h.level === levelOf(kind))!
+  const flag = (id: string, column: string, value: number) => db.prepare(`UPDATE credentials SET ${column} = ? WHERE id = ?`).run(value, id)
+  beforeEach(() => {
+    db.prepare("UPDATE tools SET native_settings = ?, raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = 'falcon-axi'").run(JSON.stringify(kept), JSON.stringify({ get: [readRoute], write: [writeRoute] }))
+    lab = instance('falcon-axi', 'default'); db.exec("INSERT INTO roles (id, name) VALUES ('responders', 'Responders')"); person('ana', 'responders')
+  })
+
+  const between: [string, (id: string, first: Record<string, 'write'>) => void, (id: string, first: Record<string, 'write'>) => void][] = [
+    ['the role reaches another instance', (_id, first) => reach(first), (id, first) => reach({ ...first, [id]: 'write' })],
+    ['an instance the role reaches is enabled', (id, first) => { reach({ ...first, [id]: 'write' }); flag(id, 'enabled', 0) }, id => flag(id, 'enabled', 1)],
+    ['an instance the role reaches is unlocked', (id, first) => { reach({ ...first, [id]: 'write' }); flag(id, 'read_only', 1) }, id => flag(id, 'read_only', 0)],
+  ]
+  // A lock closes writes alone, so a read route reaches a locked instance already and unlocking it changes nothing for the route.
+  test.each(Object.keys(saves).flatMap(kind => between.filter(([event]) => !(kind === 'Raw API read routes' && event.endsWith('unlocked'))).map(b => [kind, ...b] as const)))('a save of %s is refused once %s after the preview', async (kind, _event, before, change) => {
+    const single = kind === oneInstance, id = single ? lab : production = instance('falcon-axi', 'production'), first: Record<string, 'write'> = single ? {} : { [lab]: 'write' }, names = single ? [] : ['default']
+    before(id, first); const [method, target, body] = saves[kind]!(), previewed = await preview(method, target, body), save = async (accessFingerprint: string) => outcome(await send(method, target, { ...body, accessFingerprint }))
+    expect(holderOf(kind, previewed).targets).toEqual(names.length ? [{ role: 'Responders', names }] : [])
+    change(id, first); expect(saves[kind]!()[2]).toEqual(body); expect(await save(previewed.fingerprint)).toBe('ACCESS_PREVIEW_STALE')
+    const next = await preview(method, target, body)
+    expect(holderOf(kind, next)).toEqual({ level: levelOf(kind), roles: ['Responders'], targets: [{ role: 'Responders', names: [...names, single ? 'default' : 'production'] }], count: 1, people: [named('ana')] })
+    if (!single) expect(holderOf(kind, previewed)).toMatchObject({ roles: ['Responders'], count: 1, people: [named('ana')] })
+    expect(await save(next.fingerprint)).toBe(200)
+  })
+
+  test('unlocking an instance leaves the preview of a read route as it was', async () => {
+    production = instance('falcon-axi', 'production'); reach({ [lab]: 'write', [production]: 'write' }); flag(production, 'read_only', 1)
+    const [method, target, body] = saves['Raw API read routes']!(), { fingerprint } = await preview(method, target, body)
+    flag(production, 'read_only', 0)
+    expect(outcome(await send(method, target, { ...body, accessFingerprint: fingerprint }))).toBe(200)
+  })
+
+  test.each(Object.keys(saves))('a role with only a level for instances added later holds nothing for a save of %s', async kind => {
+    reach({}, 'write'); const effect = await preview(...saves[kind]!())
+    expect(holderOf(kind, effect)).toEqual({ level: levelOf(kind), roles: [], targets: [], count: 0, people: [] }); expect(effect.peopleAffected).toBe(0)
+  })
+
+  test('the page names the instances under each role, and folds a long list', async () => {
+    production = instance('falcon-axi', 'production'); reach({ [lab]: 'write', [production]: 'write' })
+    const html = async () => confirmationEffectHtml(await preview(...saves['Safety limits']!()), {})
+    expect(words(await preview(...saves['Safety limits']!()))).toContain('On 2 instances Responders: default, production'); expect(await html()).toContain('<details open><summary>On 2 instances</summary>')
+    const more = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [instance('falcon-axi', `site-${i}`), 'write' as const])); reach({ [lab]: 'write', [production]: 'write', ...more })
+    expect(await html()).toContain('<details><summary>On 11 instances</summary>'); expect(await html()).toContain('site-8')
+  })
+
+  test('an edit whose effect could not be worked out still names who could be reached, and where', () => {
+    production = instance('falcon-axi', 'production'); reach({ [lab]: 'read', [production]: 'write' })
+    const effect = previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => undefined) }, {}, () => { db.exec("UPDATE tools SET raw_api_routes = '{\"get\":[],\"write\":[]}' WHERE name = 'falcon-axi'") })
+    expect(effect.operations).toMatchObject([{ unavailable: expect.any(String), holders: [{ level: 'read', targets: [{ role: 'Responders', names: ['default', 'production'] }], count: 1 }, { level: 'write', targets: [{ role: 'Responders', names: ['production'] }], count: 1 }] }])
   })
 })
 

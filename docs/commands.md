@@ -511,7 +511,7 @@ Set a role's access in the role editor and a person's role on their page.
 A command that changes access saves only with the fingerprint of its preview, as the [access change contract](admin-guide.md#access-change-previews) requires.
 These are `users create`, `update` and `archive`, `roles delete`, `tools enable`, `disable`, `settings`, `write-access`, `raw-api` and `raw-api-routes`, `instances create`, `update`, `credential`, `delete`, `awx-origin` and `gh-connect`, `sso rules create`, `update` and `delete`, `sso invitations create` and `resend`, `ssh hosts save` and `delete`, `ssh credentials delete`, and `ssh bindings save`.
 Run the command with `--dry-run` first.
-It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people, targets and account changes in `groups`, the commands or Raw API routes it opens and closes and who can use them in `operations`, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
+It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people, targets and account changes in `groups`, the commands or Raw API routes it opens and closes, who can use them and on which instances or SSH hosts in `operations`, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
 A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
 The dry runs of `instances create` and `credential` and `users create` also print `changes`, the non-secret fields they would save, checked against the tool's schema, and a marker for each secret from the flags alone.
 A secret a flag names, or a required one `--prompt-secrets` would ask for, is `[provided]`, a kept one `[unchanged]` and a missing required one `[required]`.
@@ -519,7 +519,7 @@ A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
 A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
-If who the change affects has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
+If who the change affects, or where, has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` and commands run with `--browser-secret-intake` need no fingerprint, because the browser page shows the preview before it saves.
 A dry run with `--browser-secret-intake` starts no intake, and its `next` command repeats it without `--dry-run` and without a fingerprint.
 `instances create` and `credential`, `sso providers credential`, `ssh credentials save`, and `users create` and `reset-password` accept `--browser-secret-intake`, which collects their secrets on the server's [one-time browser page](admin-guide.md#browser-secret-intake).

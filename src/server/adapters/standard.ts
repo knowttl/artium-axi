@@ -23,7 +23,7 @@ import gtInv from '../../../tools/inventories/gitea-axi.json' with { type: 'json
 import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
-import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferTool, transferWarning } from '../../shared/api.js'
+import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferCommand, transferOperations, transferTool, transferWarning } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, normalizeGiteaFileArguments } from '../../shared/file-input.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
@@ -105,11 +105,12 @@ export const hybridWritePolicy = writePolicy({ supportedOperations: hyInv.native
   blocked: 'Unselected writes, ordinary tool-run downloads, browser artifact saving, local configuration and origin overrides are blocked. API writes need no grant here; the native environment-profile bar still applies. Downloads require the dedicated artifact mount and current user permission; administrator selection cannot grant upstream entitlement.' })
 const hyIndex = indexInventory(hyInv.commands, hybridManifest.unsafeOverrides, hybridManifest.inputFileFlags)
 const hyOps: Record<string, string> = { 'hunting matches': 'huntingMatches', 'hunting yara create': 'yaraCreate', 'hunting yara update': 'yaraUpdate', 'hunting yara delete': 'yaraDelete', 'quick-scan submit': 'convertQuickScan', 'submit dropped-file': 'submitDroppedFile', 'submit file': 'submitFile', 'submit url': 'submitUrl' }
+const hyTransfers = transferOperations.filter(o => transferTool(o) === 'hybrid-axi'), hyDownloads = new Set(hyTransfers.map(transferCommand))
 export function createHybridAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
   return createInventoryAdapter({
     name: 'hybrid-axi', sendsCallerData: ['quick-scan file', 'quick-scan url'], argumentDependentCommands: [], index: hyIndex, credentialProfile: hybridProfile, openPassthroughs: [...apiOpen4], rawApi: { commands: ['api get', ...apiOpen4], writes: true },
-    parse: (a, i) => parseStandardArgs(a, i, { tool: 'hybrid-axi', index: hyIndex, booleanFlags: new Set(hybridBooleanFlags), openPassthroughs: apiOpen4Set, blockedCommands: hybridManifest.blockedCommands, downloadCommands: new Set(['hash file', 'report file']), allowStdinFileFlags: new Set(['body-file']), rejectDashValue: false, blockTerminator: false, keepInlineWhen: (_n, t, isF) => !isF && ['submit', 'quick-scan', 'hunting'].includes(t[0]), onBlockedDownload() { throw new ArtiumError('FLAG_BLOCKED', 'Use artium-axi download for authenticated archive saving.', `Run artium-axi download --help for native preview, execute and exact confirmation. ${transferWarning}`) } }),
-    authorizeOperation: (c, s) => hybridWritePolicy.authorize(s, a => a === hyOps[c]),
+    parse: (a, i) => parseStandardArgs(a, i, { tool: 'hybrid-axi', index: hyIndex, booleanFlags: new Set(hybridBooleanFlags), openPassthroughs: apiOpen4Set, blockedCommands: hybridManifest.blockedCommands, downloadCommands: hyDownloads, allowStdinFileFlags: new Set(['body-file']), rejectDashValue: false, blockTerminator: false, keepInlineWhen: (_n, t, isF) => !isF && ['submit', 'quick-scan', 'hunting'].includes(t[0]), onBlockedDownload() { throw new ArtiumError('FLAG_BLOCKED', 'Use artium-axi download for authenticated archive saving.', `Run artium-axi download --help for native preview, execute and exact confirmation. ${transferWarning}`) } }),
+    authorizeOperation: (c, s) => hybridWritePolicy.authorize(s, a => a === hyOps[c] || hyTransfers.some(o => o === a && transferCommand(o) === c)),
     prepareArtifact: (args, reference, scope) => prepareArtifactCall({ tool: 'hybrid-axi', source, writeLog, profile: hybridProfile, policy: hybridWritePolicy, args, reference, scope, readOnly: false, patchData: (d, sc) => ({ ...d, writes: { allowWrites: true, operations: [sc.selection.operation] } }) }),
     async prepare(norm, _a, ref, input) {
       const data = await loadCheckedCredential('hybrid-axi', source, ref, hybridCredentialSchema), profile = hybridProfile.prepare('hybrid-axi', data, writeLog, isReadOnlyCall('hybrid-axi', data, source, ref, apiOpen4Set.has(norm.invocation.command)))

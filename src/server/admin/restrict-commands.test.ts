@@ -88,13 +88,24 @@ describe('every command the tool offers', () => {
     }
   })
 
-  test('a command Artium never runs is not offered, unless a transfer offers it', () => {
+  test('a command Artium never runs is not offered', () => {
     for (const c of ['auth login', 'auth logout', 'setup', 'config path', 'profile list', 'update']) expect(offeredCommands('awx-axi'), c).not.toContain(c)
     for (const c of ['work-item attach', 'work-item attachment get', 'config', 'config list', 'config show', 'config path', 'config init', 'config add', 'update']) expect(offeredCommands('ado-axi'), c).not.toContain(c)
     for (const c of ['config path', 'export attack download', 'export inventory download', 'hook', 'profile list', 'setup hooks']) expect(offeredCommands('tenable-axi'), c).not.toContain(c)
     expect(offeredCommands('awx-axi')).toEqual(expect.arrayContaining(['job launch', 'auth status'])); expect(offeredCommands('ado-axi')).toContain('work-item get')
-    expect(preview('beyondtrust-axi', {}).lists.opens.map(e => e.command)).toContain('policy download')
-    expect(offeredCommands('checkpoint-axi')).toContain('attachment download'); expect(offeredCommands('hybrid-axi')).toEqual(expect.arrayContaining(['hash file', 'report file']))
+  })
+
+  // The transfers a person can start with `artium-axi download`, and the blocked commands beside them that nothing runs.
+  test.each<[ToolName, string[], string[]]>([
+    ['beyondtrust-axi', ['api-definition download', 'computer log download', 'policy download', 'policy revision download'], ['config path', 'profile list', 'setup hooks']],
+    ['checkpoint-axi', ['attachment download', 'attachment download-all', 'email download'], ['config path', 'exception clear', 'profile list', 'setup hooks']],
+    ['hybrid-axi', ['hash file', 'report file'], ['config path', 'profile list', 'setup', 'setup hooks']],
+  ])('%s offers the blocked commands a transfer runs and no other blocked one, and the switch can open them', (tool, transferred, never) => {
+    const blocked = Object.values(toolManifests[tool]).flatMap(rows => Array.isArray(rows) ? rows as { command?: string; effect?: string }[] : []).filter(r => r.effect === 'blocked').map(r => r.command!)
+    expect(blocked.filter(c => offeredCommands(tool).includes(c)).sort()).toEqual(transferred)
+    for (const c of never) expect(offeredCommands(tool), c).not.toContain(c)
+    // Check Point's own check reads the request, so its downloads depend on it.
+    expect(transferred.map(c => listOf(preview(tool, {}), c))).toEqual(transferred.map(() => [tool === 'checkpoint-axi' ? 'depends' : 'opens']))
   })
 
   test('a tool that is not installed has no preview, and says so rather than that nothing changes', () => {

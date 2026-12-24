@@ -1,5 +1,5 @@
 import { ArtiumError } from '../../shared/errors.js'
-import { toolAllowsWrites, toolWriteAllowList, checkpointEventActionOperation, transferSelectionSchema, transferTool } from '../../shared/api.js'
+import { toolAllowsWrites, toolWriteAllowList, checkpointEventActionOperation, transferCommand, transferOperations, transferTool } from '../../shared/api.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
 import { mgManifest } from '../adapters/mg.js'
@@ -31,9 +31,8 @@ type ManifestRow = { command: string; operation?: string; effect?: string }
 const manifestRows = (tool: ToolName) => sections.flatMap(s => ((toolManifests[tool] as Partial<Record<typeof sections[number], readonly ManifestRow[]>>)[s] ?? []).map(r => ({ ...r, stream: s === 'streamCommands' })))
 // A Shodan stream with an operation code is started through a stream session, so it is offered as its operations below, not as a command.
 const shodanOperationCode = /^OP-\d{3}$/
-// An ordinary run refuses a blocked command. On a tool with authenticated transfers some of them run that way instead, so there they all stay listed.
-const transferTools = new Set<ToolName>(transferSelectionSchema.options.map(o => transferTool(o.shape.operation.value)))
-const neverRuns = (tool: ToolName, r: ManifestRow) => r.effect === 'blocked' && !transferTools.has(tool)
+// An ordinary run refuses a blocked command, so it is offered only where an authenticated transfer runs it instead.
+const neverRuns = (tool: ToolName, r: ManifestRow) => r.effect === 'blocked' && !transferOperations.some(o => transferTool(o) === tool && transferCommand(o) === r.command)
 /** Every command the tool offers through Artium, by name, and for Shodan every operation its sessions, scans, writes and exports offer. */
 export function offeredCommands(tool: ToolName): string[] {
   const rows = manifestRows(tool).filter(r => !neverRuns(tool, r) && !(tool === 'shodan-axi' && r.stream && shodanOperationCode.test(r.operation ?? '')))

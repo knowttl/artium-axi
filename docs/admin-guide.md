@@ -212,7 +212,7 @@ Register the artium `/login` URL as an allowed post-logout return URI in the pro
 Confirmation dialogs are titled with the action and explain its consequence before the change; removing an SSO role rule also requires typing its claim value.
 A change that can alter access, such as adding or disabling a person, turning an instance or tool on or off, or saving Safety limits, first asks the server for its preview.
 The confirmation then lists the people affected and what each of them gains or loses, or says that nobody's access changes, and Confirm stays unavailable until the preview has loaded.
-An edit of a tool's Safety limits or Raw API routes also names the commands, operations or routes it opens and closes, with the people who can use them.
+An edit of a tool's Safety limits or Raw API routes also names the commands, operations or routes it opens and closes, with the people who can use them and the instances or SSH hosts each role reaches.
 A change to a person's account also says when they gain or lose administrator access, sign-in or break-glass sign-in, whether or not they have a role.
 If the people or access it affects change before you confirm, nothing is saved and the same dialog shows the new effect to confirm again.
 For scripted administration, see [Access change previews](#access-change-previews).
@@ -524,8 +524,12 @@ Previewing measures the effects without saving the change.
 `groups` lists the people whose levels, role or account change, and `account` holds the administrator, sign-in and break-glass state before and after, or null when none of them changes.
 Creating a person with no role who is not an administrator affects nobody.
 `operations` lists the commands, operations or Raw API routes a tool's change opens and closes while every level stays the same, with the roles and people who hold the level they need.
+Under each level, `targets` names the instances or SSH hosts each role reaches at that level now.
+A role's level for instances added later reaches nothing yet, so it is left out.
+An operation that also needs a second switch or list, such as a Microsoft Graph pack or the second write list of Proxmox and Technitium, is listed only once a run would allow it.
 Raw API routes count only the people whose role allows raw API calls.
 `peopleAffected` counts the people in both, and the fingerprint covers who they are, so it goes stale when one person replaces another.
+It also covers where the operations reach, so it goes stale when a role gains an instance, or when an instance it reaches is turned on or unlocked.
 Review those effects and include the returned `fingerprint` as `accessFingerprint` in the original mutation body.
 The listed routes require this fingerprint, except for routes allowing a save that changes none of the inputs to effective access.
 If the mutation returns `ACCESS_PREVIEW_STALE`, review the new `accessEffect` before resubmitting with its fingerprint.
