@@ -22,7 +22,6 @@ export interface SecretInputOptions {
   secretFds?: readonly string[]
   promptSecrets?: boolean
   rawSecret?: boolean
-  dryRun?: boolean
   ownerUid?: number
   stdinTimeoutMs?: number
   stdin?: NodeJS.ReadableStream & { isTTY?: boolean, setRawMode?: (mode: boolean) => void, pause?: () => void, resume?: () => void }
@@ -100,6 +99,9 @@ export function isSecretKeyName(key: string, extraSecretKeys?: readonly string[]
   return secretKeyPattern.test(key)
 }
 
+/** The name of a refused secret field as a message shows it. Only a well-known name is shown, because a secret can be typed as the name. */
+export const shownSecretKey = (key: string): string => staticSecretKeys.has(normalizeKey(key)) ? ` ${JSON.stringify(key)}` : ''
+
 export function rejectArgvSecrets(args: readonly string[], extraSecretKeys?: readonly string[]): void {
   for (let index = 0; index < args.length; index++) {
     const token = args[index]
@@ -114,7 +116,7 @@ export function rejectArgvSecrets(args: readonly string[], extraSecretKeys?: rea
         if (key && isSecretKeyName(key, extraSecretKeys)) {
           throw new ArtiumError(
             'INVALID_INPUT',
-            `Inline secret value for --field ${JSON.stringify(key)} is refused.`,
+            `Inline secret value for --field${shownSecretKey(key)} is refused.`,
             'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
           )
         }
@@ -375,7 +377,28 @@ function splitFieldAssignment(text: string, flag: string): [string, string] {
   return [text.slice(0, sep), text.slice(sep + 1)]
 }
 
+/**
+ * What the secret flags supply, checked without reading any source: the fields they name, and whether a JSON source or prompts can add fields they leave unnamed.
+ * Prompts ask only for required fields.
+ */
+export function secretSources(spec: readonly SecretFieldSpec[], options: SecretInputOptions): { named: Set<string>, json: boolean, prompts: boolean } {
+  const known = new Set(spec.map(item => item.name)), named = new Set<string>()
+  const name = (fieldName: string) => {
+    if (!known.has(fieldName)) throw new ArtiumError('INVALID_INPUT', `Unknown secret field ${JSON.stringify(fieldName)}.`, `Valid secret fields: ${spec.map(item => item.name).join(', ') || 'none'}.`)
+    if (named.has(fieldName)) throw new ArtiumError('INVALID_INPUT', `Duplicate secret input for field ${JSON.stringify(fieldName)}.`, 'Supply each secret field once.')
+    named.add(fieldName)
+  }
+  if (options.secretStdin && options.secretsJsonStdin) {
+    throw new ArtiumError('INVALID_INPUT', '--secret-stdin and --secrets-json-stdin cannot be combined.', 'Choose one stdin secret source.')
+  }
+  for (const entry of options.secretFiles ?? []) name(splitFieldAssignment(entry, '--secret-file')[0])
+  for (const entry of options.secretFds ?? []) name(splitFieldAssignment(entry, '--secret-fd')[0])
+  if (options.secretStdin !== undefined) name(options.secretStdin)
+  return { named, json: options.secretsJsonFile !== undefined || options.secretsJsonStdin === true, prompts: options.promptSecrets === true }
+}
+
 export async function readSecrets(spec: readonly SecretFieldSpec[], options: SecretInputOptions): Promise<ReadSecretsResult> {
+  secretSources(spec, options)
   const byName = new Map(spec.map(item => [item.name, item]))
   const values: Record<string, unknown> = {}
   const rawSecrets: string[] = []
@@ -388,10 +411,6 @@ export async function readSecrets(spec: readonly SecretFieldSpec[], options: Sec
       throw new ArtiumError('INVALID_INPUT', `Duplicate secret input for field ${JSON.stringify(fieldName)}.`, 'Supply each secret field once.')
     }
     values[fieldName] = parseTypedSecret(field, rawValue, rawSecrets)
-  }
-
-  if (options.secretStdin && options.secretsJsonStdin) {
-    throw new ArtiumError('INVALID_INPUT', '--secret-stdin and --secrets-json-stdin cannot be combined.', 'Choose one stdin secret source.')
   }
 
   if (options.secretsJsonFile !== undefined) {
@@ -451,7 +470,7 @@ export async function readSecrets(spec: readonly SecretFieldSpec[], options: Sec
     assign(options.secretStdin, content)
   }
 
-  if (options.promptSecrets && !options.dryRun) {
+  if (options.promptSecrets) {
     for (const field of spec) {
       if (Object.hasOwn(values, field.name)) continue
       if (field.required === false) continue

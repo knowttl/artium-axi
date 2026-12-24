@@ -1,10 +1,12 @@
 import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { toolManifests } from '../../shared/tool-manifests.js'
+import { mgManifest, mgOperation } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
-import { roleModelDecides, toolLimitError } from './policy.js'
+import { toolLimitError } from './policy.js'
 import { toolSettings, type AppliedToolSettings, type ToolSettings } from './tool-settings.js'
 
 /**
@@ -70,19 +72,45 @@ export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], i
   return { change, command, nested, ...(change && refusal !== undefined ? { refusal } : {}), ...(change && toolLimitsDecidedLive[adapter.name] ? { dependsOn: toolLimitsDecidedLive[adapter.name] } : {}) }
 }
 
-/**
- * The error to throw for a refusal from `toolLimits`. Every `FLAG_BLOCKED` there comes from the Safety limits step,
- * so when the role model decides it is reported with the tool-limit text. In the old model it is thrown unchanged.
- */
-export const toolLimitRefusal = (db: Database.Database, refusal: unknown): unknown =>
-  refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && roleModelDecides(db) ? toolLimitError() : refusal
+/** The error to throw for a refusal from `toolLimits`. Every `FLAG_BLOCKED` there comes from the Safety limits step, so it is reported with the tool-limit text. */
+export const toolLimitRefusal = (refusal: unknown): unknown =>
+  refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' ? toolLimitError() : refusal
 
 /** The tool-wide write switch, for callers that classify the call themselves. */
 export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, settings: ToolSettings): void {
-  if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
+  if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(new ArtiumError('FLAG_BLOCKED'))
 }
 
 /** The adapter's own Safety limits step for an already classified operation, for callers that classify the call themselves. */
 export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: ToolSettings, args?: readonly string[], input?: RunnerInput): void {
-  try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(db, e) }
+  try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(e) }
+}
+
+/** Whether the adapter's own Safety limits step lets the command run with the settings, asked without a request. */
+export const operationLimitAllows = (adapter: Adapter<unknown>, command: string, settings: ToolSettings): boolean => refusalOf(() => adapter.authorizeOperation?.(command, settings)) === undefined
+
+type OperationList = { allowWrites?: boolean; allowDeletes?: boolean; operations?: readonly string[] } | undefined
+/**
+ * The BeyondTrust operations that need Allow deletes, each with the operation its command always needs.
+ * Its tool asks for a second confirmation, `--confirm-delete`, on exactly the commands it counts as deletes, whatever their names say. `--force` needs an operation of its own too.
+ */
+const beyondtrustDeletes = new Map(toolManifests['beyondtrust-axi'].commands.filter(c => 'confirm-delete' in c.flags).flatMap(c => {
+  const operation = c.command.replaceAll(' ', '.'); return [operation, ...('force' in c.flags ? [`${operation}.force`] : [])].map(o => [o, operation] as const)
+}))
+/** Whether the BeyondTrust command needs Allow deletes. */
+export const beyondtrustDeleteCommand = (command: string): boolean => beyondtrustDeletes.has(command.replaceAll(' ', '.'))
+
+/** The second gate a run asks of an operation on the allow-list: the own list of Proxmox and of Technitium, the Microsoft Graph pack and BeyondTrust's delete switch. */
+const secondGates: Partial<Record<ToolName, (operation: string, settings: ToolSettings) => boolean>> = {
+  'proxmox-axi': (o, s) => !!(s.writes as OperationList)?.operations?.includes(o),
+  'technitium-axi': (o, s) => { const own = s.writes as OperationList; return own?.allowWrites === true && !!own.operations?.includes(o) },
+  'mg-axi': (o, s) => { const pack = Object.entries(mgManifest.commandPacks).find(([command]) => mgOperation(command) === o)?.[1]; return !pack || Array.isArray(s.enabledPacks) && s.enabledPacks.includes(pack) },
+  'beyondtrust-axi': (o, s) => { const needs = beyondtrustDeletes.get(o), writes = s.writes as OperationList; return !needs || writes?.allowDeletes === true && !!writes.operations?.includes(needs) },
+}
+/** Whether the settings a run of the operation gets let it through the tool's second gate, if it has one. */
+export const secondGateAllows = (tool: ToolName, operation: string, settings: ToolSettings): boolean => secondGates[tool]?.(operation, settings) ?? true
+/** The settings with the tool's allow-list cut to the operations that a run lets through both gates. */
+export function settingsPastSecondGate(tool: ToolName, settings: ToolSettings): ToolSettings {
+  const gate = secondGates[tool], key = tool === 'proxmox-axi' || tool === 'technitium-axi' ? 'hostWrites' : 'writes', list = settings[key] as OperationList
+  return gate && list?.operations ? { ...settings, [key]: { ...list, operations: list.operations.filter(o => gate(o, settings)) } } : settings
 }

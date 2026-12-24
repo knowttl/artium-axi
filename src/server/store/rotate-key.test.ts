@@ -50,11 +50,13 @@ test('rotation preserves dedicated SSH identities and encrypted key custody', ()
   plaintext.fill(0)
   db.prepare(`INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at)
     VALUES (@id, @tool, @schema_version, @key_id, @nonce, @ciphertext, @authentication_tag, 1)`).run(encrypted)
-  db.exec(`INSERT INTO users (id, username, display_name, password_hash) VALUES ('reader', 'reader', 'Reader', 'unusable');
+  db.exec(`INSERT INTO roles (id, name) VALUES ('reader-role', 'Reader');
+    INSERT INTO users (id, username, display_name, password_hash, role_id) VALUES ('reader', 'reader', 'Reader', 'unusable', 'reader-role');
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled)
       VALUES ('host', '127.0.0.1', 22, '["ssh-ed25519 YWJj"]', '["127.0.0.1"]', 1);
     INSERT INTO ssh_bindings (host_id, username, credential_id) VALUES ('host', 'ordinary', 'ordinary-key');
-    INSERT INTO ssh_grants (host_id, user_id, shell) VALUES ('host', 'reader', 1)`)
+    INSERT INTO role_ssh_hosts (role_id, host_id) VALUES ('reader-role', 'host');
+    UPDATE tools SET enabled = 1 WHERE name = 'ssh-axi'`)
   db.close()
   rotateKey(file, oldProvider, newProvider)
   const reopened = openStore(file, newProvider)

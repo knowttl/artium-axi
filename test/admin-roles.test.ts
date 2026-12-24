@@ -19,6 +19,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ArtiumError, errors } from '../src/shared/errors.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -125,7 +126,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-test('admin roles covers create, list, show, members, rename, tools, instances, dry-run, no-op, and Tier-3 delete', async () => {
+test('admin roles covers create, list, show, members, rename, dry-run, no-op, and Tier-3 delete, and refuses the removed tools and instances commands', async () => {
   const beforeCount = (db.prepare('SELECT COUNT(*) AS n FROM roles').get() as { n: number }).n
   const dryCreate = await runAdmin(['roles', 'create', 'soc-analyst', '--dry-run'])
   expect(dryCreate.stdout).toContain('status: dry-run')
@@ -143,26 +144,18 @@ test('admin roles covers create, list, show, members, rename, tools, instances, 
   const members = await runAdmin(['roles', 'members', 'soc-analyst'])
   expect(members.stdout).toContain('0 matching members found')
 
-  const addTools = await runAdmin(['roles', 'tools', 'soc-analyst', '--add', 'falcon-axi', '--json'])
-  expect(JSON.parse(addTools.stdout).role.tools).toEqual(['falcon-axi'])
-  const repeatTools = await runAdmin(['roles', 'tools', 'soc-analyst', '--add', 'falcon-axi'])
-  expect(repeatTools.stdout).toContain('status: no-op')
-
-  const setInst = await runAdmin(['roles', 'instances', 'soc-analyst', 'falcon-axi', '--set', 'default', '--json'])
-  expect(JSON.parse(setInst.stdout).role.instanceGrants).toEqual([{ tool: 'falcon-axi', instances: ['default'] }])
-  const repeatInst = await runAdmin(['roles', 'instances', 'soc-analyst', 'falcon-axi', '--add', 'default'])
-  expect(repeatInst.stdout).toContain('status: no-op')
-  const allInst = await runAdmin(['roles', 'instances', 'soc-analyst', 'falcon-axi', '--all', '--json'])
-  expect(JSON.parse(allInst.stdout).role.instanceGrants).toEqual([])
+  for (const removed of [['roles', 'tools', 'soc-analyst', '--add', 'falcon-axi'], ['roles', 'instances', 'soc-analyst', 'falcon-axi', '--all']]) {
+    await expect(runAdmin(removed)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  }
 
   const renamed = await runAdmin(['roles', 'rename', 'soc-analyst', '--name', 'soc-tier2'])
   expect(renamed.stdout).toContain('status: updated')
   const renameNoOp = await runAdmin(['roles', 'rename', 'soc-tier2', '--name', 'soc-tier2'])
   expect(renameNoOp.stdout).toContain('status: no-op')
 
-  await expect(runAdmin(['roles', 'delete', 'soc-tier2'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  await expect(runAdmin(['roles', 'delete', 'soc-tier2', '--confirm', 'wrong'])).rejects.toMatchObject({ code: 'CONFIRMATION_REQUIRED' })
-  const deleted = await runAdmin(['roles', 'delete', 'soc-tier2', '--confirm', 'soc-tier2'])
+  await expect(previewThenSave(runAdmin, ['roles', 'delete', 'soc-tier2'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  await expect(previewThenSave(runAdmin, ['roles', 'delete', 'soc-tier2', '--confirm', 'wrong'])).rejects.toMatchObject({ code: 'CONFIRMATION_REQUIRED' })
+  const deleted = await previewThenSave(runAdmin, ['roles', 'delete', 'soc-tier2', '--confirm', 'soc-tier2'])
   expect(deleted.stdout).toContain('status: deleted')
 })
 
