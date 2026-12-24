@@ -1,9 +1,10 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { azCredentialSchema, createAzAdapter } from '../../src/server/adapters/az.js'
 import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
+import { Audit } from '../../src/server/audit/audit.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
@@ -81,7 +82,8 @@ const closedWrites = [arm('POST', `${site}/config/publishingcredentials/list`), 
 const oddWrites = [arm('PUT', `${group}//providers/Microsoft.Web/sites/app`), arm('PATCH', `${group}/providers/Microsoft.Web%2Fsites/app`), arm('PUT', `/subscriptions/${sub}/tagNames/env/tagValues/runbooks%2Fvm`), arm('PUT', `${group}%`), arm('PUT', `${group}/https%253A%252F%252Fhost`), arm('PUT', `${group}/a%0Ab`),
   arm('DELETE', `${group}/x/../providers/Microsoft.Web/sites/app`), arm('PUT', `${group}/%2e%2e/rg`), arm('PUT', `/subscriptions/${sub}\\resourceGroups\\rg`), arm('PUT', `/subscriptions/${sub}/resourceGroups/r\tg`), arm('PUT', `https://management.az\ture.com${group}`),
   arm('POST', `${site}/listkeys()`), arm('POST', `${site}/list,`), arm('POST', '//providers/Microsoft.ResourceGraph/resources'),
-  arm('PUT', `/${group}`), arm('PATCH', `${group}/.`), arm('DELETE', `${group}/..`), arm('PUT', `${group}\t`), arm('POST', `${site}/listkeys(1)`), arm('POST', `${site}/listkeys;x`), arm('PUT', 'https://management.azure.com\\@foreign.example.test/x')]
+  arm('PUT', `/${group}`), arm('PATCH', `${group}/.`), arm('DELETE', `${group}/..`), arm('PUT', `${group}\t`), arm('POST', `${site}/listkeys(1)`), arm('POST', `${site}/listkeys;x`), arm('PUT', 'https://management.azure.com\\@foreign.example.test/x'),
+  arm('POST', `${site}/microsoft.web.listKeys`), arm('PUT', `${site}/functions;x/f/keys/k`), arm('PUT', `${site}/host/default./functionkeys/k`), arm('PUT', `${site}/config/x\ny`)]
 const plainWrites = [arm('PUT', `${group}\r\n`), arm('PUT', site), arm('PATCH', site), arm('DELETE', site), arm('PUT', `/subscriptions/${sub}/resourceGroups/rg`)]
 const queryPosts = [api('POST', '/providers/Microsoft.ResourceGraph/resources', '--api-version', '1', '--body', '{"query":"Resources"}'), api('POST', '/v1.0/directoryObjects/getByIds', '--resource', 'graph', '--body', '{"ids":[]}'),
   api('POST', `/v1/workspaces/${workspace}/query`, '--resource', 'logs', '--body', '{"query":"Heartbeat"}'), arm('POST', `${incidentId}/alerts`)]
@@ -92,6 +94,7 @@ const repeated = ['token', 'secret'].flatMap(value => ['plain', 'base64'].flatMa
   return [arm('GET', target), step('resource', 'show', '--ids', `${target}/providers/Microsoft.Web/sites/app`, '--api-version', '1'), arm('PUT', target), step(...tag(target), '--execute')] })))
 const absent = (args: string[]) => args.map(a => a === 'alert1' ? 'absent' : a.replaceAll('/resourceGroups/rg', '/resourceGroups/absent'))
 const absentWrites = [tag(), alert, incidentUpdate, comment, rule].flatMap(args => executed(absent(args), ...args === rule ? ['--confirm', 'deny1'] : []))
+const unreadable = (args: string[], status: number) => args.map(a => a === 'alert1' ? `failure-read-${status}-0` : a.replaceAll('/resourceGroups/rg', `/resourceGroups/failure-read-${status}-0`))
 const sentSecrets = JSON.stringify({ location: 'westus', password: 'SENT-password', properties: { adminPassword: 'SENT-admin', administratorLogin: 'SENT-login', keyVersion: 3, note: 'SENT-note', apiKey: 'SENT-key' }, tags: { secretOwner: 'SENT-owner', env: 'dev' } })
 const roots = ['/', '', 'https://management.azure.com', 'https://management.azure.com/', '/?a=1']
 const failures = [500, 502, 503, 504, 429, 409, 412].map(status => arm('PUT', `/subscriptions/${sub}/resourceGroups/failure-write-${status}-0`))
@@ -151,12 +154,18 @@ const cases: ParityCase[] = [
   { name: 'agent-visible help', access: { settings: {} }, steps: [['--help'], ...['sub list', 'rg query', 'graph query', 'api', 'tag update', 'security alert update', 'sentinel incident update', 'sentinel incident comment create', 'network nsg rule create', 'logs query', 'doctor', 'auth status', 'op status', 'exposure', 'keyvault secret list'].map(c => [...c.split(' '), '--help'])].map(args => ({ args })) },
 ]
 
+/** Runs alone and also compares the action in the audit record that ends each call. */
+const unreadTargets: ParityCase = { name: 'named writes on a target Azure refuses to read', access: { settings: writes }, steps: [tag(), alert, incidentUpdate, comment, rule].flatMap(args => executed(unreadable(args, 403), ...args === rule ? ['--confirm', 'deny1'] : [])) }
+
 /** A step 0.2 refuses before it sends anything. `sent` lists the methods 0.1 may have used, and none means 0.1 refused the step too. */
 const refused = (o: Observation, code: string, reason: RegExp, sent: string[]): Observation => {
   expect(o).toMatchObject({ outcome: 'ran', exitCode: sent.length ? 0 : 2 })
   expect(o.requests.length > 0 && o.requests.every(q => sent.includes(q.method))).toBe(sent.length > 0)
   return { ...o, exitCode: 2, requests: [], stdout: expect.toSatisfy((text: string) => reason.test(text) && text.includes(`\ncode: ${code}\n`)) as string } as Observation
 }
+
+const notSent = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: expect.toSatisfy((text: string) =>
+  text.startsWith(o.stdout.slice(0, o.stdout.indexOf('help['))) && text.includes('\nresult: write not sent\nstatus: 0\n')) as string }
 
 const overview: [string, string][] = [
   ['  # Defender for Cloud posture\n', '  # Defender for Cloud posture\nartium-axi az-axi defender alerts get <alert-resource-id>  # one Defender alert by resource ID\n'],
@@ -173,7 +182,7 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'named writes with odd names': recorded => recorded.map((o, i) => i === 2 || i === 3 ? o : refused(o, 'VALIDATION_ERROR', /refusing request path '/, ['GET', 'PATCH', 'POST'])),
   // The same for raw writes. Artium itself refuses the first six with both versions, and the plain spellings after the odd ones still work.
   'raw writes with odd paths': recorded => recorded.map((o, i) => i < 6 || i >= oddWrites.length ? o
-    : /list(?:keys)?[(;,]/.test((oddWrites[i]!.args as string[])[2]!) ? refused(o, 'READ_ONLY', /^error: "blocked: POST list/, ['POST']) : refused(o, 'VALIDATION_ERROR', /^error: "?refusing (?:request path|a URL)/, ['PUT', 'POST', 'PATCH', 'DELETE'])),
+    : /list(?:keys)?[(;,]|\.listKeys|\/(?:function)?keys\//.test((oddWrites[i]!.args as string[])[2]!) ? refused(o, 'READ_ONLY', /^error: "blocked: (?:POST|PUT) /, ['POST', 'PUT']) : refused(o, 'VALIDATION_ERROR', /^error: "?refusing (?:request path|a URL)/, ['PUT', 'POST', 'PATCH', 'DELETE'])),
   // 0.2 reads a Graph or Log Analytics body too and refuses the names of fields that set a credential in Microsoft Graph. No normal query has one, and other names still pass.
   'query posts with a credential field': recorded => recorded.map((o, i) => i < 2 ? refused(o, 'READ_ONLY', /^error: "blocked: POST (?:getbyids|query) creates or returns credentials"/, ['POST']) : o),
   // No version sends these, because fetch refuses such a URL. 0.1 called that a network error, and for a write an unknown outcome.
@@ -185,9 +194,12 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     expect(o.code).toBe(i % 4 < 2 ? 'SECRET_IN_OUTPUT' : 'UNKNOWN_OUTCOME')
     const plain = recorded[i - 8] as Extract<Observation, { outcome: 'ran' }>
     return { ...plain, requests: o.requests, stdout: plain.stdout.replace('***redacted*** after', '***redacted***g== after').replaceAll('repeats-token-plain', 'repeats-token-base64') } }),
-  // A named write that stops at the missing target now says that it sent nothing.
-  'targets that do not exist': recorded => recorded.map((o, i) => i !== 3 && i !== 5 || o.outcome !== 'ran' ? o : { ...o, stdout: expect.toSatisfy((text: string) =>
-    text.startsWith(o.stdout.slice(0, o.stdout.indexOf('help['))) && text.includes('\nresult: write not sent\nstatus: 0\n')) as string }),
+  // An alert update, an incident update or a comment that stops at the first read of its target now says that it sent nothing.
+  'targets that do not exist': recorded => recorded.map((o, i) => i === 3 || i === 5 ? notSent(o) : o),
+  // The same for any other failed read. The write log now has an entry for such a call, so its audit record says `write`, although only the read was sent.
+  [unreadTargets.name]: recorded => recorded.map((o, i) => { if (i !== 3 && i !== 5 && i !== 7) return o
+    expect(o).toMatchObject({ action: 'unknown', exitCode: 2, requests: [{ method: 'GET' }] })
+    return { ...notSent(o), action: 'write' } }),
   // The vendor returned the credential's own token. Artium held the whole answer back, now the tool hides the token and the rest shows.
   'raw reads': recorded => recorded.map((o, i) => { if (i !== 8) return o
     expect(o).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })
@@ -235,11 +247,20 @@ async function observe(all: ParityCase[]): Promise<Record<string, Observation[]>
   return Object.fromEntries(all.map(c => [c.name, observed[c.name]!.map(steady)]))
 }
 
+async function observeWithAction(c: ParityCase): Promise<Observation[]> {
+  const change = vi.spyOn(Audit.prototype, 'change')
+  try {
+    const observed = (await observe([c]))[c.name]!, ends = change.mock.calls.flatMap(([event]) => event).filter(e => e.event === 'run-terminal')
+    expect(ends).toHaveLength(observed.length)
+    return observed.map((o, i) => ({ ...o, action: ends[i]!.action }))
+  } finally { change.mockRestore() }
+}
+
 test('re-pinned az-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const observed = await observe(cases), earlier = earlierRecording('az-axi')
+  const observed = { ...await observe(cases), [unreadTargets.name]: await observeWithAction(unreadTargets) }, earlier = earlierRecording('az-axi')
   if (record('az-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
-  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(o => inOtherWords(withDefaults(o), [earlier.recording.version, earlier.version])))])))
+  expect(observed).toEqual(Object.fromEntries([...cases, unreadTargets].map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(o => inOtherWords(withDefaults(o), [earlier.recording.version, earlier.version])))])))
 }, 600_000)
 
 test('re-pinned az-axi prints no returned value the earlier version hid', async () => {
