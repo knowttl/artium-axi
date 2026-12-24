@@ -119,7 +119,7 @@ export function createProxmoxAdapter(source: SecretSource, writeLog?: string): P
   }
   const base = createInventoryAdapter({
     name: 'proxmox-axi', sendsCallerData: [], argumentDependentCommands: [], index, credentialProfile: proxmoxProfile, sensitiveArguments: 'dynamic-flags-and-positions', sensitiveInput: () => true, authorizeOperation, prepareLimits: pmLimits, parse: (a, i) => argumentsForCall(a, i),
-    nestedOperations(a, i) { const ops: { command: string, effect: 'read' | 'write' }[] = []; argumentsForCall(a, i, false, r => ops.push({ command: r.command, effect: r.effect === 'read' ? 'read' : 'write' })); return ops.slice(1) },
+    nestedOperations(a, i) { const ops: { command: string, effect: 'read' | 'write' }[] = []; argumentsForCall(a, i, ['transfer', 'duplex'].includes(a[0]), r => ops.push({ command: r.command, effect: r.effect === 'read' ? 'read' : 'write' })); return ops.slice(1) },
     classify: (args, input) => classifyCommand(classifyRoutes, (a, i) => {
       if (a[0] === 'result') { resolveProxmoxResult(a); return { command: 'result take' } }
       if (a[0] === 'stream') { const { separator, options, args: sa, route } = resolveProxmoxStream(a); if (separator < 0 && options.length === 1 && options[0] === 'limits') return { command: 'stream limits' }; if (separator < 0 && options.length === 1 && options[0] === '--help') return { command: 'stream', help: true }; if (separator < 0 || options.length || !route) throw new ArtiumError('INVALID_INPUT'); return route.effect === 'read' ? argumentsForCall(sa, i, true).invocation : { command: route.command } }

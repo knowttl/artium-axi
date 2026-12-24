@@ -18,6 +18,7 @@ import { falconOpenOperations, falconWriteOperations } from '../src/shared/api.j
 import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 vi.mock('../src/server/credential-tls.js', async importOriginal => ({ ...await importOriginal<typeof import('../src/server/credential-tls.js')>(), credentialFetch: vi.fn() }))
 
@@ -31,7 +32,7 @@ const routes: string[] = []
 
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-contract-'))
-  db = openStore(join(directory, 'artium.db'), key)
+  db = openStore(join(directory, 'artium.db'), key); restrictEveryTool(db)
   await seedToolUser(db)
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; DELETE FROM user_roles; DELETE FROM role_tools; UPDATE tools SET enabled = 1 WHERE name IN ('falcon-axi', 'awx-axi', 'gh-axi')`)
   store = createCredentialStore(db, key)

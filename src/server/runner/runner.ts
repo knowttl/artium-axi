@@ -1,6 +1,7 @@
 import type { ChildProcessWithoutNullStreams, Serializable } from 'node:child_process'
 import { spawnTool } from '../tool-process.js'
 import type { ToolName } from '../store/credential-store.js'
+import { AsyncResource } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { constants } from 'node:fs'
 import { chmod, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
@@ -159,6 +160,8 @@ export class Runner {
     if (!userId) return Promise.reject(new TypeError('An authenticated user is required'))
     if (this.closed) return Promise.reject(new RunnerError('RUNNER_CLOSED'))
     if (signal?.aborted) return Promise.reject(new RunnerError('CANCELLED'))
+    // A queued operation starts when another call finishes, so it is bound to its own caller's context, including that call's tool settings.
+    operation = AsyncResource.bind(operation)
     return new Promise<T>((resolve, reject) => {
       const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
       const pending = {

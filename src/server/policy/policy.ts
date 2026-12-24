@@ -25,6 +25,7 @@ import { accessModel, type AccessLevel, type AccessModel, type InstanceLevel, ty
 import type { SshHosts } from '../store/ssh-hosts.js'
 import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { matchRawApiRoute, readRawApiCall, type RawApiCall } from './raw-api.js'
+import { toolSettings, type ToolSettings } from './tool-settings.js'
 
 /** A question one entry point answers, as recorded in a shadow-mode mismatch. Never the call's arguments. */
 export interface AccessQuestion { userId: string; tool: ToolName; target?: string; kind: string }
@@ -185,7 +186,7 @@ export function checkRawApiPolicy(db: Database.Database, userId: string, adapter
 }
 /** The Raw API steps for one classified raw call: the tool's mode, the role's checkbox and level, and the routes. `open` is whether the call's command is an open passthrough. */
 export function checkRawApiCall(db: Database.Database, userId: string, adapter: Adapter<unknown>, effect: 'read' | 'write', open: boolean, credentialId: string | undefined, request: RawApiCall | 'defer-route' | (() => RawApiCall | undefined)): { readWrites: boolean; route: string | null } {
-  const { raw_api_mode: mode, raw_api_routes: stored } = stmt(db, 'SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(adapter.name) as { raw_api_mode: string; raw_api_routes: string | null }
+  const { rawApiMode: mode, rawApiRoutes: stored } = toolSettings(db, adapter.name)
   if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write', list = rawApiRouteList(stored, effect)
   if (write && credentialId !== undefined) decideAccess(db, { userId, tool: adapter.name, target: credentialId, kind: 'raw-write' }, () => {},
@@ -258,7 +259,7 @@ export function decideSshCommand<T extends { selected: { read_only: number } }>(
 export interface SshOwner { user: string; family: string }
 export function sshBinding(db: Database.Database, hosts: SshHosts, owner: SshOwner, host: string, sudo = false) {
   checkToolPolicy(db, owner.user, 'ssh-axi'); if (verifyFamilyPrincipal(db, owner.family).userId !== owner.user) throw new ArtiumError('TOKEN_INVALID')
-  const tool = stmt(db, "SELECT revision, native_settings FROM tools WHERE name='ssh-axi'").get() as { revision: number; native_settings: string }, selected = hosts.executionBinding(owner.user, host, sudo)
+  const tool = { ...stmt(db, "SELECT revision FROM tools WHERE name='ssh-axi'").get() as { revision: number }, native_settings: toolSettings(db, 'ssh-axi').nativeText }, selected = hosts.executionBinding(owner.user, host, sudo)
   return { selected, tool, hash: createHash('sha256').update(JSON.stringify({ selected, tool })).digest('hex') }
 }
 
@@ -275,12 +276,12 @@ export function authorizeKubernetesOwner(db: Database.Database, owner: { user: s
   const route = kubernetesHostedRoutes.find(r => r.command === command); if (!route) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
   if (owner.delegation) checkDelegation(owner.delegation.scopeJson, owner.delegation.readOnly, adapter, command, route.effect === 'read' ? 'read' : 'write', false, instanceId)
   if (command.startsWith('session start ')) decideAccess(db, { userId: owner.user, tool: 'kubernetes-axi', ...(instanceId === undefined ? {} : { target: instanceId }), kind: `kubernetes-session:${command.slice('session start '.length)}` },
-    () => authK8sKind(nativeSettingsSchemas['kubernetes-axi'].parse(JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name='kubernetes-axi'").get() as { native_settings: string }).native_settings)), owner.user, kubernetesSessionKind.parse(command.slice('session start '.length))),
+    () => authK8sKind(nativeSettingsSchemas['kubernetes-axi'].parse(toolSettings(db, 'kubernetes-axi').native), owner.user, kubernetesSessionKind.parse(command.slice('session start '.length))),
     () => roleKubernetesKind(db, owner.user, kubernetesSessionKind.parse(command.slice('session start '.length)), instanceId))
 }
 // The tool-wide list and write switch limit the session kind for everyone. With an instance, the role's level there must allow the kind too.
 function roleKubernetesKind(db: Database.Database, userId: string, kind: z.infer<typeof kubernetesSessionKind>, credentialId?: string) {
-  const settings = parseSettings((stmt(db, "SELECT native_settings FROM tools WHERE name='kubernetes-axi'").get() as { native_settings: string }).native_settings)
+  const settings = toolSettings(db, 'kubernetes-axi').native
   if (!(listOrEmpty(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds, settings.allowedSessionKinds) ?? []).includes(kind) || (!kubernetesReadKinds.includes(kind) && !toolAllowsWrites('kubernetes-axi', settings))) throw toolLimitError()
   if (credentialId === undefined) return
   const a = effectiveAccess(db, userId, 'kubernetes-axi', credentialId); if (!a) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
@@ -290,7 +291,7 @@ export function kubernetesBinding(db: Database.Database, owner: KubernetesOwner,
   checkToolPolicy(db, owner.user, 'kubernetes-axi', credentialId); const now = Date.now()
   if (!stmt(db, 'SELECT 1 FROM session_families WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at>?').get(owner.family, owner.user, now)) throw new ArtiumError('TOKEN_INVALID')
   if (owner.delegation && (owner.delegation.expiresAt <= now || delegationPaused(db, owner.user, now) || !stmt(db, 'SELECT 1 FROM delegations WHERE id=? AND creator_id=? AND revoked_at IS NULL AND expires_at>?').get(owner.delegation.id, owner.user, now))) throw new ArtiumError('TOKEN_INVALID')
-  const settings = nativeSettingsSchemas['kubernetes-axi'].parse(JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name='kubernetes-axi'").get() as { native_settings: string }).native_settings))
+  const settings = nativeSettingsSchemas['kubernetes-axi'].parse(toolSettings(db, 'kubernetes-axi').native)
   const writing = operation !== undefined && !['watch', 'logs'].includes(operation)
   const credential = () => { const c = stmt(db, "SELECT id,revision,read_only FROM credentials WHERE tool='kubernetes-axi' AND id=?").get(credentialId) as { id: string; revision: number; read_only: number } | undefined; if (!c) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED'); return c }
   const cred = !operation ? credential() : decideAccess(db, { userId: owner.user, tool: 'kubernetes-axi', target: credentialId, kind: `kubernetes-session:${operation}` },
@@ -334,8 +335,8 @@ export function auditShodanDenials(app: PluginApp, db: Database.Database, audit:
 function shodanBaseBinding(db: Database.Database, owner: ShodanOwner, credential: CredentialReference) {
   checkToolPolicy(db, owner.user, 'shodan-axi', credential.id)
   if (!stmt(db, 'SELECT 1 FROM session_families WHERE id=? AND user_id=? AND revoked_at IS NULL AND expires_at>?').get(owner.family, owner.user, Date.now())) throw new ArtiumError('TOKEN_INVALID')
-  const tool = stmt(db, "SELECT enabled,pinned_version,native_settings FROM tools WHERE name='shodan-axi'").get() as { enabled: number; pinned_version: string; native_settings: string }
-  const settings = nativeSettingsSchemas['shodan-axi'].parse(JSON.parse(tool.native_settings))
+  const tool = stmt(db, "SELECT enabled,pinned_version FROM tools WHERE name='shodan-axi'").get() as { enabled: number; pinned_version: string }
+  const settings = nativeSettingsSchemas['shodan-axi'].parse(toolSettings(db, 'shodan-axi').native)
   const cur = stmt(db, "SELECT id,revision,name,read_only FROM credentials WHERE tool='shodan-axi' AND id=?").get(credential.id) as { id: string; revision: number; name: string; read_only: number } | undefined
   if (credential.tool !== 'shodan-axi' || !cur || cur.revision !== credential.revision) throw new ArtiumError('REVISION_CONFLICT')
   return { settings, instance: cur.name, readOnly: cur.read_only === 1, hash: createHash('sha256').update(JSON.stringify({ credential: { id: cur.id, revision: cur.revision }, enabled: tool.enabled, pinnedVersion: tool.pinned_version, trust: readCredentialTrust(db, credential), settings })).digest('hex') }
@@ -371,7 +372,7 @@ export const shodanWriteBinding = (db: Database.Database, owner: ShodanOwner, cr
 export const shodanExportBinding = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference, op: string) => { const { settings, instance, hash } = shodanWritable(db, owner, credential, 'exports', [op]); return { settings, instance, hash } }
 export function checkShodanQueryCredits(db: Database.Database, args: readonly string[]) {
   const idx = args.findIndex(a => a === '--query-credit-budget' || a.startsWith('--query-credit-budget=')); if (idx < 0) return
-  const ceiling = nativeSettingsSchemas['shodan-axi'].parse(JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name='shodan-axi'").get() as { native_settings: string }).native_settings)).queries?.maxQueryCredits; if (ceiling === undefined) return
+  const ceiling = nativeSettingsSchemas['shodan-axi'].parse(toolSettings(db, 'shodan-axi').native).queries?.maxQueryCredits; if (ceiling === undefined) return
   const val = args[idx]!.startsWith('--query-credit-budget=') ? args[idx]!.slice('--query-credit-budget='.length) : args[idx + 1]
   if (!/^[1-9]\d*$/.test(val ?? '') || Number(val) > ceiling) throw new ArtiumError('INVALID_INPUT')
 }
@@ -413,25 +414,24 @@ function decide(roleLevel: AccessLevel, roleDecider: 'role' | 'no-role', caps: r
   return { level, decidedBy: level === roleLevel ? roleDecider : active.find(([, c]) => c === level)![0] }
 }
 const sshAnswer = (a: AccessAnswer): SshAnswer => ({ allowed: a.level !== 'none', decidedBy: a.decidedBy })
-const parseSettings = (stored: string): Record<string, unknown> => { const v: unknown = JSON.parse(stored); return v && typeof v === 'object' ? v as Record<string, unknown> : {} }
 const listOrEmpty = <T>(schema: z.ZodType<T>, value: unknown): T | undefined => { const r = schema.safeParse(value); return r.success ? r.data : undefined }
 /**
  * Whether the tool's write switch and Safety limits let one named change run today: a catalogue code, or `*` for a tool with no operations list.
  * It is the per-operation answer every adapter's write policy gives, which the adapters key by command and some only with the request's arguments.
  */
-export function namedWriteAllowed(tool: Exclude<InstanceTool, 'shodan-axi'>, operation: string, settings: Record<string, unknown>): boolean {
+export function namedWriteAllowed(tool: Exclude<InstanceTool, 'shodan-axi'>, operation: string, settings: ToolSettings): boolean {
   const list = toolWriteAllowList(tool, settings); return toolAllowsWrites(tool, settings) && (list === null ? operation === '*' : list.includes(operation) && grantableWrite(tool, operation))
 }
 /** Whether any change other than Raw API runs today on an unlocked instance: a named change the limits allow, or an open write that needs no switch. */
-export const changesAllowed = (tool: InstanceTool, settings: Record<string, unknown>): boolean => !!openWriteCommands[tool] || namedWritesAllowed(tool, settings)
+export const changesAllowed = (tool: InstanceTool, settings: ToolSettings): boolean => !!openWriteCommands[tool] || namedWritesAllowed(tool, settings)
 /** Whether the tool's write switch and Safety limits let any named change run today. */
-export function namedWritesAllowed(tool: InstanceTool, settings: Record<string, unknown>): boolean {
+export function namedWritesAllowed(tool: InstanceTool, settings: ToolSettings): boolean {
   if (tool === 'shodan-axi') { const ops = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations); return !!(ops?.scans?.length || ops?.writes?.length || ops?.exports?.length) }
   return (toolWriteAllowList(tool, settings) ?? ['*']).some(op => namedWriteAllowed(tool, op, settings))
 }
 /** What Read/write can change on an unlocked instance of the tool today: named changes, open writes and Raw API changes. `instanceAccess` caps each role level with it. */
 export interface WriteReach { named: boolean; open: readonly string[]; rawWrites: boolean }
-export const writeReach = (tool: InstanceTool, settings: Record<string, unknown>, rawMode: string, rawRoutes: string | null): WriteReach =>
+export const writeReach = (tool: InstanceTool, settings: ToolSettings, rawMode: string, rawRoutes: string | null): WriteReach =>
   ({ named: namedWritesAllowed(tool, settings), open: openWriteCommands[tool] ?? [], rawWrites: rawApiLimit(tool, rawMode, rawRoutes) === 'write' })
 function rawApiLimit(tool: InstanceTool, mode: string, storedRoutes: string | null): AccessLevel {
   const capability = rawApiCapabilities[tool]; if (!capability || mode === 'off') return 'none'
@@ -487,15 +487,15 @@ const subjectSql = (s: AccessSubject) => 'user' in s
 
 function instanceAccess(db: Database.Database, subject: AccessSubject, tool: InstanceTool, credentialId: string): InstanceAccess | undefined {
   const u = subjectSql(subject), args = 'user' in subject ? [credentialId, tool, u.id] : [u.id, credentialId, tool]
-  const r = stmt(db, `SELECT u.disabled, u.archived_at, u.role_id, t.enabled AS tool_enabled, t.native_settings, t.raw_api_mode, t.raw_api_routes, c.enabled, c.read_only, l.level, a.raw_api
+  const r = stmt(db, `SELECT u.disabled, u.archived_at, u.role_id, t.enabled AS tool_enabled, c.enabled, c.read_only, l.level, a.raw_api
     FROM ${u.from} JOIN credentials c ON c.id = ? AND c.tool = ? JOIN tools t ON t.name = c.tool
     LEFT JOIN role_instance_levels l ON l.role_id = u.role_id AND l.credential_id = c.id AND l.tool = c.tool LEFT JOIN role_tool_access a ON a.role_id = u.role_id AND a.tool = c.tool ${u.where}`).get(...args) as
-    { disabled: number; archived_at: number | null; role_id: string | null; tool_enabled: number; native_settings: string; raw_api_mode: string; raw_api_routes: string | null; enabled: number; read_only: number; level: InstanceLevel | null; raw_api: number | null } | undefined
+    { disabled: number; archived_at: number | null; role_id: string | null; tool_enabled: number; enabled: number; read_only: number; level: InstanceLevel | null; raw_api: number | null } | undefined
   if (!r) return undefined
-  const settings = parseSettings(r.native_settings), roleLevel: AccessLevel = r.level ?? 'none', roleDecider = r.role_id === null ? 'no-role' : 'role'
+  const applied = toolSettings(db, tool), settings = applied.native, roleLevel: AccessLevel = r.level ?? 'none', roleDecider = r.role_id === null ? 'no-role' : 'role'
   const off: Cap[] = [['person-disabled', (r.disabled === 1 || r.archived_at !== null) && 'none'], ['tool-off', r.tool_enabled !== 1 && 'none'], ['instance-off', r.enabled !== 1 && 'none'], ['instance-lock', r.read_only === 1 && 'read']]
-  const reach = writeReach(tool, settings, r.raw_api_mode, r.raw_api_routes), named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !(reach.named || reach.open.length) && 'read']])
-  const rawLimit = rawApiLimit(tool, r.raw_api_mode, r.raw_api_routes), rawDecision = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
+  const reach = writeReach(tool, settings, applied.rawApiMode, applied.rawApiRoutes), named = decide(roleLevel, roleDecider, [...off, ['tool-limit', !(reach.named || reach.open.length) && 'read']])
+  const rawLimit = rawApiLimit(tool, applied.rawApiMode, applied.rawApiRoutes), rawDecision = decide(r.raw_api === 1 ? roleLevel : 'none', roleDecider, [...off, ['tool-limit', rawLimit !== 'write' && rawLimit]])
   const rawApi: AccessAnswer = rawLimit === 'none' && rawDecision.decidedBy === roleDecider ? { level: 'none', decidedBy: 'tool-limit' } : rawDecision
   const access: InstanceAccess = { target: 'instance', tool, credentialId, ...named, namedChanges: named.level === 'write' && reach.named, roleLevel, rawApi }
   if (tool === 'kubernetes-axi') access.kubernetesSessions = (listOrEmpty(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds, settings.allowedSessionKinds) ?? [])

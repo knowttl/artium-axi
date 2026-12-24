@@ -118,3 +118,40 @@ export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<str
     'set /nodes/{node}/qemu/{vmid}/config': 'General guest configuration. Its cloud-init password sets a guest account password, and listing it would keep every guest change restricted, so the owner decides.',
   },
 }
+
+/** Reads that return confidential data, which keep today's settings when the tool's "Restrict commands" setting is off. */
+export const confidentialReads: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
+  'technitium-axi': {
+    'user session get': 'Returns the session, including its token.',
+    'zone export': 'Returns the whole zone file, which can hold TSIG and other keys.',
+    'zone record get': 'Returns a record with its secret fields, such as a forwarder proxy password.',
+    'settings get': 'Returns the server settings, which hold its secrets.',
+  },
+}
+
+/** Exceptions above that can still set a credential. They keep today's settings while the owner decides how such commands are granted. */
+const exceptionsThatSetACredential: Partial<Record<ToolName, readonly string[]>> = {
+  'technitium-axi': ['zone create', 'zone record add', 'zone record update'],
+  'proxmox-axi': ['set /nodes/{node}/lxc/{vmid}/config', 'set /nodes/{node}/qemu/{vmid}/config'],
+}
+
+/**
+ * Tools that keep every one of today's settings even when their "Restrict commands" setting is off, each with the reason.
+ * Their generic writes can create, return or set a credential that a command name cannot show.
+ */
+export const settingsKeptTools: Partial<Record<ToolName, string>> = {
+  'kubernetes-axi': 'Prepare and confirm apply, replace or patch any manifest, a Secret included, so the command name cannot show whether a credential is set.',
+}
+
+/**
+ * Whether the command keeps today's settings when the tool's "Restrict commands" setting is off:
+ * it creates, returns, rotates or sets a credential, or it is a confidential read.
+ */
+export const protectedCommand = (tool: ToolName, command: string): boolean =>
+  credentialCommand(tool, command) || Object.hasOwn(moreCredentialCommands[tool] ?? {}, command) || Object.hasOwn(confidentialReads[tool] ?? {}, command) || (exceptionsThatSetACredential[tool]?.includes(command) ?? false)
+
+/** Shodan write grants that set a notifier's provider secrets, which keep today's settings when "Restrict commands" is off. */
+export const shodanCredentialGrants: Readonly<Record<string, string>> = {
+  'OP-027': 'notifier create sets the notifier provider\'s webhook address or key.',
+  'OP-030': 'notifier update can replace the notifier provider\'s webhook address or key.',
+}

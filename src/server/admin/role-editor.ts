@@ -16,6 +16,7 @@ import { describe, toolProducts } from './design/status.js'
 import { getAdminReaders, iso, parseBody, plural, stmt } from './forms.js'
 import { readInstanceRows } from './instances.js'
 import { renderPage } from './render-page.js'
+import { toolSettings } from '../policy/tool-settings.js'
 
 // The role page of the role access model (proposal sections 2.2 and 7.3). Live in trial, trial-paused and final, and a read-only "After the move" preview in shadow.
 
@@ -52,8 +53,7 @@ function accessTools(app: PluginApp, db: Database.Database, access: RoleAccess):
     }
     const given = access.tools[tool.name], instances = readers.listInstances(tool.name).map(i => { names.instances[i.id] = i.name; return { id: i.id, name: i.name, description: i.description, level: (given?.instances[i.id] ?? 'none') as Level, locked: i.readOnly, off: !i.enabled } })
     const rawOff = tool.rawApi.mode === 'off', rawChecked = given?.rawApi ?? false
-    const stored = stmt(db, 'SELECT raw_api_mode, raw_api_routes FROM tools WHERE name = ?').get(tool.name) as { raw_api_mode: string; raw_api_routes: string | null }
-    const writeNote = writeNoteOf(writeReach(tool.name as InstanceTool, tool.nativeSettings, stored.raw_api_mode, stored.raw_api_routes))
+    const applied = toolSettings(db, tool.name), writeNote = writeNoteOf(writeReach(tool.name as InstanceTool, applied.native, applied.rawApiMode, applied.rawApiRoutes))
     return {
       tool: tool.name, product: product.name, mark: product.mark, enabled: tool.enabled, href, laterLevel: given?.laterLevel ?? 'none', instances, hosts: null, writeNote,
       rawApi: { offered: tool.rawApi.modes.length > 0, checked: rawChecked, disabledReason: rawOff ? 'Raw API mode is Off for this tool, so raw calls are refused for everyone. Turn it on in the tool’s Raw API settings first.' : null },

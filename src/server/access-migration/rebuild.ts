@@ -6,6 +6,7 @@ import { log } from '../log.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, readPersonRole, readRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type PersonRole, type RoleAccess, type RoleToolAccess } from '../store/role-access.js'
 import { readOperationDecisions, type OperationDecision } from './decisions.js'
+import { noToolSettings, storedToolSettings, type ToolSettings } from '../policy/tool-settings.js'
 
 // Shadow rebuild (proposal sections 7.1 and 6.1): computes the role model from the old records and writes only new tables and columns, plus generated roles, which old readers never see (legacy_roles).
 // The same old records always give the same new records, including the ids of generated roles, which are derived from their content.
@@ -18,7 +19,7 @@ interface OldPerson { id: string; archived: boolean; held: { roleId: string; rul
 export interface OldRecords {
   people: OldPerson[]; roles: { id: string; name: string }[]; roleTools: ReadonlyMap<string, ReadonlyMap<ToolName, RoleTool>>; rules: { id: string; providerId: string; roleId: string }[]
   invitations: { id: string; open: boolean; roleIds: string[] }[]; instances: ReadonlyMap<InstanceTool, { id: string; locked: boolean }[]>
-  tools: ReadonlyMap<ToolName, { settings: Record<string, unknown>; rawApiMode: string; rawApiRoutes: string | null }>; decisions: OperationDecision[]
+  tools: ReadonlyMap<ToolName, { settings: ToolSettings; rawApiMode: string; rawApiRoutes: string | null }>; decisions: OperationDecision[]
 }
 export interface GeneratedRole { id: string; name: string; description: string; sources: string[]; access: RoleAccess }
 export interface RebuildPlan {
@@ -31,11 +32,11 @@ export interface RebuildPlan {
 }
 
 const grantsOf = (value: unknown): Record<string, string[]> => (value as { grants?: Record<string, string[]> } | undefined)?.grants ?? {}
-export const readToolRecords = (db: Database.Database): OldRecords['tools'] => new Map((stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[])
-    .map(t => [t.name, { settings: JSON.parse(t.native_settings) as Record<string, unknown>, rawApiMode: t.raw_api_mode, rawApiRoutes: t.raw_api_routes }]))
+export const readToolRecords = (db: Database.Database): OldRecords['tools'] => new Map((stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: ToolName }[])
+  .map(({ name }) => { const t = storedToolSettings(db, name); return [name, { settings: t.native, rawApiMode: t.rawApiMode, rawApiRoutes: t.rawApiRoutes }] }))
 export function readOldRecords(db: Database.Database): OldRecords {
   const tools = readToolRecords(db)
-  const shodan = tools.get('shodan-axi')?.settings ?? {}, shodanChangers = new Set((['scans', 'writes', 'exports'] as const).flatMap(k => Object.entries(grantsOf(shodan[k])).filter(([, ops]) => ops.length).map(([user]) => user)))
+  const shodan = tools.get('shodan-axi')?.settings ?? noToolSettings, shodanChangers = new Set((['scans', 'writes', 'exports'] as const).flatMap(k => Object.entries(grantsOf(shodan[k])).filter(([, ops]) => ops.length).map(([user]) => user)))
   const held = new Map<string, OldPerson['held']>(), sshGrants = new Map<string, Map<string, boolean>>()
   for (const r of stmt(db, 'SELECT user_id, role_id, origin FROM user_roles ORDER BY user_id, role_id, origin').all() as { user_id: string; role_id: string; origin: string }[])
     (held.get(r.user_id) ?? held.set(r.user_id, []).get(r.user_id)!).push({ roleId: r.role_id, ruleId: r.origin === 'direct' ? null : r.origin })
@@ -78,7 +79,7 @@ const toolEntries = (a: RoleAccess) => Object.entries(a.tools) as [InstanceTool,
  */
 export function changesWorkToday(tools: OldRecords['tools']) {
   const named = new Map<ToolName, boolean>(), raw = new Map<ToolName, boolean>()
-  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = changesAllowed(tool, tools.get(tool)?.settings ?? {})) } return v }
+  const namedOn = (tool: InstanceTool) => { let v = named.get(tool); if (v === undefined) { named.set(tool, v = changesAllowed(tool, tools.get(tool)?.settings ?? noToolSettings)) } return v }
   const rawOn = (tool: InstanceTool) => {
     let v = raw.get(tool)
     if (v === undefined) { const t = tools.get(tool), cap = rawApiCapabilities[tool]; raw.set(tool, v = !!t && !!cap?.writes && t.rawApiMode === 'read-writes' && (cap.openWrites || parseRawApiRoutes(t.rawApiRoutes).write.length > 0)) }
@@ -87,7 +88,7 @@ export function changesWorkToday(tools: OldRecords['tools']) {
   return (tool: InstanceTool, instance: { locked: boolean }, roleTool: Pick<RoleTool, 'rawApi' | 'writes'>, person: Pick<OldPerson, 'shodanChanges'> | null): boolean => {
     if (instance.locked) return false
     if (tool === 'shodan-axi') return !!person?.shodanChanges
-    if (tool === 'kubernetes-axi') return toolAllowsWrites(tool, tools.get(tool)?.settings ?? {})
+    if (tool === 'kubernetes-axi') return toolAllowsWrites(tool, tools.get(tool)?.settings ?? noToolSettings)
     // The new model has no per-role write grant, so Raw API changes alone never lift such a tool to write: that would give its named changes to everyone in the role.
     if (roleWriteGrantTools.has(tool)) return namedOn(tool) && roleTool.writes
     return namedOn(tool) || (roleTool.rawApi && rawOn(tool))

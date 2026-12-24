@@ -12,6 +12,7 @@ import { giteaWritePolicy } from './adapters/gitea.js'
 import { authDefaults } from './config.js'
 import { checkToolPolicy } from './policy/policy.js'
 import { verifyFamilyPrincipal } from './auth/tokens.js'
+import { toolSettings } from './policy/tool-settings.js'
 
 export interface TransferOwner { userId: string; sessionFamilyId: string; reauthenticatedAt?: number | null }
 
@@ -55,8 +56,8 @@ export function checkTransferAccess(db: Database.Database, owner: TransferOwner,
 export function checkTransferPolicy(db: Database.Database, userId: string, operation: TransferScope['selection']['operation']): void {
   const name = transferTool(operation)
   checkToolPolicy(db, userId, name)
-  const settings = JSON.parse((db.prepare('SELECT native_settings FROM tools WHERE name = ?').get(name) as { native_settings: string }).native_settings)
-  if (name === 'mg-axi' && !settings.enabledPacks?.includes('mail')) throw new ArtiumError('FLAG_BLOCKED')
+  const settings = toolSettings(db, name, [operation]).native
+  if (name === 'mg-axi' && !(settings.enabledPacks as string[] | undefined)?.includes('mail')) throw new ArtiumError('FLAG_BLOCKED')
   const state = (name === 'gitea-axi' ? giteaWritePolicy : name === 'beyondtrust-axi' ? beyondtrustWritePolicy : name === 'mg-axi' ? mgWritePolicy : name === 'checkpoint-axi' ? checkpointWritePolicy : hybridWritePolicy).read(settings)
   if (!state.enabled || !state.supportedOperations?.includes(operation) || !state.allowedOperations.includes(operation)) throw new ArtiumError('FLAG_BLOCKED')
 }

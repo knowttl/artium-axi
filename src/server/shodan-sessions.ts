@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pathToFileURL } from 'node:url'
 import type Database from 'better-sqlite3'
+import { withAppliedSettings } from './policy/tool-settings.js'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { instanceNameSchema } from '../shared/api.js'
@@ -44,6 +45,7 @@ interface StreamSession extends Omit<StreamPlan, 'nativeToken' | 'timer'> {
 }
 
 export function registerShodanSessions(app: PluginApp, db: Database.Database, resolver: IdentityResolver, adapter: Adapter<unknown>, runner: Runner, audit: Audit, denials: ReturnType<typeof auditShodanDenials>) {
+  adapter = withAppliedSettings(db, adapter)
   const root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'sessions'), prefix = '/v1/tools/shodan-axi/sessions'
   const plans = new Map<string, StreamPlan>(), sessions = new Map<string, StreamSession>(), pending = new Map<string, StreamPending>()
   const capacity = new ShodanCapacity(), shutdown: Array<() => Promise<void>> = [], reservedPlans = new Set<string>()
@@ -201,6 +203,7 @@ export function registerShodanSessions(app: PluginApp, db: Database.Database, re
 type Sessions = ReturnType<typeof registerShodanSessions>
 
 export function registerShodanCollections(app: PluginApp, db: Database.Database, resolver: IdentityResolver, adapter: Adapter<unknown>, runner: Runner, audit: Audit, sessions: Sessions, denials: ReturnType<typeof auditShodanDenials>) {
+  adapter = withAppliedSettings(db, adapter)
   type ScanInput = z.infer<typeof shodanScanInput>; type Inspection = Awaited<ReturnType<typeof inspectShodanScan>>
   interface Plan { id: string; owner: ShodanOwner; credential: CredentialReference; instance: string; input: ScanInput; inspection: Inspection; binding: string; operations: string[]; streamOperation?: string; expiresAt: number; timer: NodeJS.Timeout }
   interface Collection extends Omit<Plan, 'timer'> { state: 'running' | 'completed' | 'partial'; controller: AbortController; result?: Record<string, unknown>; job: Promise<void>; timer: NodeJS.Timeout; sessionId?: string; changed: EventEmitter }
@@ -303,6 +306,7 @@ async function exportBoundsSufficient(input: z.infer<typeof shodanExportInput>) 
 }
 
 export function registerShodanExports(app: PluginApp, db: Database.Database, resolver: IdentityResolver, adapter: Adapter<unknown>, runner: Runner, audit: Audit, sessions: Sessions, denials: ReturnType<typeof auditShodanDenials>) {
+  adapter = withAppliedSettings(db, adapter)
   type ExpInput = z.infer<typeof shodanExportInput>
   interface Plan { id: string; owner: ShodanOwner; credential: CredentialReference; instance: string; input: ExpInput; operation: string; binding: string; retentionMs: number; directory: string; token: string; expiresAt: number; timer: NodeJS.Timeout }
   interface Export extends Omit<Plan, 'token' | 'timer' | 'expiresAt'> { state: 'running' | 'completed' | 'partial' | 'failed'; controller: AbortController; job: Promise<void>; timer: NodeJS.Timeout; changed: EventEmitter; retrieving: boolean; stream?: Readable; result?: Record<string, unknown> }
@@ -398,6 +402,7 @@ export function registerShodanExports(app: PluginApp, db: Database.Database, res
 const writeInputHash = (input: z.infer<typeof shodanWriteInput>) => createHash('sha256').update(JSON.stringify(input, (_k, v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v)).digest('hex')
 
 export function registerShodanWrites(app: PluginApp, db: Database.Database, resolver: IdentityResolver, adapter: Adapter<unknown>, runner: Runner, audit: Audit, sessions: Sessions) {
+  adapter = withAppliedSettings(db, adapter)
   interface Plan { id: string; owner: ShodanOwner; credential: CredentialReference; instance: string; requestedInstance: string | undefined; inputHash: string; operation: string; token: string; directory: string; binding: string; expiresAt: number; timer: NodeJS.Timeout }
   const prefix = '/v1/tools/shodan-axi/writes', root = join(dirname(db.name), 'tool-logs', 'shodan-axi', 'writes')
   const writePrev = shodanWriteInput.extend({ instance: instanceNameSchema.optional() }), writeExec = shodanWriteInput.extend({ confirm: z.uuid(), instance: instanceNameSchema.optional() })

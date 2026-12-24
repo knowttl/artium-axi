@@ -13,6 +13,7 @@ import { accessModel, type AccessLevel, type AccessModel } from '../store/role-a
 import { adminChangeError, auditAdminChange, stmt } from './forms.js'
 import { writeCheckedOldModelCopy } from '../access-migration/copy.js'
 import { heldStep, noteAccessChange, refuseWhileHeld } from '../access-migration/hold.js'
+import { storedToolSettings, toolSettings } from '../policy/tool-settings.js'
 
 // The one contract for every change to anything effectiveAccess reads (proposal section 6.3).
 // Every admin route that writes such a table or setting is registered with onAccessChange, which also registers its preview twin.
@@ -110,7 +111,7 @@ function effectOf(db: Database.Database, kind: AccessChangeKind, model: AccessMo
 export type FingerprintRule = 'always' | 'when-access-reads-change'
 // The tool and instance rows effectiveAccess reads besides the role model and people, which every effect already covers.
 const accessInputs = (db: Database.Database) => canonical([
-  (stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes FROM tools ORDER BY name').all() as { native_settings: string; raw_api_routes: string | null }[])
+  (stmt(db, 'SELECT name, enabled, native_settings, raw_api_mode, raw_api_routes, restrict_commands FROM tools ORDER BY name').all() as { native_settings: string; raw_api_routes: string | null }[])
     .map(t => ({ ...t, native_settings: JSON.parse(t.native_settings) as unknown, raw_api_routes: t.raw_api_routes === null ? null : JSON.parse(t.raw_api_routes) as unknown })),
   stmt(db, 'SELECT id, enabled, read_only FROM credentials ORDER BY id').all(), stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all(),
 ])
@@ -176,24 +177,25 @@ function settingsWiden(before: unknown, after: unknown): boolean {
   if (isRecord(before) && isRecord(after)) return [...new Set([...Object.keys(before), ...Object.keys(after)])].some(k => !(k in before) || !(k in after) || settingsWiden(before[k], after[k]))
   return !isDeepStrictEqual(before, after)
 }
-interface ToolLimits { settings: unknown; rawMode: number; routes: Set<string> }
+interface ToolLimits { settings: unknown; stored: unknown; restricted: boolean; rawMode: number; routes: Set<string> }
 /**
- * The tool-wide limits a held step compares before and after a save: the native settings, the Raw API mode and each Raw API route.
+ * The tool-wide limits a held step compares before and after a save: the native settings that apply and the stored ones, the Raw API mode, each Raw API route and the "Restrict commands" setting.
+ * The stored settings count on their own because a protected command keeps them while the tool's other commands follow the vendor.
  * An answer can stay the same while these widen, for example a new operation on a tool whose named changes were already usable.
  * A route is a name, not a set of calls, so replacing a route with a narrower one still counts as new. That holds more than needed and never less.
  */
 function toolLimits(db: Database.Database): Map<string, ToolLimits> {
   const out = new Map<string, ToolLimits>()
-  for (const t of stmt(db, 'SELECT name, native_settings, raw_api_mode, raw_api_routes FROM tools').all() as { name: ToolName; native_settings: string; raw_api_mode: string; raw_api_routes: string | null }[]) {
-    const routes = t.raw_api_routes === null ? {} : JSON.parse(t.raw_api_routes) as Record<string, unknown>, parts = new Set<string>()
+  for (const { name, restrict } of stmt(db, 'SELECT name, restrict_commands AS restrict FROM tools').all() as { name: ToolName; restrict: number }[]) {
+    const t = toolSettings(db, name), routes = t.rawApiRoutes === null ? {} : JSON.parse(t.rawApiRoutes) as Record<string, unknown>, parts = new Set<string>()
     // An empty route list lets every read through, and every write through an open passthrough, so it counts as the widest list.
     for (const kind of ['get', 'write']) { const patterns = listed(routes[kind]); if (!patterns.length) parts.add(`${kind}\0*`); for (const pattern of patterns) parts.add(`${kind}\0${pattern}`) }
-    out.set(t.name, { settings: JSON.parse(t.native_settings), rawMode: rawModeRank[t.raw_api_mode] ?? 0, routes: parts })
+    out.set(name, { settings: t.native, stored: storedToolSettings(db, name).native, restricted: restrict !== 0, rawMode: rawModeRank[t.rawApiMode] ?? 0, routes: parts })
   }
   return out
 }
 const widens = (before: ReadonlyMap<string, ToolLimits>, after: ReadonlyMap<string, ToolLimits>): boolean => [...after].some(([name, a]) => {
-  const b = before.get(name); return !b || settingsWiden(b.settings, a.settings) || a.rawMode > b.rawMode || [...a.routes].some(r => !b.routes.has(r))
+  const b = before.get(name); return !b || settingsWiden(b.settings, a.settings) || settingsWiden(b.stored, a.stored) || b.restricted && !a.restricted || a.rawMode > b.rawMode || [...a.routes].some(r => !b.routes.has(r))
 })
 /** Whether a change gives anyone something they could not do before, now or on instances added later. Such changes are held while a step of section 7.3 runs. */
 export function givesAccess(effect: AccessEffect): boolean {

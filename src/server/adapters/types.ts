@@ -1,3 +1,4 @@
+import type { ToolSettings } from '../policy/tool-settings.js'
 import type { z } from 'zod'
 import type { Serializable } from 'node:child_process'
 import type { CredentialReference, ToolName } from '../store/credential-store.js'
@@ -32,12 +33,12 @@ export interface Adapter<Credential> {
    * The Safety limit checks this adapter's prepare makes from the tool's settings beyond the runner's own, including on a request that only previews.
    * Prepare calls it, and Check a call calls it without preparing, so the two cannot drift.
    */
-  prepareLimits?(args: readonly string[], input: RunnerInput | undefined, settings: Record<string, unknown>): void
+  prepareLimits?(args: readonly string[], input: RunnerInput | undefined, settings: ToolSettings): void
   argumentDependentCommands: readonly string[] | 'all'
   sendsCallerData: readonly string[]
   executesWrite?(args: readonly string[], input?: RunnerInput): boolean; nestedOperations?(args: readonly string[], input?: RunnerInput): { command: string, effect: 'read' | 'write' }[]
   kubernetesContinuation?(args: readonly string[], input?: RunnerInput): { command: 'preview' | 'confirm', help: true } | { command: 'preview' | 'confirm', help: false, root: string | undefined, key: string } | undefined
-  authorizeOperation?(command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void
+  authorizeOperation?(command: string, settings: ToolSettings, args?: readonly string[], input?: RunnerInput): void
   validateArgs(args: readonly string[], input?: RunnerInput): void | { help?: boolean }
   prepare(args: readonly string[], reference: CredentialReference, input?: RunnerInput, context?: { rawReadWrites: boolean }): Promise<PreparedCall>
   prepareForCaller?(args: readonly string[], userId: string, input?: RunnerInput): Promise<PreparedCall>

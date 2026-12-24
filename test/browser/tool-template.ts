@@ -283,11 +283,11 @@ test('a check sent while the page reloads runs on the new page, a started or unp
     for (const until = Date.now() + 5000; !reloaded && Date.now() < until;) reloaded = await page.eval(() => performance.timeOrigin) !== first;
     check(reloaded, 'The page never reloaded, so nothing was checked');
     const refused = message => message.startsWith('The page navigated while a check ran') && message.includes('Execution context was destroyed');
-    await page.eval(() => { localStorage.setItem('runs', '0'); setTimeout(() => location.reload(), 300); });
-    const started = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    await page.eval(() => { localStorage.setItem('runs', '0'); });
+    const started = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 30000)); }).then(() => 'resolved', e => e.message);
     check(refused(started), 'A check that started before the reload was not refused: ' + started);
     check(await page.eval(() => localStorage.getItem('runs')) === '1', 'A check that started before the reload ran again');
-    const cleared = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); sessionStorage.clear(); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 1500)); }).then(() => 'resolved', e => e.message);
+    const cleared = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); sessionStorage.clear(); setTimeout(() => location.reload(), 300); return new Promise(resolve => setTimeout(resolve, 30000)); }).then(() => 'resolved', e => e.message);
     check(refused(cleared), 'A check whose mark was cleared was not refused: ' + cleared);
     check(await page.eval(() => localStorage.getItem('runs')) === '2', 'A check whose mark was cleared ran again');
     const at = Date.now(), thrown = await page.eval(() => { localStorage.setItem('runs', String(Number(localStorage.getItem('runs')) + 1)); throw new Error('synthetic failure'); }).then(() => '', e => e.message);

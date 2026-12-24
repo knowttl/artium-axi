@@ -1,4 +1,5 @@
 import type { ToolName } from '../store/credential-store.js'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -146,3 +147,11 @@ test('security: UTF-8 retention, canary leak/split/post-cap discard, interruptio
   const py = await run('/usr/bin/python3', ['-c', `import resource\nprint(resource.getrlimit(resource.RLIMIT_AS))\ntry:\n bytearray(600*1024*1024)\nexcept MemoryError:\n print('memory refused')`], {}, [], { runtime: 'python' })
   expect(py.stdout).toBe('(536870912, 536870912)\nmemory refused\n')
 }, 20_000)
+
+test('a queued call runs in its own caller\'s context, not in the context of the call whose end admitted it', async () => {
+  const caller = new AsyncLocalStorage<number>(), seen: (number | undefined)[] = []
+  let release!: () => void; const busy = new Promise<void>(r => { release = r })
+  const calls = Array.from({ length: runnerLimits.userCalls + 2 }, (_, i) => caller.run(i, () => runner.runManaged('synthetic-user', undefined, async () => { seen[i] = caller.getStore(); if (i < runnerLimits.userCalls) await busy })))
+  release(); await Promise.all(calls)
+  expect(seen).toEqual(calls.map((_, i) => i))
+})
