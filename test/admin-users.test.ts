@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -21,6 +22,13 @@ import { ArtiumError, errors } from '../src/shared/errors.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { FakeCredentialStore } from './fixtures/credential-store.js'
 import { previewThenSave } from './fixtures/admin-cli.js'
+
+/** The admin arguments of a printed `artium-axi admin ...` line, as a POSIX shell splits them. */
+const nextStepArgs = (line: string) => {
+  const words = execFileSync('sh', ['-c', `printf '%s\\0' ${line}`], { encoding: 'utf8' }).split('\0').slice(0, -1)
+  expect(words.slice(0, 2)).toEqual(['artium-axi', 'admin'])
+  return words.slice(2)
+}
 
 let directory: string
 let db: Database.Database
@@ -217,18 +225,19 @@ test('non-admin, delegated callers, and unknown flags are rejected cleanly on ad
 })
 
 test('a users create dry run reads and sends no password, quotes its next step, and its fingerprint saves with the password', async () => {
-  const password = 'CANARY-user-dry-run-pass-333', passwordFile = join(directory, 'pw3.txt'), missing = join(directory, 'never-written.txt')
-  writeFileSync(passwordFile, `${password}\n`, { mode: 0o600 })
-  const create = ['users', 'create', '--username', 'alice', '--display-name', 'Alice Example', '--role', 'viewer']
-  const dry = JSON.parse((await runAdmin([...create, '--secret-file', `temporaryPassword=${missing}`, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
+  const password = 'CANARY-user-dry-run-pass-333', passwordFile = join(directory, 'written-after-dry-run.txt')
+  const create = ['users', 'create', '--username', 'alice', '--display-name', "Alice O'Brien $1", '--role', 'viewer']
+  const dry = JSON.parse((await runAdmin([...create, '--secret-file', `temporaryPassword=${passwordFile}`, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
   expect(dry.status).toBe('dry-run')
-  expect(dry.next).toBe(`artium-axi admin users create --username alice --display-name 'Alice Example' --role viewer --secret-file temporaryPassword=${missing} --json --access-fingerprint ${dry.accessFingerprint}`)
+  expect(dry.next).toBe(`artium-axi admin users create --username alice --display-name 'Alice O'\\''Brien $1' --role viewer --secret-file temporaryPassword=${passwordFile} --json --access-fingerprint ${dry.accessFingerprint}`)
+  expect(nextStepArgs(dry.next)).toEqual([...create, '--secret-file', `temporaryPassword=${passwordFile}`, '--json', '--access-fingerprint', dry.accessFingerprint])
   const previews = seenRequests.filter(r => r.url.endsWith('/preview/post')).map(r => JSON.parse(r.body) as Record<string, unknown>)
-  expect(previews).toEqual([{ username: 'alice', displayName: 'Alice Example', administrator: false, roleIds: ['00000000-0000-4000-8000-000000000021'] }])
+  expect(previews).toEqual([{ username: 'alice', displayName: "Alice O'Brien $1", administrator: false, roleIds: ['00000000-0000-4000-8000-000000000021'] }])
   expect(db.prepare("SELECT 1 FROM users WHERE username = 'alice'").get()).toBeUndefined()
 
-  const saved = JSON.parse((await runAdmin([...create, '--secret-file', `temporaryPassword=${passwordFile}`, '--json', '--access-fingerprint', dry.accessFingerprint])).stdout)
-  expect(saved).toMatchObject({ status: 'created', user: { username: 'alice', displayName: 'Alice Example' } })
+  writeFileSync(passwordFile, `${password}\n`, { mode: 0o600 })
+  const saved = JSON.parse((await runAdmin(nextStepArgs(dry.next))).stdout)
+  expect(saved).toMatchObject({ status: 'created', user: { username: 'alice', displayName: "Alice O'Brien $1" } })
 })
 
 test('an archive dry run needs no --confirm and saves nothing, and its next step names the confirmation and archives', async () => {
@@ -237,5 +246,5 @@ test('an archive dry run needs no --confirm and saves nothing, and its next step
   expect(archive.next).toBe(`artium-axi admin users archive alice --json --confirm alice --access-fingerprint ${archive.accessFingerprint}`)
   expect(seenRequests.some(r => r.url.endsWith('/archive'))).toBe(false)
   expect((db.prepare("SELECT archived_at FROM users WHERE username = 'alice'").get() as { archived_at: number | null }).archived_at).toBeNull()
-  expect(JSON.parse((await runAdmin(archive.next.split(' ').slice(2))).stdout)).toMatchObject({ status: 'archived' })
+  expect(JSON.parse((await runAdmin(nextStepArgs(archive.next))).stdout)).toMatchObject({ status: 'archived' })
 })
