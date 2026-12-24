@@ -114,8 +114,8 @@ function syntheticSshRemote() {
   const ran: { account: string, command: string }[] = []
   const original = Runner.prototype.run
   vi.spyOn(Runner.prototype, 'run').mockImplementation(async function (this: Runner, ...args: Parameters<Runner['run']>) {
-    if (args[2][0] !== sshExecutable) return original.apply(this, args)
-    const ipc = (args[5] as { trustedIpc: { hosts: { username: string }[], execution: { command: string } } }).trustedIpc
+    if (args[3][0] !== sshExecutable) return original.apply(this, args)
+    const ipc = (args[6] as { trustedIpc: { hosts: { username: string }[], execution: { command: string } } }).trustedIpc
     ran.push({ account: ipc.hosts[0]!.username, command: ipc.execution.command })
     const stream = { text: 'synthetic output\n', receivedBytes: 17, retainedBytes: 17, truncated: false, encodingLoss: false, withheld: false, unit: 'bytes' }
     return { stdout: JSON.stringify({ address: '192.0.2.10', outcome: 'completed', remoteExit: 0, remoteSignal: null, termination: 'remote-exit', stdout: stream, stderr: { ...stream, text: '', receivedBytes: 0, retainedBytes: 0 }, durationMs: 1 }),

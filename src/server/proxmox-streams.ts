@@ -119,7 +119,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
             audit.record({ event: 'run-start', userId: l.owner.userId, delegationId: l.owner.delegation?.id, tool: 'proxmox-axi', requestId: l.id, ...ident, clientAddress: req.socket.remoteAddress ?? null, outcome: 'started', args: l.input.args.slice(0, 3), sensitive: { positions: [], flags: [] } })
             let downloaded = 0; const dlHash = createHash('sha256')
             let result = await access.execute({ userId: l.owner.userId, familyId: l.owner.familyId, credential: l.owner.credential, requestId: l.id, signal: l.controller.signal, delegated: !!l.owner.delegation }, prepared,
-              overrides => runner.run(l.owner.userId, prepared.executable, prepared.args, prepared.environment, prepared.secrets, { ...prepared.limits, delegated: !!l.owner.delegation, publicContent: prepared.publicContent, outputBytesPerStream: 32768, credentialTrust: readCredentialTrust(db, l.owner.credential), timeoutMs: lifetime,
+              overrides => runner.run('proxmox-axi', l.owner.userId, prepared.executable, prepared.args, prepared.environment, prepared.secrets, { ...prepared.limits, delegated: !!l.owner.delegation, publicContent: prepared.publicContent, outputBytesPerStream: 32768, credentialTrust: readCredentialTrust(db, l.owner.credential), timeoutMs: lifetime,
                 bytePipe: { environment: 'PROXMOX_AXI_STREAM_FD', async connect(native, sig) {
                   l.native = native; const cancel = () => { native.destroy(); socket.destroy() }; sig.addEventListener('abort', cancel, { once: true }); const parts: Buffer[] = []; let count = 0
                   try {

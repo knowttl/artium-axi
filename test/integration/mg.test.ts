@@ -23,7 +23,7 @@ test('MG hosted mail reads execute through published profile and fake Graph with
         [['mail', 'attachment', 'list', '--id', 'synthetic-message'], 'metadata.txt'],
       ] as const) {
         const call = await adapter.prepare([...args, '--mailbox', 'mailbox@contoso.example'], reference)
-        const result = await runner.run('synthetic-user', process.execPath,
+        const result = await runner.run('hybrid-axi', 'synthetic-user', process.execPath,
           [join(process.cwd(), 'test/fake-tool/mg-adapter-child.mjs'), ...call.args],
           call.environment, call.secrets, call.limits, {}, call.files)
         expect(result.exitCode, result.stdout + result.stderr).toBe(0)

@@ -158,10 +158,10 @@ test.each(Object.keys(reads) as (keyof typeof reads)[])(
     const switchName = `${tool.toUpperCase().replaceAll('-', '_')}_READ_ONLY`
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(reads[tool].settings), tool)
     await run(tool, reads[tool].args)
-    expect(native.mock.calls[0][3][switchName]).not.toBe('true')
+    expect(native.mock.calls[0][4][switchName]).not.toBe('true')
     db.prepare('UPDATE credentials SET read_only = 1 WHERE tool = ?').run(tool)
     await run(tool, reads[tool].args)
-    expect(native.mock.calls[1][3][switchName]).toBe('true')
+    expect(native.mock.calls[1][4][switchName]).toBe('true')
   })
 
 test('vectra-axi refuses an executing write whose operation is selected only for the other deployment kind', async () => {

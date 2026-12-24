@@ -15,6 +15,7 @@ const scriptChecks: string[][] = [
   ['scripts/tls-policy.ts'],
   ['scripts/access-policy.ts'],
   ['scripts/scoped-pins.ts'],
+  ['scripts/tool-process-policy.ts'],
 ]
 
 function labelFor(args: string[]) {

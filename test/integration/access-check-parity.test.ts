@@ -113,7 +113,7 @@ async function check(tool: string, target: string, call: unknown) {
 }
 let requests = 0
 async function realCall(adapter: Adapter<unknown>, instance: string, request: Request): Promise<string> {
-  const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult), started = () => native.mock.calls.filter(c => c[0] === person).length
+  const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult), started = () => native.mock.calls.filter(c => c[1] === person).length
   try {
     const result = await runTool(db, audit, runner, issueTestAccessToken(db, person), { ...request, instance }, adapter, resolver, { requestId: `grid-${requests++}`, clientAddress: '192.0.2.1' })
     // A preview the server answers itself starts no process.

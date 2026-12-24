@@ -1,4 +1,5 @@
-import { fork, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { forkTool } from './tool-process.js'
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -95,7 +96,7 @@ export class SshConnections {
       for (const [k, leaf] of Object.entries({ HOME: 'home', XDG_CONFIG_HOME: 'config', XDG_STATE_HOME: 'state', XDG_DATA_HOME: 'data', XDG_CACHE_HOME: 'cache', XDG_RUNTIME_DIR: 'runtime', TMPDIR: 'tmp' })) { dirs[k] = join(c.directory, leaf); mkdirSync(dirs[k], { mode: 0o700 }) }
       for (const f of prepared.files) { const t = join(dirs.XDG_CONFIG_HOME, f.name); mkdirSync(dirname(t), { recursive: true, mode: 0o700 }); writeFileSync(t, f.content, { mode: 0o600, flag: 'wx' }) }
       let scanner: SecretScanner | undefined = new SecretScanner(prepared.secrets), cleaned = false
-      const child = fork(join(dirname(this.executable), 'connection-worker.js'), [], { execArgv: [], detached: true, cwd: dirs.HOME, env: { ...prepared.environment, ...dirs, NODE_OPTIONS: '--max-old-space-size=128' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
+      const child = forkTool('ssh-axi', join(dirname(this.executable), 'connection-worker.js'), [], { execArgv: [], detached: true, cwd: dirs.HOME, env: { ...prepared.environment, ...dirs, NODE_OPTIONS: '--max-old-space-size=128' }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
       c.child = child
       const failed = () => { void this.closeEntry(c, 'worker-failed') }, unexpected = () => { void this.closeEntry(c) }
       const receive = (raw: unknown) => {
@@ -224,7 +225,7 @@ export function registerSshExecutions(shell: BrowserShell, options: SshExecution
     try {
       const { command, sudoPassword } = adm, settings = { command, timeout: adm.input.timeout, outputLimit: Math.min(adm.input.outputLimit, 8192), ...(sudoPassword ? { sudoPassword: true } : {}) }
       const raw = adm.input.connection ? await connections.execute({ user: row.user_id, family: row.family_id }, row.host_id, adm.input.connection, adm.input.sudo, settings, controller.signal, runner, guard)
-        : JSON.parse((await runner.run(row.user_id, process.execPath, [executable, 'exec', row.host_id, '--confirm', '--json'], adm.profile.environment, adm.profile.secrets,
+        : JSON.parse((await runner.run('ssh-axi', row.user_id, process.execPath, [executable, 'exec', row.host_id, '--confirm', '--json'], adm.profile.environment, adm.profile.secrets,
           { timeoutMs: (adm.input.timeout + 18) * 1000, delegated: !!delegationId(row.family_id), signal: controller.signal,
             trustedIpc: { revision: 1, hosts: [{ id: row.host_id, address: adm.state.selected.address, port: adm.state.selected.port, username: row.account }], execution: settings } }, {}, adm.profile.files, guard)).stdout)
       if (adm.input.sudo && sudoDenied.safeParse(raw).success) throw new ArtiumError('SUDO_DENIED')

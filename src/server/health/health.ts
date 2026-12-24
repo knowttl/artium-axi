@@ -130,7 +130,7 @@ export class ToolHealth {
         const prepared = await adapter.prepare(args, reference); secrets.push(...prepared.secrets)
         journal = await prepareRunJournal(prepared.environment, tool, prepared.effect)
         const beforeSpawn = () => { prepared.beforeSpawn?.(); authorize?.(); if (background && !this.isRequired(tool, reference) && !(stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(tool) as { enabled: number }).enabled) throw new ArtiumError('TOOL_DISABLED'); if (!this.isCurrent(tool, reference)) throw new ArtiumError('REVISION_CONFLICT') }
-        const invoke = (limits: Partial<RunnerLimits> = {}) => runner.run(background ? `${actor}:${tool}` : actor, prepared.executable, prepared.args, journal!.environment, prepared.secrets, { ...prepared.limits, publicContent: prepared.publicContent, credentialTrust, ...limits }, {}, prepared.files, beforeSpawn, prepared.pathPrefix)
+        const invoke = (limits: Partial<RunnerLimits> = {}) => runner.run(tool, background ? `${actor}:${tool}` : actor, prepared.executable, prepared.args, journal!.environment, prepared.secrets, { ...prepared.limits, publicContent: prepared.publicContent, credentialTrust, ...limits }, {}, prepared.files, beforeSpawn, prepared.pathPrefix)
         let res = await logRun({ requestId, tool, suppressToolCode: retest }, () => prepared.proxmox && this.proxmox ? this.proxmox.health(actor, reference!, requestId, prepared, beforeSpawn, invoke) : invoke())
         if (prepared.proxmox) secrets.push(...prepared.secrets)
         if (tool === 'gh-axi') res = hostedGhOutput(prepared.invocation, res)

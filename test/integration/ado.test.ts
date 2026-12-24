@@ -22,7 +22,7 @@ vi.mock('../../src/server/config.js', async importOriginal => ({
 }))
 
 async function runPinned(runner: Runner, port: number, call: PreparedCall) {
-  return runner.run('synthetic-user', process.execPath, [
+  return runner.run('hybrid-axi', 'synthetic-user', process.execPath, [
     '--import', fileURLToPath(new URL('../fake-service/ado-transport.mjs', import.meta.url)),
     fileURLToPath(new URL('../../tools/node_modules/@knowttl/ado-axi/dist/bin/ado-axi.js', import.meta.url)), ...call.args,
   ], { ...call.environment, ARTIUM_TEST_ADO_ORIGIN: `https://localhost:${port}` }, call.secrets, call.limits, {}, call.files, undefined, call.pathPrefix)
