@@ -289,6 +289,9 @@ const refusedInput: [string, string, string, unknown][] = [
   ['an extra UniFi certificate member', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', token: 'CANARY-certificate' }],
   ['a UniFi connection address that is no address', 'unifi-axi', 'tls', { connectAddress: 'CANARY-address' }],
   ['an extra Proxmox certificate member', 'proxmox-axi', 'certificatePin', { sha256: 'a'.repeat(64), token: 'CANARY-certificate' }],
+  ['an unknown UniFi certificate member set to null', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', 'CANARY-name': null }],
+  ['an unknown Proxmox certificate member set to null', 'proxmox-axi', 'certificatePin', { sha256: 'a'.repeat(64), 'CANARY-name': null }],
+  ['a Proxmox fingerprint set to null', 'proxmox-axi', 'certificatePin', { sha256: null, origin: 'https://CANARY.example.test' }],
   ['a sensitive Graph area', 'mg-axi', 'sensitiveAreas', ['CANARY-area']],
   ['a REST pattern that is not text', 'rest-axi', 'allowPatterns', [{ token: 'CANARY-pattern' }]],
   ['text for a certificate setting', 'unifi-axi', 'tls', 'CANARY-key'],
@@ -346,7 +349,7 @@ test.each<[string, string, unknown]>([
 })
 
 test.each<[string, string, string[]]>([
-  ['gh-axi', 'permissions', ['--config-json', '{"permissions":null}']], ['falcon-axi', 'memberCid', ['--config-json', '{"memberCid":null}']], ['unifi-axi', 'tls', ['--config-json', '{"tls":null}']],
+  ['gh-axi', 'permissions', ['--config-json', '{"permissions":null}']], ['falcon-axi', 'memberCid', ['--config-json', '{"memberCid":null}']], ['unifi-axi', 'tls', ['--config-json', '{"tls":null}']], ['unifi-axi', 'tls', ['--field', 'tls=null']],
   ['rest-axi', 'openApiUrl', ['--config-json', '{"openApiUrl":null}']], ['rest-axi', 'timeoutMs', ['--field', 'timeoutMs=null']],
 ])('a null for the %s field %s is refused where no saved value can be cleared, before any request', async (tool, field, flags) => {
   for (const command of [['create', tool, 'lab'], ['credential', tool, 'lab', '--replace']]) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
@@ -374,7 +377,18 @@ test.each<[string, Record<string, unknown>]>([
 
 test('a dry run of a credential save clears a certificate setting with null', async () => {
   createCredentialStore(db, key).createInstance('unifi-axi', { name: 'lab', description: '' }, { origin: 'https://unifi.example.test', apiKey: 'CANARY-key' }, 'synthetic-development-user', Date.now())
-  for (const tls of [null, { connectAddress: null }]) expect(JSON.parse((await runAdmin(['instances', 'credential', 'unifi-axi', 'lab', '--config-json', JSON.stringify({ tls }), '--dry-run', '--json'])).stdout)).toMatchObject({ status: 'dry-run' })
+  for (const input of [['--config-json', '{"tls":null}'], ['--field', 'tls=null'], ['--config-json', '{"tls":{"connectAddress":null}}']]) expect(JSON.parse((await runAdmin(['instances', 'credential', 'unifi-axi', 'lab', ...input, '--dry-run', '--json'])).stdout)).toMatchObject({ status: 'dry-run' })
+})
+
+test('a certificate setting given with --field is saved as the object that was checked, and null removes it', async () => {
+  const secretFile = join(directory, 's6.txt'), sha256 = 'a'.repeat(64), origin = 'https://pve.example.test'
+  writeFileSync(secretFile, 'CANARY-proxmox-token\n', { mode: 0o600 })
+  const fields = ['--field', 'auth=api-token', '--field', `origin=${origin}`, '--field', 'tokenId=reader@pve!artium']
+  const saved = () => { const store = createCredentialStore(db, key); return (store.readCredential(store.listInstances('proxmox-axi')[0]!) as Record<string, unknown>).certificatePin }
+  await previewThenSave(runAdmin, ['instances', 'create', 'proxmox-axi', 'lab', ...fields, '--field', `certificatePin={"sha256":"${'b'.repeat(64)}","sha256":"${sha256}"}`, '--secret-file', `token=${secretFile}`])
+  expect(saved()).toEqual({ sha256, origin })
+  await previewThenSave(runAdmin, ['instances', 'credential', 'proxmox-axi', 'lab', ...fields, '--field', 'certificatePin=null'])
+  expect(saved()).toBeUndefined()
 })
 
 test.each([

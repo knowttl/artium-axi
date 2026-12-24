@@ -13,6 +13,7 @@ import { AuthRateLimits } from '../auth/attempts.js'
 import { browserCookie, recentBrowserAuth, type BrowserSession } from '../auth/sessions.js'
 import { hashToken, verifyAccessSession } from '../auth/tokens.js'
 import { intakeDefaults } from '../config.js'
+import { tlsCredentialRoots } from '../credential-tls-settings.js'
 import { bearerToken, parseInput, stmt, type BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
@@ -76,7 +77,7 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
       const { tool, name } = target
       if (tool === 'ssh-axi') throw new ArtiumError('INVALID_INPUT', 'SSH uses dedicated host bindings and credentials.')
       const schema = buildToolSchema(tool, editorProfile(tool, options.credentialProfiles[tool]), readers), url = `/v1/admin/tools/${tool}/instances`
-      fixed(schema.fields.map(f => f.name))
+      fixed([...schema.fields.map(f => f.name), ...tlsCredentialRoots(tool)])
       const { expectedToolRevision } = input as { expectedToolRevision: number }
       expectRevision(readers.readTool(tool).revision, expectedToolRevision)
       const keeps = target.kind === 'tool-instance-save'

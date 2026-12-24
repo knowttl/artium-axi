@@ -141,8 +141,8 @@ test('sso providers create, credential --secret-file, enable, rules create/match
     expect(refused).toMatchObject({ code: 'INVALID_INPUT', next: expect.stringContaining('clientId') }); expect(`${refused.message} ${refused.next}`).not.toMatch(/CANARY-mistyped|clientSecrt/)
   }
 
-  for (const name of ['clientId', 'auth']) for (const mode of [['--dry-run'], []]) {
-    const refused = await runAdmin(['sso', 'providers', 'credential', 'Acme OIDC', '--config-json', JSON.stringify({ [name]: { token: 'CANARY-object' } }), ...mode]).catch((error: unknown) => error) as ArtiumError
+  for (const name of ['clientId', 'auth']) for (const value of [{ token: 'CANARY-object' }, null]) for (const mode of [['--dry-run'], []]) {
+    const refused = await runAdmin(['sso', 'providers', 'credential', 'Acme OIDC', '--config-json', JSON.stringify({ [name]: value }), ...mode]).catch((error: unknown) => error) as ArtiumError
     expect(refused).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(name) }); expect(`${refused.message} ${refused.next}`).not.toContain('CANARY')
   }
 

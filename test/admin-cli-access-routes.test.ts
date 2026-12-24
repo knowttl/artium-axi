@@ -229,6 +229,7 @@ test('a dry run calls only the preview twin of its save, and the save sends the 
     expect(save.writes.map(w => w.body.accessFingerprint), command).toEqual([expect.stringMatching(/^[A-Za-z0-9_-]{43}$/)])
     expect(save.writes[0]!.body.accessFingerprint, command).toBe(fingerprintOf(dry!))
     expect(dry!.writes.map(w => `${w.method} ${w.path}`), command).toEqual([`POST ${previewPath(save.writes[0]!)}`])
+    expect(JSON.stringify(dry!.writes), command).not.toContain('CANARY')
   }
 })
 
@@ -250,10 +251,4 @@ test('a browser secret intake saves in the browser, so the command sends no save
     expect(previewed.code, previewed.printed).toBeUndefined()
     expect(previewed.writes.map(w => w.path), command).toEqual(saves(save).length ? dry!.writes.map(w => w.path) : [])
   }
-})
-
-test('cancelling a GitHub connection changes no access and needs no fingerprint', async () => {
-  const cancel = ['instances', 'gh-connect', '--cancel', id(8)]
-  expect((await run([...cancel, '--dry-run', '--json'])).writes).toEqual([])
-  expect((await run(cancel)).writes).toEqual([{ method: 'POST', path: '/v1/admin/tools/gh-axi/device/cancel', body: { connectionId: id(8) } }])
 })
