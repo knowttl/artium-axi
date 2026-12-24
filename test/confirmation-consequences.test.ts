@@ -104,7 +104,7 @@ async function confirmations(path: string) {
 }
 
 /** The sentences that tell the administrator to do something. A consequence only says what happens, so advice belongs in the page or the sheet. */
-const advice = (consequence: string) => consequence.split(/(?<=\.)\s+/).filter(s => /^(?:then |next,? )?(?:add|ask|assign|check|choose|confirm|copy|create|designate|enable|ensure|give|grant|keep|make sure|open|remember|reserve|review|run|save|select|send|set|share|test|turn|update|use|verify)\b|\b(?:must|should)\b(?! change the temporary password)|\byourself\b/i.test(s))
+const advice = (consequence: string) => consequence.split(/(?<=\.)\s+/).filter(s => /^(?:then |next,? )?(?:add|ask|assign|check(?! Point)|choose|confirm|copy|create|designate|enable|ensure|give|grant|keep|make sure|open|remember|reserve|review|run|save|select|send|set|share|test|turn|update|use|verify)\b|\b(?:must|should)\b(?! change the temporary password)|\byourself\b/i.test(s))
 
 // Each row is a real page, the question its dialog asks, the text it showed before this rule, and the text that says only what happens.
 const rewritten: [page: string, title: string, before: string, after: string][] = [

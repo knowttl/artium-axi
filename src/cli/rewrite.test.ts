@@ -28,7 +28,7 @@ test('Vectra live suggestions rewrite in JSON and TOON, are idempotent, and skip
 
 test('home suggestions stay valid TOON across tools, drop removed local-config hints, and preserve native data', () => {
   const beyondtrustGuidance = 'artium-axi beyondtrust-axi computer list [--limit <n>]\nArtium manages host, client ID and secret. Writes require native preview, --execute and exact --confirm, and deletes also --confirm-delete. '
-    + 'Writes require administrator-selected exact operations, and deletes Allow deletes, while the tool\'s Restrict commands setting is on, and always for commands that handle credentials. Upload private files with --file. Use artium-axi download for authenticated saving.'
+    + 'Writes require administrator-selected exact operations, and deletes Allow deletes, while the tool\'s Restrict commands setting is on, and always for commands that handle credentials. Upload private files with --file. Use artium-axi download for authenticated saving.\n'
   for (const [tool, help, count] of [
     ['beyondtrust-axi', ['Run beyondtrust-axi config path to locate configuration', 'Run beyondtrust-axi auth status to validate local credentials'], 2],
     ['hybrid-axi', ['Run hybrid-axi setup', 'Run hybrid-axi quota'], 1],
