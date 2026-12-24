@@ -16,7 +16,7 @@ const overlays = {
   'gh-axi': { sha256: ghInventory.skillSha256, sections: [] },
   'checkpoint-axi': { sha256: checkpointInventory.skillSha256, sections: [] },
   'hybrid-axi': { sha256: 'b7c53fabc7bb5901968f18716473aba6a5aa49939410b908e3f1464d17323260', sections: [] },
-  'tenable-axi': { sha256: '9493bd02eb2014f3e0cb639bf4eaf1a967eb802134e1922c1479fc8dffa36864', sections: [] },
+  'tenable-axi': { sha256: '4aec3632dbd03e7d4fa44df3d2fae8740d4628ca94f4c4da39521038b8733ef1', sections: [] },
   'awx-axi': { sha256: awxInventory.skillSha256, sections: ['Output and errors'] },
   'ado-axi': { sha256: adoInventory.skillSha256, sections: [] },
   'az-axi': { sha256: 'dc57e7780a5b90215c7c5a45e53f39673e10d08f425842430a12644881961f50', sections: ['Reads', 'Safe shell input', 'Writes', 'Conventions'] },

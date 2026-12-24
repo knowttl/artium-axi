@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/tenable-inventory.ts",
   "tool": "tenable-axi",
-  "version": "0.1.9",
-  "integrity": "sha512-3D97OcdVO3igbchmIu46H+bLbScDTXcokPHp8AP5+N39Fuo7+RCmco38B33PZ7/KvUAZuA76FIYbFjdOC1/cqA==",
+  "version": "0.2.2",
+  "integrity": "sha512-PVri4ODJmAa+YbLnJe5r67GvqFZXpe53zXqszGkxIR//oGQEgpsSsTLf5FWZehcz4fdyh0gD4HPgyQGNaqDwaA==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -11,27 +11,31 @@
     },
     {
       "path": "dist/src/attack-export-catalogue.js",
-      "sha256": "d5cd664440a29a9b8747ccfdd682781b4a51c33033ffdfb557bb43a81ca66048"
+      "sha256": "6766122d72946d8c1c64b88134e77eb14de68d74ef104fbe648070207f574b1d"
     },
     {
       "path": "dist/src/attack-export.js",
-      "sha256": "14bc4a0270bcc2970718533747ea68a0d91aae7b8fae9d9833d3a5b09e090754"
+      "sha256": "2a977d9515c537be77b53185ca192714f56f6e2d0f4fe7cc813eabcbb9d0ec1b"
     },
     {
       "path": "dist/src/attack.js",
-      "sha256": "9e37ff7bb1371f3b16b36fe18ecc0286f6f89956d96d3b243c7c37538a9504be"
+      "sha256": "ab9c9a3dacb0345eaee1ae8899f6c11522f71376265cab71d5484efa9821a90b"
     },
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "4887ea38fa5b4aee720b385279055c99cc82da0facb0b974be103c1a6840a4a9"
+      "sha256": "1958c7b8b186fc34790b25459050a5105c66ee1f90789c86c6a9b6dc42bf7956"
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "9ba8ce3124c6a22497b6546f1897a1222c92e5ff5261ec8aacbb4d743d1e70c1"
+      "sha256": "044b0db594048632bcc98c6ed1efd26d217d55b59107a25e126561ff8490f2d2"
+    },
+    {
+      "path": "dist/src/command-effects.js",
+      "sha256": "3633bd3441fecbec6c5f2efcd0a4b32db8cb1eb39a1a92f1639e82791ad2e6ee"
     },
     {
       "path": "dist/src/export-file.js",
-      "sha256": "2eb4f73e2d9a3361283a62e887c6cf95de70d5d3f353441bcd4de738377d57df"
+      "sha256": "716d260fe4fcdb81c5b22a47d2ca886c6d911589d8ff62fca2bce0b719aae4c3"
     },
     {
       "path": "dist/src/export-wait.js",
@@ -43,27 +47,27 @@
     },
     {
       "path": "dist/src/exposure.js",
-      "sha256": "86b583fc297d130a6e80873eed8e994535cb271419dfa9cb944d02b66faff0a8"
+      "sha256": "50109f16bf6cafcd0003cc509f138fa56f39a9ee62d3d4e1d97687f29a262073"
     },
     {
       "path": "dist/src/hook-install.js",
-      "sha256": "74fce246ea8fd1ee83bc89f06ab71b3bbf10b2b6ebce0701d24c95eae7755668"
+      "sha256": "301972b4303eedd19bd4a5bd4fad92b51ccd03e901b3f8957acd71ab6a7cecfd"
     },
     {
       "path": "dist/src/inventory-catalogue.js",
-      "sha256": "9d3957672261e032858848cc149767c4eb3b8ad00ad0f41507a31be0b8e29f18"
+      "sha256": "c83482e2d31769c6dc312bb930a86672ab63700fb9ed23f86b1fa44fdcc714c5"
     },
     {
       "path": "dist/src/inventory-export-catalogue.js",
-      "sha256": "573f3222ff8372cc41e09212b75cb6a7abee0153d9d1ff01a2b7093979b84e61"
+      "sha256": "c409565514582020c73261d9624c21226bf2d6e168d29efeedb0d40c6b452ec9"
     },
     {
       "path": "dist/src/inventory-export.js",
-      "sha256": "cf9b6a05c5e7ef6634118fb21d3c6618310e344a4cd60dece0c6fcc09dc83775"
+      "sha256": "6b7c1f4eedddbe41751c4aaf302e4d295ca74facdde8f8f8a22a4c48fd5ef9e0"
     },
     {
       "path": "dist/src/inventory.js",
-      "sha256": "2eee9ae55561676a3b99034f4a64a358cca715186b4fa593f19650a0afea0ced"
+      "sha256": "ecfa83b84e64da9be2d2871ab65df1169185ed04a9007af4ba32df27b54aab9f"
     },
     {
       "path": "dist/src/inventory/schema.js",
@@ -74,12 +78,16 @@
       "sha256": "278626e84bac8d81ecd5c6b1b858a977b2eeb45043f9d21553b1326e57b0df7b"
     },
     {
+      "path": "dist/src/pagination.js",
+      "sha256": "65565f84bd0883cf578ecdb3f7b2e6a7f31ef0340fb5f645ce11c3018a755a5b"
+    },
+    {
       "path": "dist/src/platform-tag-catalogue.js",
       "sha256": "9efb6f39618f2508e7e3cf58e1f50ce0c994351d5e8d69463c8caad8ecf020d7"
     },
     {
       "path": "dist/src/platform-tag.js",
-      "sha256": "89933fd5ed557037afab537d147348cad8131684cd8422f20ee4fb5846707a18"
+      "sha256": "fba66ef4aa533fc8de4e906756fe6f0eb7a268142942c89c52c0a21d0ef1a196"
     },
     {
       "path": "dist/src/private-file.js",
@@ -87,15 +95,15 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "5f2648b68036568c75f5c81f97a6162f3884c7590b6b9205da9c8a05ddf8674d"
+      "sha256": "de82f62d184932c084ae72aa71a1620142f30abfa481f956db188e1e1ad87cc3"
     },
     {
       "path": "dist/src/raw.js",
-      "sha256": "8815f9312d948d6661bf913a0d9231db90e727c2c8e6df2ccdf9c2f3212eb283"
+      "sha256": "c8cee50eeba41949bbff3487738d7f7d6ce69f8d6633ed7ac58f1d3b9efc6d07"
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "e88631746e63a7fc08f206b58ddf3754ecea6f0ec21011c37ded0114dfbb6830"
+      "sha256": "51a9049cbec3cc168916ecd9a632ed9e7bcf1be01616ec5c8d79d22a9c91373d"
     },
     {
       "path": "dist/src/response-catalogue.js",
@@ -107,7 +115,7 @@
     },
     {
       "path": "dist/src/response.js",
-      "sha256": "44277f2a0c28b3e6801c47578603270ed59c76aac5214c6428fd2dbf8a83f1d4"
+      "sha256": "078eebd153f5fc152ad97c55e72046dc14d18ae4bf41a329872a7951d1038d3c"
     },
     {
       "path": "dist/src/setup.js",
@@ -115,19 +123,19 @@
     },
     {
       "path": "dist/src/transport-core.js",
-      "sha256": "6d7737d372dee71aba0fddef23300fe2425f52eef1396fdc955f090723d2ebaa"
+      "sha256": "a4907c80c3ff184b220cb17a1f2a6a9a04fe0c528198b9cefb60fbc33c1a945f"
     },
     {
       "path": "dist/src/transport.js",
-      "sha256": "c3639f96d71c80217da15fe7449b586ee797c94e9f4f6b3f22d0472613d28ee1"
+      "sha256": "d276894faa9037f55b7aeb530ad72d9edb3758bf2ae25201f915f4b4731f59bc"
     },
     {
       "path": "dist/src/writes-core.js",
-      "sha256": "ffb84b8f480ed6cf9bbf80b2b9bbd924d8f1886f889c7dbde4aea10e9654dba3"
+      "sha256": "b0a42c2987990ee71f7599bc89d350001e4dbdec7ac07068ace9c62b39e2f9c2"
     },
     {
       "path": "dist/src/writes.js",
-      "sha256": "43099c373b451991102515f0f583c9a7678edb89a5b6bc9ad7e261a1c1f4a5dd"
+      "sha256": "20311bba1107d2d4f37a9555ab74d4293728f71938952ed4ce34b676ad9ecd82"
     }
   ],
   "credentialSchema": {
@@ -158,26 +166,25 @@
       "writes": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
-        "default": {
-          "allowWrites": false,
-          "operations": []
-        },
+        "description": "Optional restrictions. Without them the key's Tenable role decides what may be written.",
         "properties": {
           "allowWrites": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "false turns named and raw writes off"
           },
           "operations": {
             "type": "array",
+            "description": "Only these named write operation IDs; an empty list allows none",
             "items": {
               "type": "string",
               "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
             }
           }
         }
+      },
+      "showSecrets": {
+        "type": "boolean",
+        "description": "Show secret values Tenable returns instead of ***redacted***; default false"
       }
     },
     "$defs": {
@@ -213,7 +220,7 @@
       }
     }
   },
-  "skillSha256": "9493bd02eb2014f3e0cb639bf4eaf1a967eb802134e1922c1479fc8dffa36864",
+  "skillSha256": "4aec3632dbd03e7d4fa44df3d2fae8740d4628ca94f4c4da39521038b8733ef1",
   "nativeWriteSettings": {
     "supportedOperations": [
       "apa-export-attack-path",
