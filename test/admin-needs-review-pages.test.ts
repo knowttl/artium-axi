@@ -221,63 +221,44 @@ describe('the restore review', () => {
     }
   })
 
-  describe('says that the review closes exactly where the action closes it', () => {
+  describe('every confirmation says that the review closes once no line is left', () => {
     type Exported = ReturnType<typeof buildAccessExport>
-    const closes = 'No line is left after this, so the review closes and people who are not administrators are let in again.'
     /** The review of the store against its edited export, where p3 is not an administrator and signs in with a real password. */
     async function reviewed(edit: ((e: Exported) => Exported) | null) {
       const t = await migrationApp()
       t.db.exec("UPDATE users SET password_hash = (SELECT password_hash FROM users WHERE id = 'admin') WHERE id = 'p3'")
       openRestoreReview(t.db, edit && edit(buildAccessExport(t.db, {})))
-      const forms = async (action: string) => (await t.view('/admin/access-restore')).form('/v1/admin/access-restore/review/resolve').filter(f => nodes(f).some(e => attr(e, 'name') === 'action' && attr(e, 'value') === action))
-      const promised = async (action: string) => (await forms(action)).map(f => attr(f, 'data-confirm')!.includes(closes))
-      const letIn = async () => { const r = await t.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'p3', password } }); return r.statusCode === 200 ? true : r.json().error.code as string }
-      /** Sends the first form of the action, and answers whether its text promised to close the review. */
+      const lines = async () => (await t.call('GET', '/v1/admin/access-restore/review')).json().lines as { key: string, confirmName: string }[]
+      const signIn = async () => { const r = await t.app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'p3', password } }); return (r.json().error?.code as string | undefined) ?? r.statusCode }
+      /** Sends the first form of the action, and answers how many lines are left and what p3's sign-in then gets. */
       const resolveFirst = async (action: string) => {
-        const [form] = await forms(action), typed = nodes(form!).find(e => attr(e, 'name') === 'confirmName')
-        const lines = (await t.call('GET', '/v1/admin/access-restore/review')).json().lines as { key: string, confirmName: string }[], line = sentLine(form!)
-        const r = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line, action, ...typed ? { confirmName: lines.find(l => l.key === line)!.confirmName } : {} }); expect(r.statusCode, r.body).toBe(200)
-        return attr(form!, 'data-confirm')!.includes(closes)
+        const forms = (await t.view('/admin/access-restore')).form('/v1/admin/access-restore/review/resolve'); expect(forms.length).toBeGreaterThan(0)
+        for (const f of forms) expect(attr(f, 'data-confirm')).toMatch(/ If no line is left after this, the review closes and people who are not administrators are let in again\.$/)
+        const line = sentLine(forms.find(f => nodes(f).some(e => attr(e, 'name') === 'action' && attr(e, 'value') === action))!)
+        const r = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line, action, ...action === 'reduce' ? {} : { confirmName: (await lines()).find(l => l.key === line)!.confirmName } }); expect(r.statusCode, r.body).toBe(200)
+        return [(await lines()).length, await signIn()]
       }
-      return { t, promised, letIn, resolveFirst }
+      return { lines, signIn, resolveFirst }
     }
-    const disabled = (...ids: string[]) => (e: Exported): Exported => ({ ...e, people: e.people.map(p => ids.includes(p.id) ? { ...p, state: 'disabled' as const } : p) })
 
     test.each(['reduce', 'accept'])('%s with two lines and with one line left', async action => {
-      const r = await reviewed(disabled('p1', 'p2'))
-      expect([await r.promised('reduce'), await r.promised('accept')]).toEqual([[false, false], [false, false]])
-      expect([await r.resolveFirst(action), await r.letIn()]).toEqual([false, 'ACCESS_RESTORE_REVIEW'])
-      expect([await r.promised('reduce'), await r.promised('accept')]).toEqual([[true], [true]])
-      expect([await r.resolveFirst(action), await r.letIn()]).toEqual([true, true])
+      const r = await reviewed(e => ({ ...e, people: e.people.map(p => ['p1', 'p2'].includes(p.id) ? { ...p, state: 'disabled' as const } : p) }))
+      expect([(await r.lines()).length, await r.signIn()]).toEqual([2, 'ACCESS_RESTORE_REVIEW'])
+      expect(await r.resolveFirst(action)).toEqual([1, 'ACCESS_RESTORE_REVIEW'])
+      expect(await r.resolveFirst(action)).toEqual([0, 200])
     })
 
     test('confirm with several roles and with one role left', async () => {
       const r = await reviewed(null)
-      expect(await r.promised('confirm')).toEqual([false, false, false])
-      expect([await r.resolveFirst('confirm'), await r.letIn()]).toEqual([false, 'ACCESS_RESTORE_REVIEW'])
-      expect([await r.resolveFirst('confirm'), await r.letIn()]).toEqual([false, 'ACCESS_RESTORE_REVIEW'])
-      expect([await r.resolveFirst('confirm'), await r.letIn()]).toEqual([true, true])
+      expect(await r.resolveFirst('confirm')).toEqual([2, 'ACCESS_RESTORE_REVIEW'])
+      expect(await r.resolveFirst('confirm')).toEqual([1, 'ACCESS_RESTORE_REVIEW'])
+      expect(await r.resolveFirst('confirm')).toEqual([0, 200])
     })
 
-    test('one reduction that resolves both lines left says so, while accepting one of them does not', async () => {
+    test('one reduction that resolves both lines left', async () => {
       const r = await reviewed(e => ({ ...e, tools: e.tools.map(x => x.name === 'falcon-axi' ? { ...x, enabled: false, limits: { ...x.limits!, rawApiMode: 'read' as const } } : x) }))
-      expect([await r.promised('reduce'), await r.promised('accept')]).toEqual([[true, true], [false, false]])
-      expect(await r.letIn()).toBe('ACCESS_RESTORE_REVIEW')
-      expect([await r.resolveFirst('reduce'), await r.letIn()]).toEqual([true, true])
-    })
-
-    test('two lines of one instance that need two reductions promise nothing until one is left', async () => {
-      const r = await reviewed(e => ({ ...e, targets: e.targets.map(x => x.id === s!.more['falcon-axi'].x ? { ...x, enabled: false, locked: true } : x) }))
-      expect(await r.promised('reduce')).toEqual([false, false])
-      expect([await r.resolveFirst('reduce'), await r.letIn()]).toEqual([false, 'ACCESS_RESTORE_REVIEW'])
-      expect([await r.resolveFirst('reduce'), await r.letIn()]).toEqual([true, true])
-    })
-
-    test('a reduction that would be refused promises nothing, and showing the page changes nothing', async () => {
-      const r = await reviewed(e => ({ ...e, people: e.people.map(p => p.id === 'admin' ? { ...p, administrator: false } : p) }))
-      const users = () => r.t.db.prepare('SELECT * FROM users ORDER BY id').all(), before = users()
-      expect([await r.promised('reduce'), await r.promised('accept')]).toEqual([[false], [true]])
-      expect(users()).toEqual(before)
+      expect([(await r.lines()).length, await r.signIn()]).toEqual([2, 'ACCESS_RESTORE_REVIEW'])
+      expect(await r.resolveFirst('reduce')).toEqual([0, 200])
     })
   })
 

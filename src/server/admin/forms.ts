@@ -4,6 +4,7 @@ import type { PluginApp } from '../shell.js'
 import type { z } from 'zod'
 import type { adminInstanceRoutes, adminRoleRoutes, adminRoleRuleRoutes, adminToolRoutes, adminUserRoutes } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import type { ToolName } from '../store/credential-store.js'
 
@@ -27,7 +28,7 @@ export const getAdminReaders = (app: PluginApp): AdminReaders => { const r = rea
 export const parseBody = <S extends z.ZodType>(schema: S, value: unknown, message?: (e: z.ZodError) => string | undefined): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('INVALID_INPUT', message?.(r.error)); return r.data }
 export const parseParam = <S extends z.ZodType>(schema: S, value: unknown): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('NOT_FOUND'); return r.data }
 export const requireExpectedRevision = (actual: number, expected: number, message?: string): void => { if (actual !== expected) throw new ArtiumError('REVISION_CONFLICT', message) }
-export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: string, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
+export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: AdminChangeAction, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
   const actor = authorize(req)
   try { return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip, ...extra } as AuditEvent, () => { authorize(req); return fn(actor, Date.now()) }).value }
   catch (e) { throw adminChangeError(e) }
@@ -60,6 +61,7 @@ export function pageHelp(title: string, source: 'local' | 'sso' = 'local'): stri
     'CLI approval': ['Approve only a code your own terminal shows after you ran artium-axi login --sso or requested identity confirmation. Check the requesting IP and time. Choose “This wasn\'t me” for an unexpected request; codes expire after 10 minutes.'],
     'Needs review': ['Generated roles hold exactly the access some people had through several roles or per-person grants before the move. Move their people to a role you want to keep. The preview lists what each person gains and loses before you confirm.'],
     'Restore review': ['After a backup is restored, only administrators are let in until every line here is resolved. Apply the offered reduction, which only takes access away, or accept the line by typing its name.'],
+    'Page not found': ['A link can point to a person, role, tool or instance that was removed since. Open the matching list from the navigation and choose it there.'],
     'Request failed': ['Follow the recovery step shown above. If another administrator changed the record, reload its page and review the latest values before submitting again.'],
   }
   return Object.hasOwn(help, title) ? help[title]! : ['Use the navigation to return to your account or an administration screen.']

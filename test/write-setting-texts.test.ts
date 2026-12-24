@@ -7,7 +7,8 @@ import { createAdoAdapter } from '../src/server/adapters/ado.js'
 import { awxWritePolicy, createAwxAdapter } from '../src/server/adapters/awx.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
 import { hostedStatus } from '../src/server/adapters/hosted-status.js'
-import { checkRawApiPolicy, namedWriteAllowed } from '../src/server/policy/policy.js'
+import { shodanCredentialGrants } from '../src/server/policy/credential-commands.js'
+import { checkRawApiPolicy, namedWriteAllowed, shodanOperationsAllowed } from '../src/server/policy/policy.js'
 import { commandSettings } from '../src/server/policy/tool-settings.js'
 import { openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
@@ -80,4 +81,14 @@ test('the Azure DevOps help asks for a matching route only where the tool has Ra
   } finally { db.close(); rmSync(directory, { recursive: true, force: true }) }
   expect(discoveryHelp('ado-axi')).toContain('requires Raw API read-writes access, not allowWrites, a relative path matching any configured write route and bounded JSON --body.')
   expect(discoveryHelp('ado-axi')).not.toContain('server-listed')
+})
+
+test('the Shodan help asks for a saved write policy always, and for a grant only where the stored list decides', () => {
+  const ordinary = 'OP-013', credential = Object.keys(shodanCredentialGrants)[0]!, writes = { maxQueryCredits: 1, maxRequests: 10 }
+  const allowed = (operation: string, stored: Record<string, unknown>) => [true, false].map(restricted => shodanOperationsAllowed(commandSettings('shodan-axi', stored, !restricted, []), 'writes', [operation]))
+  expect(allowed(ordinary, { allowedOperations: { writes: [ordinary] } })).toEqual([false, false])
+  expect(allowed(ordinary, { writes })).toEqual([false, true])
+  expect(allowed(credential, { writes })).toEqual([false, false])
+  expect(allowed(credential, { writes, allowedOperations: { writes: [credential] } })).toEqual([true, true])
+  expect(discoveryHelp('shodan-axi')).toContain("a saved write policy, and an administrator grant for each operation while the tool's Restrict commands setting is on, and always for commands that handle credentials.")
 })

@@ -206,13 +206,14 @@ See the [Check Point command reference](commands.md#check-point-email-security) 
 While [Restrict commands](safety.md#restrict-commands) is on, every write and download needs the administrator write switch and its exact entry in the operation allow-list.
 The [reviewed inventory](../tools/inventories/checkpoint-axi.json) owns static operation IDs.
 For an event action offered by `event show`, add its exact `event.action.<name>` entry through native settings or the write-access API; wildcards are refused.
+See [Restrict commands](safety.md#restrict-commands) for how stored event actions are handled with the switch off.
 Parameterized event actions remain unverified.
 Email and exception writes retain native preview, `--execute`, exact `--confirm`, durable intent and read-back reconciliation.
 Exception create/update uploads a private JSON file with `--input`; updates replace documented fields, and stdin/server paths are unavailable.
 Malware, URL and DLP remove/clear and click-time clear remain unavailable pending endpoint commissioning, regardless of administrator settings.
 Unknown outcomes require read-only reconciliation rather than replay.
 
-Select `email.download`, `attachment.download` and `attachment.download-all` independently to enable [hosted saving](client-reference.md#check-point-email-and-attachment-saving).
+When configuring those limits for [hosted saving](client-reference.md#check-point-email-and-attachment-saving), select `email.download`, `attachment.download` and `attachment.download-all` independently.
 The adapter enables native `downloads.allow` only for an authenticated transfer after current policy checks; a stored profile field cannot enable ordinary tool-run downloads.
 Downloads use host-owned confirmation and evidence because the published native downloader has no preview or write journal.
 Missing or mismatched upstream SHA-256 fails closed; attachment ZIP HTTP 200 can contain only some attachments.

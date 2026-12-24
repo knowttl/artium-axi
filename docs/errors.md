@@ -65,7 +65,7 @@ Azure token-acquisition diagnostics retain supported provider codes.
 | ARTIFACT_SAVE_FAILED | artium-axi | 400 | 1 | The archive was not verified and saved. | Check the dedicated private destination directory. Start a fresh preview and confirmation; interrupted transfers cannot be retried. |
 | DEV_AUTH_INVALID | artium-axi | 503 | 1 | Development authentication settings are unsupported. | Remove ARTIUM_AXI_DEV and ARTIUM_AXI_DEV_TOKEN_FILE and use local sign-in. |
 | PROXY_HEADERS_UNTRUSTED | artium-axi | 400 | 1 | Forwarding headers came from an untrusted address. | Connect through the configured trusted proxy or remove forwarding headers. |
-| NOT_FOUND | artium-axi | 404 | 1 | The endpoint does not exist. | Use a supported API endpoint and tool name. |
+| NOT_FOUND | artium-axi | 404 | 1 | Nothing was found with this name, ID or address. | Check it for a mistake. It may have been removed, or it may not be available to you. |
 | AUDIT_UNAVAILABLE | artium-axi | 503 | 1 | The audit event could not be stored. | Ask the administrator to check audit storage capacity and availability. |
 | TOKEN_INVALID | artium-axi | 401 | 1 | The token is invalid or revoked. | Sign in again to obtain a valid token. |
 | DELEGATED_SCOPE_DENIED | artium-axi | 403 | 1 | This operation is unavailable to delegated sessions. | Use an authorized session for this operation. |

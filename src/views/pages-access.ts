@@ -141,7 +141,7 @@ export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, 
   } else body = trackedForm({ action: api, method: 'PATCH', csrf, confirmation: { title: `Save the settings for ${name}?`, action: 'Save provider settings', consequence: 'This provider is disabled. A changed tenant or issuer removes the stored credential.' },
     children: panel({ title: 'Provider settings', description: 'Saving disables this provider. Review its configuration, then enable it again.', children: html`<div class="stack gap-3">${lastChange(changed.actor, changed.at)}${revisionInput(revision)}${renderProviderFields({ kind, name, identifier: kind === 'entra' ? tenantId ?? '' : issuer })}</div>` }) })
   return html`<div class="stack gap-4">
-    <div class="row between center wrap gap-3"><div class="row center gap-3"><span class="tool-ico lg" aria-hidden="true">${initials}</span><div class="row center wrap gap-2"><span>${kindLabel} · <code>${issuer}</code></span>${badge(enabled ? 'Enabled' : 'Disabled', enabled ? 'success' : 'neutral')}</div></div>${activation}</div>
+    <div class="row between center wrap gap-3"><div class="row center gap-3"><span class="tool-ico lg" aria-hidden="true">${initials}</span><div class="row center wrap gap-2 provider-identity"><span>${kindLabel} · <code>${issuer}</code></span>${badge(enabled ? 'Enabled' : 'Disabled', enabled ? 'success' : 'neutral')}</div></div>${activation}</div>
     ${tabsNav('Sections', tabs)}${ssoRoleMappingNotice()}${body}
   </div>`
 }
