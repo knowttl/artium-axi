@@ -1236,6 +1236,8 @@ A release that failed after the new image started is listed in `failed-release` 
 A release without an image record holds back newer ones until the record appears.
 A release whose image fails verification, such as one published by a [manual run](#npm-client-releases), holds back newer ones too and is retried on every run.
 To pass over either, mark it as a pre-release on GitHub, or add its tag to `failed-release` on the host.
+Releases from `v0.1.0` refuse a store that has not finished the move to the role-based access model.
+Finish it on the Access migration page before such a release is due, or the updater rolls back and lists the release in `failed-release`, as [upgrade rollback](#backup-restore-and-upgrade-rollback) explains.
 Releases older than the first one with an image record cannot be deployed and are passed over.
 
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.

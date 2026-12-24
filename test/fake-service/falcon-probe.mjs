@@ -146,6 +146,7 @@ await withFakeService(async ({ directory: certificates, send }) => {
         ['rtr', 'run', 'a'.repeat(32), '--command', 'ps', '--execute', '--confirm', `${'a'.repeat(32)}:ps`]]) {
         const response = await invoke(args)
         assert.equal(response.json().error.code, 'FLAG_BLOCKED', response.body)
+        assert.match(response.json().error.message, /Safety limits do not allow this action/)
       }
       assert.equal((await evidence()).requests.length, beforeDenials)
       const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })
