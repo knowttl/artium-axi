@@ -87,12 +87,12 @@ Managed tools start disabled; role grants, enabled tools and upstream permission
 | LDAP | Directory investigation over verified TLS | Read-only | [Credentials](docs/tool-credentials.md#ldap) |
 | Azure DevOps | Organization and project workflows | Reads; gated work-item, PR, pipeline, repository, policy, ref and wiki page writes; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#azure-devops) |
 | GitHub | Repository investigation and collaboration | Reads; selected writes | [Credentials](docs/tool-credentials.md#github) |
-| AWX | Jobs, workflows, configuration, deletion and security administration | Reads; selected writes, with separate settings for destructive deletes and security administration; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#awx) |
+| AWX | Jobs, workflows, configuration, deletion and security administration | Reads; named writes under the [AWX write gates](docs/safety.md#write-gates-by-tool); API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#awx) |
 | Tenable One | Exposure investigation and export jobs | Reads; selected writes; raw passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#tenable-one) |
 | Hybrid Analysis | Sandbox investigations, YARA and archives | Reads; selected writes/saves; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#hybrid-analysis) |
 | Check Point Email Security | Email investigation and response | Reads; selected writes/saves | [Credentials](docs/tool-credentials.md#check-point-email-security) |
-| UniFi | Network application, inventory and policy investigation | Managed reads and administrator-selected native writes | [Capabilities](docs/safety.md#network-appliance-reads) |
-| Proxmox | Cluster and virtual machine investigation | Managed reads and byte streams; administrator-selected native writes and private results | [Capabilities](docs/safety.md#network-appliance-reads) |
+| UniFi | Network application, inventory and policy investigation | Managed reads and native writes | [Capabilities](docs/safety.md#network-appliance-reads) |
+| Proxmox | Cluster and virtual machine investigation | Managed reads and byte streams; native writes and private results | [Capabilities](docs/safety.md#network-appliance-reads) |
 | Technitium DNS | DNS investigation, exports and native writes | Managed reads and confirmed writes with private results and independent grants | [Capabilities](docs/safety.md#technitium-dns) |
 | Home Assistant | Home Assistant OS core diagnostics and administration | Managed reads; confirmed dedicated writes; `api` and `ws` passthrough writes under Raw API access | [Capabilities](docs/safety.md#home-assistant) |
 | Shodan | Account and investigation reads, targeted scans, exports and selected changes | Managed reads, bounded stream sessions, retained exports and confirmed scans and writes | [Capabilities](docs/safety.md#shodan) |

@@ -184,12 +184,26 @@ export interface WritesProps {
 }
 const SAVED = 'Saving keeps the credential and other settings. Audited.'
 
-/** With `stillApply`, the panel sits under "Limits that still apply", where it decides only the commands and operations listed there. */
-export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply = false }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: boolean }): RawHtml {
-  const p = stillApply ? {
-    ...given, confirmation: 'These settings decide only the commands and operations listed under Limits that still apply. Other native settings stay unchanged. This change is audited.',
+/**
+ * What the panel decides under "Limits that still apply".
+ * `listed`: the commands and operations listed there. `eventActions`: only which Check Point event actions run, and Allow writes decides nothing.
+ */
+const stillApplyTexts = {
+  listed: {
+    confirmation: 'These settings decide only the commands and operations listed under Limits that still apply.',
+    switches: 'Decides only the commands and operations listed above.', operations: 'For the commands and operations listed above, unselected operations stay blocked.',
+  },
+  eventActions: {
+    confirmation: 'The selected event actions can run whether Allow writes is on or off. The other write settings decide nothing while Restrict commands is off.',
+    switches: 'Decides nothing while Restrict commands is off. The selected event actions can run either way.', operations: 'Unselected event actions stay blocked. The other operations need no selection while Restrict commands is off.',
+  },
+}
+
+export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: keyof typeof stillApplyTexts }): RawHtml {
+  const still = stillApply && stillApplyTexts[stillApply], p = still ? {
+    ...given, confirmation: `${still.confirmation} Other native settings stay unchanged. This change is audited.`,
     grant: 'Other named commands follow the role\'s level and the vendor\'s permissions, within the budgets and scopes set in Advanced. Raw API calls follow their own settings.',
-    switches: given.switches.map(s => ({ ...s, text: 'Decides only the commands and operations listed above.' })),
+    switches: given.switches.map(s => ({ ...s, text: still.switches })),
   } : given
   const opsPanel = () => {
     if (!p.operations) return raw('')
@@ -212,7 +226,7 @@ export function renderWrites({ csrf, name, api, product, revision, panel: given,
         })}</div>
       </details>`
     })
-    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. ${stillApply ? 'For the commands and operations listed above, unselected operations stay blocked.' : 'Unselected operations stay blocked.'} At least one is required to turn writes on.${familyNote}`,
+    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. ${still ? still.operations : 'Unselected operations stay blocked.'} At least one is required to turn writes on.${familyNote}`,
       children: html`<div class="stack gap-3"${attrs({ 'data-require-checked': p.minimum ? 'operations' : undefined, 'data-require-when': p.minimum ? 'enabled' : undefined, 'data-require-message': p.minimum ?? undefined })}><p class="field-error" data-field-error="" role="alert" hidden></p><div class="filters row center wrap gap-2">${textInput({ label: 'Filter operations', hideLabel: true, type: 'search', name: 'q', value: q, startIcon: 'search', size: 'sm', placeholder: 'Filter operations, for example note or close', form: 'ops-filter' })}<div class="seg" role="radiogroup" aria-label="Show">${(['all', 'selected', 'deletes'] as const).map(v => html`<label><input class="sr-only" type="radio" name="show" value="${v}" form="ops-filter"${show === v ? raw(' checked') : ''} />${labels[v]}</label>`)}</div>${btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm', attrs: { form: 'ops-filter', 'data-hide-on-hydrate': '' } })}</div>${selCtrl('shown operations')}<div class="ops">${list}</div><p class="supporting" data-ops-empty=""${any ? raw(' hidden') : ''}>No operations match this filter.</p></div>` })
   }
   return html`<div class="split has-aside" data-write-access="">
@@ -300,9 +314,9 @@ export function renderLimits({ csrf, name, api, product, revision, panel: l }: {
     ${renderRestrict({ csrf, api, product, revision, restrict: r })}
     <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
       ${unavailable ? html`<p class="supporting" data-preview-unavailable="">${unavailable} The stored write settings are shown below as they are kept.</p>` : ''}
-      <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the commands that read a stored setting. ' : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
+      <p class="supporting">${writes ? `The write settings below still decide ${[keptCommands.length ? 'the commands that handle credentials' : '', storedSettings.length ? 'the commands that read a stored setting' : ''].filter(Boolean).join(' and ')}. ` : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
       ${namesList('Commands that handle credentials or confidential data', keptCommands)}${namesList('Commands that read a stored setting', storedSettings)}${namesList('Commands still refused', stillRefused)}${namesList('Commands whose answer depends on the request', depends)}
-      ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: !unavailable }) : ''}
+      ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: unavailable ? undefined : keptCommands.length ? 'listed' : 'eventActions' }) : ''}
       ${raw_}
     </section>
   </div>`
@@ -340,7 +354,7 @@ export function renderTool({ csrf, name, api, product, mark, version, revision, 
   else {
     const js = describeJson(p.settings)
     body = html`<div class="stack gap-4">
-      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. ${p.vendorDecides ? 'Restrict commands is off, so the write settings decide only what Safety limits lists under Limits that still apply, and omitting them disables only those permissions. The vendor\'s own permissions decide the other named commands.' : 'Omitting write settings disables the permissions those settings control.'} Use Safety limits for everyday changes.` })}
+      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. ${p.vendorDecides ? 'Restrict commands is off, so the vendor\'s own permissions decide most named commands. Omitting write settings can still block the commands Safety limits lists under Limits that still apply.' + (name === 'shodan-axi' ? ' Omitting the sessions, scans, writes or exports object blocks every command of that kind.' : '') : 'Omitting write settings disables the permissions those settings control.'} Use Safety limits for everyday changes.` })}
       ${trackedForm({ action: api, method: 'PATCH', csrf, confirmation: { title: `Replace the native settings for ${product}?`, action: 'Replace settings', consequence: 'The credential is kept.' },
         children: panel({ title: 'Native settings (JSON)', description: `Current: ${p.writeState}.`, children: html`<div class="stack gap-3">${revisionInput(revision)}<p>${p.guide}</p>${textArea({ label: 'Native settings (JSON object)', name: 'nativeSettings', value: p.settings, rows: 10, spellCheck: false, required: true, attrs: { 'data-type': 'json', 'data-json-check': '' } })}<p class="note" data-json-status="" data-valid="${String(js.valid)}" aria-live="polite">${js.message}</p><span class="supporting">{} clears settings.</span></div>` }) })}
     </div>`

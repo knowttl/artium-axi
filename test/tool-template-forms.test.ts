@@ -27,6 +27,8 @@ import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
 import { protectedCommand } from '../src/server/policy/credential-commands.js'
+import { namedWriteAllowed, shodanOperationsAllowed } from '../src/server/policy/policy.js'
+import { toolSettings } from '../src/server/policy/tool-settings.js'
 import { confirmationEffectHtml, nobodyAffectedText, type AccessEffectShape } from '../src/views/role-access-changes.js'
 
 // The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
@@ -315,8 +317,33 @@ describe('Restrict commands', () => {
     expect(off.save).toBe('These settings decide only the commands and operations listed under Limits that still apply. Other native settings stay unchanged. This change is audited.')
     expect(off.limits).not.toContain('No operations are enabled by this setting.')
     expect(off.limits).toContain('Other named commands follow the role\'s level and the vendor\'s permissions, within the budgets and scopes set in Advanced. Raw API calls follow their own settings.')
-    expect(off.advanced).toContain('omitting them disables only those permissions. The vendor\'s own permissions decide the other named commands.')
+    expect(off.advanced).toContain('the vendor\'s own permissions decide most named commands. Omitting write settings can still block the commands Safety limits lists under Limits that still apply. Use Safety limits')
     expect(off.advanced).toContain('Current: Restrict commands off.')
+  })
+
+  test('the Advanced tab says that a removed Shodan settings object blocks its commands, and it does', async () => {
+    const save = (settings: object) => db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify(settings))
+    const allowed = () => { const { native } = toolSettings(db, 'shodan-axi'); return [shodanOperationsAllowed(native, 'writes', ['OP-013']), shodanOperationsAllowed(native, 'scans', ['OP-009'])] }
+    save({ writes: { maxRequests: 10 }, scans: { maxCredits: 1 } })
+    expect(allowed()).toEqual([true, true])
+    save({ writes: { maxRequests: 10 } })
+    expect(allowed()).toEqual([true, false])
+    const advanced = words((await toolPage('/admin/tools/shodan-axi?tab=advanced')).all.find(e => e.tagName === 'main')!)
+    expect(advanced).toContain('Omitting the sessions, scans, writes or exports object blocks every command of that kind.')
+  })
+
+  test('Check Point event actions run with Allow writes off while Restrict commands is off, and the write settings say so', async () => {
+    const event = 'event.action.synthetic', runs = () => namedWriteAllowed('checkpoint-axi', event, toolSettings(db, 'checkpoint-axi', ['event action']).native)
+    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'checkpoint-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: [event] } }))
+    expect(runs()).toBe(false)
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'checkpoint-axi'").run()
+    expect(runs()).toBe(true)
+    const limits = await toolPage('/admin/tools/checkpoint-axi?tab=limits'), form = limits.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/checkpoint-axi/write-access')!
+    expect(attribute(form, 'data-confirm')).toBe('The selected event actions can run whether Allow writes is on or off. The other write settings decide nothing while Restrict commands is off. Other native settings stay unchanged. This change is audited.')
+    expect(words(form)).toContain('Off. Decides nothing while Restrict commands is off. The selected event actions can run either way.')
+    expect(words(form)).toContain('Unselected event actions stay blocked.')
+    db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'checkpoint-axi'").run()
+    expect(runs()).toBe(false)
   })
 
   test('Shodan has no write settings but its allowed operations change, so it gets the switch, and its notifier operations that set secrets stay refused', async () => {

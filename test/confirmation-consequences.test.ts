@@ -1,10 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
-import { afterAll, beforeAll, expect, test } from 'vitest'
-import { createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
-import { createHybridAdapter } from '../src/server/adapters/hybrid.js'
+import { afterAll, afterEach, beforeAll, expect, test } from 'vitest'
+import { buildAccessExport, openRestoreReview } from '../src/server/access-migration/restore-review.js'
+import { createSshAdapter } from '../src/server/adapters/ssh.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { browserCookie } from '../src/server/auth/browser.js'
@@ -17,10 +17,15 @@ import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { KeyVaults } from '../src/server/store/key-vaults.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
 import { setPersonRole } from '../src/server/store/role-access.js'
-import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
+import { toolSchema } from '../src/shared/cli-api.js'
+import { confirmationRoutes } from '../src/shared/confirmation-routes.js'
+import { toolProducts } from '../src/shared/tool-products.js'
 import { renderRestoreReview } from '../src/views/pages-migration.js'
 import { actionForm, type Confirmation } from '../src/views/ui.js'
+import { createTestCertificates } from './fake-service/certificates.js'
+import { accessAdapters } from './fixtures/access-records.js'
+import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -30,7 +35,35 @@ type Element = DefaultTreeAdapterMap['element']
 type Method = 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 9).toString('base64') })
 const admin = 'synthetic-development-user'
-let directory: string, db: ReturnType<typeof openStore>, app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>
+let directory: string, db: ReturnType<typeof openStore>, app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void
+
+/** The other state of everything a page shows one of two ways, and one of everything that only shows a confirmation once it exists. */
+function seedOtherStates(store: ReturnType<typeof createCredentialStore>, sshHosts: SshHosts, vaults: KeyVaults) {
+  const certificates = join(directory, 'certificates'); mkdirSync(certificates); createTestCertificates(certificates, ['localhost'])
+  const pem = readFileSync(join(certificates, 'ca.crt'), 'utf8'), leaf = readFileSync(join(certificates, 'server.crt'), 'utf8')
+  const parked = store.createInstance('hybrid-axi', { name: 'parked', description: '' }, { apiKey: 'CANARY-hybrid-parked' }, admin, 1000).id
+  store.createInstance('gh-axi', { name: 'signed-token', description: '' }, { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' }, admin, 1000)
+  store.createInstance('gh-axi', { name: 'signed-device', description: '' }, { origin: 'https://github.com', auth: 'device', accessToken: 'CANARY-github-device', login: 'synthetic-machine' }, admin, 1000)
+  const controller = store.createInstance('awx-axi', { name: 'controller', description: '' }, { origin: 'https://localhost', token: 'CANARY-awx' }, admin, 1000).id
+  db.prepare("INSERT INTO trusted_certificates (id, credential_id, endpoint, fingerprint, leaf_fingerprint, pem, leaf_pem, mode, created_at, created_by) VALUES ('trust', ?, 'https://localhost', 'CA', 'LEAF', ?, ?, 'ca', 1, ?)").run(controller, pem, leaf, admin)
+  sshHosts.replaceCredential('host-key', { password: 'CANARY-host-password' }, 0, admin)
+  vaults.save('main', { url: 'https://synthetic-vault.vault.azure.net', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', auth: 'secret', clientSecret: 'CANARY-vault-secret' }, null)
+  db.exec(`UPDATE credentials SET read_only = 0; UPDATE tools SET enabled = 1 WHERE name = 'hybrid-axi';
+    INSERT INTO users (id, username, display_name, password_hash, must_change, disabled) VALUES ('omar', 'omar.farouk', 'Omar Farouk', 'CANARY-hash', 0, 1);
+    INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('ada', 'ada.lind', 'Ada Lind', 'CANARY-hash', 0), ('pia', 'pia.moreau', 'Pia Moreau', 'CANARY-hash', 0);
+    INSERT INTO roles (id, name) VALUES ('reader', 'Reader'), ('built', 'Built for Pia');
+    INSERT INTO access_migration_generated_roles (role_id) VALUES ('built'); INSERT INTO generated_role_sources (role_id, source_role_id) VALUES ('built', 'reader');
+    INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('rule-1', 'on', 'groups', 'synthetic-group', 'analyst');
+    INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('old-host', '192.0.2.11', 22, '[]', '[]', 0, 1);
+    INSERT INTO delegations (id, creator_id, token_hash, label, scope_json, read_only, single_use, created_at, expires_at) VALUES ('token-1', '${admin}', 'CANARY-token-hash', 'Synthetic', '{"tools":[{"tool":"hybrid-axi"}]}', 1, 0, 1, ${Date.now() + 3_600_000})`)
+  db.prepare('UPDATE credentials SET enabled = 0, read_only = 1 WHERE id = ?').run(parked)
+  for (const role of ['reader', 'built']) {
+    db.prepare("INSERT INTO role_tool_access (role_id, tool) VALUES (?, 'hybrid-axi')").run(role)
+    db.prepare("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) SELECT ?, tool, id, 'read' FROM credentials WHERE tool = 'hybrid-axi' AND name = 'lab'").run(role)
+  }
+  setPersonRole(db, 'ada', { roleId: 'reader', ruleId: null }); setPersonRole(db, 'pia', { roleId: 'built', ruleId: null })
+  createBrowserSession(db, 'maya', 'CANARY-other-csrf')
+}
 
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-confirmations-'))
@@ -45,15 +78,18 @@ beforeAll(async () => {
     INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('on', 'Provider on', 'oidc', 'https://on.example.test', 1), ('off', 'Provider off', 'oidc', 'https://off.example.test', 0);
     INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, created_at, created_by, expires_at) VALUES ('inv-1', 'CANARY-hash', 'on', 'invited', 'Invited', 1, '${admin}', ${Date.now() + 3_600_000})`)
   setPersonRole(db, 'maya', { roleId: 'analyst', ruleId: null })
-  const store = createCredentialStore(db, key), source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
+  const store = createCredentialStore(db, key), sshHosts = new SshHosts(db, key), vaults = new KeyVaults(db, key)
   const providerCredentials = new ProviderCredentials(db, key)
   providerCredentials.replace('off', { clientId: 'synthetic-web-client', auth: 'secret', clientSecret: 'CANARY-oidc-secret' }, 0, admin, 1000)
   store.createInstance('hybrid-axi', { name: 'lab', description: '' }, { apiKey: 'CANARY-hybrid-lab' }, admin, 1000)
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(source, log), createCheckpointAdapter(source, log)],
-    credentialStore: store, providerCredentials, keyVaults: new KeyVaultSecrets(new KeyVaults(db, key)), resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts: new SshHosts(db, key) }).app
+  seedOtherStates(store, sshHosts, vaults)
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [...await accessAdapters(), createSshAdapter(sshHosts, join(directory, 'writes.log'))],
+    credentialStore: store, providerCredentials, keyVaults: new KeyVaultSecrets(vaults), resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
   headers = { host: 'localhost', cookie: `${browserCookie}=${createBrowserSession(db, admin, 'CANARY-csrf').id}; _csrf=CANARY-csrf` }
+  reset = createStoreSnapshot(db)
 })
+afterEach(() => reset())
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
 const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
@@ -119,10 +155,69 @@ test('a consequence that starts with the verb of the button is refused when the 
   expect(() => render('The old credential stops working.')).not.toThrow()
 })
 
-test('every admin page still renders its confirmations', async () => {
-  const pages = ['/admin', '/admin/users', '/admin/users/maya', '/admin/roles', '/admin/roles/analyst', '/admin/tools', '/admin/tokens', '/admin/invitations?sheet=new-invitation', '/admin/settings/sign-in', '/admin/settings/sign-in?add=oidc', '/admin/settings/key-vaults', '/admin/ssh/credentials', '/account',
-    '/admin/tools/hybrid-axi/instances/lab', ...['on', 'off'].flatMap(id => ['rules', 'credential'].map(tab => `/admin/settings/sign-in/${id}?tab=${tab}`)), ...['hybrid-axi', 'checkpoint-axi', 'ssh-axi'].flatMap(tool => ['instances', 'access', 'limits', 'advanced'].map(tab => `/admin/tools/${tool}?tab=${tab}`))]
-  for (const page of pages) await confirmations(page)
+const toolTabs = ['instances', 'access', 'limits', 'advanced']
+const switchTool = (restricted: boolean) => () => { db.prepare('UPDATE tools SET restrict_commands = ?').run(Number(restricted)) }
+/** Everything the store holds is beyond an empty export, so every line with a reduction shows. */
+const emptyExport = () => ({ ...buildAccessExport(db, {}), people: [], invitations: [], targets: [], tools: [], access: [] })
+
+// Each row is a page in one state, with the questions its dialogs ask there. A page that throws answers 500 and fails, and so does a question that is no longer asked.
+const states: [page: string, titles: string[], prepare?: () => void][] = [
+  ['/account', ['Revoke this token?', 'Revoke this session?', 'Sign out everywhere?']],
+  ['/admin/users?sheet=add-user', ['Add this local user?']],
+  ['/admin/users/maya', ['Disable maya.okafor?', 'Archive maya.okafor?', 'Save maya.okafor’s profile?', 'Unlock maya.okafor?', 'Reset maya.okafor’s password?', 'Revoke this session?', 'Sign out everywhere?']],
+  ['/admin/users/omar', ['Enable omar.farouk?', 'Archive omar.farouk?']],
+  ['/admin/users/noor', ['Designate noor.haddad as a break-glass admin?']],
+  ['/admin/users/lee', ['Remove lee.tanaka’s break-glass designation?']],
+  ['/admin/users/maya?sheet=change-role&role=reader', ["Change Maya Okafor's role?"]],
+  ['/admin/users/ada?sheet=change-role&role=none', ["Change Ada Lind's role?"]],
+  ['/admin/invitations?sheet=new-invitation', ['Create a one-time invitation link?', 'Resend this invitation?', 'Revoke this invitation?']],
+  ['/admin/roles/responder', ['Delete Responder?']],
+  ['/admin/tokens', ['Revoke this token?', 'Save these token settings?', 'Revoke all tokens?']],
+  ['/admin/settings/key-vaults', ['Save this Key Vault?', 'Remove main?']],
+  ['/admin/settings/sign-in?add=oidc', ['Add this provider?']], ['/admin/settings/sign-in?add=entra', ['Add this provider?']],
+  ['/admin/settings/sign-in/on', ['Disable sign-in with Provider on?']], ['/admin/settings/sign-in/off', ['Enable sign-in with Provider off?']],
+  ['/admin/settings/sign-in/on?tab=settings', ['Save the settings for Provider on?']],
+  ['/admin/settings/sign-in/off?tab=credential', ['Save the credential for Provider off?']],
+  ['/admin/settings/sign-in/on?tab=rules&rule=new', ['Add this rule?', 'Remove this rule?']], ['/admin/settings/sign-in/on?tab=rules&rule=rule-1', ['Save this rule?']],
+  ['/admin/ssh/credentials', ['Save a replacement SSH credential?', 'Delete host-key?']],
+  ['/admin/tools/ssh-axi?sheet=add-host', ['Add this SSH host?', 'Lock build-host?', 'Turn off build-host?', 'Unlock old-host?', 'Turn on old-host?', 'Delete build-host?', 'Save build-host?', 'Save this account on build-host?']],
+  ['/admin/tools/hybrid-axi?sheet=add-instance', ['Turn off Hybrid Analysis?', 'Add this Hybrid Analysis instance?', 'Save lab?', 'Lock lab read only?', 'Disable lab?', 'Unlock parked?', 'Enable parked?', 'Delete lab?']],
+  ['/admin/tools/hybrid-axi/instances/lab', ['Turn off lab?', 'Save the connection for lab?', 'Delete lab?']],
+  ['/admin/tools/hybrid-axi/instances/parked', ['Turn on parked?']],
+  ['/admin/tools/gh-axi', ['Turn on GitHub?', 'Connect a GitHub account to a new instance?']],
+  ['/admin/tools/gh-axi/instances/signed-token', ['Connect a GitHub account to this instance?']],
+  ['/admin/tools/gh-axi/instances/signed-device', ['Connect a GitHub account to this instance?']],
+  ['/admin/tools/awx-axi', ['Add this AWX instance?']],
+  ['/admin/tools/awx-axi/instances/controller', ['Save this controller address?', 'Remove this endpoint trust?']],
+  ...toolSchema.options.flatMap(tool => toolTabs.map((tab): typeof states[number] => [`/admin/tools/${tool}?tab=${tab}`, tab === 'advanced' ? [`Replace the native settings for ${toolProducts[tool].name}?`] : []])),
+  ...toolSchema.options.map((tool): typeof states[number] => [`/admin/tools/${tool}?tab=limits`, [], switchTool(false)]),
+  ['/admin/tools/checkpoint-axi?tab=limits', ['Turn off Restrict commands for Check Point Email?', 'Save write permissions for Check Point Email?']],
+  ['/admin/tools/vectra-axi?tab=limits', ['Turn on Restrict commands for Vectra?', 'Save write permissions for Vectra?', 'Change the Raw API mode for Vectra?', 'Change the raw route patterns for Vectra?'], switchTool(false)],
+  ['/admin/access-migration/needs-review?sheet=move&role=built&to=reader', ['Move 1 person to Reader?']],
+  ['/admin/access-restore', ['Turn off the tool?', 'Accept Hybrid Analysis is on?', 'Turn off lab?', 'Lock lab read only?', 'Disable maya.okafor?', 'Remove administrator from lee.tanaka?', 'Revoke the invitation?', "Remove ada.lind's role?"], () => openRestoreReview(db, emptyExport())],
+  ['/admin/access-restore', ['Confirm the people on Analyst?', 'Confirm the people on Reader?'], () => openRestoreReview(db, null)],
+  ['/admin/access-restore', ['Close the restore review?'], () => openRestoreReview(db, buildAccessExport(db, {}))],
+]
+
+// The role editor confirms its saves in the browser, and the pages use the instance routes for a credential and its certificates.
+const routesNoFormSends = ['PUT /v1/admin/roles/:id/access', 'PATCH /v1/admin/tools/:tool/credential', 'DELETE /v1/admin/tools/:tool/certificates']
+
+test('every page and state that holds a confirmation renders it, and together they use every route that needs one', async () => {
+  const used = new Set<string>()
+  const routes = Object.keys(confirmationRoutes).map(route => { const [method, path] = route.split(' ') as [string, string]; return { route, method, path: new RegExp(`^${path.replace(/:\w+/g, '[^/]+')}$`) } })
+  for (const [page, titles, prepare] of states) {
+    prepare?.()
+    const shown = await confirmations(page)
+    expect(shown.map(f => f.confirmation.title), page).toEqual(expect.arrayContaining(titles))
+    for (const f of shown) used.add(routes.find(r => r.method === f.method && r.path.test(f.path))!.route)
+    if (prepare) reset()
+  }
+  expect(Object.keys(confirmationRoutes).filter(r => !used.has(r)).sort()).toEqual([...routesNoFormSends].sort())
+}, 180_000)
+
+test('a GitHub instance offers Connect, and Reconnect once a device sign-in made its credential', async () => {
+  const button = async (instance: string) => (await confirmations(`/admin/tools/gh-axi/instances/${instance}`)).find(f => f.confirmation.title === 'Connect a GitHub account to this instance?')!.confirmation.action
+  expect([await button('signed-token'), await button('signed-device')]).toEqual(['Connect', 'Reconnect'])
 })
 
 test('a name that reads like a question or repeats the verb never stops the restore review from rendering', () => {

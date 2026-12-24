@@ -16,6 +16,7 @@ import type { Adapter } from '../adapters/types.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { TrustedCertificate } from '../trusted-ca.js'
 import { hasSshConfiguration } from '../store/ssh-hosts.js'
+import { awxWriteGrants, writeGrantsApply } from '../../shared/write-grants.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
 import { limitsThatStillApply, restrictMatters } from './restrict-commands.js'
 
@@ -31,8 +32,8 @@ const settingsGuide: Record<ToolName, string> = {
   'hybrid-axi': 'Optional writes: {"allowWrites": true, "operations": ["submitUrl"]}. Submissions, YARA mutations, consuming matches and four reviewed archive downloads are selected independently. Native preview, execute, exact confirmation and journal gates remain required. Use artium-axi download for CLI verified saving after artifact-mount and operator prerequisites pass. Use {} to clear settings.',
   'tenable-axi': 'Optional writes: {"allowWrites": true, "operations": ["tags-create-tag-category"]}. Writes and export jobs require native preview, execute and exact confirmation. Use {} to clear settings.',
   'beyondtrust-axi': 'Writes require selected exact operations, native preview, execute and exact confirmation. Deletes additionally require Allow deletes and exact confirm-delete. Downloads use artium-axi download.',
-  'checkpoint-axi': 'Optional writes: {"allowWrites": true, "operations": ["email.quarantine"]}. Exact event.action.<name> entries can be added here using an available event action name. Writes require native preview, execute and exact confirmation. Downloads require separately selected operations and artium-axi download with host-owned confirmation. Ambiguous deletes remain blocked. Use {} to clear settings.',
-  'awx-axi': 'Optional allowWrites (boolean) gates all named writes and previews. Optional allowDeletes (boolean) additionally gates destructive deletes and bulk host operations. Optional allowSecurityAdministration (boolean) additionally gates security administration. Raw api writes need none of these settings; allowWrites only lets them send launch credential passwords. Preview with --dry-run, then repeat with --confirm; AWX resource permission is required. File flags upload local bytes privately; structured flags accept inline text or @local-file. Credential inputs-file and password-file accept stdin (-). Legacy allowConfigurationWrites is ignored. Use {} to clear settings.',
+  'checkpoint-axi': 'Optional writes: {"allowWrites": true, "operations": ["email.quarantine"]}. Exact event.action.<name> entries can be added here using an available event action name. An event action always needs its entry, and while Restrict commands is off the entry is enough. Writes require native preview, execute and exact confirmation. Downloads require separately selected operations and artium-axi download with host-owned confirmation. Ambiguous deletes remain blocked. Use {} to clear settings.',
+  'awx-axi': 'Optional booleans. ' + awxWriteGrants + ' Preview with --dry-run, then repeat with --confirm; AWX resource permission is required. File flags upload local bytes privately; structured flags accept inline text or @local-file. Credential inputs-file and password-file accept stdin (-). Legacy allowConfigurationWrites is ignored. Use {} to clear settings.',
   'ado-axi': 'Optional allowWrites (boolean) permits reviewed work-item delete/destroy, link removal, pipeline, repository, policy, PR and ref writes. Release creation may deploy. Raw api writes follow Raw API access instead of this switch. Artium classifies and journals every command. Use {} to clear settings.',
   'ldap-axi': 'LDAP is read-only and has no editable native settings. Use {}.',
   'ha-axi': 'Select exact dedicated write grant IDs in writes.operations with writes.allowWrites: true (states, actions, events, automations, scripts, scenes, registries, helpers and dashboards). Dedicated writes preview without --execute and require --execute --confirm <digest> with the native intent journal. Raw api and ws writes are open passthroughs governed by Raw API read-writes mode, a role raw grant and any configured write route. Artium refuses writes on a read-only instance or token, or under a read grant. Reads and previews run with HA_AXI_READ_ONLY=true. Configured route lists match API paths only, so they refuse ws commands for the corresponding effect. Use {} to clear settings.',
@@ -42,6 +43,8 @@ const settingsGuide: Record<ToolName, string> = {
   'vectra-axi': 'Optional writes: {"allowWrites": true, "operations": ["notes.set"]}. Use {} to clear settings.',
   'az-axi': 'Optional subscriptions (array of IDs), managementGroup (ID), workspaces (name-to-UUID object), description (text), allowWrites (boolean), tlsDestinations: {"storageAccounts": ["synthetic"], "keyVaults": ["synthetic"], "registries": ["synthetic"]} (service names for certificate inspection, without domains). Use {} to clear settings.',
 }
+// These guides say themselves when each of their settings decides.
+const guidesWithScope: readonly ToolName[] = ['awx-axi', 'shodan-axi']
 type Risk = 'delete' | 'bulk'; type OpGroup = { title: string, family?: string, operations: { name: string, label: string, risk: readonly Risk[] }[] }
 const catalogue: Partial<Record<ToolName, { groups: { title: string, family?: string, operations: Record<string, { label: string, risk?: Risk[] }> }[] }>> = operationCatalogue as never, tabNames = ['instances', 'access', 'limits', 'advanced'] as const
 // Earlier addresses of the tabs that moved under Safety limits keep working.
@@ -116,7 +119,7 @@ export function registerAdminPages(shell: BrowserShell, db: Database.Database, c
     } else if (tab === 'access') {
       panel = { tab, access: { noun: ssh ? 'host' : 'instance', targets: targets.map(t => t.name), roles: grid, currentHref: `/admin/tools/${tool.name}?tab=access`, toolPath: `/admin/tools/${tool.name}`, sheet: query.sheet ?? null } }
     } else {
-      panel = { tab: 'advanced', writeState: vendorDecides ? 'Restrict commands off' : `${passthrough ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`, vendorDecides, guide: settingsGuide[tool.name], settings: JSON.stringify(tool.nativeSettings, null, 2) }
+      panel = { tab: 'advanced', writeState: vendorDecides ? 'Restrict commands off' : `${passthrough ? 'named write permissions' : 'writes'} ${writes.enabled ? 'on' : 'off'}`, vendorDecides, guide: `${restrictShown && !guidesWithScope.includes(tool.name) ? `The write settings decide ${writeGrantsApply}. ` : ''}${settingsGuide[tool.name]}`, settings: JSON.stringify(tool.nativeSettings, null, 2) }
     }
     return renderPage(reply, 'Tools', 'tool', { csrf: reply.generateCsrf(), name: tool.name, api, product, mark: toolProducts[tool.name].mark, version: tool.version, revision: tool.revision, enabled: tool.enabled, state: setupStatus(state), writes: describeToolWrites(tool.name, tool.readOnly, writes.capable, writes.enabled && writes.supportedOperations ? writes.allowedOperations.length : null, tool.commandsUnrestricted), checkedAt: iso(tool.health.checkedAt), setup, tabs, panel }, current, undefined, undefined, product)
   })

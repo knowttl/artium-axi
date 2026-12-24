@@ -101,9 +101,9 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
       username: { type: 'string', minLength: 1, title: 'Username', description: 'Controller username. Used once to mint a token and not stored.' },
       password: { type: 'string', minLength: 1, pattern: '\\S', 'x-secret': true, 'x-ephemeral': true, title: 'Password', description: 'Controller password. Used once to mint a token, then discarded. It is not stored or logged.' },
       allowWrites: { type: 'boolean', title: 'Allow AWX writes' },
-      allowDeletes: { type: 'boolean', title: 'Allow destructive deletes', description: 'Decides while Restrict commands is on. Deletes and bulk host operations also require Allow writes, --dry-run preview and --confirm.' },
-      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Decides ' + writeGrantsApply + '. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' },
-      allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. Only administrator allowWrites grants mutation access.' },
+      allowDeletes: { type: 'boolean', title: 'Allow destructive deletes', description: 'Deletes and bulk host operations need this and Allow writes while Restrict commands is on. Preview with --dry-run, then repeat with --confirm.' },
+      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Security administration needs this and Allow writes ' + writeGrantsApply + '. Preview with --dry-run, then repeat with --confirm. Resource deletes also need Allow destructive deletes while Restrict commands is on.' },
+      allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. It grants no access.' },
     })
     delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.if; delete s.else
     s.allOf = [...s.allOf ?? [], { if: { required: ['signIn'], properties: { signIn: { const: 'password' } } }, then: { required: ['username', 'password'], not: { anyOf: [{ required: ['token'] }] } }, else: { required: ['token'], not: { anyOf: [{ required: ['username'] }, { required: ['password'] }] } } }]

@@ -533,7 +533,7 @@ See the [write capability boundaries](safety.md#write-gates-by-tool) for Graph a
 Write-policy changes, including changes through the Advanced tab or complete credential replacement, commit atomically with a dedicated [write-access audit event](admin-guide.md#audit-screen-and-api).
 Stale revisions never mutate settings, and an audit failure rolls back the change.
 Tool lists and health responses report `readOnly`; LDAP remains fixed read-only.
-GitHub writes require exact administrator-selected operations and Artium-owned preview/confirmation; see [GitHub setup](tool-credentials.md#github) for the tiers and interrupted-write recovery.
+GitHub writes require Artium-owned preview/confirmation, and exact administrator-selected operations while [Restrict commands](safety.md#restrict-commands) is on; see [GitHub setup](tool-credentials.md#github) for the tiers and interrupted-write recovery.
 Existing explicit write opt-ins are preserved; omitted grants remain off.
 The write-access endpoint rejects changes for LDAP with the fixed read-only reason.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for named and passthrough write gates.
@@ -745,7 +745,7 @@ Keep the original input, confirmation digest and native audit ID after any uncer
 When a validated completed receipt is available but later publication, private-file handling, cleanup or terminal auditing fails, the Artium error's `recovery.receipt` preserves the native audit ID, status and recovery fields without response bytes.
 Use that receipt even when the outer error reports an access or credential refusal; completion does not restore result access or authorize replay.
 When terminal auditing succeeds, `native_audit_id` and `native_journal_result` retain the same completed outcome for administrator inspection.
-For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; both current host and native write grants remain required.
+For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; the current host and native write grants are required as they are for the write itself.
 Reconciliation never resends the mutation and cannot recover private response bytes.
 Other operations require trusted read inspection of the selected target; changed-binding cluster recovery remains subject to the [capability boundary](safety.md#technitium-dns).
 After timeout or cancellation, a cleanup failure remains secondary to the original uncertainty guidance; never replay a mutation or obtain a fresh preview to bypass its journal claim.

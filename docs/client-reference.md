@@ -180,7 +180,8 @@ Credential secrets continue to use the controlled file channel; see the [AWX bou
 Upstream validates the command-specific format; inventory source variables require a JSON object, while inventory variables accept JSON or YAML.
 Server paths, nested `@path` references and stdin for other AWX flags are refused.
 Authentication, role checks, write confirmations, redaction and call limits apply as usual.
-GitHub writes require an administrator-enabled exact operation, then an Artium preview and `--confirm <returned-value>` on the same request.
+GitHub writes require an Artium preview, then `--confirm <returned-value>` on the same request.
+While [Restrict commands](safety.md#restrict-commands) is on, they also require an administrator-enabled exact operation.
 GitHub gist create/edit with `--filename` captures bounded piped stdin; repeat identical content when confirming.
 Other GitHub commands leave stdin unread and reject input through the API.
 GitHub `release upload TAG FILE...` is the only GitHub command that reads local files; the client uploads them with the request.

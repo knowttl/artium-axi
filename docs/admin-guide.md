@@ -332,7 +332,8 @@ See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) fo
 Review the current grant, actions enabled by the setting and actions that always stay blocked.
 For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**.
 Each starts off and decides while **Restrict commands** is on.
-Raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access).
+**Allow writes** and **Allow security administration** also always decide for the commands that handle credentials, such as `user token-create`.
+Raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access), but while **Restrict commands** is on, a launch that sends credential passwords needs **Allow writes**.
 Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection, and Save says so next to the operations before any confirmation.
 Once the picker is interactive, search and view changes apply live and open matching groups while a filter is active.
@@ -343,7 +344,9 @@ See the [UniFi capability boundary](safety.md#network-appliance-reads) for requi
 See the [Falcon capability boundary](safety.md#write-gates-by-tool) for exact lifecycle grants and the independent RTR profile opt-in and command restriction.
 For BeyondTrust, the separate **Allow deletes** toggle can be saved while writes are off; see the [delete gates](safety.md#beyondtrust-endpoint-privilege-management) before enabling it.
 Check Point name-only event actions use exact `event.action.<name>` entries added through native settings or the write-access API, based on `event show`; no wildcard is accepted.
-Check Point email/attachment downloads are separately selected and use [host-owned CLI confirmation](client-reference.md#check-point-email-and-attachment-saving), while mutations retain their native gates.
+An event action always needs its entry, and while **Restrict commands** is off it runs even when **Allow writes** is off.
+Check Point email/attachment downloads always use [host-owned CLI confirmation](client-reference.md#check-point-email-and-attachment-saving), and mutations retain their native gates.
+While **Restrict commands** is on, each download operation must also be selected.
 See the [Vectra supported boundary and native write gates](safety.md) before selecting operations.
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
 Tenable `raw write` and the Vectra and Hybrid Analysis API writes follow [Raw API access](safety.md#raw-api-access).
@@ -353,7 +356,8 @@ See [write-access audit events](#audit-screen-and-api) to review saved changes.
 The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 **Replace settings** replaces native settings.
 While **Restrict commands** is on, omitting write settings disables the permissions those settings control.
-While it is off, omitting them disables only the permissions listed under **Limits that still apply**.
+While it is off, omitting them can still block the commands listed under **Limits that still apply**.
+Omitting the Shodan `sessions`, `scans`, `writes` or `exports` object blocks every command of that kind, whatever the switch says.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save, including when replacing its single credential.
 The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
