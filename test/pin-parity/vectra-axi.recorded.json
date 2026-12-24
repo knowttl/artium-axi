@@ -6177,6 +6177,380 @@
         "requests": []
       }
     ],
+    "writes off for records that do not exist": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Vectra request returned status 404\ncode: REQUEST_FAILED\nhelp[1]: The session sends one read per request; bounded read retries live in the collection reader\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/404",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "true",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": false,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: note 99 was not found for detection 7\ncode: VALIDATION_ERROR\nhelp[1]: Read back `vectra-axi detection note list --profile artium --id 7` to find the current note IDs\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/7/notes",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "true",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": false,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Vectra request returned status 404\ncode: REQUEST_FAILED\nhelp[1]: The session sends one read per request; bounded read retries live in the collection reader\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/assignments?hosts=7&resolved=false&page_size=100",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2.5/users/404",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "true",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": false,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Vectra request returned status 404\ncode: REQUEST_FAILED\nhelp[1]: The session sends one read per request; bounded read retries live in the collection reader\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/detection/404",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "true",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": false,
+                      "operations": [
+                        "qux.host.tag.set"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "unlisted writes for records that do not exist": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Vectra request returned status 404\ncode: REQUEST_FAILED\nhelp[1]: The session sends one read per request; bounded read retries live in the collection reader\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/host/404",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.group.create"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: note 99 was not found for detection 7\ncode: VALIDATION_ERROR\nhelp[1]: Read back `vectra-axi detection note list --profile artium --id 7` to find the current note IDs\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/detections/7/notes",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.group.create"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Vectra request returned status 404\ncode: REQUEST_FAILED\nhelp[1]: The session sends one read per request; bounded read retries live in the collection reader\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/assignments?hosts=7&resolved=false&page_size=100",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v2.5/users/404",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.group.create"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Vectra request returned status 404\ncode: REQUEST_FAILED\nhelp[1]: The session sends one read per request; bounded read retries live in the collection reader\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2.5/tagging/detection/404",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "qux.group.create"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "write on a read-only credential": [
       {
         "outcome": "ran",
@@ -8446,6 +8820,47 @@
         "outcome": "refused",
         "code": "RAW_API_DENIED",
         "requests": []
+      }
+    ],
+    "raw write to the version root": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nrequest:\n  method: POST\n  url: \"https://localhost:46125/api/v2.5/\"\nstatus: 201\nresponse:\n  id: 9\n  status: success\n  tags[1]: fresh\n  assignment:\n    id: 9\n  note: Synthetic note\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2.5/",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "VECTRA_AXI_HOSTED": "1",
+              "VECTRA_AXI_READ_ONLY": "false",
+              "VECTRA_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "vectra-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "kind": "qux",
+                    "apiVersion": "2.5",
+                    "origin": "https://localhost:46125",
+                    "auth": "token",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "raw writes on a read-only credential": [

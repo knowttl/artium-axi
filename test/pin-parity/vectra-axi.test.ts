@@ -54,6 +54,7 @@ const vendor: Vendor = ({ method, path, body }, res) => {
     return json(res, 200, method === 'GET' ? { ...row(id), ...answer, id, name: control(i), description: text } : { ...answer, id })
   }
   if (repeated[id]) return json(res, 200, p.startsWith('/tagging/') ? { status: 'success', tag_ids: {}, tags: [`see ${repeated[id]} now`] } : { ...row(id), description: `see ${repeated[id]} now` })
+  if (id === 404) return json(res, 404, { detail: 'Not found.' })
   if (hiddenBefore[id]) return json(res, 200, { ...row(id), ...hiddenBefore[id] })
   if (p === '/detections' && url.searchParams.get('host_id') === '85') return json(res, 200, { count: 300, next: `${origin}/api/v2.5/detections?host_id=85&page=2&page_size=1&state=VENDORPAGESECRET`, results: [{ ...row(1), ...hiddenBefore[85] }] })
   if (method !== 'GET') return json(res, method === 'POST' ? 201 : 200, { id: 9, status: 'success', tags: ['fresh'], assignment: { id: 9 }, note: 'Synthetic note' })
@@ -77,6 +78,13 @@ const step = (...args: string[]): Step => ({ args })
 const confirmed = (args: string[], target: string): Step => ({ args: [...args, '--execute', '--confirm', target] })
 const tagSet = ['host', 'tag', 'set', '--id', '7', '--tags', 'fresh'], noteAdd = ['detection', 'note', 'add', '--id', '7', '--note', 'Synthetic note'], noteEdit = ['detection', 'note', 'edit', '--id', '7', '--note-id', '3', '--note', 'Changed note']
 const close = ['detection', 'close', '--id', '7', '--reason', 'benign'], everyWrite = [tagSet, noteAdd, noteEdit, close, ['assignment', 'set', '--host', '7', '--user', '3'], ['host', 'close', '--id', '7', '--reason', 'benign'], ['detection', 'tag', 'bulk-set', '--ids', '7,8', '--tags', 'fresh'], ['group', 'create', '--name', 'Synthetic', '--type', 'host']]
+// Writes whose record or note Vectra does not have, which 0.1 looked up before it checked the write settings.
+const missingTargets: { write: [method: string, operation: string], args: string[] }[] = [
+  { write: ['PATCH', 'qux.host.tag.set'], args: ['host', 'tag', 'set', '--id', '404', '--tags', 'fresh'] },
+  { write: ['PATCH', 'qux.detection.note.edit'], args: ['detection', 'note', 'edit', '--id', '7', '--note-id', '99', '--note', 'Changed note'] },
+  { write: ['POST', 'qux.host.assignment.create'], args: ['assignment', 'set', '--host', '7', '--user', '404'] },
+  { write: ['PATCH', 'qux.detection.tag.bulk-set'], args: ['detection', 'tag', 'bulk-set', '--ids', '404,500', '--tags', 'fresh'] },
+]
 const twice = (args: string[], target: string) => [step(...args), confirmed(args, target)]
 const cursorOf = (stdout: string[]) => /cursor: "?([A-Za-z0-9_-]+)/.exec(stdout.at(-1) ?? '')?.[1] ?? 'none'
 const forged = (edit: (cursor: Record<string, any>) => void) => (stdout: string[]) => {
@@ -142,6 +150,8 @@ const cases: ParityCase[] = [
     { args: ['host', 'tag', 'set', '--id', '7', '--tags-file', 'tags.txt'], files: { 'tags.txt': 'fresh' } }, { args: ['setting', 'syslog', 'set', '--config-file', 'syslog.json'], files: { 'syslog.json': '{"syslog_servers":[]}' } }] },
   { name: 'unlisted write is refused', access: { settings: writes(['qux.detection.note.add']) }, steps: everyWrite.flatMap(args => twice(args, 'host 7')) },
   { name: 'writes off', access: { settings: writes(['qux.host.tag.set', 'qux.detection.note.add'], false) }, steps: [step('host', 'tag', 'list', '--id', '7'), ...twice(tagSet, 'host 7'), ...twice(noteAdd, 'detection 7')] },
+  { name: 'writes off for records that do not exist', access: { settings: writes(['qux.host.tag.set'], false) }, steps: missingTargets.map(({ args }) => ({ args })) },
+  { name: 'unlisted writes for records that do not exist', access: { settings: writes(['qux.group.create']) }, steps: missingTargets.map(({ args }) => ({ args })) },
   { name: 'write on a read-only credential', access: { settings: writes(['qux.host.tag.set']), readOnlyCredential: true }, steps: twice(tagSet, 'host 7') },
   { name: 'write for a role without writes', access: { settings: writes(['qux.host.tag.set']), roleWrites: false }, steps: twice(tagSet, 'host 7') },
   { name: 'raw calls off', access: { settings: {} }, steps: [...operationReads.slice(0, 2), ...rawWrites.slice(0, 2), ...routeReads.slice(0, 4)] },
@@ -154,6 +164,7 @@ const cases: ParityCase[] = [
   { name: 'raw writes on the cloud', access: { credential: rux, settings: {}, rawApi: 'read-writes', rawRoutes: writeRoute }, steps: [post('/api/v3.4/detections/7/notes'), post('detections/7/notes'), post('/api/v2.5/detections/7/notes'), post('../../oauth2/token')] },
   { name: 'raw writes to blocked routes', access: { settings: {}, rawApi: 'read-writes', rawRoutes: writeRoute }, steps: [...blockedRoutes, post('/api/v3.4/x'), post(`${origin}/api/v2.5/x`), post('detections/7?x=1')] },
   { name: 'raw writes to paths 0.2 refuses', access: { settings: {}, rawApi: 'read-writes', rawRoutes: writeRoute }, steps: newlyRefusedPaths },
+  { name: 'raw write to the version root', access: { settings: {}, rawApi: 'read-writes', rawRoutes: writeRoute }, steps: [post('/api/v2.5/', '{"a":1}')] },
   { name: 'raw writes on a read-only credential', access: { settings: {}, rawApi: 'read-writes', rawRoutes: writeRoute, readOnlyCredential: true }, steps: rawWrites.slice(0, 2) },
   { name: 'raw writes in read mode', access: { settings: {}, rawApi: 'read' }, steps: rawWrites.slice(0, 2) },
   { name: 'raw writes outside the route list', access: { settings: {}, rawApi: 'read-writes', rawRoutes: { get: [], write: ['POST /api/v2.5/hosts/**'] } }, steps: rawWrites },
@@ -171,13 +182,18 @@ const refusedEarly = edited(({ stdout }) => /^code: WRITES_DISABLED$/m.test(stdo
   ? { requests: [], stdout: text(/^help\[6\].*$/m, 'help[2]: No credential was used and no request was sent,Unset VECTRA_AXI_READ_ONLY or set it to 0 or false to allow writes', text('writes are disabled for', 'VECTRA_AXI_READ_ONLY refuses writes for', stdout)) }
   : /^code: OPERATION_NOT_WRITABLE$/m.test(stdout)
     ? { requests: [], stdout: text(/^help\[6\].*$/m, `help[2]: No credential was used and no request was sent,"Add \\"${/operation '([\w.-]+)'/.exec(stdout)![1]}\\" to writes.operations"`, stdout) } : {})
+// The same refusals for a record or note Vectra does not have. 0.1 answered with the failed lookup, so the code changes, and the exit status too where the lookup was a usage error.
+const refusedBeforeLookup = (refusal: (method: string, operation: string) => string) => edited(({ stdout }, i) => {
+  expect(stdout).toMatch(/^code: (REQUEST_FAILED|VALIDATION_ERROR)$/m)
+  return { exitCode: 1, requests: [], stdout: refusal(...missingTargets[i]!.write) }
+})
 // The home view also names the raw write state and says that secrets are hidden.
 const home = (steps: number, rawWrites: string) => edited(({ stdout }, i) => i < steps ? { stdout: text(/^( {2}writes: .*)$/m, `$1\n  rawWrites: ${rawWrites}\n  secrets: hidden`, stdout) } : {})
 const sensitive = 'error: Refusing sensitive Vectra route\ncode: OPERATION_BLOCKED\nhelp[1]: "Credential, token and secret routes stay blocked on every surface, including raw api writes"\n'
 const refusedWrite = (status: string) => `error: The API refused the write with HTTP ${status} and nothing was changed`
 // What a call prints whose own answer Artium refused: the recorded answer for the next record, which differs only in its number.
 const answerLike = (recorded: Observation[], from: number, to: number) => JSON.parse(JSON.stringify(recorded).replace(new RegExp(`\\b${from}\\b`, 'g'), `${to}`)) as Observation[]
-// Base64 has no place where the credential ends, so the last character can still show up to four bits of it.
+// Base64 has no place where the credential ends, so the characters next to the placeholder can together still show up to four bits of it.
 const hiddenAs: Record<number, string> = { 90: '***redacted***g==', 91: '***redacted***j8', 92: 'dXNlcjp***redacted***', 93: '***redacted***Q=', 94: '***redacted***', 95: '***redacted***M=' }
 const ownHidden = edited(({ stdout, requests }) => ({ stdout: stdout.replace(/see \S+ now/g, `see ${hiddenAs[Number(/\/(9\d)\b/.exec(requests.at(-1)!.path)![1])]} now`) }))
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
@@ -187,6 +203,8 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'writes without write settings': refusedEarly,
   'writes off': refusedEarly,
   'unlisted write is refused': refusedEarly,
+  'writes off for records that do not exist': refusedBeforeLookup((method, operation) => `error: "blocked: VECTRA_AXI_READ_ONLY refuses writes for profile 'artium' (${method} ${operation})"\ncode: WRITES_DISABLED\nhelp[2]: No credential was used and no request was sent,Unset VECTRA_AXI_READ_ONLY or set it to 0 or false to allow writes\n`),
+  'unlisted writes for records that do not exist': refusedBeforeLookup((method, operation) => `error: "blocked: operation '${operation}' is outside the write scope of profile 'artium' (${method} request)"\ncode: OPERATION_NOT_WRITABLE\nhelp[2]: No credential was used and no request was sent,"Add \\"${operation}\\" to writes.operations"\n`),
   // Both the old and the new rule for a token hide a part of this text, so more of it is hidden.
   'values the earlier version hid': edited(({ stdout }, i) => i >= 6 && i <= 8 ? { stdout: text('see eyJa.***redacted***', 'see ***redacted***', stdout) } : {}),
   // Artium ended a call when the answer held its credential alone in base64, and a write then had an unknown outcome. 0.1 printed the credential inside longer base64 text and in tags. 0.2 hides all of them, so each call answers.
@@ -196,6 +214,8 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   // 0.1 blocked only the exact routes. 0.2 blocks every spelling of them and every route below them, and a path with a semicolon.
   'raw writes to paths 0.2 refuses': edited(({ requests }) => ({ exitCode: 1, requests: [], stdout: requests[0]!.path.includes(';')
     ? 'error: "Refusing an API path with empty, dot, encoded, semicolon or control segments"\ncode: DESTINATION_DENIED\nhelp[1]: "Pass the path once-encoded without //, . or .. segments, semicolons, encoded slashes or control characters; no credential was sent"\n' : sensitive })),
+  // 0.1 sent a write to the bare version root. 0.2 accepts only paths below it.
+  'raw write to the version root': edited(() => ({ exitCode: 1, requests: [], stdout: `error: Refusing API path outside /api/v2.5/\ncode: DESTINATION_DENIED\nhelp[1]: "Raw API writes stay under ${origin}/api/v2.5/; no credential was sent"\n` })),
   // One sentence for a 401 or 403 answer to a write, with the same codes.
   'refused and failed raw writes': edited(({ stdout }) => ({ stdout: stdout.replace('error: API credential was rejected', refusedWrite('401')).replace('error: API access was denied', refusedWrite('403')) })),
   'refused and failed named writes': edited(({ stdout }) => ({ stdout: stdout.replace(/^error: .* was rejected with status (40[13])$/m, (_, status: string) => refusedWrite(status)) })),
