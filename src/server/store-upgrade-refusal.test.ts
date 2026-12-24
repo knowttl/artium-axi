@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
@@ -56,13 +56,30 @@ test.each([
   ['with a repeated SSO rule in use', 'final', repeatedRule, 'SSO rule repeated-rule repeats an earlier rule for the same claim value, and people still have the role it set.',
     'Start release 0.0.70 with this store, delete or change those rules in Sign-in settings, then start this image again.'],
 ] as const)('a store %s stops the server and a restore with the reason and the next step', (_name, model, records, message, next) => {
-  oldStore(model, records)
-  expect(startupFailure().entry).toMatchObject({ code: 'STORE_SCHEMA_INVALID', message, next })
+  oldStore(model, records); const before = readFileSync(file), unchanged = () => expect(readFileSync(file).equals(before)).toBe(true)
+  expect(startupFailure().entry).toMatchObject({ code: 'STORE_SCHEMA_INVALID', message, next }); unchanged()
+
+  const out = join(directory, 'access-export.json'), exported = run(maintenance, ['access-export', '--out', out], file)
+  expect(exported.status).not.toBe(0)
+  expect(exported.stdout).toContain(`  message: ${JSON.stringify(message)}\n`); expect(existsSync(out)).toBe(false); unchanged()
 
   const destination = join(directory, 'restored', 'artium.db'), restore = run(maintenance, ['restore', '--from', file], destination)
   expect(restore.status).not.toBe(0)
   expect(restore.stdout).toContain(`  message: ${JSON.stringify(message)}\n`); expect(restore.stdout).toContain(`  next: ${JSON.stringify(next)}\n`)
-  expect(existsSync(destination)).toBe(false)
+  expect(existsSync(destination)).toBe(false); unchanged()
+})
+
+test('a store of another master key is refused unchanged, and with its own key it opens in WAL mode', () => {
+  oldStore('final'); const before = readFileSync(file)
+  let db = new Database(file); db.prepare('UPDATE store_metadata SET master_key_id = ?').run('0'.repeat(64)); db.close()
+  const foreign = readFileSync(file)
+  expect(startupFailure().entry).toMatchObject({ code: 'MASTER_KEY_INVALID' }); expect(readFileSync(file).equals(foreign)).toBe(true)
+
+  writeFileSync(file, before)
+  const out = join(directory, 'access-export.json'), exported = run(maintenance, ['access-export', '--out', out], file)
+  expect(exported.status, exported.stdout).toBe(0)
+  db = new Database(file, { readonly: true })
+  try { expect(db.pragma('journal_mode', { simple: true })).toBe('wal'); expect(db.prepare('SELECT max(version) AS v FROM migrations').get()).toEqual({ v: 48 }) } finally { db.close() }
 })
 
 test('any other startup failure still logs only its code and sanitized diagnostics', () => {
