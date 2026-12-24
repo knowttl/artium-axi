@@ -36,6 +36,10 @@ export interface KeyProvider { getKey(): MasterKey }
 export class MasterKeyMismatch extends ArtiumError {
   constructor(readonly requiredKeyId: string) { super('MASTER_KEY_INVALID', undefined, `Restart with the master key whose SHA-256 ID is ${requiredKeyId}.`) }
 }
+/** A store this release cannot upgrade yet. Its texts are written here and name only releases, access models and rule ids, so the startup log may show them. */
+export class StoreUpgradeRefused extends ArtiumError {
+  constructor(message: string, next: string) { super('STORE_SCHEMA_INVALID', message, next) }
+}
 export class EnvironmentKeyProvider implements KeyProvider {
   constructor(private readonly environment: NodeJS.ProcessEnv = process.env) {}
   getKey(): MasterKey {
@@ -174,8 +178,10 @@ function applyAccessModel(db: Database.Database): void {
 function requireFinishedMove(db: Database.Database): void {
   const settings = stmt(db, OLD_ACCESS_SETTINGS_SQL).get() ? stmt(db, OLD_ACCESS_MODEL_SQL).get() as { access_model: string } | undefined : undefined
   if (settings?.access_model === 'final') return
-  throw new ArtiumError('STORE_SCHEMA_INVALID', settings ? `This store has not finished the move to the role-based access model. Its access model is ${settings.access_model}.` : 'This store is from a release before the role-based access model.',
-    'Start release 0.0.70 with this store, finish the move to the role-based access model on its Access migration page, then start this image again.')
+  const finish = 'finish the move to the role-based access model on its Access migration page, then start this image again.'
+  throw settings
+    ? new StoreUpgradeRefused(`This store has not finished the move to the role-based access model. Its access model is ${settings.access_model}.`, `Start release 0.0.70 with this store, ${finish}`)
+    : new StoreUpgradeRefused('This store is from a release before the role-based access model.', `Start release 0.0.66 with this store first, then start release 0.0.70 with it, ${finish}`)
 }
 /**
  * In the role model the first rule by position wins, so a later rule for the same provider, claim and value gives nothing (proposal section 6.1).
@@ -186,7 +192,7 @@ function removeLeftoverDuplicateRules(db: Database.Database): void {
   const duplicates = stmt(db, `SELECT id, roleId, survivor, EXISTS (SELECT 1 FROM users u WHERE u.role_rule_id = ranked.id) AS named FROM (SELECT id, role_id AS roleId,
     row_number() OVER w AS rank, first_value(id) OVER w AS survivor FROM role_rules WINDOW w AS (PARTITION BY provider_id, claim, value ORDER BY position IS NULL, position, rowid)) ranked WHERE rank > 1 ORDER BY id`).all() as { id: string; roleId: string; survivor: string; named: number }[]
   const named = duplicates.filter(d => d.named)
-  if (named.length) throw new ArtiumError('STORE_SCHEMA_INVALID', `SSO rule${named.length === 1 ? '' : 's'} ${named.map(d => d.id).join(', ')} repeat${named.length === 1 ? 's' : ''} an earlier rule for the same claim value, and people still have the role ${named.length === 1 ? 'it' : 'they'} set.`,
+  if (named.length) throw new StoreUpgradeRefused(`SSO rule${named.length === 1 ? '' : 's'} ${named.map(d => d.id).join(', ')} repeat${named.length === 1 ? 's' : ''} an earlier rule for the same claim value, and people still have the role ${named.length === 1 ? 'it' : 'they'} set.`,
     'Start release 0.0.70 with this store, delete or change those rules in Sign-in settings, then start this image again.')
   const now = Date.now()
   for (const d of duplicates) {

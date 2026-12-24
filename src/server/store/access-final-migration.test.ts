@@ -95,10 +95,10 @@ describe('a store that has not finished the move', () => {
     expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
   })
 
-  test('from before the access model is refused the same way, and nothing changes', () => {
+  test('from before the access model is refused with both releases to go through, and nothing changes', () => {
     buildStore(db, 42, '')
     const schema = schemaOf(db), stored = rows(db)
-    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: 'This store is from a release before the role-based access model.', next: expect.stringContaining('Start release 0.0.70') }))
+    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: 'This store is from a release before the role-based access model.', next: expect.stringMatching(/release 0\.0\.66 .*first, then start release 0\.0\.70/) }))
     expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
   })
 })
