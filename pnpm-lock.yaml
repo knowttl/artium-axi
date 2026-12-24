@@ -57,6 +57,9 @@ importers:
       '@types/node':
         specifier: 22.20.5
         version: 22.20.5
+      chrome-devtools-mcp:
+        specifier: 1.17.0
+        version: 1.17.0(@toon-format/toon@2.3.1)
       css-tree:
         specifier: 3.2.1
         version: 3.2.1
@@ -479,6 +482,19 @@ packages:
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
+
+  chrome-devtools-mcp@1.17.0:
+    resolution: {integrity: sha512-ak40ip3Q5hp9U45Dta4nKM1rmG1PhKO66JoQvR1jCdfqK8m/HWPxEhXC9LZT4VVenAUkNjkfnYCjrisX53rHPg==}
+    engines: {node: ^20.19.0 || ^22.12.0 || >=23}
+    hasBin: true
+    peerDependencies:
+      '@blackwell-systems/gcf': ^2.2.2
+      '@toon-format/toon': ^4.1.0
+    peerDependenciesMeta:
+      '@blackwell-systems/gcf':
+        optional: true
+      '@toon-format/toon':
+        optional: true
 
   convert-source-map@2.0.0:
     resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
@@ -1265,6 +1281,10 @@ snapshots:
   buffer-equal-constant-time@1.0.1: {}
 
   chai@6.3.0: {}
+
+  chrome-devtools-mcp@1.17.0(@toon-format/toon@2.3.1):
+    optionalDependencies:
+      '@toon-format/toon': 2.3.1
 
   convert-source-map@2.0.0: {}
 

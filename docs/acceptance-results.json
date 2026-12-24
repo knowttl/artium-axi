@@ -51,7 +51,7 @@
     "OpenCode support is bounded to its released 1.19.x plugin interface",
     "The required container acceptance is unverified under the offline-only constraint: its fresh private BuildKit cache downloads pinned build dependencies",
     "The private hygiene deny list is intentionally unavailable to this worker; private hygiene acceptance is unverified",
-    "The local gate (pnpm test:gate) and an independent review must validate the committed candidate; this file records implementation evidence, not final delivery approval"
+    "The full test (pnpm test:full) and an independent review must validate the committed candidate; this file records implementation evidence, not final delivery approval"
   ],
   "awxConfigurationWrites": {
     "scope": "AWX ordinary configuration writes, slice b of issue 237",

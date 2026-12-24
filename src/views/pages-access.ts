@@ -19,14 +19,14 @@ const emptyStateOpenerId = 'add-provider-empty-state', addProviderQuery = ['add'
 export interface SignInProps {
   summaries: { label: string, value: string, detail: string, warning: boolean, action: { href: string, label: string } | null }[]
   providers: { href: string, name: string, initials: string, kind: string, issuer: string, configured: boolean, enabled: boolean }[]
-  addHref: string, add: { open: 'choose' | 'entra' | 'oidc' | null, fromEmptyState?: boolean, closeHref: string, csrf: string }, roleMappingDeferred: boolean
+  addHref: string, add: { open: 'choose' | 'entra' | 'oidc' | null, fromEmptyState?: boolean, closeHref: string, csrf: string }
 }
 
-export function renderSignIn({ summaries, providers, addHref, add, roleMappingDeferred }: SignInProps): RawHtml {
+export function renderSignIn({ summaries, providers, addHref, add }: SignInProps): RawHtml {
   const returnFocusId = add.fromEmptyState ? emptyStateOpenerId : addProviderOpenerId
   const kinds = [
-    { value: 'entra', name: 'Microsoft Entra ID', detail: 'Single-tenant app registration. Uses the directory tenant ID. Roles map from app roles.' },
-    { value: 'oidc', name: 'OpenID Connect', detail: 'Any standards-compliant provider, using its exact HTTPS issuer. Roles map from any claim.' },
+    { value: 'entra', name: 'Microsoft Entra ID', detail: 'Single-tenant app registration. Uses the directory tenant ID. Role rules match app roles.' },
+    { value: 'oidc', name: 'OpenID Connect', detail: 'Any standards-compliant provider, using its exact HTTPS issuer. Role rules match any claim.' },
   ]
   const addSheet = !add.open ? '' : add.open === 'choose' ? sheetFrame({
     name: 'add-provider', open: true, query: addProviderQuery, returnFocusId, closeHref: add.closeHref,
@@ -39,7 +39,7 @@ export function renderSignIn({ summaries, providers, addHref, add, roleMappingDe
     submit: 'Add provider', action: '/v1/admin/sso/providers', csrf: add.csrf,
     confirmation: { title: 'Add this provider?', action: 'Add provider', consequence: 'It starts disabled.' }, successUrl: add.closeHref, children: renderProviderFields({ kind: add.open, name: '', identifier: '' }),
   })
-  return html`<div class="stack gap-4">${roleMappingDeferred ? ssoRoleMappingNotice() : ''}
+  return html`<div class="stack gap-4">${ssoRoleMappingNotice()}
     <section aria-labelledby="sign-in-summary"><h2 class="sr-only" id="sign-in-summary">Summary</h2><div class="stat-grid">
       ${summaries.map(s => html`<div class="card" role="region" aria-label="${s.label}"><div class="card-body stack gap-1"><span class="label-text">${s.label}</span><p class="large-text">${s.warning ? badge(s.value, 'warning') : html`<strong>${s.value}</strong>`}</p><p class="supporting">${s.detail}</p>${s.action ? html`<div class="row">${btn({ href: s.action.href, label: s.action.label, variant: 'secondary', size: 'sm' })}</div>` : ''}</div></div>`)}
     </div></section>
@@ -53,9 +53,9 @@ export function renderSignIn({ summaries, providers, addHref, add, roleMappingDe
   </div>`
 }
 
-export interface SignInMatchesProps { people: { href: string, name: string, initials: string, claimsAt: string }[], note: string, roleMappingDeferred: boolean }
-export function renderSignInMatches({ people, note, roleMappingDeferred }: SignInMatchesProps): RawHtml {
-  return html`<div class="stack gap-4">${roleMappingDeferred ? ssoRoleMappingNotice() : ''}
+export interface SignInMatchesProps { people: { href: string, name: string, initials: string, claimsAt: string }[], note: string }
+export function renderSignInMatches({ people, note }: SignInMatchesProps): RawHtml {
+  return html`<div class="stack gap-4">${ssoRoleMappingNotice()}
     <div class="card${people.length ? ' card-flush' : ''}" role="region" aria-label="Matching people"><h2 class="sr-only">Matching people</h2>
       ${people.length ? tbl(`${people.length} matching ${people.length === 1 ? 'person' : 'people'}`, ['Person', 'Claims recorded'], people.map(p => html`<tr><th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><a href="${p.href}">${p.name}</a></div></th><td><span class="supporting">${timeEl(p.claimsAt)}</span></td></tr>`)) : html`<div class="card-body"><p>No one matches this rule in the saved sign-in claims.</p></div>`}
     </div>${banner({ status: 'info', role: 'status', title: 'Where matches come from', description: note })}
@@ -76,20 +76,20 @@ export function renderRoleRules({ csrf, page, rules: { providerId, kind, roles, 
     ${kind === 'entra' ? html`${hid('claim', 'roles')}<p class="supporting">Claim: <code>roles</code> (Entra app roles)</p>`
       : textInput({ label: 'Claim name', id: `${p}-claim`, name: 'claim', value: rule.claim, controlClassName: 'mono', autoComplete: 'off', spellCheck: false, description: 'An exact top-level claim name, for example groups. Dots are literal, not nested paths. String values and strings in arrays match exactly; other values are ignored.', required: true, maxLength: 256 })}
     ${textInput({ label: 'Claim value', id: `${p}-value`, name: 'value', value: rule.value, controlClassName: 'mono', autoComplete: 'off', spellCheck: false, description: kind === 'entra' ? 'The app role value, for example Artium.Readers, rather than its display name.' : 'The exact, case-sensitive value, for example Readers.', required: true, maxLength: 256 })}
-    ${fieldWrap({ label: 'Artium role', inputId: `${p}-role`, descriptionId: `${p}-role-hint`, description: 'Tool access comes from this role. Rules never grant administrator capability.', children: html`<select id="${p}-role" name="roleId" class="select" aria-describedby="${p}-role-hint" required><option value="">Choose a role</option>${roles.map(r => html`<option value="${r.id}"${r.id === rule.roleId ? raw(' selected') : ''}>${r.name}</option>`)}</select>` })}
+    ${fieldWrap({ label: 'Artium role', inputId: `${p}-role`, descriptionId: `${p}-role-hint`, description: 'The rule is saved with this role and gives nothing yet. A rule never makes anyone an administrator.', children: html`<select id="${p}-role" name="roleId" class="select" aria-describedby="${p}-role-hint" required><option value="">Choose a role</option>${roles.map(r => html`<option value="${r.id}"${r.id === rule.roleId ? raw(' selected') : ''}>${r.name}</option>`)}</select>` })}
   </div>`
   return html`<div class="stack gap-4">
-    ${panel({ title: 'Role rules', description: kind === 'entra' ? 'Map an exact, case-sensitive value in the Entra roles claim to an Artium role.' : 'Map an exact, case-sensitive value in any named claim to an Artium role.',
+    ${panel({ title: 'Role rules', description: `Save an Artium role for an exact, case-sensitive value in ${kind === 'entra' ? 'the Entra roles claim' : 'any named claim'}. Rules are saved for later and give nothing yet.`,
       actions: roles.length ? btn({ href: `${back}&rule=new`, label: 'Add rule', variant: 'secondary', size: 'sm', icon: 'plus', attrs: sheetTriggerAttrs('sheet-add-rule') }) : undefined,
-      children: html`<div class="stack gap-3">${rules.length ? tbl('Role rules', ['Rule', 'Grants', 'People', { label: 'Actions', srOnly: true }], rules.map(r => html`<tr data-rule="${r.id}">
+      children: html`<div class="stack gap-3">${rules.length ? tbl('Role rules', ['Rule', 'Saved role', 'People', { label: 'Actions', srOnly: true }], rules.map(r => html`<tr data-rule="${r.id}">
         <th scope="row"><code>${r.claim}</code> contains <code>${r.value}</code></th>
-        <td class="rule-grants"><div class="stack gap-0"><a href="/admin/roles/${r.roleId}">${r.roleName}</a><span class="supporting">${r.tools.join(', ') || 'No tools granted'} · synced at each sign-in</span></div></td>
+        <td class="rule-grants"><div class="stack gap-0"><a href="/admin/roles/${r.roleId}">${r.roleName}</a><span class="supporting">${r.tools.join(', ') || 'No tools granted'} · gives nothing yet</span></div></td>
         <td><a class="link" href="${page}/matches/${encodeURIComponent(r.id)}" data-who-matches="">${r.matches} ${r.matches === 1 ? 'match' : 'matches'}</a></td>
-        <td class="actions-cell"><div class="row end">${moreMenu('Rule actions', html`${btn({ href: `${page}?tab=rules&rule=${encodeURIComponent(r.id)}`, label: 'Edit rule', variant: 'ghost', icon: 'pen' })}<hr />${actionForm({ action: `${rulesPath}/${r.id}`, method: 'DELETE', csrf, confirmation: { title: 'Remove this rule?', action: 'Remove rule', typedName: r.value, consequence: 'Remove this mapping and immediately remove its rule-origin grants? Direct grants and grants from other rules are retained. This cannot be undone.' }, children: html`${revisionInput(r.revision)}${btn({ type: 'submit', label: 'Remove rule', variant: 'ghost', className: 'danger', icon: 'trash' })}` })}`, { id: `rule-actions-${r.id}`, sm: true })}</div></td>
-      </tr>`), 'rules-list') : emptyState({ title: 'No role rules yet', headingLevel: 3, description: roles.length ? 'Add a mapping after granting the role its tools.' : 'Create an Artium role on the Roles page before adding rules.', actions: roles.length ? undefined : btn({ href: '/admin/roles', label: 'Create an Artium role', variant: 'secondary', size: 'sm' }) })}
-      <p class="supporting">Rules synchronize at sign-in. Removing or retargeting a rule immediately removes its grants; direct and other-rule grants remain. Match counts use enabled people’s last successful sign-in claims, not a live directory.</p></div>` })}
-    ${roles.length ? sheet({ name: 'add-rule', open: addOpen, query: ruleQuery, closeHref: back, title: 'Add rule', description: 'Matching people receive the role at their next sign-in.', submit: 'Add rule', action: rulesPath, csrf, confirmation: { title: 'Add this rule?', action: 'Add rule', consequence: 'Matching users receive its role at their next sign-in.' }, successUrl: back, children: ruleForm({ id: null, claim: 'groups', value: '', roleId: '', revision: 0, changed: null }, 'add-rule') }) : ''}
-    ${edit ? sheet({ name: 'edit-rule', open: true, query: ruleQuery, returnFocusId: `rule-actions-${edit.id}`, closeHref: back, title: 'Edit rule', description: 'Changes apply at each person’s next sign-in.', submit: 'Save rule', action: `${rulesPath}/${edit.id}`, method: 'PATCH', csrf, successUrl: back, trackChanges: true, confirmation: { title: 'Save this rule?', action: 'Save rule', consequence: 'Changing its claim name, value or target role immediately removes its existing rule-origin grants. Direct grants and grants from other rules are retained. Matching users receive grants at their next sign-in.' }, children: ruleForm(edit, 'edit-rule') }) : ''}
+        <td class="actions-cell"><div class="row end">${moreMenu('Rule actions', html`${btn({ href: `${page}?tab=rules&rule=${encodeURIComponent(r.id)}`, label: 'Edit rule', variant: 'ghost', icon: 'pen' })}<hr />${actionForm({ action: `${rulesPath}/${r.id}`, method: 'DELETE', csrf, confirmation: { title: 'Remove this rule?', action: 'Remove rule', typedName: r.value, consequence: 'Anyone whose role this rule set earlier loses that role immediately. Roles set by hand stay. This cannot be undone.' }, children: html`${revisionInput(r.revision)}${btn({ type: 'submit', label: 'Remove rule', variant: 'ghost', className: 'danger', icon: 'trash' })}` })}`, { id: `rule-actions-${r.id}`, sm: true })}</div></td>
+      </tr>`), 'rules-list') : emptyState({ title: 'No role rules yet', headingLevel: 3, description: roles.length ? 'A rule is saved for later and gives nothing yet.' : 'Create an Artium role on the Roles page before adding rules.', actions: roles.length ? undefined : btn({ href: '/admin/roles', label: 'Create an Artium role', variant: 'secondary', size: 'sm' }) })}
+      <p class="supporting">Rules are saved for later. Signing in gives nobody a role yet, so give each person a role on their person page. Changing or removing a rule immediately removes a role it set earlier, and roles set by hand stay. Match counts use enabled people’s last successful sign-in claims, not a live directory.</p></div>` })}
+    ${roles.length ? sheet({ name: 'add-rule', open: addOpen, query: ruleQuery, closeHref: back, title: 'Add rule', description: 'The rule is saved for later. It gives nobody the role yet.', submit: 'Add rule', action: rulesPath, csrf, confirmation: { title: 'Add this rule?', action: 'Add rule', consequence: 'The rule is saved for later and gives nothing yet. Matching people still need a role from an administrator.' }, successUrl: back, children: ruleForm({ id: null, claim: 'groups', value: '', roleId: '', revision: 0, changed: null }, 'add-rule') }) : ''}
+    ${edit ? sheet({ name: 'edit-rule', open: true, query: ruleQuery, returnFocusId: `rule-actions-${edit.id}`, closeHref: back, title: 'Edit rule', description: 'The rule is saved for later. It gives nobody the role yet.', submit: 'Save rule', action: `${rulesPath}/${edit.id}`, method: 'PATCH', csrf, successUrl: back, trackChanges: true, confirmation: { title: 'Save this rule?', action: 'Save rule', consequence: 'Changing its claim name, value or role immediately removes the role from anyone whose role this rule set earlier. Roles set by hand stay. The changed rule gives nothing yet.' }, children: ruleForm(edit, 'edit-rule') }) : ''}
   </div>`
 }
 
@@ -98,10 +98,9 @@ export interface ProviderProps {
   csrf: string, page: string, api: string, tab: 'setup' | 'settings' | 'rules' | 'credential', tabs: TabLink[], rules: RoleRulesProps | null, credential: ProviderCredentialProps | null
   initials: string, kind: 'entra' | 'oidc', kindLabel: string, name: string, issuer: string, tenantId: string | null, enabled: boolean, revision: number
   changed: { actor: string | null, at: string | null, revision: number }, credentialConfigured: boolean, breakGlass: boolean, problems: string[], activationConsequence: string, redirectUri: string, logoutUri: string
-  roleMappingDeferred: boolean
 }
 
-export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri, roleMappingDeferred }: ProviderProps): RawHtml {
+export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri }: ProviderProps): RawHtml {
   const activation = !enabled && problems.length
     ? btn({ type: 'button', label: 'Enable sign-in', variant: 'primary', disabled: true })
     : actionForm({ action: `${api}/activation`, method: 'PATCH', csrf, confirmation: { title: `${enabled ? 'Disable' : 'Enable'} sign-in with ${name}?`, action: enabled ? 'Disable sign-in' : 'Enable sign-in', consequence: activationConsequence }, children: html`${revisionInput(revision)}${hid('enabled', String(!enabled), 'boolean')}${btn({ type: 'submit', label: enabled ? 'Disable sign-in' : 'Enable sign-in', variant: enabled ? 'secondary' : 'primary' })}` })
@@ -119,17 +118,17 @@ export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, 
       { done: credentialConfigured, title: 'Save the app credential', detail: html`<p>private_key_jwt with an RSA certificate (preferred), or a client secret for client_secret_post or client_secret_basic, preferring client_secret_post when discovered. The client ID is the provider’s application identifier. <a class="link" href="${credHref}">Open Credential</a></p>` },
       { done: false, title: 'Include the claims Artium needs', detail: html`<p><code>preferred_username</code> in ID tokens for invitations, compared exactly, and <code>auth_time</code> for fresh CLI sign-in and identity confirmation. Account identity uses the immutable issuer and sub claims.</p>` },
       bg(''),
-      { done: false, title: 'Prepare access', detail: html`<p>Create <a class="link" href="/admin/invitations">invitations</a>, and give people Artium roles directly or with <a class="link" href="${rulesHref}">role rules</a>.</p>` },
+      { done: false, title: 'Prepare access', detail: html`<p>Create <a class="link" href="/admin/invitations">invitations</a>. A person who claims one needs a role from an administrator. <a class="link" href="${rulesHref}">Role rules</a> are saved for later and give nothing yet.</p>` },
       { done: enabled, title: 'Enable, then test in a separate browser', detail: html`<p>Claim an invitation, sign in and approve a CLI sign-in while the break-glass session stays open.</p>` },
     ] : [
       { done: true, title: 'Save the directory tenant', detail: html`<p>Tenant <span class="mono">${tenantId}</span>. Register the app in Microsoft Entra ID for accounts in this organizational directory only.</p>` },
       { done: false, title: 'Add a Web platform redirect URI', detail: html`<p>Use the public HTTPS address people use for Artium; check it before copying.</p>${redirect}` },
       { done: credentialConfigured, title: 'Save the app credential', detail: html`<p>Upload the public certificate under Certificates &amp; secrets, then save its RSA private key and certificate as one PEM. A client secret is also accepted. <a class="link" href="${credHref}">Open Credential</a></p>` },
-      { done: false, title: 'Define app roles', detail: html`<p>Allowed member types Users/Groups, with exact values such as <code>Artium.Readers</code>. Map them to Artium roles in <a class="link" href="${rulesHref}">Role rules</a>.</p>` },
+      { done: false, title: 'Define app roles', detail: html`<p>Allowed member types Users/Groups, with exact values such as <code>Artium.Readers</code>. You can save Artium roles for them in <a class="link" href="${rulesHref}">Role rules</a>, which give nothing yet.</p>` },
       { done: false, title: 'Require assignment', detail: html`<p>In the enterprise application, set Assignment required to Yes and assign people or groups to app roles. Group assignment needs Entra ID P1 or P2; otherwise assign people directly. Scopes openid and profile are enough; no Graph permission is needed.</p>` },
       bg(' Keep offline recover-admin access available.'),
-      { done: false, title: 'Prepare invitations', detail: html`<p>Create <a class="link" href="/admin/invitations">invitations</a>, including a link invitation for an existing administrator who will use SSO. No account is created automatically from a matching role or email.</p>` },
-      { done: enabled, title: 'Enable, then test in a separate browser', detail: html`<p>Test one invitation claim and one Microsoft sign-in while the break-glass browser stays open, and confirm the expected roles and tools. Disabling every provider restores ordinary local password sign-in.</p>` },
+      { done: false, title: 'Prepare invitations', detail: html`<p>Create <a class="link" href="/admin/invitations">invitations</a>, including a link invitation for an existing administrator who will use SSO. A person who claims one needs a role from an administrator. No account is created automatically from a matching role or email.</p>` },
+      { done: enabled, title: 'Enable, then test in a separate browser', detail: html`<p>Test one invitation claim and one Microsoft sign-in while the break-glass browser stays open. Give the test person a role and confirm the expected tools. Disabling every provider restores ordinary local password sign-in.</p>` },
     ]
     const cur = steps.findIndex(s => !s.done)
     const readiness = enabled ? banner({ status: 'success', role: 'status', title: 'Sign-in is enabled', description: 'Saving provider settings or the credential disables this provider until you enable it again.' })
@@ -143,7 +142,7 @@ export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, 
     children: panel({ title: 'Provider settings', description: 'Saving disables this provider until you enable it again.', children: html`<div class="stack gap-3">${lastChange(changed.actor, changed.at)}${revisionInput(revision)}${renderProviderFields({ kind, name, identifier: kind === 'entra' ? tenantId ?? '' : issuer })}</div>` }) })
   return html`<div class="stack gap-4">
     <div class="row between center wrap gap-3"><div class="row center gap-3"><span class="tool-ico lg" aria-hidden="true">${initials}</span><div class="row center wrap gap-2"><span>${kindLabel} · <code>${issuer}</code></span>${badge(enabled ? 'Enabled' : 'Disabled', enabled ? 'success' : 'neutral')}</div></div>${activation}</div>
-    ${tabsNav('Sections', tabs)}${roleMappingDeferred ? ssoRoleMappingNotice() : ''}${body}
+    ${tabsNav('Sections', tabs)}${ssoRoleMappingNotice()}${body}
   </div>`
 }
 

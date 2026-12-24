@@ -41,7 +41,7 @@ export function kubernetesHostedArguments(rest: readonly string[], group: string
 
 const intRange = (min: number, max: number) => z.number().int().min(min).max(max)
 export const kubernetesSessionKind = z.enum(kinds)
-export const kubernetesSessionPolicy = z.strictObject({ grants: z.record(z.string().min(1).max(128), z.array(kubernetesSessionKind).max(8)), lifetimeSeconds: intRange(1, 1800).optional(), outputBytes: intRange(1, 1048576).optional() })
+export const kubernetesSessionPolicy = z.strictObject({ lifetimeSeconds: intRange(1, 1800).optional(), outputBytes: intRange(1, 1048576).optional() })
 export const kubernetesWorkspacePath = z.string().min(1).max(1024).refine(p => !/[\\:\x00-\x1f\x7f]/.test(p) && p.split('/').every(s => s.length > 0 && s !== '.' && s !== '..' && !/[. ]$/.test(s) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(s)))
 export const kubernetesFile = z.strictObject({ path: kubernetesWorkspacePath, bytes: intRange(0, 100 * 1024 * 1024), sha256: z.string().regex(/^[a-f0-9]{64}$/) })
 export const kubernetesSessionView = z.object({ id: z.uuid(), expiresAt: z.number(), state: z.enum(['starting', 'prepared', 'running', 'exited', 'failed', 'cancelled', 'expired']), artifacts: z.array(kubernetesFile).optional(), remotePorts: z.array(intRange(1, 65535)).optional(), tunnelReady: z.boolean().optional() }).passthrough()

@@ -178,8 +178,12 @@ upstream:
 help[1]: "Preview a corrected request, then execute it with a new request ID."
 `
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to UniFi or prints a value 0.1 hid, except the last base64 character of an encoded API key. */
+const readOnlyPreview = () => earlierRecording('unifi-axi')!.recording.cases['write on a read-only credential']!.map(writesOff)[0]!
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to UniFi or prints a value 0.1 hid, except the last base64 character of an encoded API key and the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
+  // The recording is from the old access model, where a role without writes still created the network. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
   // The wifi and voucher reads hide the same vendor secrets as before and now say so with the tool's showSecrets hint.
   'reads with writes off': replaced({ 5: [['    origin: USER_DEFINED\n', `    origin: USER_DEFINED\n${hint}`]], 6: [['complete: true\n', `complete: true\n${hint}`]] }),
   'unlisted native variant is refused': replaced({ 1: [writeDenied] }),
