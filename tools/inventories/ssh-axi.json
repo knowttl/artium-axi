@@ -2,12 +2,12 @@
   "generatedBy": "scripts/ssh-inventory.ts",
   "tool": "ssh-axi",
   "package": "@knowttl/ssh-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-9Tq1LK7QaflkEibwUgBmnvXa1FKP3NQWrTAsGJO87Rrz/yNERBYLWKdbHPEQlne6w+63quR3JkzBQq1SSny5HA==",
+  "version": "0.2.2",
+  "integrity": "sha512-EM5W7PORK5RzH/qd/BXYfVYJly6bCvURdRnWPPbPJrmPJ35dVf1Soc5ei6bV+BwM173wDpLXBZGZ7/k86a+TDg==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "08db79251bc550f87c5e8f125f22b9acdc8ddddaea5fc3424fc32ec0fe675324"
+      "sha256": "a7f4a4d0a9c3fc12013fac432bb1e5fa2e57db94088b8b1123bbdeb968c6adce"
     },
     {
       "path": "axi-credential.schema.json",
@@ -19,23 +19,23 @@
     },
     {
       "path": "README.md",
-      "sha256": "8bde16f75af81d08b51774568a46e4e36fe53280bc2d2ddae2f9cce63003c8b8"
+      "sha256": "1d7c34f5e4e6b5e60574be9e98d28cce5ca78db18d10a6637e0c71e95eb7886e"
     },
     {
       "path": "dist/arguments.d.ts",
-      "sha256": "50d4687a103a4b6a95caa1fa85e952c6d46e1427fc159411c68cd6caf41f29df"
+      "sha256": "6218e947c56930cc8511419c9bdcadb83f3bca2f59638846309acc01c1df37ca"
     },
     {
       "path": "dist/arguments.js",
-      "sha256": "fdba3297f9ff1db5edff221edff8340415c50d4ca668f4582f37281bcf52c7f1"
+      "sha256": "45b1f6947f495f4e2f28ccfa1745033e438d54e4e3a782712edcbed4244dfed9"
     },
     {
       "path": "dist/authenticate.d.ts",
-      "sha256": "cfdae827eced7dc4d3544bbefe79793dd8f9a8971f5532c5163eb4c98b7c32e2"
+      "sha256": "ef296f4b0bfd758332ab9a2edb4a855fdd947018735fa4a95e818d252e1e8b7c"
     },
     {
       "path": "dist/authenticate.js",
-      "sha256": "2b0754013a4eac261bc132b774fb0bd4cb5dbeae443fd167d58b1fb6ce39fc59"
+      "sha256": "05a3078ffbb01d77293f7ad87a210bb5ec8c492c632499cc58ccfeece868b209"
     },
     {
       "path": "dist/cli.d.ts",
@@ -43,7 +43,7 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "cb7709f46f27575384605c2d867565df8c08efb417e4de5a0b47c45e6880887f"
+      "sha256": "120b5e0281d600161a5dc71ece7ba11918fce5240ee481f49b1030ef3d122cdb"
     },
     {
       "path": "dist/connection-worker.d.ts",
@@ -55,11 +55,11 @@
     },
     {
       "path": "dist/doctor.d.ts",
-      "sha256": "484cd22b905c09d4d3f3c7993aabd34d33cf7b6aae8943adfd6a9945a49751ed"
+      "sha256": "37f1a26cd0302d839688414823a195ae99308e9837e0f7374a48e4b004c0f0cd"
     },
     {
       "path": "dist/doctor.js",
-      "sha256": "4057c1c3d487461b6a2e274e7e7cb788fd47d3414ea4a7092d4c29f768bdc73a"
+      "sha256": "a7dc994f74077d21be05c3d949d5c5ad5f8f642ed7a3c3e9f05e81638142117c"
     },
     {
       "path": "dist/errors.d.ts",
@@ -87,27 +87,27 @@
     },
     {
       "path": "dist/native-execution.d.ts",
-      "sha256": "2f4ff29a458166f2ae7ca8905065de793701682189f807b0e33fec322fd7a159"
+      "sha256": "c2984f94bf848b61d2f117d46a36c01454637a4d3cd92b493e7f53e88f6ff657"
     },
     {
       "path": "dist/native-execution.js",
-      "sha256": "5e25832503d068a15acdeaac670032435591d3e2babc520d4b7507d51d8f387d"
+      "sha256": "e3df2aafed5dd4ad0250d3cb57570763c1fcee7f87dcb60dc491e1f2681de3eb"
     },
     {
       "path": "dist/output.d.ts",
-      "sha256": "341a8285f55d3080fef9faff7b85f410882cfb32c794e1ebbe4580497e724b74"
+      "sha256": "b4e70fe0a11f31fc75ab4047f893abe785fdfcd5feb41d07c32f3a33f409df9b"
     },
     {
       "path": "dist/output.js",
-      "sha256": "4ddc87d25d5f2143ad01b50ffa2ee26a7c5aec10163ef2a7ee51cc76da69d787"
+      "sha256": "8f196c57c4e0021291da989f389fb4d0c3009bd6e39064a602462ea2c514f292"
     },
     {
       "path": "dist/profile.d.ts",
-      "sha256": "a4b84ad50328c5ac4269c2d0a7e04029c63ebe8998434b3165e88af9cb27387b"
+      "sha256": "e8c5deb34d02e4cf1d942de85963a0b6f20b6ed303680ae4a3a0ffba5eb8856a"
     },
     {
       "path": "dist/profile.js",
-      "sha256": "0a5a98348edfdfdd7c7207093aa72b29b19a6f58d1d4c63628a7afdb2b781d03"
+      "sha256": "985c5bb5da7a0fbb799c363642a221d95da7151f13283efc0be7d70405614876"
     },
     {
       "path": "dist/version.d.ts",
@@ -123,7 +123,7 @@
     },
     {
       "path": "dist/worker.js",
-      "sha256": "60dfbcf39f6cfc124fc5479006a044f4ece89262800ef6ca2014cb163dedeab2"
+      "sha256": "3dbf02125a32ab786a1f7461af2457d0db4d8c51b9ccbc26241c3c60fe4b60ef"
     }
   ],
   "credentialSchema": {
