@@ -2,12 +2,12 @@
   "generatedBy": "scripts/falcon-inventory.ts",
   "tool": "falcon-axi",
   "package": "@knowttl/falcon-axi",
-  "version": "2.0.0",
-  "integrity": "sha512-/POdHiOYQ8I/a44sd7voiKJLdfisrSlEnM2DBZyjuq7BrRVZYcFZz/u+2n6sApA5L4f08AjwE/8CFUDf8nPftQ==",
+  "version": "2.0.1",
+  "integrity": "sha512-UtDV5SIHLHbAtagVm/E4BpRKrVpd7rolnJPfxJDZdXDVX/HHCRzAdgeO63pgWYGxNZg+MAX66+HYXBTiolrIOw==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "ed1f0d6a7b77b2928110c34491b6968b22971ab14ebb1af981aa14d95a41990c"
+      "sha256": "f3e61c1f97ce77972cf42cd1f9e4709b749956a172b6cd1b42a21ee5b3cf99b0"
     },
     {
       "path": "artium-invocations.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": ".typescript-build/src/credentials.js",
-      "sha256": "c1a63bcc1fc6cda0f11699d75014025143799bc72898e58566a1e6fb1d7c5d11"
+      "sha256": "f831fdf879e9f543e8dd96babe9e10fdc471f179eed9309025f1eda49fbf4acd"
     },
     {
       "path": ".typescript-build/src/cursor.js",
@@ -71,7 +71,11 @@
     },
     {
       "path": ".typescript-build/src/help.json",
-      "sha256": "01fb9fb89fa5a16d0229861f4c951e77a74e83e989fe1b242249bb516cc59946"
+      "sha256": "199f27bf55d2f060c8e9c97e8b6fbc3ef53035b48164557b6fac004ec1a69a76"
+    },
+    {
+      "path": ".typescript-build/src/hiding.js",
+      "sha256": "d94a1552a73b588963fab7201bae906636acfb62e5fd4d98ebf6b401df432e8a"
     },
     {
       "path": ".typescript-build/src/hook.js",
@@ -83,7 +87,7 @@
     },
     {
       "path": ".typescript-build/src/identity-traffic.js",
-      "sha256": "65e9537c7efc780122c98e80f68e1cbc9fb72090c0d9a70df1d24c5436dd364c"
+      "sha256": "f86557417879f29325d069e63b90dd6f629a2b82d78053104e54872fa03cacc3"
     },
     {
       "path": ".typescript-build/src/identity.js",
@@ -127,7 +131,7 @@
     },
     {
       "path": ".typescript-build/src/render.js",
-      "sha256": "c788521c44d129bd3f0446e25635a061bd996824a533096ac0704042e4ab5d1e"
+      "sha256": "1836349f2c1d555ee865b489d5826ed0d8a64d4cd1d7455e3fa89643b78c4975"
     },
     {
       "path": ".typescript-build/src/response.js",
@@ -139,7 +143,7 @@
     },
     {
       "path": ".typescript-build/src/rtr-policy.js",
-      "sha256": "fabba8daa215e0a53591748f4b492e12a8dee7ec68cc8a1500fabb0e485818b8"
+      "sha256": "556c0369907cbf71de4e92cdbabf424a57940df8f55cfec92234f131478d1de1"
     },
     {
       "path": ".typescript-build/src/rtr.js",
@@ -207,7 +211,7 @@
     },
     {
       "path": ".typescript-build/src/version.js",
-      "sha256": "c394f7c9f218c41319a7824c1c80a0847c5de68d3a937ef508a844389b9f6c3a"
+      "sha256": "79d3c7ecd1d169885c3ea3c1e0fe30061c8420c5f4c0c4275000e4db6c519e39"
     },
     {
       "path": ".typescript-build/src/windows-acl.js",
@@ -595,7 +599,7 @@
     },
     {
       "path": "skills/falcon-axi/references/rtr-run.md",
-      "sha256": "0db5435bdaa58807ab5b1fc4463d8b8beca4b7d98f70850035f80ed36c2ee010"
+      "sha256": "dd8517af5a718cdb4d08a64fafa5a64e5d4f18936814f78ae53839af9329e93e"
     },
     {
       "path": "skills/falcon-axi/references/rtr-session-list.md",

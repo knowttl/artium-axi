@@ -418,7 +418,7 @@ const textSurfaces: ParityCase[] = Object.entries({
 
 let harnesses: Awaited<ReturnType<typeof parityHarness>>[] = []
 beforeAll(async () => {
-  harnesses = await Promise.all(Array.from({ length: 6 }, () => parityHarness({ tool: 'falcon-axi', adapter: createFalconAdapter, bin: '.typescript-build/src/bin.js', transport: 'test/fake-service/falcon-transport.mjs', vendor: vendorFake(), credential, journal: true, audited: true,
+  harnesses = await Promise.all(Array.from({ length: 3 }, () => parityHarness({ tool: 'falcon-axi', adapter: createFalconAdapter, bin: '.typescript-build/src/bin.js', transport: 'test/fake-service/falcon-transport.mjs', vendor: vendorFake(), credential, journal: true, audited: true,
     // Artium takes its own RTR device lock with this module of the package. test/falcon-rtr-custody.test.ts covers the real one.
     beside: { 'rtr-filesystem.js': 'export const openRetainedFile = () => ({ append() {}, close() {} })\n' } })))
 }, 30_000)
