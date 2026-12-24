@@ -6,6 +6,7 @@ import { accountSessionRoutes, devicePollSchema, deviceUserCodeSchema, loginSche
 import { ArtiumError } from '../../shared/errors.js'
 import { intakeReturnSchema } from '../../shared/secret-intake.js'
 import type { AuthBlock, AuthButton, AuthField } from '../../views/auth.js'
+import { reauthCompleteMessage } from '../../views/reauth.js'
 import type { AccessCheckContext } from '../admin/access-check.js'
 import { accountProps, accountRoles } from '../admin/account.js'
 import type { Viewer } from '../admin/chrome.js'
@@ -58,6 +59,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   const home = (c: BrowserSession) => c.must_change ? '/password' : c.administrator ? '/admin' : '/account', cancel = (c: BrowserSession): AuthButton => ({ label: 'Cancel', tone: 'ghost', href: home(c) })
 
   registerThemeRoute(shell)
+  app.get('/admin/assets/reauth-complete.js', async (_req, reply) => reply.type('application/javascript').send(`window.opener?.postMessage('${reauthCompleteMessage}', location.origin);`))
   app.get('/', async (_req, reply) => reply.redirect('/admin'))
   app.get('/login', async (req, reply) => {
     const { returnTo } = parseInput(returnQuery, req.query), hidden = returnTo ? { returnTo } : undefined, ssoReturn = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ''

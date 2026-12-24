@@ -1,16 +1,13 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
-import { reauthCompleteMessage } from '../../views/reauth.js'
 import type { PluginApp } from '../shell.js'
 
 declare module 'fastify' {
   interface FastifyInstance {
-    adminAssets: { hydrate: string, stylesheet: string, reauth: string }
+    adminAssets: { hydrate: string, stylesheet: string }
   }
 }
-
-const fingerprint = (raw: Buffer | string) => createHash('sha256').update(raw).digest('base64url').slice(0, 16)
 
 export function registerAdminClientAssets(app: PluginApp): void {
   function registerFile(name: string, type: string, compress = true) {
@@ -18,11 +15,15 @@ export function registerAdminClientAssets(app: PluginApp): void {
     const raw = readFileSync(new URL(`./client/${name}`, import.meta.url))
     const gzipped = compress ? gzipSync(raw, { level: 9 }) : null
     const useGzip = gzipped !== null && gzipped.length < raw.length
-    const version = fingerprint(raw)
+    const version = createHash('sha256').update(raw).digest('base64url').slice(0, 16)
     const etag = `"${version}"`
-    app.get(path, async (request, reply) => {
-      reply.header('Cache-Control', 'public, max-age=3600').header('ETag', etag).header('Vary', 'Accept-Encoding')
-      if (request.headers['if-none-match'] === etag) return reply.code(304).send()
+    app.get<{ Querystring: { v?: unknown } }>(path, async (request, reply) => {
+      reply.header('Vary', 'Accept-Encoding')
+      const { v } = request.query
+      if (v === undefined || v === version) {
+        reply.header('Cache-Control', 'public, max-age=3600').header('ETag', etag)
+        if (request.headers['if-none-match'] === etag) return reply.code(304).send()
+      } else reply.header('Cache-Control', 'no-store')
       const accept = String(request.headers['accept-encoding'] ?? '')
       if (useGzip && /\bgzip\b/i.test(accept)) {
         return reply.type(type).header('Content-Encoding', 'gzip').send(gzipped)
@@ -32,13 +33,9 @@ export function registerAdminClientAssets(app: PluginApp): void {
     return `${path}?v=${version}`
   }
 
-  const reauth = `window.opener?.postMessage('${reauthCompleteMessage}', location.origin);`
-  const reauthPath = '/admin/assets/reauth-complete.js'
-  app.get(reauthPath, async (_req, reply) => reply.type('application/javascript').send(reauth))
   app.decorate('adminAssets', {
     hydrate: registerFile('hydrate.js', 'application/javascript; charset=utf-8'),
     stylesheet: registerFile('astryx.css', 'text/css; charset=utf-8'),
-    reauth: `${reauthPath}?v=${fingerprint(reauth)}`,
   })
   for (const weight of [400, 500, 600, 700]) registerFile(`fonts/figtree-${weight}.woff2`, 'font/woff2', false)
   registerFile('fonts/figtree-OFL.txt', 'text/plain; charset=utf-8')

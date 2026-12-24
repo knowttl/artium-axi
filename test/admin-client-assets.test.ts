@@ -61,17 +61,35 @@ test('after an upgrade, login, admin and account bypass still-fresh unversioned 
       ['hydrate.js', /<script defer src="([^"]+)"/.exec(response.body)?.[1]],
     ] as const
     for (const [name, url] of links) {
+      if (!url) throw new Error(`Missing ${name} on ${page}`)
       const path = `/admin/assets/${name}`
       const unversioned = await app.inject({ url: path })
       const fingerprint = createHash('sha256').update(unversioned.rawPayload).digest('base64url').slice(0, 16)
-      expect.soft(url, page).toBe(`${path}?v=${fingerprint}`)
-      const asset = await app.inject({ url: url! })
+      expect(url, page).toBe(`${path}?v=${fingerprint}`)
+      const asset = await app.inject({ url })
       expect(asset.statusCode).toBe(200)
       expect(asset.rawPayload.equals(unversioned.rawPayload)).toBe(true)
       expect(asset.headers.etag).toBe(`"${fingerprint}"`)
       expect(asset.headers['cache-control']).toBe('public, max-age=3600')
-      expect((await app.inject({ url: url!, headers: { 'if-none-match': asset.headers.etag! } })).statusCode).toBe(304)
+      expect((await app.inject({ url, headers: { 'if-none-match': asset.headers.etag! } })).statusCode).toBe(304)
     }
+  }
+})
+
+test.each(['hydrate.js', 'astryx.css'])('a rollback cannot reuse %s cached under a different fingerprint', async name => {
+  const path = `/admin/assets/${name}`
+  const current = await app.inject({ url: path })
+  const headers = { 'if-none-match': current.headers.etag! }
+  expect(current.headers['cache-control']).toBe('public, max-age=3600')
+  expect((await app.inject({ url: path, headers })).statusCode).toBe(304)
+
+  const url = `${path}?v=previous-build`
+  const stale = await app.inject({ url })
+  const conditional = await app.inject({ url, headers })
+  for (const response of [stale, conditional]) {
+    expect.soft(response.statusCode).toBe(200)
+    expect.soft(response.headers['cache-control']).toBe('no-store')
+    expect.soft(response.rawPayload.equals(current.rawPayload)).toBe(true)
   }
 })
 

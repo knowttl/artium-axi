@@ -17,8 +17,7 @@ function respond<Name extends ViewName>(reply: FastifyReply, title: string, name
   const html = renderRoot({ name, props, frame, mode, confirmations })
   const data = JSON.stringify({ frame, props, confirmations: confirmations.issued }).replace(/</g, '\\u003c')
   const body = `<div data-astryx-root data-view="${name}" data-mode="${mode}">${html}</div><script type="application/json" data-astryx-props>${data}</script>`
-  const { reauth, hydrate } = reply.server.adminAssets
-  const head = `${notifiesOpener ? `<script src="${reauth}"></script>` : ''}<script defer src="${hydrate}"></script>`
+  const head = `${notifiesOpener ? '<script src="/admin/assets/reauth-complete.js"></script>' : ''}<script defer src="${reply.server.adminAssets.hydrate}"></script>`
   return browserDocument(reply, title, body, current, head)
 }
 
