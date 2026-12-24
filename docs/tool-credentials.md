@@ -602,21 +602,23 @@ In the managed credential editor, set `auth: api-key`, `origin: https://api.shod
 Artium encrypts the key and supplies an isolated private profile containing an environment SecretRef; callers do not configure local profiles or environment keys.
 The hosted schema requires that fixed origin and API key authentication; `streamOrigin` is unavailable.
 Configure the optional `sessions`, `scans`, `writes` and `exports` policy ceilings on the tool's Advanced tab.
-Set the tool-wide native `allowedOperations` lists (`streams`, `scans`, `writes` and `exports`) with exact operation IDs from the reviewed inventory.
+With **Restrict commands** on, set the tool-wide native `allowedOperations` lists (`streams`, `scans`, `writes` and `exports`) with exact operation IDs from the reviewed inventory.
+With it off, a configured policy block admits the reviewed operations in its category within its ceilings.
+The [notifier credential grants](safety.md#restrict-commands) still use the stored write list.
 The role model permits enabled stream operations at either **Read only** or **Read/write** and requires **Read/write** for scans, confirmed writes and exports, subject to instance locks and policy ceilings.
 The [session policy schema](../src/shared/shodan-stream.ts) owns required quota fields and allowed ranges for concurrency, events, bytes, retention and leases.
 The optional `scans` native setting sets `maxScanCredits` and `maxRequests` ceilings.
-Targeted collection requires `OP-009` in the `scans` list and the banner stream `OP-046` in the `streams` list.
+With **Restrict commands** on, targeted collection needs both operation IDs listed in the [scan command reference](commands.md#shodan) in their respective categories.
 The optional `queries` native setting sets a `maxQueryCredits` ceiling on the `--query-credit-budget` of ordinary `search` and `domain` reads.
 A call above the ceiling is refused with `INVALID_INPUT` and a denial audit row.
 The initial check happens before the credential is read, and a second check before process start enforces changes made while the call waits.
 Without the setting, only the upstream budget rules apply.
-For the `writes` list, use confirmed-write operation IDs from the reviewed inventory's `confirmedWrites` list and set `maxQueryCredits` and `maxRequests` ceilings.
+Set `maxQueryCredits` and `maxRequests` in the `writes` policy.
+Use the operation IDs in the [confirmed write command table](commands.md#shodan-confirmed-writes) when configuring the stored write list.
 For the `exports` list, use command IDs `CLI-005` (`download`) and `CLI-020` (`alert download`), kept distinct from the ordinary search operation `OP-003`, and in the `exports` setting set `maxQueryCredits`, `maxRequests`, `maxRecords`, `maxBytes` and `retentionSeconds` ceilings.
 The [policy schema](../src/shared/shodan-stream.ts) owns the required fields and allowed ranges.
 Each block is independent of `scans` and `sessions`, and its policy binding refuses a read-only instance or a missing effective operation permission.
 The `exports` setting enables retained export jobs under its ceilings and retention; see the [write boundary](safety.md#shodan) for confirmed writes.
-A `writes` grant is required for [confirmed write commands](commands.md#shodan-confirmed-writes), using the operation IDs listed there; `alert domain` also uses read operation `OP-040`.
 The [reviewed inventory](../tools/inventories/shodan-axi.json) owns the pinned upstream schema and command boundary; [hosted profile validation](../src/server/adapters/credential-profile.ts) owns these additional restrictions.
 See [commands](commands.md#shodan), the [capability boundary](safety.md#shodan) and [explicit connection testing](runbook.md#roles-credentials-and-health).
 Local fake-service evidence does not establish owner live acceptance.

@@ -40,7 +40,7 @@ artium-axi falcon-axi detection list
 Login prompts privately for a password; replace the synthetic account and choose a tool granted to you.
 If the tool has several instances, choose one from `tools show` and run `artium-axi --instance <name> falcon-axi detection list`.
 For SSO, use `artium-axi login --sso` and approve only your terminal's browser code.
-See [SSO role mapping](docs/admin-guide.md#sign-in-settings) for access restrictions during the role model transition.
+See [sign-in settings](docs/admin-guide.md#sign-in-settings) for SSO access restrictions.
 For a private CA, set `ARTIUM_AXI_CA_FILE` to a readable PEM file before login.
 Login saves connection settings; shared service credentials and tool profiles are configured by administrators.
 See [verified server downloads and updates](docs/client-reference.md#verified-client) or [server deployment](docs/admin-guide.md#set-up-a-host).

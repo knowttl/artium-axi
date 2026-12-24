@@ -507,6 +507,7 @@ For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
 Saving write access, even without changing it, or saving native settings advances every instance's credential revision and invalidates revision-bound work.
 Follow the [scripted administrator session procedure](#scripted-administrator-sessions); the request requires administrator capability, recent confirmation and the current tool revision.
+Include the fingerprint from the [write access preview](admin-guide.md#access-change-previews).
 The [API contract](../src/shared/api.ts) (`adminToolRoutes.writeAccess`) owns the input and response fields and allow-list update semantics.
 For scripted [Raw API access](safety.md#raw-api-access) administration, read `rawApi.mode` and the settable `rawApi.modes` from `GET /v1/admin/tools/:tool`, then use `PATCH /v1/admin/tools/:tool/raw-api` to set the mode.
 Read `rawApi.routes` from the same response and use `PUT /v1/admin/tools/:tool/raw-api/routes` to replace the tool's GET and write route patterns.
@@ -1057,6 +1058,7 @@ The export contains no credentials, but lists people, invitations, targets, tool
 Pass it to the restore with `--access-export /backups/access-export.json`.
 The review then lists every enabled tool, enabled target, unlocked target, enabled person, unclaimed and unrevoked invitation, and access the backup has beyond the export.
 It also has one line for each enabled tool whose limits differ from the export in either direction: its native settings, **Restrict commands**, and its Raw API mode and routes.
+Limits stored inside encrypted credentials are outside that comparison.
 An accepted line comes back when the tool's limits change again while the review is open.
 A tool that is off gets no limits line, so check its limits before you turn it on later.
 An export written by release 0.0.73 or earlier does not record these limits, so its review has one line for every enabled tool.
@@ -1115,21 +1117,22 @@ If migration or acceptance fails, stop the candidate, restore the pre-upgrade ba
 Rollback loses changes made since the pre-upgrade backup; keep the failed-upgrade volume for investigation until the owner approves its disposal.
 Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
-The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that finished the move to the role-based access model on release 0.0.70.
-It refuses any other store with `STORE_SCHEMA_INVALID` and changes nothing.
+The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that finished the move to the role-based access model.
+It refuses an unfinished store with `STORE_SCHEMA_INVALID` and leaves its contents unchanged.
+After a crash, SQLite may finish writing previously committed data to the refused store's file.
 The `startup` error event in the server log then gives the reason in `message` and the next step in `next`, and a restore prints both.
-To upgrade an unfinished store, start release 0.0.70 with it (starting 0.0.66 first if the store is from an earlier release than that), finish the move on its Access migration page, then start the current image.
-Migration 48 removes the old access model: the old role grant, instance scope, person role, invitation role and SSH grant tables, the move's own records, and the per-person `grants` lists in the Kubernetes and Shodan settings.
-It also makes each SSO role rule unique for its provider, claim name and value.
-A later duplicate rule that no person's role came from is deleted with an `admin-change` audit record naming the rule it duplicated.
-A duplicate that set someone's role stops the upgrade with `STORE_SCHEMA_INVALID` naming the rules, so nobody's access is given or taken by the upgrade.
+To upgrade an unfinished store, follow the next step to start release 0.0.70, using release 0.0.66 first if the store lacks migration 41.
+Finish the move on release 0.0.70's Access migration page, then start the current image.
+Migration 48 removes the old role grant, instance scope, person role, invitation role and SSH grant tables.
+It removes the trial and shadow-comparison records and the per-person `grants` lists in the Kubernetes and Shodan settings.
+It also enforces [SSO role rule uniqueness](admin-guide.md#sign-in-settings).
+A later duplicate rule is deleted with an `admin-change` audit record naming the rule it duplicated if no person's role still refers to it.
+A duplicate that still supplies someone's role stops the upgrade with `STORE_SCHEMA_INVALID` naming the rules.
 Delete or change those rules on 0.0.70, then start the current image again.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool row the store has, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
-A new store created by this release, or a tool first added by this or a later release, starts with the setting off, while an upgraded store keeps it on for every tool it already had.
-With the setting off, a tool's roles' Read only and Read/write decide, except that commands that handle credentials or confidential data, and every command of a tool that keeps its settings such as Kubernetes, still use the stored settings.
-An administrator turns the setting off or on from the tool's **Safety limits** tab, as [Restrict commands](safety.md#restrict-commands) describes.
+See [Restrict commands](safety.md#restrict-commands) for current defaults and enforcement.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
-Migration 43 added the role-based access model in shadow mode, preserving existing role grants and enforcement until the move finished.
+Migration 43 added the role-based access model in shadow mode, preserving the existing role grants and enforcement at that stage.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
 Keep one linked identity per person using the previous image before retrying the upgrade.
 The SSO identity migration preserves local accounts, credentials, grants, sessions and audit history, and marks existing role grants as direct.

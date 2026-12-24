@@ -36,11 +36,14 @@ A person has one role or no role, and each existing instance has a level of **No
 The role's level for instances added later applies when an instance is created.
 Effective access also respects tool and instance enablement, instance locks and, while [Restrict commands](#restrict-commands) applies, the tool's safety limits.
 An instance outside the caller's grants returns `INSTANCE_NOT_FOUND`, whether it exists or not.
+An enabled tool returns `TOOL_NOT_GRANTED` when the caller's role grants none of its existing instances.
 Administrators edit scope in the role editor.
 SSH uses caller-specific credentials and rejects an `instance` field.
 See the [command reference](commands.md) for CLI instance selection syntax and exclusions.
 Kubernetes workspace and session creation APIs accept an optional instance name and bind subsequent ID-based operations to that instance.
 Proxmox stream creation accepts an optional instance name, as does generic transfer preparation; subsequent actions use the instance bound to the stream or transfer.
+Generic transfer preparation is a preview.
+Executing a transfer requires **Read/write** on an unlocked instance.
 Shodan stream session, scan collection, write and export previews accept an instance selection and bind subsequent work to that instance; see the [Shodan boundary](#shodan).
 Other related workspace, session, stream and protected-result APIs do not carry an instance selection; multiple granted, enabled instances can therefore make those paths unavailable.
 Those paths check the role's instance grant when selecting credentials and recheck it for ongoing operations.
@@ -81,7 +84,8 @@ Settings the vendor's tool reads itself are explained next to the commands that 
 When the tool is not installed on the server, the preview says it cannot work out the commands rather than that nothing changes.
 Preview, confirmation and dry-run steps, instance locks, disabled tools and instances, host, URL and header protections, secret redaction and delegated token scopes do not change.
 A delegated token never gets more than its scope or more than the person who created it.
-An upgraded store keeps the setting on for every tool it already has, and a tool first added by a later release starts with it off.
+New stores and newly added tools start with **Restrict commands** off.
+Existing tools keep their saved setting once migration 47 has run.
 
 ## Agent session context
 
@@ -126,8 +130,9 @@ For these writes, Artium sets `AZ_AXI_READ_ONLY=true` or `ADO_AXI_READ_ONLY=true
 The pinned Azure tool still refuses credential-returning actions and Log Analytics or Graph writes, and Azure DevOps writes still need a bounded JSON `--body` and refuse `--host` and `--query`.
 Graph `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, the operations allow-list, a preview, `--execute`, `--confirm` or a native journal.
 For these writes, Artium sets `MG_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
+For Graph, `--api-version` selects the version independently of the route pattern.
 Graph beta writes still need the credential `preview` setting.
-Graph's mail and security pack defaults stay in force.
+See [Microsoft Graph](#microsoft-graph) for the effective mail and security packs.
 In `read-writes` mode, for a role with raw access, every Graph `api` call (including `api get`) also lifts the native file-area and `/$batch` denials; no other mode or credential setting does, and members cannot set them.
 A `/$batch` envelope is write-classified like any `api post`, and the native tool checks each inner request against the same pack, sensitive-area, version and method policy as its single call; nested batches and more than twenty requests are refused.
 Delegated calls also require a command grant for each inner request, and those grants are rechecked before execution.
@@ -257,13 +262,14 @@ Live service commissioning remains unverified.
 
 ## Microsoft Graph
 
-Microsoft Graph defaults to the `entra` pack.
+With **Restrict commands** on, Microsoft Graph defaults to the `entra` pack.
+With it off, the effective settings enable the Entra, mail and security packs, subject to the application credential's permissions.
 `artium-axi mg-axi entra risk-detection correlate --id <id>` reads a risk detection and correlates sign-in evidence, disclosing candidates, ambiguity and partial results rather than assuming a unique match.
 It requires both risk-detection and sign-in read permissions from the [Graph permission reference](tool-credentials.md#microsoft-graph).
 Graph `home` samples enabled Entra user reads; it does not automatically query hunting or application mailboxes.
 Use `home --offline` to suppress Graph reads; Artium still loads managed credentials.
 Device relationship reads use `artium-axi mg-axi entra device owners <device-object-id>` or `artium-axi mg-axi entra device users <device-object-id>` for registered owners or users, with collection pagination flags from authenticated command help.
-Administrators can opt in to nine mailbox read commands with `enabledPacks: ["entra", "mail"]`; `security` can be enabled alongside `mail`.
+To allow mailbox reads with **Restrict commands** on, include `mail` in `enabledPacks`.
 Mail supports folder list/show, message list/show with search, filters and conversations, attachment metadata, mailbox settings, inbox rule list/show and master category list.
 Hosted mail requires a `mode=application` credential profile; delegated profiles cannot enable the mail pack or execute mail commands.
 Every mail command requires `--mailbox <user-id|upn>`; `me` is unavailable in hosted mail.
@@ -276,7 +282,8 @@ Mail content, including rules and automatic replies, is untrusted data written b
 Lists return one bounded page, defaulting to `--limit 100`, with a maximum of 1000 and a requested page size equal to the limit; searches stop at 1000 cumulative rows.
 Resume with `--cursor <token>` and identical flags; cursors contain sensitive query text, and [Graph input handling](client-reference.md#command-surface-and-subcommands) describes the run API's stdin alternative.
 Output remains TOON, and strings truncate at 500 characters; `--full` restores text within byte/time budgets and secret redaction.
-Mail writes require administrator `writes.allowWrites: true` and the exact operation in `writes.operations`, in addition to the mail pack.
+Mail writes require the mail pack in the effective settings.
+With **Restrict commands** on, they also require administrator `writes.allowWrites: true` and the exact operation in `writes.operations`.
 Supported operations are `mail.message.tag`, `mail.message.flag`, `mail.message.mark`, `mail.message.move`, `mail.message.copy`, `mail.message.trash`, `mail.folder.create`, `mail.folder.delete`, `mail.category.create`, `mail.rule.create`, `mail.rule.update` and `mail.rule.delete`.
 Raw writes follow the [Raw API boundary](#raw-api-access).
 Preview first, then repeat with `--execute` and `--confirm` listing every `--ids` target in identical order, with at most 20 targets; creation confirms the exact folder/category name or rule displayName.
@@ -286,12 +293,13 @@ Tagging preserves other categories and unchanged values are no-ops; move/copy/tr
 Folder deletion requires empty custom folders without child folders and readable well-known folder IDs; a fresh check cannot prevent concurrent mailbox changes.
 Rule create/update accepts exactly one UTF-8 JSON upload through `--file rule.json`, at most 64 KiB; the CLI uploads local content, never a server path or stdin.
 Rule files are schema-checked and reject forwarding, redirect and permanent-delete actions.
-Use `artium-axi download` for separately selected `mail.attachment.save` and `mail.message.export` operations, with scoped Application Mail.Read, the mail pack and write opt-in.
+Use `artium-axi download` for `mail.attachment.save` and `mail.message.export` with scoped Application Mail.Read.
+With **Restrict commands** on, enable the mail pack and write access and select each download operation separately.
 See the [hosted saving path](client-reference.md#microsoft-graph-mail-saving) for selectors, confirmation, limits and safe handling of untrusted mail content.
 Ordinary tool-run downloads, sending, reply, forward and permanent deletion remain unavailable.
 Raw `api get` mail routes and `--expand` remain refused; Graph mail error bodies are suppressed.
 See [Graph credential setup](tool-credentials.md#microsoft-graph) for scoped mailbox authorization and credential-test limitations.
-Administrators can opt in to the single read-only `security hunting query` command for Defender XDR advanced hunting with `enabledPacks: ["entra", "security"]` in the managed tool settings.
+With **Restrict commands** on, include `security` in `enabledPacks` to allow the read-only `security hunting query` command for Defender XDR advanced hunting.
 Hunting accepts exactly one UTF-8 plain-text upload named `query.kql`, at most 64 KiB, through `artium-axi mg-axi security hunting query --file query.kql`.
 See [client input handling](client-reference.md#command-surface-and-subcommands) for local file paths and upload restrictions.
 Queries must use the upstream restricted read-only KQL subset.
@@ -477,6 +485,7 @@ Preparation freezes each selected target and confirmation preserves its UID/reso
 Workspace and byte-session commands stage regular files and admit one bounded operation per worker.
 Workspaces require ordinary tool access and a configured credential, without a session-kind grant or Allow writes.
 The tool-wide `allowedSessionKinds` setting permits session kinds for callers with the required level on the instance.
+The separate `sessions` settings block is optional and can override the default session limits.
 `exec`, `attach`, `apply`, `create`, `cp` and `port-forward` additionally require Allow writes and a writable instance, including the **Read/write** role level.
 `logs` and `watch` keep their native read model and start immediately without confirmation.
 Mutation preparation opens no execution stream; confirmation requires the native exact preview digest and never automatically replays an uncertain command.
@@ -596,7 +605,8 @@ InternetDB host lookups run without loading the stored API key.
 An explicitly granted stream preview validates selectors and bounded resource limits against the pinned package without opening a stream.
 Confirmed stream sessions run with bounded leases and retained output; lease extensions require a separate preview and confirmation within the reserved limit; see [commands](commands.md#shodan).
 Preview, start, status, read, extend and stop require an owner session and are unavailable to delegated tokens; access is bound to the caller and original sign-in family.
-Targeted scan submission requires administrator scan grants, explicit budgets and a single-use preview confirmation; an instance marked read-only also blocks the scan preview.
+Targeted scan submission requires a scan policy, explicit budgets and a single-use preview confirmation.
+An instance marked read-only also blocks the scan preview.
 Scan preview, start and status require an owner session bound to the caller and original sign-in family; delegated tokens cannot use them.
 Optional collection reads the banner stream and filters records to the target networks; matching records do not prove scan ownership or complete upstream delivery.
 See [scan usage and terminal outcomes](commands.md#shodan) and [scan and stream grants](tool-credentials.md#shodan).
@@ -607,7 +617,7 @@ Repeat the same input and instance with the returned `confirm` in POST `/v1/tool
 Notifier previews expose argument names rather than values, and organization removal reports downgrade as an effect.
 See [write retention and recovery](runbook.md#retention-and-export) for uncertain outcomes.
 Administrator `writes` and `exports` settings establish separate policy bindings for confirmed alert, notifier and organization writes and for search and alert downloads; see [write and export grants](tool-credentials.md#shodan).
-Search and alert downloads run as retained export jobs: preview, start, status and a one-time retrieval require an owner session bound to the caller and original sign-in family, a `CLI-005` or `CLI-020` grant, a writable instance, and credit, request, record and byte bounds within the administrator's ceilings.
+Search and alert downloads run as retained export jobs: preview, start, status and a one-time retrieval require an owner session bound to the caller and original sign-in family, an effective permission for the selected export operation, a writable instance, and credit, request, record and byte bounds within the administrator's ceilings.
 Delegated tokens cannot use export routes, the server chooses the file destination and never returns its path, and a single-use confirmation expires after fifteen minutes.
 POST `/v1/tools/shodan-axi/exports/preview` with the [export input](../src/shared/shodan-stream.ts) and optional `instance`, then POST the same input and instance with the returned `confirm` to `/v1/tools/shodan-axi/exports/start`.
 GET `/v1/tools/shodan-axi/exports/<id>` returns the job state and result; optional `waitMs` waits up to 30000 milliseconds while it is running.
@@ -637,7 +647,7 @@ With it off, they limit only what that section lists, and the native preview, co
 | Proxmox | See [network appliance access](#network-appliance-reads) for native write grants, confirmation, private results and managed streams. |
 | Technitium DNS | See the [native write capability boundary](#technitium-dns). |
 | Home Assistant | See the [Home Assistant boundary](#home-assistant). |
-| Shodan | Confirmed alert, notifier and organization writes, retained search and alert exports and targeted scans need separate administrator `writes`, `exports` and `scans` grants, an owner session, a writable instance and a single-use confirmation; see the [Shodan boundary](#shodan). |
+| Shodan | See the [Shodan boundary](#shodan) for policy, owner-session, instance and confirmation requirements. |
 | BeyondTrust | Administrator `writes.allowWrites` with exact `writes.operations`, native preview, `--execute` and exact `--confirm`; deletes additionally need `writes.allowDeletes` and exact `--confirm-delete`; see the [BeyondTrust boundary](#beyondtrust-endpoint-privilege-management). |
 | Gitea | See the [native write capability boundary](#gitea-reads). |
 | Kubernetes | See the [native mutation capability boundary](#kubernetes-reads). |

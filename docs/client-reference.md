@@ -64,7 +64,7 @@ artium-axi falcon-axi detection list
 Replace the synthetic username with your account; login uses a hidden terminal password prompt.
 For `PASSWORD_CHANGE_REQUIRED`, run `artium-axi passwd`, then log in again.
 For SSO, use `artium-axi login --sso` and approve only the browser code matching your own terminal.
-See [SSO role mapping](admin-guide.md#sign-in-settings) for access restrictions.
+See [sign-in settings](admin-guide.md#sign-in-settings) for SSO access restrictions.
 After ordinary login, later commands, installed hooks and skills use [saved connection settings](client-reference.md#client-settings).
 After a server upgrade, run `artium-axi update` if your client has that command, then `artium-axi --version`.
 For clients without `update`, repeat the verified download and checksum check above to install the server's current client.
@@ -99,7 +99,7 @@ Install `@knowttl/artium-axi@<server-version>` or download from the server to ma
 
 ## Microsoft Graph mail saving
 
-Administrators enable the mail pack, application sign-in, `writes.allowWrites` and each exact `mail.message.export` or `mail.attachment.save` operation independently.
+See the [Graph capability boundary](safety.md#microsoft-graph) for mail pack and write gates.
 Follow [Graph credential setup](tool-credentials.md#microsoft-graph) for the scoped Exchange role, prohibited Entra mail grants and credential-test limitations.
 The [shared API contract](../src/shared/api.ts) owns accepted operation/type pairs, selectors and transfer limits.
 The [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) must pass before saving is available.
