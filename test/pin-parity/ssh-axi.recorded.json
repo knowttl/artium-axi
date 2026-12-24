@@ -5743,8 +5743,13 @@
    "logins": [],
    "handed": []
   },
-  "role without writes": {
+  "role: without sudo on the host": {
    "answer": [
+    {
+     "exitCode": 0,
+     "stdout": "{\"hosts\":[{\"id\":\"changed-host-key\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"key-host\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"locked-host\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"odd-address\",\"address\":\"0x7f000001\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"outside-address\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"password-host\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"wrong-password\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"}],\"count\":7,\"help\":[\"artium-axi ssh-axi host show <host>\",\"artium-axi ssh-axi doctor <host>\"]}\n",
+     "stderr": ""
+    },
     {
      "status": 200,
      "body": {
@@ -5801,13 +5806,20 @@
       ]
      }
     },
+    {
+     "prepare": {
+      "status": 404,
+      "code": "NOT_FOUND",
+      "message": "The endpoint does not exist."
+     }
+    },
     [
      {
       "status": 200,
       "body": {
        "id": "conn_<uuid>",
        "host": "password-host",
-       "sudo": true,
+       "sudo": false,
        "state": "idle",
        "idleTimeout": "10m",
        "openedAt": "<time>",
@@ -5819,7 +5831,7 @@
       "body": {
        "id": "conn_<uuid>",
        "host": "password-host",
-       "sudo": true,
+       "sudo": false,
        "state": "idle",
        "idleTimeout": "5m",
        "openedAt": "<time>",
@@ -5843,7 +5855,7 @@
         "hostRevision": 1,
         "bindingRevision": 1,
         "credentialRevision": 1,
-        "credentialId": "sudo-password"
+        "credentialId": "password"
        },
        "outcome": "completed",
        "address": "127.0.0.1",
@@ -5869,8 +5881,8 @@
        "samples": "available",
        "id": "exec_<uuid>",
        "host": "password-host",
-       "account": "admin",
-       "sudo": true,
+       "account": "ordinary",
+       "sudo": false,
        "command": "id",
        "confirmed": true,
        "requestId": "<uuid>",
@@ -5887,24 +5899,100 @@
       "body": {
        "id": "conn_<uuid>",
        "host": "password-host",
-       "sudo": true,
+       "sudo": false,
        "state": "closed",
        "idleTimeout": "5m",
        "openedAt": "<time>",
        "expiresAt": "<time>"
       }
      }
+    ],
+    [
+     {
+      "status": 404,
+      "body": {
+       "error": {
+        "code": "NOT_FOUND",
+        "source": "artium-axi",
+        "message": "The endpoint does not exist.",
+        "next": "Use a supported API endpoint and tool name.",
+        "requestId": "<uuid>"
+       }
+      }
+     }
     ]
    ],
    "commands": [
     "id",
-    "sudo -S -k -p <prompt> -- /bin/sh -c 'printf %s <success>; exec </dev/null; id'"
+    "id"
    ],
    "logins": [
     "ordinary password",
-    "admin password"
+    "ordinary password"
    ],
    "handed": [
+    {
+     "module": "hosted.js",
+     "args": [
+      "host",
+      "list",
+      "--json"
+     ],
+     "profile": null,
+     "messages": [
+      {
+       "revision": 1,
+       "hosts": [
+        {
+         "id": "changed-host-key",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "key-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "locked-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "odd-address",
+         "address": "0x7f000001",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "outside-address",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "password-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "wrong-password",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        }
+       ]
+      }
+     ],
+     "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=128",
+      "SSH_AXI_HOSTED": "1"
+     }
+    },
     {
      "module": "hosted.js",
      "args": [
@@ -5969,7 +6057,7 @@
        "artium": {
         "address": "127.0.0.1",
         "port": "<port>",
-        "username": "admin",
+        "username": "ordinary",
         "approvedHostKeys": [
          "<host-key>"
         ],
@@ -5995,8 +6083,7 @@
        "settings": {
         "command": "id",
         "timeout": 20,
-        "outputLimit": 8192,
-        "sudoPassword": true
+        "outputLimit": 8192
        }
       },
       {
@@ -6011,6 +6098,117 @@
       "SSH_AXI_HOSTED": "1",
       "SSH_AXI_READ_ONLY": "false",
       "SSH_AXI_WRITE_LOG": "<dir>/writes.log"
+     }
+    }
+   ]
+  },
+  "role: no access on the host": {
+   "answer": [
+    {
+     "exitCode": 0,
+     "stdout": "{\"hosts\":[{\"id\":\"changed-host-key\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"key-host\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"locked-host\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"odd-address\",\"address\":\"0x7f000001\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"outside-address\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"},{\"id\":\"wrong-password\",\"address\":\"127.0.0.1\",\"port\":<port>,\"username\":\"ordinary\"}],\"count\":6,\"help\":[\"artium-axi ssh-axi host show <host>\",\"artium-axi ssh-axi doctor <host>\"]}\n",
+     "stderr": ""
+    },
+    {
+     "prepare": {
+      "status": 404,
+      "code": "NOT_FOUND",
+      "message": "The endpoint does not exist."
+     }
+    },
+    {
+     "prepare": {
+      "status": 404,
+      "code": "NOT_FOUND",
+      "message": "The endpoint does not exist."
+     }
+    },
+    [
+     {
+      "status": 404,
+      "body": {
+       "error": {
+        "code": "NOT_FOUND",
+        "source": "artium-axi",
+        "message": "The endpoint does not exist.",
+        "next": "Use a supported API endpoint and tool name.",
+        "requestId": "<uuid>"
+       }
+      }
+     }
+    ],
+    [
+     {
+      "status": 404,
+      "body": {
+       "error": {
+        "code": "NOT_FOUND",
+        "source": "artium-axi",
+        "message": "The endpoint does not exist.",
+        "next": "Use a supported API endpoint and tool name.",
+        "requestId": "<uuid>"
+       }
+      }
+     }
+    ]
+   ],
+   "commands": [],
+   "logins": [],
+   "handed": [
+    {
+     "module": "hosted.js",
+     "args": [
+      "host",
+      "list",
+      "--json"
+     ],
+     "profile": null,
+     "messages": [
+      {
+       "revision": 1,
+       "hosts": [
+        {
+         "id": "changed-host-key",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "key-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "locked-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "odd-address",
+         "address": "0x7f000001",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "outside-address",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        },
+        {
+         "id": "wrong-password",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        }
+       ]
+      }
+     ],
+     "environment": {
+      "NODE_OPTIONS": "--max-old-space-size=128",
+      "SSH_AXI_HOSTED": "1"
      }
     }
    ]
@@ -6250,6 +6448,273 @@
        "revision": 2,
        "id": "<uuid>",
        "operation": "open"
+      }
+     ],
+     "environment": {
+      "ARTIUM_SECRET_0": "CANARY-parity-password",
+      "NODE_OPTIONS": "--max-old-space-size=128",
+      "SSH_AXI_HOSTED": "1",
+      "SSH_AXI_READ_ONLY": "false",
+      "SSH_AXI_WRITE_LOG": "<dir>/writes.log"
+     }
+    }
+   ]
+  },
+  "token with the exec pick": {
+   "answer": [
+    {
+     "status": 200,
+     "body": {
+      "remoteExit": 0,
+      "remoteSignal": null,
+      "termination": "remote-exit",
+      "connectionId": null,
+      "owner": "synthetic-development-user",
+      "sessionFamily": "<uuid>",
+      "endpoint": {
+       "address": "127.0.0.1",
+       "port": "<port>"
+      },
+      "binding": {
+       "hostRevision": 1,
+       "bindingRevision": 1,
+       "credentialRevision": 1,
+       "credentialId": "password"
+      },
+      "outcome": "completed",
+      "address": "127.0.0.1",
+      "durationMs": 0,
+      "stdout": {
+       "text": "ran",
+       "receivedBytes": 3,
+       "retainedBytes": 3,
+       "truncated": false,
+       "encodingLoss": false,
+       "withheld": false,
+       "unit": "bytes"
+      },
+      "stderr": {
+       "text": "",
+       "receivedBytes": 0,
+       "retainedBytes": 0,
+       "truncated": false,
+       "encodingLoss": false,
+       "withheld": false,
+       "unit": "bytes"
+      },
+      "samples": "available",
+      "id": "exec_<uuid>",
+      "host": "password-host",
+      "account": "ordinary",
+      "sudo": false,
+      "command": "id",
+      "confirmed": true,
+      "requestId": "<uuid>",
+      "startedAt": "<time>",
+      "finishedAt": "<time>",
+      "help": [
+       "Inspect remote state before preparing another uncertain command. No automatic replay.",
+       "artium-axi ssh-axi execution show exec_<uuid>"
+      ]
+     }
+    },
+    [
+     {
+      "status": 200,
+      "body": {
+       "id": "conn_<uuid>",
+       "host": "password-host",
+       "sudo": true,
+       "state": "idle",
+       "idleTimeout": "10m",
+       "openedAt": "<time>",
+       "expiresAt": "<time>"
+      }
+     },
+     {
+      "status": 200,
+      "body": {
+       "id": "conn_<uuid>",
+       "host": "password-host",
+       "sudo": true,
+       "state": "idle",
+       "idleTimeout": "5m",
+       "openedAt": "<time>",
+       "expiresAt": "<time>"
+      }
+     },
+     {
+      "status": 200,
+      "body": {
+       "remoteExit": 0,
+       "remoteSignal": null,
+       "termination": "remote-exit",
+       "connectionId": "conn_<uuid>",
+       "owner": "synthetic-development-user",
+       "sessionFamily": "<uuid>",
+       "endpoint": {
+        "address": "127.0.0.1",
+        "port": "<port>"
+       },
+       "binding": {
+        "hostRevision": 1,
+        "bindingRevision": 1,
+        "credentialRevision": 1,
+        "credentialId": "sudo-password"
+       },
+       "outcome": "completed",
+       "address": "127.0.0.1",
+       "durationMs": 0,
+       "stdout": {
+        "text": "ran",
+        "receivedBytes": 3,
+        "retainedBytes": 3,
+        "truncated": false,
+        "encodingLoss": false,
+        "withheld": false,
+        "unit": "bytes"
+       },
+       "stderr": {
+        "text": "",
+        "receivedBytes": 0,
+        "retainedBytes": 0,
+        "truncated": false,
+        "encodingLoss": false,
+        "withheld": false,
+        "unit": "bytes"
+       },
+       "samples": "available",
+       "id": "exec_<uuid>",
+       "host": "password-host",
+       "account": "admin",
+       "sudo": true,
+       "command": "id",
+       "confirmed": true,
+       "requestId": "<uuid>",
+       "startedAt": "<time>",
+       "finishedAt": "<time>",
+       "help": [
+        "Inspect remote state before preparing another uncertain command. No automatic replay.",
+        "artium-axi ssh-axi execution show exec_<uuid>"
+       ]
+      }
+     },
+     {
+      "status": 404,
+      "body": {
+       "error": {
+        "code": "NOT_FOUND",
+        "source": "artium-axi",
+        "message": "The endpoint does not exist.",
+        "next": "Use a supported API endpoint and tool name.",
+        "requestId": "<uuid>"
+       }
+      }
+     }
+    ]
+   ],
+   "commands": [
+    "id",
+    "sudo -S -k -p <prompt> -- /bin/sh -c 'printf %s <success>; exec </dev/null; id'"
+   ],
+   "logins": [
+    "ordinary password",
+    "admin password"
+   ],
+   "handed": [
+    {
+     "module": "hosted.js",
+     "args": [
+      "exec",
+      "password-host",
+      "--confirm",
+      "--json"
+     ],
+     "profile": {
+      "version": 1,
+      "defaultProfile": "artium",
+      "profiles": {
+       "artium": {
+        "address": "127.0.0.1",
+        "port": "<port>",
+        "username": "ordinary",
+        "approvedHostKeys": [
+         "<host-key>"
+        ],
+        "allowedAddresses": [
+         "127.0.0.1"
+        ],
+        "password": {
+         "env": "ARTIUM_SECRET_0"
+        }
+       }
+      }
+     },
+     "messages": [
+      {
+       "revision": 1,
+       "hosts": [
+        {
+         "id": "password-host",
+         "address": "127.0.0.1",
+         "port": "<port>",
+         "username": "ordinary"
+        }
+       ],
+       "execution": {
+        "command": "id",
+        "timeout": 20,
+        "outputLimit": 8192
+       }
+      }
+     ],
+     "environment": {
+      "ARTIUM_SECRET_0": "CANARY-parity-password",
+      "NODE_OPTIONS": "--max-old-space-size=128",
+      "SSH_AXI_HOSTED": "1",
+      "SSH_AXI_READ_ONLY": "false",
+      "SSH_AXI_WRITE_LOG": "<dir>/writes.log"
+     }
+    },
+    {
+     "module": "connection-worker.js",
+     "args": [],
+     "profile": {
+      "version": 1,
+      "defaultProfile": "artium",
+      "profiles": {
+       "artium": {
+        "address": "127.0.0.1",
+        "port": "<port>",
+        "username": "admin",
+        "approvedHostKeys": [
+         "<host-key>"
+        ],
+        "allowedAddresses": [
+         "127.0.0.1"
+        ],
+        "password": {
+         "env": "ARTIUM_SECRET_0"
+        }
+       }
+      }
+     },
+     "messages": [
+      {
+       "revision": 2,
+       "id": "<uuid>",
+       "operation": "open"
+      },
+      {
+       "revision": 2,
+       "id": "<uuid>",
+       "operation": "exec",
+       "settings": {
+        "command": "id",
+        "timeout": 20,
+        "outputLimit": 8192,
+        "sudoPassword": true
+       }
       }
      ],
      "environment": {
@@ -6632,29 +7097,138 @@
    "handed": []
   },
   "commands offered to tokens": {
-   "answer": {
-    "writable": [
-     "connection close",
-     "connection list",
-     "connection open",
-     "connection set",
-     "connection show",
-     "doctor",
-     "execution list",
-     "execution show",
-     "host list",
-     "host show"
-    ],
-    "readOnly": [
-     "connection list",
-     "connection show",
-     "doctor",
-     "execution list",
-     "execution show",
-     "host list",
-     "host show"
-    ]
-   },
+   "answer": [
+    {
+     "all": [
+      {
+       "commands": [
+        "connection close",
+        "connection list",
+        "connection open",
+        "connection set",
+        "connection show",
+        "doctor",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": false
+      }
+     ],
+     "all, read-only": [
+      {
+       "commands": [
+        "connection list",
+        "connection show",
+        "doctor",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": true
+      }
+     ],
+     "exec": [
+      {
+       "commands": [
+        "connection close",
+        "connection list",
+        "connection open",
+        "connection set",
+        "connection show",
+        "doctor",
+        "exec",
+        "execution cancel",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": false
+      }
+     ],
+     "exec, read-only": [
+      {
+       "commands": [
+        "connection list",
+        "connection show",
+        "doctor",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": true
+      }
+     ]
+    },
+    {
+     "all": [
+      {
+       "commands": [
+        "connection list",
+        "connection open",
+        "connection set",
+        "connection show",
+        "doctor",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": true
+      }
+     ],
+     "all, read-only": [
+      {
+       "commands": [
+        "connection list",
+        "connection show",
+        "doctor",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": true
+      }
+     ],
+     "exec": [
+      {
+       "commands": [
+        "connection list",
+        "connection open",
+        "connection set",
+        "connection show",
+        "doctor",
+        "exec",
+        "execution cancel",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": false
+      }
+     ],
+     "exec, read-only": [
+      {
+       "commands": [
+        "connection list",
+        "connection show",
+        "doctor",
+        "execution list",
+        "execution show",
+        "host list",
+        "host show"
+       ],
+       "readOnly": true
+      }
+     ]
+    }
+   ],
    "commands": [],
    "logins": [],
    "handed": []

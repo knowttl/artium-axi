@@ -9,7 +9,7 @@ import { rewriteSuggestions } from '../../src/cli/rewrite.js'
 import { createSshAdapter } from '../../src/server/adapters/ssh.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
-import { createDelegation, delegatedCommands } from '../../src/server/auth/delegations.js'
+import { createDelegation, delegatedDiscovery } from '../../src/server/auth/delegations.js'
 import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { Runner } from '../../src/server/runner/runner.js'
@@ -71,7 +71,7 @@ beforeAll(async () => {
     db.prepare('INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES (?, ?, ?, ?, ?, 1, ?)')
       .run(id, options.address ?? '127.0.0.1', peer.port, JSON.stringify([options.key ?? peer.hostKey]), JSON.stringify([options.allowed ?? '127.0.0.1']), Number(options.locked ?? false))
     for (const [sudo, credential] of [[0, options.ordinary], [1, options.sudo]] as const) if (credential) db.prepare('INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES (?, ?, ?, ?)').run(id, sudo ? 'admin' : 'ordinary', credential, sudo)
-    db.prepare('INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES (?, ?, 1, 1)').run(user, id)
+    db.prepare("INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES ('synthetic-role', ?, 1)").run(id)
   }
   host('password-host', { ordinary: 'password', sudo: 'sudo-password' })
   host('key-host', { ordinary: 'key', sudo: 'sudo-key' })
@@ -120,12 +120,18 @@ const client = async (...args: string[]) => {
   const stub = { executionReceiptDirectory: directory, serverUrl: 'https://artium.example', authenticated: async (route: string, _method: string, body: unknown) => { sent.push([route, body]); throw new Error('stopped before sending') } }
   try { await sshExecution(args, () => stub as never, line => { text.push(line) }); return { sent, text } } catch (error) { return { sent, text, code: (error as { code?: string }).code ?? (error as Error).message, message: (error as Error).message } }
 }
+// The pick a token needs before it may run commands.
+const execPick = ['exec', 'execution cancel']
 const delegated = (readOnly: boolean, apiWrites?: string[]) => {
   const tools = apiWrites ? [{ tool: 'ssh-axi' as const }, { tool: 'ssh-axi' as const, commands: apiWrites, apiWrites: true as const }] : [{ tool: 'ssh-axi' as const }]
   const created = createDelegation(db, user, { label: 'Synthetic', scope: { tools }, readOnly, reusable: true, expiresAt: Date.now() + 600_000 }, [createSshAdapter(hosts, join(directory, 'writes.log'), executable)])
   return { authorization: `Bearer ${exchangeDelegation(db, created.token).accessToken}` }
 }
-const roleWrites = (value: number) => db.prepare("UPDATE role_tools SET writes = ? WHERE tool = 'ssh-axi'").run(value)
+/** Gives the role less on password-host for one case: the host without sudo, or not at all. */
+const withRole = async (level: 'without sudo' | 'no access', call: () => Promise<unknown>) => {
+  db.prepare(level === 'no access' ? "DELETE FROM role_ssh_hosts WHERE host_id = 'password-host'" : "UPDATE role_ssh_hosts SET sudo = 0 WHERE host_id = 'password-host'").run()
+  try { return await call() } finally { db.prepare("INSERT OR REPLACE INTO role_ssh_hosts (role_id, host_id, sudo) VALUES ('synthetic-role', 'password-host', 1)").run() }
+}
 
 const managed = ['exec', 'connection open', 'connection list', 'connection show', 'connection set', 'connection close', 'execution list', 'execution show', 'execution cancel']
 const cases: Record<string, () => Promise<unknown>> = {
@@ -153,14 +159,20 @@ const cases: Record<string, () => Promise<unknown>> = {
   // A locked host refuses commands and still opens connections, with sudo too. src/server/admin/person-access.ts tells administrators so.
   'locked host: ordinary connection': () => connection('locked-host', false, ['id']), 'locked host: sudo connection': () => connection('locked-host', true, ['id']), 'locked host: exec': () => execute({ host: 'locked-host', command: 'id' }),
   'locked host without an ordinary account: sudo connection': () => connection('locked-sudo-only', true, ['id']), 'locked host without an ordinary account: ordinary connection': () => connection('locked-sudo-only', false),
-  'role without writes': async () => { roleWrites(0); try { return [await execute({ host: 'password-host', command: 'id' }), await connection('password-host', true, ['id'])] } finally { roleWrites(1) } },
+  ...Object.fromEntries((['without sudo', 'no access'] as const).map(level => [`role: ${level} on the host`, () => withRole(level, async () => [await run('host', 'list', '--json'), await execute({ host: 'password-host', command: 'id' }),
+    await execute({ host: 'password-host', command: 'id', sudo: true }), await connection('password-host', false, ['id']), await connection('password-host', true, ['id'])])])),
   'SSH_AXI_READ_ONLY': async () => { environment.SSH_AXI_READ_ONLY = 'true'; try { return [await execute({ host: 'password-host', command: 'id' }), await connection('password-host', true, ['id'])] } finally { delete environment.SSH_AXI_READ_ONLY } },
   'read-only token': async () => { const as = delegated(true); return [await execute({ host: 'password-host', command: 'id' }, as), await connection('password-host', false, [], as), await connection('password-host', true, [], as)] },
   'token without API writes': async () => { const as = delegated(false); return [await execute({ host: 'password-host', command: 'id' }, as), await connection('password-host', true, ['id'], as)] },
+  'token with the exec pick': async () => { const as = delegated(false, execPick); return [await execute({ host: 'password-host', command: 'id' }, as), await connection('password-host', true, ['id'], as)] },
   'commands, effects and credential settings Artium offers': async () => { const { commands, managedCommands, credentialSchema } = inventory; return { commands, managedCommands, credentialSchema } },
   'commands offered to tokens': async () => {
-    const adapter = createSshAdapter(hosts, join(directory, 'writes.log'), executable), scope = JSON.stringify({ tools: [{ tool: 'ssh-axi' }] })
-    return { writable: delegatedCommands(scope, false, adapter), readOnly: delegatedCommands(scope, true, adapter) }
+    const adapter = createSshAdapter(hosts, join(directory, 'writes.log'), executable)
+    const scopes = { all: [{ tool: 'ssh-axi' }], exec: [{ tool: 'ssh-axi' }, { tool: 'ssh-axi', commands: execPick, apiWrites: true }] }
+    const offered = () => Object.fromEntries(Object.entries(scopes).flatMap(([name, tools]) => [false, true].map(readOnly => [`${name}${readOnly ? ', read-only' : ''}`,
+      delegatedDiscovery(db, user, { scopeJson: JSON.stringify({ tools }), readOnly }, [adapter]).map(d => ({ commands: d.commands, readOnly: d.readOnly }))])))
+    const restrict = (value: number) => db.prepare("UPDATE tools SET restrict_commands = ? WHERE name = 'ssh-axi'").run(value)
+    try { return [0, 1].map(value => { restrict(value); return offered() }) } finally { restrict(0) }
   },
 }
 
