@@ -80,7 +80,7 @@
     "integrity": "sha512-mFhX4IZCOyNz3Fg+6IdE3C7dRmEuBQf/3OMYFV6WRbMu1qtNU6HRUg7KwyfdDDjHQruMKT4fSUjk8XS5B0owNw=="
   },
   "@knowttl/mg-axi": {
-    "version": "0.1.22",
-    "integrity": "sha512-mzLhBjXnsXmVSP5QbkED8zsrtEXhU0dO3R4GwlYOQOnGuxKvLzVW8jNdvfzwUYSlhiDwF4v6NezSr29VLoGzFg=="
+    "version": "0.2.0",
+    "integrity": "sha512-jvnlaE3Ulr619RNe792C/ZP6l7PEKBMZ8QJLILSK/UqPpv/PbpD6pO/Bpw0UmvbCQVhhUy4gvr8Y32ddWa8xtw=="
   }
 }

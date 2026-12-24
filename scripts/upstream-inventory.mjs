@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import './ldap-inventory.ts'
@@ -31,6 +31,11 @@ const azReads = await load('az-axi', 'lib/azReadCatalogue.js')
 const vectra = await load('vectra-axi', 'src/catalogue.js')
 const vectraWrites = await load('vectra-axi', 'src/writes.js')
 const mg = await load('mg-axi', 'catalogue.js')
+// mg-axi 0.2 lets an acknowledged risk through where 0.1 refused: role-assignable groups, forwarding mail rules and full-lockout policies.
+// The flag stays out of hosted runs until that access is decided.
+const mgHeldFlag = 'acknowledge-risk'
+if (!['entra group member add', 'entra conditional-access policy update', 'mail rule create', 'mail rule update'].every(path => mg.LEAVES.find(leaf => leaf.path === path)?.flags?.[mgHeldFlag])
+  || mg.LEAVES.filter(leaf => leaf.flags?.[mgHeldFlag]).length !== 4) throw new Error('mg-axi acknowledge-risk commands changed')
 const mgWrites = await load('mg-axi', 'mutations.js')
 const mgWriteOperations = await Promise.all([
   ['entra-group-member-add.js', 'GROUP_MEMBER_ADD_OPERATION'],
@@ -87,7 +92,7 @@ const inventories = {
   'vectra-axi': Object.entries(vectra.catalogue).map(([command, leaf]) => ({ command,
     flags: Object.fromEntries(Object.entries(leaf.flags).map(([name, flag]) => [name, flag.kind])) })),
   'mg-axi': mg.LEAVES.map(leaf => ({ command: leaf.path,
-    flags: { help: 'boolean', ...Object.fromEntries(Object.entries(leaf.flags ?? {})
+    flags: { help: 'boolean', ...Object.fromEntries(Object.entries(leaf.flags ?? {}).filter(([name]) => name !== mgHeldFlag)
       .map(([name, flag]) => [name, flag.value ? 'value' : 'boolean'])) },
     positionalInput: leaf.positional ? { ...leaf.positional, required: true } : false })),
 }
@@ -238,7 +243,8 @@ for (const [tool, commands] of Object.entries(inventories)) {
       nativeGates: ['configured writes.allowWrites for named writes', 'configured writes.operations for named writes', 'v1.0 operation scope for named writes',
         '--execute for named writes', '--confirm for disruptive named writes', 'durable intent before single named send', 'durable named outcome',
         'MG_AXI_READ_ONLY for every write', 'rawBatch for raw /$batch', 'preview for raw beta writes'],
-      parserSources: ['catalogue.js', 'cli.js', 'mail-message-writes.js', 'mail-folder-writes.js', 'mail-rule-writes.js', 'mail-write-runner.js', 'mail-download.js', 'mutations.js'].map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/mg-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
         .update(readFileSync(new URL(`node_modules/@knowttl/mg-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     flags: [...new Set(commands.flatMap(command => [...Object.keys(command.flags), ...Object.keys(command.flagAliases ?? {})]))].sort()
