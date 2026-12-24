@@ -62,6 +62,7 @@ const person = (id: string, roleId: string | null = null, columns: Record<string
   for (const [column, value] of Object.entries(columns)) db.prepare(`UPDATE users SET ${column} = ? WHERE id = ?`).run(value, id)
 }
 const named = (id: string) => ({ id, username: `${id}.user`, displayName: id })
+const reached = (role: string, ...names: string[]) => ({ roleId: expect.any(String) as string, role, reaches: names.map(name => ({ id: expect.any(String) as string, name })) })
 const revision = (table: 'users' | 'tools', key: string) => (db.prepare(`SELECT revision FROM ${table} WHERE ${table === 'tools' ? 'name' : 'id'} = ?`).get(key) as { revision: number }).revision
 const words = (effect: AccessEffect) => confirmationEffectHtml(effect, { 'falcon-axi': 'CrowdStrike Falcon' }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
@@ -89,7 +90,7 @@ describe('Raw API routes', () => {
   test('a GET route added to a nonempty list names the route and the people who can call it, and nobody without the role\'s raw API checkbox', async () => {
     stored('read', [devices])
     const effect = await preview('PUT', routesUrl, routes([devices, alerts]))
-    expect(effect.operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [`GET ${alerts}`], closed: [], ...quiet, holders: [{ level: 'read', roles: ['Readers', 'Writers'], targets: [{ role: 'Readers', names: ['lab'] }, { role: 'Writers', names: ['lab'] }], count: 2, people: [named('ana'), named('wes')] }] }])
+    expect(effect.operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [`GET ${alerts}`], closed: [], ...quiet, holders: [{ level: 'read', roles: ['Readers', 'Writers'], targets: [reached('Readers', 'lab'), reached('Writers', 'lab')], later: [], count: 2, people: [named('ana'), named('wes')] }] }])
     expect(effect.peopleAffected).toBe(2)
     const shown = words(effect)
     expect(shown).toContain('Raw API routes on CrowdStrike Falcon'); expect(shown).toContain(`1 route opens GET ${alerts}`); expect(shown).toContain('On 1 instance Readers: lab Writers: lab')
@@ -111,9 +112,9 @@ describe('Raw API routes', () => {
   test('a write route removed from the list is named with the people whose role gives raw API changes on an unlocked instance', async () => {
     const kept = 'POST devices/entities/devices-actions/v2', removed = 'DELETE alerts/entities/alerts/v1'
     stored('read-writes', [devices], [kept, removed])
-    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [], closed: [removed], ...quiet, holders: [{ level: 'write', roles: ['Writers'], targets: [{ role: 'Writers', names: ['lab'] }], count: 1, people: [named('wes')] }] }])
+    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [], closed: [removed], ...quiet, holders: [{ level: 'write', roles: ['Writers'], targets: [reached('Writers', 'lab')], later: [], count: 1, people: [named('wes')] }] }])
     db.exec('UPDATE credentials SET read_only = 1')
-    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations[0]!.holders).toEqual([{ level: 'write', roles: [], targets: [], count: 0, people: [] }])
+    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations[0]!.holders).toEqual([{ level: 'write', roles: [], targets: [], later: [], count: 0, people: [] }])
   })
 
   test('the first route on an empty list closes every other route, and clearing the list opens them again', async () => {
@@ -182,7 +183,7 @@ describe('named settings', () => {
   const settings = (tool: ToolName, native: unknown) => db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(native), tool)
   const writes = (...operations: string[]) => ({ writes: { allowWrites: true, operations } })
   const writeAccess = (tool: Tool, operations: string[]) => ['PATCH', `/v1/admin/tools/${tool}/write-access`, { enabled: true, operations, expectedRevision: revision('tools', tool) }] as const
-  const holders = [{ level: 'write', roles: ['Responders'], targets: [{ role: 'Responders', names: ['default'] }], count: 1, people: [named('ana')] }]
+  const holders = [{ level: 'write', roles: ['Responders'], targets: [reached('Responders', 'default')], later: [], count: 1, people: [named('ana')] }]
   const responders = (tool: Tool, value?: Record<string, unknown>) => { role('responders', 'Responders', tool, instance(tool, 'default', value), 'write', false); person('ana', 'responders') }
 
   test.each([
@@ -272,6 +273,12 @@ describe('named settings', () => {
       expect(both(tool, lists([listed], [listed]), half)).toEqual([[], []])
       expect(both(tool, half, full)).toMatchObject([[{ opened: [command], closed: [], depends: [] }], [{ opened: [], closed: [command], depends: [] }]])
     }
+  })
+
+  test('a Technitium operation on both write lists opens nothing while the tool-enforced list has changes off', () => {
+    const native = (allowWrites: boolean, ...operations: string[]) => ({ ...lists(operations, operations), writes: { allowWrites, operations } })
+    expect(both('technitium-axi', native(false, 'OP-029'), native(false, 'OP-029', 'OP-003'))).toEqual([[], []])
+    expect(both('technitium-axi', native(false, 'OP-003'), native(true, 'OP-003'))).toMatchObject([[{ opened: ['user create-token'], closed: [] }], [{ opened: [], closed: ['user create-token'] }]])
   })
 
   test('a Proxmox node execute opens nothing alone, and depends on the request once an operation it can run in its batch is allowed too', () => {
@@ -467,10 +474,10 @@ describe('the instances an operation change reaches', () => {
   test.each(Object.keys(saves).flatMap(kind => between.filter(([event]) => !(kind === 'Raw API read routes' && event.endsWith('unlocked'))).map(b => [kind, ...b] as const)))('a save of %s is refused once %s after the preview', async (kind, _event, before, change) => {
     const single = kind === oneInstance, id = single ? lab : production = instance('falcon-axi', 'production'), first: Record<string, 'write'> = single ? {} : { [lab]: 'write' }, names = single ? [] : ['default']
     before(id, first); const [method, target, body] = saves[kind]!(), previewed = await preview(method, target, body), save = async (accessFingerprint: string) => outcome(await send(method, target, { ...body, accessFingerprint }))
-    expect(holderOf(kind, previewed).targets).toEqual(names.length ? [{ role: 'Responders', names }] : [])
+    expect(holderOf(kind, previewed).targets).toEqual(names.length ? [reached('Responders', ...names)] : [])
     change(id, first); expect(saves[kind]!()[2]).toEqual(body); expect(await save(previewed.fingerprint)).toBe('ACCESS_PREVIEW_STALE')
     const next = await preview(method, target, body)
-    expect(holderOf(kind, next)).toEqual({ level: levelOf(kind), roles: ['Responders'], targets: [{ role: 'Responders', names: [...names, single ? 'default' : 'production'] }], count: 1, people: [named('ana')] })
+    expect(holderOf(kind, next)).toEqual({ level: levelOf(kind), roles: ['Responders'], targets: [reached('Responders', ...names, single ? 'default' : 'production')], later: [], count: 1, people: [named('ana')] })
     if (!single) expect(holderOf(kind, previewed)).toMatchObject({ roles: ['Responders'], count: 1, people: [named('ana')] })
     expect(await save(next.fingerprint)).toBe(200)
   })
@@ -482,9 +489,46 @@ describe('the instances an operation change reaches', () => {
     expect(outcome(await send(method, target, { ...body, accessFingerprint: fingerprint }))).toBe(200)
   })
 
-  test.each(Object.keys(saves))('a role with only a level for instances added later holds nothing for a save of %s', async kind => {
+  test.each(Object.keys(saves))('a role with only a level for instances added later holds nothing for a save of %s, and is named apart', async kind => {
     reach({}, 'write'); const effect = await preview(...saves[kind]!())
-    expect(holderOf(kind, effect)).toEqual({ level: levelOf(kind), roles: [], targets: [], count: 0, people: [] }); expect(effect.peopleAffected).toBe(0)
+    expect(holderOf(kind, effect)).toEqual({ level: levelOf(kind), roles: [], targets: [], later: [{ roleId: 'responders', role: 'Responders' }], count: 0, people: [] }); expect(effect.peopleAffected).toBe(0)
+    const shown = words(effect); expect(shown).toContain('It will also apply to instances added later, through the role Responders.')
+    expect(shown).toMatch(/no role holds Read(?: only or Read)?\/write(?: with raw API calls allowed)? on any instance now\./); expect(shown).not.toContain('once a role gets it')
+  })
+
+  test('the roles for instances added later need the level and, for a Raw API route, the checkbox, and a change of them refuses the save', async () => {
+    const later = (laterLevel: 'none' | 'read' | 'write', rawApi: boolean) => replaceRoleAccess(db, 'responders', { tools: { 'falcon-axi': { laterLevel, rawApi, instances: { [lab]: 'write' } } }, sshHosts: {} }, null, 0)
+    const named = async (kind: string) => holderOf(kind, await preview(...saves[kind]!())).later.map(l => l.role)
+    later('read', false); expect([await named('Safety limits'), await named('Raw API read routes')]).toEqual([[], []])
+    later('read', true); expect([await named('Raw API read routes'), await named('Raw API write routes')]).toEqual([['Responders'], []])
+    later('none', true); const [method, target, body] = saves['Safety limits']!(), { fingerprint } = await preview(method, target, body)
+    later('write', true); expect(await named('Safety limits')).toEqual(['Responders'])
+    expect(outcome(await send(method, target, { ...body, accessFingerprint: fingerprint }))).toBe('ACCESS_PREVIEW_STALE')
+  })
+
+  // The names, levels and people are the same before and after, so only the ids tell the new row from the previewed one.
+  const again: [string, () => void][] = [
+    ['an instance', () => { db.prepare('DELETE FROM credentials WHERE id = ?').run(lab); lab = instance('falcon-axi', 'default'); reach({ [lab]: 'write' }) }],
+    ['a role', () => { db.exec("UPDATE users SET role_id = NULL WHERE id = 'ana'; DELETE FROM roles WHERE id = 'responders'"); role('responders-2', 'Responders', 'falcon-axi', lab, 'write', true); db.exec("UPDATE users SET role_id = 'responders-2' WHERE id = 'ana'") }],
+  ]
+  const listing: [string, () => readonly [Method, string, Record<string, unknown>]][] = [['an operation change', saves['Safety limits']!], ['a change that lists the instance for each person', () => ['PATCH', url, { enabled: false, expectedRevision: rev() }]]]
+  test.each(listing.flatMap(([kind, request]) => again.map(([row, recreate]) => [kind, row, request, recreate] as const)))('%s is refused once %s is deleted and made again under the same name', async (_kind, _row, request, recreate) => {
+    reach({ [lab]: 'write' }); const [method, target, body] = request(), first = await preview(method, target, body); expect(first.peopleAffected).toBe(1)
+    recreate(); expect(request()[2]).toEqual(body); const next = await preview(method, target, body)
+    expect(words(next)).toBe(words(first))
+    expect(outcome(await send(method, target, { ...body, accessFingerprint: first.fingerprint }))).toBe('ACCESS_PREVIEW_STALE')
+    expect(outcome(await send(method, target, { ...body, accessFingerprint: next.fingerprint }))).toBe(200)
+  })
+
+  test.each<[string, () => readonly [Method, string, Record<string, unknown>]]>([
+    ['the first tool-level credential, with Safety limits in it', () => ['PUT', `${url}/credential`, { value: { ...falconValue, ...added }, expectedRevision: 0, expectedToolRevision: rev() }]],
+    ['a new instance', () => ['POST', `${url}/instances`, { name: 'lab', value: falconValue, expectedToolRevision: rev() }]],
+  ])('%s, which a role gets through its level for instances added later, saves with the fingerprint of its preview', async (_name, request) => {
+    db.prepare('DELETE FROM credentials WHERE id = ?').run(lab); reach({}, 'write')
+    const [method, target, body] = request(), first = await preview(method, target, body), second = await preview(method, target, body), id = (e: AccessEffect) => e.groups[0]!.targets[0]!.targetId
+    expect(first.groups).toMatchObject([{ people: [named('ana')], targets: [{ tool: 'falcon-axi', before: null }] }])
+    expect(id(first)).not.toBe(id(second)); expect(first.fingerprint).toBe(second.fingerprint)
+    expect(outcome(await send(method, target, { ...body, accessFingerprint: first.fingerprint }))).toBe(200)
   })
 
   test('the page names the instances under each role, and folds a long list', async () => {
@@ -495,10 +539,18 @@ describe('the instances an operation change reaches', () => {
     expect(await html()).toContain('<details><summary>On 11 instances</summary>'); expect(await html()).toContain('site-8')
   })
 
+  test('the page escapes the names of roles, instances and hosts', () => {
+    const raw = (id: string) => `<b id="${id}">&`, escaped = (id: string) => `&lt;b id=&quot;${id}&quot;&gt;&amp;`
+    const holder = { level: 'write' as const, roles: [raw('r')], targets: [{ roleId: 'r', role: raw('r'), reaches: [{ id: 'h', name: raw('h') }] }], later: [{ roleId: 'l', role: raw('l') }], count: 0, people: [] }
+    const html = confirmationEffectHtml({ peopleAffected: 0, groups: [], laterInstances: [], fingerprint: '', operations: [{ tool: 'ssh-axi', opened: ['close'], closed: [], depends: [], notes: {}, holders: [holder] }] }, {})
+    expect(html).toContain(`held by the role ${escaped('r')},`); expect(html).toContain(`<li>${escaped('r')}: ${escaped('h')}</li>`)
+    expect(html).toContain(`to hosts added later, through the role ${escaped('l')}.`); expect(html).not.toContain('<b ')
+  })
+
   test('an edit whose effect could not be worked out still names who could be reached, and where', () => {
     production = instance('falcon-axi', 'production'); reach({ [lab]: 'read', [production]: 'write' })
     const effect = previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => undefined) }, {}, () => { db.exec("UPDATE tools SET raw_api_routes = '{\"get\":[],\"write\":[]}' WHERE name = 'falcon-axi'") })
-    expect(effect.operations).toMatchObject([{ unavailable: expect.any(String), holders: [{ level: 'read', targets: [{ role: 'Responders', names: ['default', 'production'] }], count: 1 }, { level: 'write', targets: [{ role: 'Responders', names: ['production'] }], count: 1 }] }])
+    expect(effect.operations).toMatchObject([{ unavailable: expect.any(String), holders: [{ level: 'read', targets: [reached('Responders', 'default', 'production')], later: [], count: 1 }, { level: 'write', targets: [reached('Responders', 'production')], later: [], count: 1 }] }])
   })
 })
 

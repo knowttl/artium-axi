@@ -392,6 +392,7 @@ export const mgManifest = { ...mgInv, ...mgInv.adapterBoundary }, mgWritePolicy 
   unlocks: 'Selected Graph group membership, user account state, session revocation, risk dismissal, conditional-access policy and mail operations; native execution and confirmation gates still apply.',
   blocked: 'Named operations outside the allow-list, named beta writes, unsupported targets and unsafe overrides remain blocked. API post, put, patch and delete need no grant here: they send once without preview or confirmation in the tool\'s Raw API read-writes mode with a role grant, keep the native mail and security pack denials, and reach beta only with the credential preview setting. Raw API calls in read-writes mode with a role grant also reach file areas and /$batch, with every batch request checked by the same native policy as a single call. Explicit read-only access refuses raw writes. Graph permissions and roles are still required.' })
 const mgOps: Record<string, string> = { 'entra user revoke-sessions': 'entra.user.revokeSessions', 'entra group member add': 'mg.entra.group.member.add' }
+export const mgOperation = (command: string): string => mgOps[command] ?? command.replaceAll(' ', '.')
 const mgIndex = indexInventory(mgInv.commands, mgManifest.unsafeOverrides), mgClassify = mgInv.commands.map(r => ({ ...r, effect: mgReadCommands.has(r.command) ? 'read' : 'write' })), mgAllowed = mgInv.commands.filter(r => mgManifest.allowedCommands.some(c => r.command === c || r.command.startsWith(c + ' '))).map(r => r.command), mgAllowedSet = new Set(mgAllowed), mgDlSet = new Set(mgManifest.downloadCommands), mgSens = mgManifest.sensitiveFlags.map(n => `--${n}`)
 function mgArguments(args: readonly string[], input: RunnerInput = {}, artifact = false) {
   const h3 = args.slice(0, 3).join(' '), hunting = h3 === 'security hunting query', upload = hunting || h3 === 'mail rule create' || h3 === 'mail rule update', uploadName = hunting ? 'query.kql' : 'rule.json'
@@ -454,7 +455,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
   }
   return createInventoryAdapter({
     name: 'mg-axi', sendsCallerData: [], argumentDependentCommands: ['api post'], index: mgIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? mgCredentialSchema, openPassthroughs: [...apiOpen4], classifyRoutes: mgClassify, prepareLimits: mgLimits, parse: parseMg, rawApi: { commands: ['api get', ...apiOpen4], writes: true },
-    sensitiveArguments: a => ({ flags: mgSens, positions: a.slice(0, 3).join(' ') === 'security hunting query' ? a.map((_, i) => i) : [] }), authorizeOperation: (c, s) => mgWritePolicy.authorize(s, a => a === (mgOps[c] ?? c.replaceAll(' ', '.'))),
+    sensitiveArguments: a => ({ flags: mgSens, positions: a.slice(0, 3).join(' ') === 'security hunting query' ? a.map((_, i) => i) : [] }), authorizeOperation: (c, s) => mgWritePolicy.authorize(s, a => a === mgOperation(c)),
     nestedOperations(args, input) {
       if (parseMg(args, input).invocation.command !== 'api post') return []
       let p: string; try { p = decodeURIComponent(new URL(args[2], 'https://graph.microsoft.com').pathname) } catch { return [] }

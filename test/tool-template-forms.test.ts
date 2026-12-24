@@ -227,7 +227,8 @@ describe('Restrict commands', () => {
   const hybridWrites = ['hash file', 'hunting matches', 'hunting yara create', 'hunting yara delete', 'hunting yara update', 'quick-scan submit', 'report file', 'submit dropped-file', 'submit file', 'submit url']
   const sorted = (o: { opened: string[], closed: string[] }) => ({ ...o, opened: [...o.opened].sort(), closed: [...o.closed].sort() })
   const mayaPerson = { id: maya, username: 'maya.okafor', displayName: 'Maya Okafor' }, reached = { count: 1, people: [mayaPerson] }, nobody = { count: 0, people: [] }
-  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], targets: [{ role: 'Analyst', names: ['production'] }, { role: 'Responder', names: ['lab', 'production'] }], ...reached }] }]
+  const reaching = (role: string, ...names: string[]) => ({ roleId: expect.any(String) as string, role, reaches: names.map(name => ({ id: expect.any(String) as string, name })) })
+  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], targets: [reaching('Analyst', 'production'), reaching('Responder', 'lab', 'production')], later: [{ roleId: 'analyst', role: 'Analyst' }], ...reached }] }]
   const restricted = () => db.prepare("SELECT restrict_commands AS restrict, native_settings AS settings FROM tools WHERE name = 'hybrid-axi'").get() as { restrict: number, settings: string }
   const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form('/v1/admin/tools/hybrid-axi/restrict-commands', 'Restrict commands')
   const writeForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')
@@ -318,36 +319,38 @@ describe('Restrict commands', () => {
   })
 
   test('the holders leave out disabled people, a disabled tool, a disabled or locked instance for writes, and a locked or disabled SSH host', async () => {
+    let shown = ''
     const preview = async (tool: string) => {
       const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
       const r = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/restrict-commands/preview/patch`, headers: page.headers, payload: { _csrf: csrfOf(page), restrict: false, expectedRevision: revision } })
-      expect(r.statusCode, r.body).toBe(200); return (r.json() as AccessEffectShape).operations![0]!.holders
+      expect(r.statusCode, r.body).toBe(200); shown = confirmationEffectHtml(r.json() as AccessEffectShape, {}); return (r.json() as AccessEffectShape).operations![0]!.holders
     }
     replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
     db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'responder'").run(); db.prepare("DELETE FROM role_tool_access WHERE role_id = 'responder'").run()
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], targets: [{ role: 'Analyst', names: ['production'] }], ...reached }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'production')], later: [], ...reached }])
     db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(maya)
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], targets: [{ role: 'Analyst', names: ['production'] }], ...nobody }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'production')], later: [], ...nobody }])
     db.prepare('UPDATE users SET disabled = 0 WHERE id = ?').run(maya)
     for (const lock of ['read_only = 1', 'enabled = 0']) {
       db.prepare(`UPDATE credentials SET ${lock} WHERE id = ?`).run(ids.production)
-      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], targets: [], ...nobody }])
+      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
       db.prepare('UPDATE credentials SET read_only = 0, enabled = 1 WHERE id = ?').run(ids.production)
     }
-    const ssh = (...names: string[]) => [{ level: 'write', roles: ['Analyst'], targets: [{ role: 'Analyst', names }], ...reached }]
+    const ssh = (...names: string[]) => [{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', ...names)], later: [], ...reached }]
     expect(await preview('ssh-axi')).toEqual(ssh('build-host'))
     db.exec("INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'root', 'root-key', 1)")
-    expect(await preview('ssh-axi')).toEqual(ssh('build-host', 'build-host with sudo'))
+    expect(await preview('ssh-axi')).toEqual(ssh('build-host with and without sudo'))
+    expect(shown).toContain('<summary>On 1 host</summary>'); expect(shown).toContain('<li>Analyst: build-host with and without sudo</li>')
     db.exec("UPDATE role_ssh_hosts SET sudo = 0 WHERE role_id = 'analyst'"); expect(await preview('ssh-axi')).toEqual(ssh('build-host'))
-    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0"); expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: [], targets: [], ...nobody }])
+    db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0"); expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
     db.exec("UPDATE role_ssh_hosts SET sudo = 1 WHERE role_id = 'analyst'"); expect(await preview('ssh-axi')).toEqual(ssh('build-host with sudo'))
     for (const lock of ['read_only = 1', 'enabled = 0']) {
       db.prepare(`UPDATE ssh_hosts SET ${lock} WHERE id = 'build-host'`).run()
-      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], targets: [], ...nobody }])
+      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
       db.prepare("UPDATE ssh_hosts SET read_only = 0, enabled = 1 WHERE id = 'build-host'").run()
     }
     db.prepare("UPDATE tools SET enabled = 0 WHERE name = 'hybrid-axi'").run()
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], targets: [], ...nobody }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], targets: [], later: [], ...nobody }])
   })
 
   test('a preview made before a role gains Read/write on the tool is refused, because the holders are part of what was previewed', async () => {
@@ -374,9 +377,9 @@ describe('Restrict commands', () => {
     const mg = await preview('mg-axi')
     expect(mg.opened).toEqual(expect.arrayContaining(['mail message list', 'mail message trash']))
     expect(mg.notes['mail message trash']).toBe('Needs the mail pack: off before, on after.')
-    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], targets: [{ role: 'Responder', names: ['tenant'] }], ...nobody }, { level: 'write', roles: [], targets: [], ...nobody }])
+    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], targets: [reaching('Responder', 'tenant')], later: [], ...nobody }, { level: 'write', roles: [], targets: [], later: [], ...nobody }])
     expect(confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0, operations: [mg] } as AccessEffectShape, {})).toContain('Reads: Read only or Read/write is held by the role Responder, 0 people.')
-    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], targets: [{ role: 'Analyst', names: ['build-host'] }], ...reached }])
+    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'build-host')], later: [], ...reached }])
   })
 
   test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Technitium write lists', async () => {

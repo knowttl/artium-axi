@@ -525,11 +525,12 @@ Previewing measures the effects without saving the change.
 Creating a person with no role who is not an administrator affects nobody.
 `operations` lists the commands, operations or Raw API routes a tool's change opens and closes while every level stays the same, with the roles and people who hold the level they need.
 Under each level, `targets` names the instances or SSH hosts each role reaches at that level now.
-A role's level for instances added later reaches nothing yet, so it is left out.
+A role's level for instances added later reaches nothing yet, so `later` lists that role apart and its people do not count.
 An operation that also needs a second switch or list, such as a Microsoft Graph pack or the second write list of Proxmox and Technitium, is listed only once a run would allow it.
 Raw API routes count only the people whose role allows raw API calls.
 `peopleAffected` counts the people in both, and the fingerprint covers who they are, so it goes stale when one person replaces another.
 It also covers where the operations reach, so it goes stale when a role gains an instance, or when an instance it reaches is turned on or unlocked.
+People, roles, instances and SSH hosts are compared by id, so one that is deleted and made again under the same name makes the preview stale.
 Review those effects and include the returned `fingerprint` as `accessFingerprint` in the original mutation body.
 The listed routes require this fingerprint, except for routes allowing a save that changes none of the inputs to effective access.
 If the mutation returns `ACCESS_PREVIEW_STALE`, review the new `accessEffect` before resubmitting with its fingerprint.

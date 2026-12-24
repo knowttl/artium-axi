@@ -7,7 +7,7 @@ import type { Audit, AuditEvent } from '../audit/audit.js'
 import { effectiveAccess, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
 import type { MountedShell, PluginApp } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
-import type { AccessLevel } from '../store/role-access.js'
+import { readLaterLevels, type AccessLevel } from '../store/role-access.js'
 import { adminChangeError, auditAdminChange, stmt } from './forms.js'
 import type { PreviewEntry, RestrictPreview } from './restrict-commands.js'
 
@@ -47,8 +47,11 @@ export interface AccessEffectGroup {
   role: { before: string | null; after: string | null }; targets: TargetEffect[]; later: LaterLevelEffect[]
 }
 export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string; roleName: string }
-/** The roles that give a level on a tool, the instances or SSH hosts each of them reaches at that level now, and the people who reach them. */
-export interface OperationHolders { level: 'read' | 'write'; roles: string[]; targets: { role: string; names: string[] }[]; count: number; people: AffectedPerson[] }
+/**
+ * The roles that give a level on a tool, the instances or SSH hosts each of them reaches at that level now, and the people who reach them.
+ * `later` lists the roles that give the level on instances or hosts added later. They reach none of those yet, so their people do not count.
+ */
+export interface OperationHolders { level: 'read' | 'write'; roles: string[]; targets: { roleId: string; role: string; reaches: { id: string; name: string }[] }[]; later: { roleId: string; role: string }[]; count: number; people: AffectedPerson[] }
 /**
  * Commands a save opens or closes on a tool without any instance changing level, the ones whose answer then needs the request, and who holds the level they need:
  * Read only or Read/write for reads, and Read/write for writes, one entry for each level that changes.
@@ -59,7 +62,8 @@ export interface OperationHolders { level: 'read' | 'write'; roles: string[]; ta
 export interface OperationEffect { tool: ToolName; opened: string[]; closed: string[]; depends: string[]; settingChanges: string[]; notes: Record<string, string>; unavailable?: string; rawApi?: true; holders: OperationHolders[] }
 /**
  * What a change does to access. `laterInstances` is the per-role "instances added later" level that changed. `peopleAffected` counts the people in the groups and the holders of the operations.
- * The fingerprint covers everything except people's display names. It names a target by tool and name, and a person the change creates by username, because each gets a new id in the save.
+ * The fingerprint covers everything except people's display names. It names people, roles, instances and SSH hosts by id, so one deleted and made again under the same name differs.
+ * A row the change creates gets a new id in the save, so it is named by its username, or by its tool and name, and marked as created.
  */
 export interface AccessEffect { kind: AccessChangeKind; peopleAffected: number; groups: AccessEffectGroup[]; laterInstances: RoleLaterLevelEffect[]; operations: OperationEffect[]; fingerprint: string }
 
@@ -113,12 +117,33 @@ function personEffect(before: PersonState, after: PersonState): Omit<AccessEffec
   const account = accountEffect(before.account, after.account)
   return account || targets.length || later.length || before.role !== after.role ? { account, role: { before: before.role, after: after.role }, targets, later } : undefined
 }
-function fingerprintOf(kind: AccessChangeKind, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[], operations: OperationEffect[], created: ReadonlySet<string>): string {
-  // The holders are named by id, so one person replacing another changes the fingerprint even where the count stays. Their targets are named, as the groups' are.
-  const fields = { kind, operations: operations.map(o => ({ ...o, holders: o.holders.map(h => ({ ...h, people: h.people.map(p => p.id) })) })), groups: groups.map(({ people, targets, ...g }) => ({ ...g, people: people.map(p => created.has(p.id) ? { created: p.username } : p.id), targets: targets.map(({ targetId: _id, ...t }) => t) })), later: later.map(({ roleName: _n, ...l }) => l) }
+// The rows a fingerprint names by id, each with the words that name it when the save itself creates it.
+type Row = 'person' | 'role' | 'target'
+const rowKey = (row: Row, id: string, tool = '') => `${row}\0${tool}\0${id}`
+const rowNames = (db: Database.Database) => new Map<string, unknown>([
+  ...(stmt(db, 'SELECT id, username FROM users').all() as { id: string; username: string }[]).map(r => [rowKey('person', r.id), r.username] as const),
+  ...(stmt(db, 'SELECT id, name FROM roles').all() as { id: string; name: string }[]).map(r => [rowKey('role', r.id), r.name] as const),
+  ...(stmt(db, "SELECT tool, id, name FROM credentials UNION ALL SELECT 'ssh-axi', id, id FROM ssh_hosts").all() as { tool: ToolName; id: string; name: string }[]).map(r => [rowKey('target', r.id, r.tool), { tool: r.tool, name: r.name }] as const),
+])
+type Identify = (row: Row, id: string, tool?: ToolName) => unknown
+/** Names a row by its id. A row the save creates gets another id in the save than in the preview, so one that was not there before the write is named by what the save calls it, marked as created. */
+const identifyRows = (before: ReadonlyMap<string, unknown>, after: ReadonlyMap<string, unknown>): Identify => (row, id, tool) => {
+  const key = rowKey(row, id, tool); return before.has(key) || !after.has(key) ? id : { created: after.get(key) }
+}
+function fingerprintOf(kind: AccessChangeKind, groups: AccessEffectGroup[], later: RoleLaterLevelEffect[], operations: OperationEffect[], identify: Identify): string {
+  const people = (list: readonly AffectedPerson[]) => list.map(p => identify('person', p.id)), role = (id: string | null) => id === null ? null : identify('role', id)
+  const fields = {
+    kind,
+    operations: operations.map(o => ({ ...o, holders: o.holders.map(h => ({
+      ...h, people: people(h.people), later: h.later.map(l => ({ ...l, roleId: role(l.roleId) })),
+      targets: h.targets.map(t => ({ ...t, roleId: role(t.roleId), reaches: t.reaches.map(r => ({ ...r, id: identify('target', r.id, o.tool) })) })),
+    })) })),
+    groups: groups.map(g => ({ ...g, people: people(g.people), role: { before: role(g.role.before), after: role(g.role.after) }, targets: g.targets.map(t => ({ ...t, targetId: identify('target', t.targetId, t.tool) })) })),
+    later: later.map(({ roleName: _n, ...l }) => ({ ...l, roleId: role(l.roleId) })),
+  }
   return createHash('sha256').update(canonical(fields)).digest('base64url')
 }
-function effectOf(db: Database.Database, kind: AccessChangeKind, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>, operations: OperationEffect[], created: ReadonlySet<string>): AccessEffect {
+function effectOf(db: Database.Database, kind: AccessChangeKind, people: Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>, laterBefore: ReturnType<typeof roleLaterLevels>, laterAfter: ReturnType<typeof roleLaterLevels>, operations: OperationEffect[], identify: Identify): AccessEffect {
   const byEffect = new Map<string, { effect: Omit<AccessEffectGroup, 'count' | 'people'>; ids: string[] }>()
   for (const [id, effect] of people) { const key = canonical(effect), group = byEffect.get(key); if (group) group.ids.push(id); else byEffect.set(key, { effect, ids: [id] }) }
   const names = new Map((stmt(db, 'SELECT id, username, display_name AS displayName FROM users WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify([...people.keys()])) as AffectedPerson[]).map(u => [u.id, u]))
@@ -128,7 +153,7 @@ function effectOf(db: Database.Database, kind: AccessChangeKind, people: Map<str
     return before === after ? [] : [{ roleId, roleName, tool, before, after }]
   })
   const affected = new Set([...people.keys(), ...operations.flatMap(o => o.holders.flatMap(h => h.people.map(p => p.id)))])
-  return { kind, peopleAffected: affected.size, groups, laterInstances, operations, fingerprint: fingerprintOf(kind, groups, laterInstances, operations, created) }
+  return { kind, peopleAffected: affected.size, groups, laterInstances, operations, fingerprint: fingerprintOf(kind, groups, laterInstances, operations, identify) }
 }
 
 /** Whether a save without a fingerprint is allowed: never, or only when it changes nothing effectiveAccess reads. */
@@ -141,22 +166,24 @@ const accessInputs = (db: Database.Database) => canonical([
 ])
 const allTools = (db: Database.Database) => (stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: ToolName }[]).map(t => t.name)
 // The roles and people that reach the tool at a level now: active people, an enabled tool, and an enabled instance or SSH host, unlocked for a write.
-// A role's level for instances added later reaches nothing until one is added, so it does not count. An SSH role reaches a host through an account on it, and its sudo account only with sudo.
+// A role's level for instances added later reaches nothing until one is added, so it is listed apart. An SSH role reaches a host through an account on it, and its sudo account only with sudo.
 // A Raw API route also needs the role's Raw API checkbox for the tool.
 function holdersOf(db: Database.Database, tool: ToolName, level: 'read' | 'write', rawApi: boolean): OperationHolders {
-  if (!stmt(db, 'SELECT 1 FROM tools WHERE name = ? AND enabled = 1').get(tool)) return { level, roles: [], targets: [], count: 0, people: [] }
+  if (!stmt(db, 'SELECT 1 FROM tools WHERE name = ? AND enabled = 1').get(tool)) return { level, roles: [], targets: [], later: [], count: 0, people: [] }
   const unlocked = level === 'write' ? 1 : 0
   const reached = (tool === 'ssh-axi'
-    ? stmt(db, `SELECT r.id, r.name AS role, h.id || CASE WHEN b.sudo = 1 THEN ' with sudo' ELSE '' END AS target FROM role_ssh_hosts g JOIN roles r ON r.id = g.role_id JOIN ssh_hosts h ON h.id = g.host_id
-      JOIN ssh_bindings b ON b.host_id = h.id AND b.sudo <= g.sudo WHERE h.enabled = 1 AND NOT (@unlocked = 1 AND h.read_only = 1) ORDER BY r.name, r.id, target`).all({ unlocked })
-    : stmt(db, `SELECT r.id, r.name AS role, c.name AS target FROM role_instance_levels l JOIN roles r ON r.id = l.role_id JOIN credentials c ON c.id = l.credential_id AND c.tool = l.tool
+    ? stmt(db, `SELECT r.id AS roleId, r.name AS role, h.id, h.id || CASE WHEN MAX(b.sudo) = 0 THEN '' WHEN MIN(b.sudo) = 0 THEN ' with and without sudo' ELSE ' with sudo' END AS name
+      FROM role_ssh_hosts g JOIN roles r ON r.id = g.role_id JOIN ssh_hosts h ON h.id = g.host_id JOIN ssh_bindings b ON b.host_id = h.id AND b.sudo <= g.sudo
+      WHERE h.enabled = 1 AND NOT (@unlocked = 1 AND h.read_only = 1) GROUP BY r.id, h.id ORDER BY r.name, r.id, h.id`).all({ unlocked })
+    : stmt(db, `SELECT r.id AS roleId, r.name AS role, c.id, c.name FROM role_instance_levels l JOIN roles r ON r.id = l.role_id JOIN credentials c ON c.id = l.credential_id AND c.tool = l.tool
       WHERE l.tool = @tool AND (l.level = 'write' OR @unlocked = 0 AND l.level = 'read') AND c.enabled = 1 AND NOT (@unlocked = 1 AND c.read_only = 1)
-      AND (@rawApi = 0 OR EXISTS (SELECT 1 FROM role_tool_access a WHERE a.role_id = r.id AND a.tool = l.tool AND a.raw_api = 1)) ORDER BY r.name, r.id, c.name`).all({ tool, unlocked, rawApi: Number(rawApi) })) as { id: string; role: string; target: string }[]
-  const byRole = new Map<string, { role: string; names: string[] }>()
-  for (const { id, role, target } of reached) { const seen = byRole.get(id); if (seen) seen.names.push(target); else byRole.set(id, { role, names: [target] }) }
+      AND (@rawApi = 0 OR EXISTS (SELECT 1 FROM role_tool_access a WHERE a.role_id = r.id AND a.tool = l.tool AND a.raw_api = 1)) ORDER BY r.name, r.id, c.name`).all({ tool, unlocked, rawApi: Number(rawApi) })) as { roleId: string; role: string; id: string; name: string }[]
+  const byRole = new Map<string, OperationHolders['targets'][number]>()
+  for (const { roleId, role, id, name } of reached) { const seen = byRole.get(roleId); if (seen) seen.reaches.push({ id, name }); else byRole.set(roleId, { roleId, role, reaches: [{ id, name }] }) }
   const people = stmt(db, 'SELECT id, username, display_name AS displayName FROM users WHERE archived_at IS NULL AND disabled = 0 AND role_id IN (SELECT value FROM json_each(?)) ORDER BY id').all(JSON.stringify([...byRole.keys()])) as AffectedPerson[]
-  const targets = [...byRole.values()]
-  return { level, roles: targets.map(t => t.role), targets, count: people.length, people }
+  const callsRawApi = (roleId: string) => !!stmt(db, 'SELECT 1 FROM role_tool_access WHERE role_id = ? AND tool = ? AND raw_api = 1').get(roleId, tool)
+  const later = readLaterLevels(db, tool).filter(r => (level === 'read' || r.level === 'write') && (!rawApi || callsRawApi(r.roleId))).map(r => ({ roleId: r.roleId, role: r.name })), targets = [...byRole.values()]
+  return { level, roles: targets.map(t => t.role), targets, later, count: people.length, people }
 }
 function operationEffects(db: Database.Database, measures: readonly (readonly [ToolName, ReturnType<OperationMeasure>])[]): OperationEffect[] {
   return measures.flatMap(([tool, compare]): OperationEffect[] => {
@@ -173,13 +200,13 @@ interface Measured<T> { value: T; effect: AccessEffect; needsFingerprint: boolea
 /** Runs the write and works out its effect from effectiveAccess before and after, in the caller's transaction. */
 function measure<T>(db: Database.Database, change: AccessChange, environment: NodeJS.ProcessEnv, rule: FingerprintRule, write: () => T): Measured<T> {
   const tools = change.tools && new Set(change.tools), beforeIds = resolvePeople(db, change.people)
-  const existed = new Set(userIds(db, 'SELECT id FROM users WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(beforeIds)))
+  const rowsBefore = rowNames(db)
   const before = new Map(beforeIds.map(id => [id, personState(db, id, tools, environment)])), laterBefore = roleLaterLevels(db), inputsBefore = rule === 'always' ? '' : accessInputs(db)
   const { operations } = change, measures = operations ? (change.tools ?? allTools(db)).map(t => [t, operations(db, t)] as const) : []
   const value = write()
   const effects = new Map<string, Omit<AccessEffectGroup, 'count' | 'people'>>(), afterIds = new Set([...beforeIds, ...resolvePeople(db, change.people)])
   for (const id of afterIds) { const e = personEffect(before.get(id) ?? noPerson, personState(db, id, tools, environment)); if (e) effects.set(id, e) }
-  const effect = effectOf(db, change.kind, effects, laterBefore, roleLaterLevels(db), operationEffects(db, measures), new Set([...afterIds].filter(id => !existed.has(id))))
+  const effect = effectOf(db, change.kind, effects, laterBefore, roleLaterLevels(db), operationEffects(db, measures), identifyRows(rowsBefore, rowNames(db)))
   return { value, effect, needsFingerprint: rule === 'always' || effect.peopleAffected > 0 || effect.laterInstances.length > 0 || effect.operations.length > 0 || inputsBefore !== accessInputs(db) }
 }
 

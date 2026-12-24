@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { toolAllowsWrites } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
-import { mgManifest } from '../adapters/mg.js'
+import { mgManifest, mgOperation } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -103,7 +103,7 @@ export const beyondtrustDeleteCommand = (command: string): boolean => beyondtrus
 /** The second gate a run asks of an operation on the allow-list, which the adapter's step for the operation alone does not read: Proxmox's own list, the Microsoft Graph pack and BeyondTrust's delete switch. */
 const secondGates: Partial<Record<ToolName, (operation: string, settings: ToolSettings) => boolean>> = {
   'proxmox-axi': (o, s) => !!(s.writes as OperationList)?.operations?.includes(o),
-  'mg-axi': (o, s) => { const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[o.replaceAll('.', ' ')]; return !pack || Array.isArray(s.enabledPacks) && s.enabledPacks.includes(pack) },
+  'mg-axi': (o, s) => { const pack = Object.entries(mgManifest.commandPacks).find(([command]) => mgOperation(command) === o)?.[1]; return !pack || Array.isArray(s.enabledPacks) && s.enabledPacks.includes(pack) },
   'beyondtrust-axi': (o, s) => { const needs = beyondtrustDeletes.get(o), writes = s.writes as OperationList; return !needs || writes?.allowDeletes === true && !!writes.operations?.includes(needs) },
 }
 /** The settings with the tool's allow-list cut to the operations that a run lets through both gates. */
