@@ -215,10 +215,10 @@ export function registerAdminParityApi(
   authorize: (request: FastifyRequest) => string,
   credentialProfiles: Partial<Record<ToolName, CredentialProfile>> = {},
 ): void {
-  const { app } = shell
+  const { app, services: { environment } } = shell
   app.get('/v1/admin/overview', async request => {
     authorize(request)
-    return computeAdminOverview(db, getAdminReaders(app).listTools())
+    return computeAdminOverview(db, getAdminReaders(app).listTools(), environment)
   })
   app.get('/v1/admin/tools/:tool/schema', async request => {
     authorize(request)

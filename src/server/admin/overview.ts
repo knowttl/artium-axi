@@ -7,6 +7,7 @@ import { describe, toolProducts, toolState, toolWrites } from './design/status.j
 import { initials } from './chrome.js'
 import type { AdminReaders } from './forms.js'
 import { getAdminReaders, iso, plural, stmt } from './forms.js'
+import { canUseAnything } from './person-access.js'
 import { toolRoleCounts } from './tool-page.js'
 import { renderPage } from './render-page.js'
 
@@ -36,15 +37,19 @@ export interface AdminOverviewData extends OverviewProps {
   }
 }
 
-export function computeAdminOverview(db: Database.Database, tools: AdminToolList, now = Date.now()): AdminOverviewData {
+/** The people whose Account page lists something to use. Limits and roles decide the same for every active person with a role, so one of them answers for the rest. */
+function peopleWithAccess(db: Database.Database, environment: NodeJS.ProcessEnv): number {
+  const roles = db.prepare('SELECT COUNT(*) AS people, MIN(id) AS person FROM users WHERE role_id IS NOT NULL AND disabled = 0 AND archived_at IS NULL GROUP BY role_id').all() as { people: number, person: string }[]
+  return roles.reduce((total, { people, person }) => canUseAnything({ db, environment }, person) ? total + people : total, 0)
+}
+
+export function computeAdminOverview(db: Database.Database, tools: AdminToolList, environment: NodeJS.ProcessEnv, now = Date.now()): AdminOverviewData {
   const credentials = db.prepare('SELECT id, tool FROM credentials').all() as { id: string, tool: string }[]
   const grants = toolRoleCounts(db)
   const count = (sql: string, ...values: unknown[]) => (db.prepare(sql).get(...values) as { n: number }).n
   const people = count('SELECT COUNT(*) AS n FROM users WHERE archived_at IS NULL')
   const withRoles = count('SELECT COUNT(*) AS n FROM users WHERE role_id IS NOT NULL AND archived_at IS NULL')
-  const withAccess = count(`SELECT COUNT(*) AS n FROM users u WHERE u.disabled = 0 AND u.archived_at IS NULL AND (
-    EXISTS (SELECT 1 FROM role_instance_levels l JOIN tools t ON t.name = l.tool AND t.enabled = 1 WHERE l.role_id = u.role_id)
-    OR EXISTS (SELECT 1 FROM role_ssh_hosts g JOIN tools t ON t.name = 'ssh-axi' AND t.enabled = 1 WHERE g.role_id = u.role_id))`)
+  const withAccess = peopleWithAccess(db, environment)
   const disabled = count('SELECT COUNT(*) AS n FROM users WHERE disabled = 1 AND archived_at IS NULL')
   const rolesWithTools = count('SELECT COUNT(*) AS n FROM roles r WHERE EXISTS (SELECT 1 FROM role_instance_levels l WHERE l.role_id = r.id) OR EXISTS (SELECT 1 FROM role_ssh_hosts g WHERE g.role_id = r.id)')
   const breakGlass = count('SELECT COUNT(*) AS n FROM users WHERE break_glass = 1 AND disabled = 0 AND archived_at IS NULL')
@@ -124,12 +129,12 @@ export function computeAdminOverview(db: Database.Database, tools: AdminToolList
 }
 
 export function registerOverviewPage(shell: BrowserShell, db: Database.Database): void {
-  const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
+  const { app, services: { environment, readBrowserSession, requireBrowserAdmin } } = shell
   app.get('/admin', async (req, reply) => {
     const q = req.url.indexOf('?'); if (q !== -1) return reply.redirect('/admin/users' + req.url.slice(q), 301)
     requireBrowserAdmin(req, false)
     const current = readBrowserSession(req), tools = getAdminReaders(app).listTools()
-    const { summary, stats, attention, attentionEmpty, tools: toolRows, setupSummary, steps, changes } = computeAdminOverview(db, tools)
+    const { summary, stats, attention, attentionEmpty, tools: toolRows, setupSummary, steps, changes } = computeAdminOverview(db, tools, environment)
     return renderPage(reply, 'Overview', 'overview', { stats, attention, attentionEmpty, tools: toolRows, setupSummary, steps, changes }, current, summary)
   })
 }
