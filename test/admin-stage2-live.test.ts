@@ -32,6 +32,7 @@ import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { createTestCertificates } from './fake-service/certificates.js'
 import { fakeTool } from './fake-tool/tool.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 const execute = promisify(execFile)
@@ -117,6 +118,8 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
+const fingerprintOf = (dryRun: string) => /--access-fingerprint (\S+)/.exec(dryRun)?.[1] ?? ''
+
 async function runCliSubprocess(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number, stdout: string, stderr: string }> {
   try {
     const result = await execute(process.execPath, [bundle, ...args], { cwd: directory, env, timeout: 15_000 })
@@ -169,31 +172,40 @@ test('Stage 2 end-to-end live workflow passes with zero canary secret leaks in s
     'admin', 'instances', 'create', 'falcon-axi', 'prod',
     '--field', 'clientId=falcon-cid-1', '--field', 'region=us-1', '--dry-run',
   ], adminEnv)
-  expect(dryBefore.code).toBe(0)
-  expect(dryBefore.stdout).toContain('[required]')
+  expect(dryBefore.code, dryBefore.stdout).toBe(0)
+  expect(dryBefore.stdout).toContain('status: dry-run')
+  expect(dryBefore.stdout).toMatch(/clientSecret,"\[redacted\]","\[required\]"/)
+
+  const missingSecret = await run([
+    'admin', 'instances', 'create', 'falcon-axi', 'prod',
+    '--field', 'clientId=falcon-cid-1', '--field', 'region=us-1', '--access-fingerprint', fingerprintOf(dryBefore.stdout),
+  ], adminEnv)
+  expect(missingSecret.code).not.toBe(0)
+  expect(missingSecret.stdout).toContain('clientSecret')
 
   const dryAfter = await run([
     'admin', 'instances', 'create', 'falcon-axi', 'prod',
     '--field', 'clientId=falcon-cid-1', '--field', 'region=us-1',
-    '--secret-file', `clientSecret=${falconSecretFile}`, '--dry-run',
+    '--secret-file', `clientSecret=${join(directory, 'never-written.txt')}`, '--dry-run',
   ], adminEnv)
-  expect(dryAfter.code).toBe(0)
-  expect(dryAfter.stdout).toContain('[provided]')
+  expect(dryAfter.code, dryAfter.stdout + dryAfter.stderr).toBe(0)
+  expect(dryAfter.stdout).toMatch(/clientSecret,"\[redacted\]","\[provided\]"/)
+  expect(fingerprintOf(dryAfter.stdout)).toBe(fingerprintOf(dryBefore.stdout))
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi'").get() as { n: number }).n).toBe(0)
 
   const createRes = await run([
     'admin', 'instances', 'create', 'falcon-axi', 'prod',
     '--field', 'clientId=falcon-cid-1', '--field', 'region=us-1',
-    '--secret-file', `clientSecret=${falconSecretFile}`,
+    '--secret-file', `clientSecret=${falconSecretFile}`, '--access-fingerprint', fingerprintOf(dryAfter.stdout),
   ], adminEnv)
-  expect(createRes.code).toBe(0)
+  expect(createRes.code, createRes.stdout).toBe(0)
   expect(createRes.stdout).toContain('status: created')
 
-  const enableRes = await run(['admin', 'tools', 'enable', 'falcon-axi'], adminEnv)
+  const enableRes = await previewThenSave(run, ['admin', 'tools', 'enable', 'falcon-axi'], adminEnv)
   expect(enableRes.code).toBe(0)
   expect(enableRes.stdout).toContain('enabled: true')
   const revAfterEnable = (db.prepare("SELECT revision FROM tools WHERE name = 'falcon-axi'").get() as { revision: number }).revision
-  const enableNoop = await run(['admin', 'tools', 'enable', 'falcon-axi'], adminEnv)
+  const enableNoop = await previewThenSave(run, ['admin', 'tools', 'enable', 'falcon-axi'], adminEnv)
   expect(enableNoop.code).toBe(0)
   expect(enableNoop.stdout).toContain('status: no-op')
   expect((db.prepare("SELECT revision FROM tools WHERE name = 'falcon-axi'").get() as { revision: number }).revision).toBe(revAfterEnable)
@@ -202,12 +214,12 @@ test('Stage 2 end-to-end live workflow passes with zero canary secret leaks in s
   expect(testRes.code).toBe(0)
   expect(testRes.stdout).toContain('status: ok')
 
-  const writeRes = await run(['admin', 'tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'], adminEnv)
+  const writeRes = await previewThenSave(run, ['admin', 'tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'], adminEnv)
   expect(writeRes.code).toBe(0)
   expect(writeRes.stdout).toContain('enabled: true')
 
-  expect((await run(['admin', 'instances', 'awx-origin', 'ctrl', '--origin', tlsEndpoint], adminEnv)).code).toBe(0)
-  expect((await run(['admin', 'instances', 'credential', 'awx-axi', 'ctrl', '--field', 'signIn=token', '--secret-file', `token=${awxTokenFile}`], adminEnv)).code).toBe(0)
+  expect((await previewThenSave(run, ['admin', 'instances', 'awx-origin', 'ctrl', '--origin', tlsEndpoint], adminEnv)).code).toBe(0)
+  expect((await previewThenSave(run, ['admin', 'instances', 'credential', 'awx-axi', 'ctrl', '--field', 'signIn=token', '--secret-file', `token=${awxTokenFile}`], adminEnv)).code).toBe(0)
 
   const inspectRes = await run(['admin', 'certs', 'inspect', 'awx-axi', 'ctrl', '--json'], adminEnv)
   expect(inspectRes.code).toBe(0)

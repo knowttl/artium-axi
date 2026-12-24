@@ -41,7 +41,7 @@ beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-session-downgrade-'))
   db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider)
   await seedToolUser(db)
-  db.exec(`INSERT INTO roles (id, name) VALUES ('new-role', 'New role'), ('other-role', 'Other role'); UPDATE access_settings SET access_model = 'trial'`)
+  db.exec(`INSERT INTO roles (id, name) VALUES ('new-role', 'New role'), ('other-role', 'Other role')`)
   setPersonRole(db, user, { roleId: 'new-role', ruleId: null })
   headers = { authorization: `Bearer ${issueTestAccessToken(db, user)}` }
 })
@@ -115,7 +115,7 @@ describe('Proxmox streams', () => {
 describe('Kubernetes sessions', () => {
   const tool = 'kubernetes-axi', prefix = '/v1/tools/kubernetes-axi/sessions'
   beforeEach(async () => {
-    configure(tool, { origin: 'https://127.0.0.1:1', auth: 'token', namespace: 'synthetic', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-token' }, { allowWrites: true, allowedSessionKinds: ['logs', 'exec'], sessions: { grants: {} } })
+    configure(tool, { origin: 'https://127.0.0.1:1', auth: 'token', namespace: 'synthetic', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-token' }, { allowWrites: true, allowedSessionKinds: ['logs', 'exec'] })
     level(tool, 'write'); await startApp({ adapters: [await createKubernetesAdapter(new EmbeddedSecretSource(store), join(tools, 'kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'requests'))] })
   })
   const show = (id: string) => call('GET', `${prefix}/${id}`)

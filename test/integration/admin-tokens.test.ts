@@ -32,6 +32,8 @@ beforeAll(async () => {
   await seedToolUser(db)
   db.exec("UPDATE users SET administrator = 1; UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; UPDATE delegation_settings SET minting_enabled = 1")
   const store = createCredentialStore(db, key)
+  // A role reaches a tool only through an instance, so the falcon tokens below need one.
+  store.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-falcon-secret', region: 'us-1' }, 0, 'synthetic-development-user', Date.now())
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [], credentialStore: store,
     resolver: new SharedIdentityResolver(store, db), environment: {} })
   confirmBrowserRequests(app)

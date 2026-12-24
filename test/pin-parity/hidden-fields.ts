@@ -18,12 +18,12 @@ export const hiddenFieldKeys = [...new Set(words.flatMap(w => prefixes.flatMap(p
 const types = ['long', 'short', 'number', 'nested', 'list', 'deep'] as const
 const letters: Record<string, string> = { long: 'L', nested: 'N', list: 'A', deep: 'D' }
 
-/** Vendor bodies of at most `size` generated fields each, marked with `prefix` so they never collide with fixture values. */
-export function hiddenFieldChunks(prefix: string, size = 600, base: Record<string, unknown> = {}): Chunk[] {
+/** Vendor bodies of at most `size` generated fields each, marked with `prefix` so they never collide with fixture values. `keys` can add a vendor's own secret field names. */
+export function hiddenFieldChunks(prefix: string, size = 600, base: Record<string, unknown> = {}, keys: readonly string[] = hiddenFieldKeys): Chunk[] {
   const fields: { key: string, type: string, value: string }[] = []
   let n = 0
   // Type by type, so a chunk never holds one key twice.
-  for (const type of types) for (const key of hiddenFieldKeys) {
+  for (const type of types) for (const key of keys) {
     const id = (n++).toString(36).padStart(4, '0')
     fields.push({ key, type, value: type === 'short' ? `S${id}` : type === 'number' ? String(7_000_000 + n) : `${prefix}${letters[type]}${id}vendorvalue` })
   }

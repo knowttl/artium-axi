@@ -18,14 +18,20 @@ beforeEach(() => {
     INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family', 'person', ${now}, ${now + 3600000});
     INSERT INTO tools (name, enabled, pinned_version) VALUES ('hybrid-axi', 1, 'synthetic');
     INSERT INTO roles (id, name) VALUES ('reader', 'Reader');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('person', 'reader');
-    INSERT INTO role_tools (role_id, tool) VALUES ('reader', 'hybrid-axi');`)
+    UPDATE users SET role_id = 'reader';
+    INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag)
+      VALUES ('hybrid', 'hybrid-axi', 'default', 1, 'k', zeroblob(12), x'00', zeroblob(16));
+    INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'hybrid-axi', 'write');
+    INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('reader', 'hybrid-axi', 'hybrid', 'write');`)
 })
 afterEach(() => db.close())
 
 test.each(giteaTransferOperations)('Gitea download %s requires an exact grant rather than an upload grant', operation => {
   db.exec(`INSERT INTO tools (name, enabled, pinned_version) VALUES ('gitea-axi', 1, 'synthetic');
-    INSERT INTO role_tools (role_id, tool) VALUES ('reader', 'gitea-axi');`)
+    INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag)
+      VALUES ('gitea', 'gitea-axi', 'default', 1, 'k', zeroblob(12), x'00', zeroblob(16));
+    INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'gitea-axi', 'write');
+    INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('reader', 'gitea-axi', 'gitea', 'write');`)
   db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'gitea-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: ['issueCreateIssueAttachment'] } }))
   expect(() => checkTransferAccess(db, owner, operation, now)).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
   db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'gitea-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: [operation] } }))
@@ -115,7 +121,7 @@ test('reserves the full artifact budget and retains expired capacity until clean
 test.each([
   { sql: '', changedOwner: owner, code: 'FLAG_BLOCKED' },
   { sql: `UPDATE tools SET native_settings = '{"writes":{"allowWrites":true,"operations":["submitFile"]}}'`, changedOwner: owner, code: 'FLAG_BLOCKED' },
-  { sql: 'DELETE FROM user_roles', changedOwner: owner, code: 'TOOL_NOT_GRANTED' },
+  { sql: 'UPDATE users SET role_id = NULL', changedOwner: owner, code: 'TOOL_NOT_GRANTED' },
   { sql: 'UPDATE tools SET enabled = 0', changedOwner: owner, code: 'TOOL_DISABLED' },
   { sql: 'UPDATE users SET disabled = 1', changedOwner: owner, code: 'USER_DISABLED' },
   { sql: `UPDATE session_families SET revoked_at = ${now}`, changedOwner: owner, code: 'TOKEN_INVALID' },

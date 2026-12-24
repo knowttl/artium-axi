@@ -9,7 +9,6 @@ import { authDefaults, browserDefaults, passwordDefaults, tokenDefaults } from '
 import { readBrowserMutationProof, stmt, type BrowserSessionProof } from '../shell.js'
 import { openStore } from '../store/db.js'
 import type { KeyProvider } from '../store/key-provider.js'
-import type { AccessModel } from '../store/role-access.js'
 import { acquireMaintenanceLock } from '../store/maintenance-lock.js'
 import { refuseDuringRestoreReview } from '../store/restore-gate.js'
 
@@ -23,7 +22,7 @@ export const browserCookie = 'artium-session'
 export interface BrowserSession {
   id: string; family_id: string; user_id: string; csrf_token: string; username: string; display_name: string
   administrator: number; break_glass: number; must_change: number; source: 'local' | 'sso'; identity_id: string | null
-  reauthenticated_at: number | null; created_at: number; last_seen_at: number; expires_at: number; access_model: AccessModel; access_migration_pending: 0 | 1
+  reauthenticated_at: number | null; created_at: number; last_seen_at: number; expires_at: number; needs_review_pending: 0 | 1; restore_review_open: 0 | 1
 }
 
 export const hashToken = (token: string): string => createHash('sha256').update(token).digest('hex')

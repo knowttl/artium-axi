@@ -3,7 +3,6 @@ import type { BrowserShell } from '../shell.js'
 import { isAccessChangeRoute } from '../../shared/access-change-routes.js'
 import { confirmationRouteFor, confirmationRoutes } from '../../shared/confirmation-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { accessModel } from '../store/role-access.js'
 import { checkConfirmation, mintConfirmation } from './confirmation-token.js'
 import { stmt } from './forms.js'
 import { renderAuthPage } from './render-page.js'
@@ -14,7 +13,7 @@ export const confirmationNames: Readonly<Record<string, (db: Database.Database, 
   'POST /v1/admin/users/:id/archive': (db, { id }) => nameOf(db, 'SELECT username AS name FROM users WHERE id = ?', id),
   'POST /v1/admin/ssh/credential-delete': (_db, _p, { id }) => typeof id === 'string' ? id : undefined, 'POST /v1/admin/ssh/host-delete': (_db, _p, { id }) => typeof id === 'string' ? id : undefined,
   'DELETE /v1/admin/key-vaults/:name': (db, { name }) => nameOf(db, 'SELECT name FROM key_vaults WHERE name = ?', name),
-  'DELETE /v1/admin/roles/:id': (db, { id }) => nameOf(db, 'SELECT name FROM legacy_roles WHERE id = ?', id), 'DELETE /v1/admin/sso/role-rules/:id': (db, { id }) => nameOf(db, 'SELECT value AS name FROM role_rules WHERE id = ?', id),
+  'DELETE /v1/admin/roles/:id': (db, { id }) => nameOf(db, 'SELECT name FROM roles WHERE id = ?', id), 'DELETE /v1/admin/sso/role-rules/:id': (db, { id }) => nameOf(db, 'SELECT value AS name FROM role_rules WHERE id = ?', id),
   'DELETE /v1/admin/tools/:tool/instances/:name': (_db, { name }) => typeof name === 'string' ? name : undefined,
 }
 
@@ -56,8 +55,8 @@ export function registerConfirmationGate(shell: BrowserShell, db: Database.Datab
     const scriptRequired = () => { reply.code(409); return renderAuthPage(reply, { title: 'Page script required', mark: { icon: 'alert', tone: 'warn' }, blocks: [{ kind: 'text', parts: ['This change needs the page to finish loading. Nothing was changed. Reload the page, wait for it to finish loading, and submit it again.'] }, { kind: 'buttons', buttons: [{ label: 'Go back', tone: 'primary', href: back }] }] }, session) }
     if (!route) return scriptRequired()
     const body = req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body as Fields : undefined, { _confirm, _confirmName, ...input } = body ?? {}; if (body) req.body = input
-    // Outside shadow an access change saves only with the fingerprint of a preview that the page script fetches, so a form posted without it cannot complete.
-    if (native && isAccessChangeRoute(req.method, path) && accessModel(db) !== 'shadow' && !Object.hasOwn(input, 'accessFingerprint')) return scriptRequired()
+    // An access change saves only with the fingerprint of a preview that the page script fetches, so a form posted without it cannot complete.
+    if (native && isAccessChangeRoute(req.method, path) && !Object.hasOwn(input, 'accessFingerprint')) return scriptRequired()
     const name = route.tier === 3 ? confirmationNames[key]?.(db, req.params as Fields, input) : '', state = name === undefined ? 'invalid' : checkConfirmation(_confirm, session.id, req.method, path, name), typed = route.tier === 2 || _confirmName === name
     if (state === 'confirmed' && typed) { if (native) nativeConfirmations.set(req, path.startsWith('/v1/account/') ? '/account' : '/admin'); return }
     if (!native) { if (state === 'lapsed' && typed) reply.header('x-artium-confirmation', mintConfirmation(session.id, req.method, path, name!)); throw new ArtiumError('CONFIRMATION_REQUIRED') }

@@ -71,7 +71,7 @@ test('disabled tool and revoked role access are refused and audited as denials',
   expect(disabled.statusCode).toBe(403)
   expect(errorResponseSchema.parse(disabled.json()).error.code).toBe('TOOL_DISABLED')
 
-  db.exec("UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; DELETE FROM user_roles")
+  db.exec("UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; UPDATE users SET role_id = NULL")
   const denied = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers, payload: { args: ['detection', 'list'] } })
   expect(denied.statusCode).toBe(403)
   expect(errorResponseSchema.parse(denied.json()).error.code).toBe('TOOL_NOT_GRANTED')
