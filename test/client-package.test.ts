@@ -37,7 +37,8 @@ const server = createServer((request, reply) => {
 })
 
 beforeAll(async () => {
-  const npmEnv = { PATH: process.env.PATH, HOME: directory, NPM_CONFIG_OFFLINE: 'true', NPM_CONFIG_UPDATE_NOTIFIER: 'false' }
+  const npmEnv = { PATH: process.env.PATH, HOME: directory, NPM_CONFIG_OFFLINE: 'true', NPM_CONFIG_UPDATE_NOTIFIER: 'false',
+    MISE_SKIP_RESHIM: '1' }
   const tarball = copyClientInput('tarball', join(directory, 'client.tgz'))
   const prefix = join(directory, 'install')
   execFileSync('npm', ['install', '--global', '--prefix', prefix, '--offline', '--ignore-scripts', '--no-audit', '--no-fund',
