@@ -1,0 +1,952 @@
+{
+  "tool": "technitium-axi",
+  "version": "0.1.1",
+  "credentialSchema": {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "$id": "https://github.com/knowttl/technitium-axi/axi-credential.schema.json",
+    "title": "Technitium credential profile",
+    "description": "AXI Credential Standard v2 profile. Secret values must be references.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "origin",
+      "auth",
+      "tokenKind"
+    ],
+    "properties": {
+      "origin": {
+        "type": "string",
+        "pattern": "^https://(?:\\[[0-9A-Fa-f:]+\\]|[A-Za-z0-9.-]+)(?::[0-9]{1,5})?$"
+      },
+      "auth": {
+        "const": "token",
+        "type": "string"
+      },
+      "tokenKind": {
+        "type": "string",
+        "enum": [
+          "api",
+          "session",
+          "single-use"
+        ]
+      },
+      "token": {
+        "$ref": "#/definitions/secretRef",
+        "x-secret": true,
+        "default": {
+          "env": "TECHNITIUM_AXI_TOKEN"
+        }
+      },
+      "username": {
+        "type": "string",
+        "minLength": 1
+      },
+      "caFile": {
+        "type": "string",
+        "minLength": 1
+      },
+      "tlsServerName": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9.-]+$"
+      },
+      "writes": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "allowWrites",
+          "operations"
+        ],
+        "default": {
+          "allowWrites": false,
+          "operations": []
+        },
+        "properties": {
+          "allowWrites": {
+            "type": "boolean"
+          },
+          "operations": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "OP-002",
+                "OP-003",
+                "OP-004",
+                "OP-005",
+                "OP-007",
+                "OP-008",
+                "OP-009",
+                "OP-010",
+                "OP-011",
+                "OP-013",
+                "OP-019",
+                "OP-022",
+                "OP-023",
+                "OP-025",
+                "OP-026",
+                "OP-027",
+                "OP-028",
+                "OP-029",
+                "OP-030",
+                "OP-032",
+                "OP-034",
+                "OP-035",
+                "OP-036",
+                "OP-039",
+                "OP-040",
+                "OP-041",
+                "OP-042",
+                "OP-043",
+                "OP-044",
+                "OP-045",
+                "OP-046",
+                "OP-047",
+                "OP-048",
+                "OP-049",
+                "OP-051",
+                "OP-052",
+                "OP-054",
+                "OP-055",
+                "OP-057",
+                "OP-058",
+                "OP-059",
+                "OP-060",
+                "OP-063",
+                "OP-064",
+                "OP-065",
+                "OP-066",
+                "OP-070",
+                "OP-071",
+                "OP-072",
+                "OP-073",
+                "OP-074",
+                "OP-076",
+                "OP-077.import",
+                "OP-080",
+                "OP-082",
+                "OP-083",
+                "OP-085",
+                "OP-087",
+                "OP-088",
+                "OP-089",
+                "OP-092",
+                "OP-093",
+                "OP-094",
+                "OP-095",
+                "OP-096",
+                "OP-097",
+                "OP-099",
+                "OP-100",
+                "OP-102",
+                "OP-104",
+                "OP-105",
+                "OP-107",
+                "OP-109",
+                "OP-110",
+                "OP-113",
+                "OP-115",
+                "OP-116",
+                "OP-117",
+                "OP-119",
+                "OP-120",
+                "OP-121",
+                "OP-122",
+                "OP-123",
+                "OP-124",
+                "OP-126",
+                "OP-127",
+                "OP-128",
+                "OP-129",
+                "OP-130",
+                "OP-131",
+                "OP-132",
+                "OP-133",
+                "OP-136",
+                "OP-137",
+                "OP-140",
+                "OP-142",
+                "OP-143"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "definitions": {
+      "secretRef": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "env"
+            ],
+            "properties": {
+              "env": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "pattern": "^(?:/|[A-Za-z]:[\\\\/]).+"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "stored"
+            ],
+            "properties": {
+              "stored": {
+                "const": true,
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "cases": {
+    "reads with writes off": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  pageNumber: 1\n  totalPages: 1\n  totalZones: 1\n  zones[1]{name,type,disabled,internal}:\n    synthetic.test,Primary,false,false\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 160\n  collections:\n    zones:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-020\n  bytes: 300\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-020/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/list",
+            "body": "pageNumber=1&zonesPerPage=100"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  pageNumber: 1\n  totalPages: 1\n  totalZones: 1\n  zones[1]{name,type,disabled,internal}:\n    synthetic.test,Primary,false,false\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 160\n  collections:\n    zones:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  displayName: Synthetic\n  username: synthetic\n  sessions[1]{username,isCurrentSession,tokenName}:\n    synthetic,true,synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 163\n  collections:\n    sessions:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-012\n  bytes: 303\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-012/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/user/profile/get",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  displayName: Synthetic\n  username: synthetic\n  sessions[1]{username,isCurrentSession,tokenName}:\n    synthetic,true,synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 163\n  collections:\n    sessions:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  version: \"13.6\"\n  dnsServerDomain: dns.example.test\n  tsigKeys[1]{keyName,algorithmName}:\n    synthetic-key,hmac-sha256\n  proxy:\n    type: Http\n    address: 192.0.2.1\n    port: 8080\n    username: synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 303\n  collections:\n    tsigKeys:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-079\n  bytes: 383\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-079/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/settings/get",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  version: \"13.6\"\n  dnsServerDomain: dns.example.test\n  tsigKeys[1]{keyName,algorithmName}:\n    synthetic-key,hmac-sha256\n  proxy:\n    type: Http\n    address: 192.0.2.1\n    port: 8080\n    username: synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 303\n  collections:\n    tsigKeys:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  zone:\n    name: synthetic.test\n    type: Primary\n  records[1]:\n    - name: synthetic.test\n      type: TXT\n      ttl: 60\n      rData:\n        text: synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 167\n  collections:\n    records:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-050\n  bytes: 333\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-050/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/zones/records/get",
+            "body": "domain=synthetic.test&zone=synthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  zone:\n    name: synthetic.test\n    type: Primary\n  records[1]:\n    - name: synthetic.test\n      type: TXT\n      ttl: 60\n      rData:\n        text: synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 167\n  collections:\n    records:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      }
+    ],
+    "listed write previews and executes": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-057\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-057\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-057/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=synthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      }
+    ],
+    "unlisted write is refused": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write with native writes off": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write without the host grant": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write with writes removed from the settings": [
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write on a read-only credential": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic.test\n  permitted: false\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "write for a role without writes": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: synthetic.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\noperation: OP-057\nauditId: <uuid>\nresult:\n  id: <uuid>\n  operation: OP-057\n  bytes: 29\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-057/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=synthetic.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "{\"status\":\"ok\",\"response\":{}}"
+        ]
+      }
+    ],
+    "vendor 503 on a sent write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  digest: <uuid>.<hex>\n  operation: OP-057\n  origin: \"https://dns.example.test\"\n  identity: artium\n  node: null\n  target: unavailable.test\n  permitted: true\n  upload: null\n  routing:\n    target: primary via vendor proxy\n    cluster: unsupported\n  replaces: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have applied; audit ID <uuid>\nhelp[1]: \"Do not replay; read the exact selected target, or use --reconcile <audit-id> with the original input and confirmation\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/allowed/add",
+            "body": "domain=unavailable.test"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "false",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "OP-057"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "flags 0.2 removed from reads": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: ok\nresponse:\n  displayName: Synthetic\n  username: synthetic\n  sessions[1]{username,isCurrentSession,tokenName}:\n    synthetic,true,synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 163\n  collections:\n    sessions:\n      returned: 1\n      available: 1\n      complete: true\nresult:\n  id: <uuid>\n  operation: OP-012\n  bytes: 303\n  sha256: <hex>\n  path: /v1/results/technitium-axi/OP-012/<uuid>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/user/profile/get",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "results": [
+          "status: ok\nresponse:\n  displayName: Synthetic\n  username: synthetic\n  sessions[1]{username,isCurrentSession,tokenName}:\n    synthetic,true,synthetic\noutput:\n  complete: true\n  pages: 1\n  requests: 1\n  bytesRead: 163\n  collections:\n    sessions:\n      returned: 1\n      available: 1\n      complete: true\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: UPSTREAM_ERROR\n  message: \"Server reported an operation failure: Unknown synthetic route\"\nhelp[1]: Check the selected identity and operation permissions\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/settings/backup",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error:\n  code: USAGE\n  message: Missing --zone\nhelp[1]: Run the selected command with --help\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "agent-visible help": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "description: Read Technitium DNS data with managed credentials.\ncommands[146]: schema,inventory,status,user session get,auth status,doctor,user profile get,user check-for-update,dashboard metrics json,dashboard metrics text,dashboard stats get,dashboard stats get-top,zone list,zone catalog list,zone export,zone options get,zone permission get,zone dnssec view-ds,zone dnssec properties get,zone record get,cache list,allowed list,allowed export,blocked list,blocked export,app list,app list-store-apps,app config get,dns-client health-check,settings get,settings get-tsig-key-names,settings backup,dhcp lease list,dhcp scope list,dhcp scope get,admin session list,admin user list,admin user get,admin group list,admin group get,admin permission list,admin permission get,admin sso get,admin cluster state,admin cluster primary transfer-config,log list,log download,log query,log export,admin ldap get,admin cluster init,admin cluster primary delete,admin cluster primary join,admin cluster primary remove-secondary,admin cluster primary delete-secondary,admin cluster primary update-secondary,admin cluster primary set-options,admin cluster init-join,admin cluster secondary leave,admin cluster secondary notify,admin cluster secondary resync,admin cluster secondary update-primary,admin cluster secondary promote,admin cluster update-ip-address,dhcp lease remove,dhcp lease convert-to-reserved,dhcp lease convert-to-dynamic,dhcp scope set,dhcp scope add-reserved-lease,dhcp scope remove-reserved-lease,dhcp scope enable,dhcp scope disable,dhcp scope delete,user create-token,user create-single-use-token,user logout,user session delete,user change-password,user 2fa init,user 2fa enable,user 2fa disable,user profile set,admin session create-token,admin session delete,admin user create,admin user set,admin user delete,admin group create,admin group delete,admin permission set,admin sso set,admin sso user create,admin sso user set,admin ldap set,dashboard stats delete-all,cache delete,cache flush,allowed add,allowed delete,allowed flush,allowed import,blocked add,blocked delete,blocked flush,blocked import,zone create,zone import,zone clone,zone convert,zone enable,zone disable,zone delete,zone resync,zone options set,zone permission set,zone dnssec sign,zone dnssec unsign,zone dnssec properties convert-to-nsec,zone dnssec properties convert-to-nsec3,zone dnssec properties update-nsec3-params,zone dnssec properties update-dns-key-ttl,zone dnssec properties update-private-key,zone dnssec properties delete-private-key,zone dnssec properties publish-all-private-keys,zone dnssec properties rollover-dns-key,zone dnssec properties retire-dns-key,zone dnssec properties activate-ksk-dns-key,zone dnssec properties add-private-key,zone record add,zone record update,zone record delete,dns-client resolve,settings set,settings force-update-block-lists,settings temporary-disable-blocking,app download-and-install,app download-and-update,app uninstall,app config set,app install,app update,settings restore,log delete,log delete-all,admin group set,admin ldap test\nhelp[1]: \"Managed Technitium reads and native writes. Run artium-axi technitium-axi <command> --help for selectors.\\nAuthenticated results are private and single-use. Writes require host Write permission, an exact native grant, preview and exact confirmation.\\nLogin acquisition, explicit create-token acquisition, alternate reconciliation profiles and local configuration are unavailable.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi technitium-axi allowed add\ndescription: Preview or execute allowed add\nflags[6]: \"--json\",\"--help\",\"--input-file\",\"--execute\",\"--confirm\",\"--reconcile\"\narguments: []\nexamples[1]: artium-axi technitium-axi allowed add --help\nhelp[1]: \"Managed Technitium reads and native writes. Run artium-axi technitium-axi <command> --help for selectors.\\nAuthenticated results are private and single-use. Writes require host Write permission, an exact native grant, preview and exact confirmation.\\nLogin acquisition, explicit create-token acquisition, alternate reconciliation profiles and local configuration are unavailable.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi technitium-axi settings get\ndescription: Read settings get\nflags[8]: \"--json\",\"--help\",\"--fields\",\"--full\",\"--max-bytes\",\"--max-requests\",\"--max-pages\",\"--max-elapsed-ms\"\narguments: []\nexamples[1]: artium-axi technitium-axi settings get --help\nhelp[1]: \"Managed Technitium reads and native writes. Run artium-axi technitium-axi <command> --help for selectors.\\nAuthenticated results are private and single-use. Writes require host Write permission, an exact native grant, preview and exact confirmation.\\nLogin acquisition, explicit create-token acquisition, alternate reconciliation profiles and local configuration are unavailable.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TECHNITIUM_AXI_HOSTED": "1",
+              "TECHNITIUM_AXI_READ_ONLY": "true",
+              "TECHNITIUM_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "technitium-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://dns.example.test",
+                    "auth": "token",
+                    "tokenKind": "api",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

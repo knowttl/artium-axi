@@ -53,6 +53,8 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.required = ['origin', 'auth', 'tokenKind', 'token']; s.properties.origin.format = 'canonical-https-origin'
     s.properties.caFile = { type: 'string', minLength: 1, title: 'Trusted CA PEM', description: 'PEM certificate contents, not a file path.' }
     s.properties.writes.properties.operations.items.enum = technitiumWriteOperations; s.properties.writes.properties.operations.maxItems = technitiumWriteOperations.length; s.properties.hostWrites = hostWritesSchema(technitiumWriteOperations)
+    delete s.properties.showSecrets
+    const w = s.properties.writes; w.required = ['allowWrites', 'operations']; w.default = { allowWrites: false, operations: [] }; delete w.description; delete w.properties.allowWrites.description; delete w.properties.operations.description
   } },
   'shodan-axi': { strip: ['sessions', 'scans', 'writes', 'exports', 'queries', 'allowedOperations'], patch: s => {
     Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), allowedOperations: z.toJSONSchema(shodanAllowedOperations), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })
@@ -212,7 +214,8 @@ export class CredentialProfile {
     return m
   }
 
-  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
+  /** `defaults` are settings the tool needs explicitly but a saved value may leave out. They apply after the saved-value check, only where the value has none. */
+  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}, defaults: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
     if (!noWriteLogTools.has(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
     const patch = toolProfilePatches[tool], ck = value && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify([tool, value, hostFields]) : undefined
     const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
@@ -221,6 +224,7 @@ export class CredentialProfile {
     const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
     for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }
     if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
+    for (const [key, setting] of Object.entries(defaults)) parsed.value[key] ??= structuredClone(setting)
     if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
     const files: PreparedCall['files'] = []
     if (patch?.caFile && (patch.caFile.always || typeof parsed.value[patch.caFile.field] === 'string')) {

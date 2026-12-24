@@ -2,24 +2,24 @@
   "generatedBy": "scripts/technitium-inventory.ts",
   "tool": "technitium-axi",
   "package": "@knowttl/technitium-axi",
-  "version": "0.1.1",
-  "integrity": "sha512-hwsNnF+heZnqrsJdp9Y0M+zsjElqnhoRameyZGBoNmc2njKK/a+SNMynED49S+Ywyw88dJxIXifIxeRMEmRR2A==",
+  "version": "0.2.2",
+  "integrity": "sha512-7x9ZjbaGlqskA15pu6Thfbq0/nfmZ+zG+LUkvzbFpcVd2/sryNqfiiad3W3L+uJ8DtAir428webTwFQWJHpH7w==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "faf258dac91ff22b4eb63d8893c8cb73b287c98868b1db1088c42ace1e5d289f"
+      "sha256": "f5f8cc3106793c126d349f96770185b8036d284f6cc43013bc2eacde9d667f26"
     },
     {
       "path": "README.md",
-      "sha256": "94750ee06c5e58014e03248e2184a3fd592f796f95d017eba3c4b34416e4de6a"
+      "sha256": "a39f7812f3d66e3c0aea867b1fad96238b2addbc4a33cd7987bbb004c4593db5"
     },
     {
       "path": "command-inventory.json",
-      "sha256": "5d4de01923c30d2125ff691241aae60e8047ac8f16d8d8f5646911b7f22d4387"
+      "sha256": "9025e18ac5763be21170aff69111563ced1048b06b754644a74352c46f971a40"
     },
     {
       "path": "axi-credential.schema.json",
-      "sha256": "d14be1773a2c449994632f7798297ccf308b4640df85e8cd6017138f57cfe6cd"
+      "sha256": "c281192ea79abf3da695f558cf2822f45759bbe7509653459609ab366723ba71"
     },
     {
       "path": "bin/technitium-axi.js",
@@ -27,15 +27,15 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "91eb9e77e8463dbf3b0622189e3097c5bbcbef01aa53ae8e3703f18221949b46"
+      "sha256": "db1e3370341b82155639f7af636ff383ada55a6cc7175288618195aabb307e04"
     },
     {
       "path": "dist/catalogue.js",
-      "sha256": "f138bcb2d115df31193ce2c26fa843d0563e248de9584a67e59455df224af1a7"
+      "sha256": "7959b8880038c79b2ceb8bc8d7d14a9bc9dc434ec90334defe3f419d1de92a9b"
     },
     {
       "path": "dist/read-contracts.js",
-      "sha256": "fd1153e1226bc1eddd3b01d572f6139f22b5a97dec4b8c09292eb6c5b1dba333"
+      "sha256": "914c0e8dbb7319a9f814b1eb3d12f13b44fbab76dfe1f44bd0a12f4a328fd5ae"
     },
     {
       "path": "dist/archive-contract.js",
@@ -43,19 +43,19 @@
     },
     {
       "path": "dist/reads.js",
-      "sha256": "6b78c7484497a3de8e7f532cc5799d8bdb93a37b14f44548fabb6b181ebd2b32"
+      "sha256": "e90df89dd2e9546030de7d1ffea4eecc7e83b2e559b9896d26702e54aee7e57b"
     },
     {
       "path": "dist/vendor.js",
-      "sha256": "1b1f197f66314a820f97643cb44cfcf512d89904586c65c00349a46fc57fdcb5"
+      "sha256": "ef447960e1e5918d816b6f31318854ffdf862b0e35f13f823e145fe9c1a545ff"
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "a882960fc83a6944d6b099c517b8a93221ecef6533107d370dfdbb4dbec1c50e"
+      "sha256": "09510f720cee4b43b99a708674e7bd58fa894dc43db6c971a0042e4b71d53518"
     },
     {
       "path": "dist/private-file.js",
-      "sha256": "521e4de6a5a78302558292e0da2b81fa36f0e24df083394b099756084405dfca"
+      "sha256": "135cd6065f4c1dae093bd68cb892bc0b3417a0c34bb3a488bf164e96bd235a22"
     },
     {
       "path": "dist/errors.js",
@@ -67,15 +67,15 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "d6d4930fcc2c52caf4de7f6b07e1f72023b0b5cc8e1b7f13693f59c8ae2466d8"
+      "sha256": "2779df5435c9f7f6e683b4cd3d56dfd85c896e9662f5ac1b8f100f7a08694e92"
     },
     {
       "path": "dist/configuration.js",
-      "sha256": "09fcb674f64dd9f8e0210e81724715928fe9f3dca431d03bc8a54857ed45b79d"
+      "sha256": "9baa7ade411cb92b644f4c74903af62068cc45b7fd0525271b747a798653af0c"
     },
     {
       "path": "dist/cluster.js",
-      "sha256": "704afae0762c47e355966c2ced280145bbafd78ac62d51167daed2a870c0493c"
+      "sha256": "771a91e12ebb3a2a95023c88d0b6f5428d084245cf10a2c92515213c919fa21b"
     },
     {
       "path": "dist/routing.js",
@@ -130,24 +130,24 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9.-]+$"
       },
+      "showSecrets": {
+        "type": "boolean",
+        "default": false,
+        "description": "Show vendor secrets such as TSIG shared secrets and proxy passwords in settings get and zone record get. The selected token, stored sessions and any token or privateKey field are never shown."
+      },
       "writes": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
-        "default": {
-          "allowWrites": false,
-          "operations": []
-        },
+        "description": "Optional write restriction. Absent means writes are allowed, except in hosted execution.",
         "properties": {
           "allowWrites": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "false refuses every write. Absent means allowed, except in hosted execution."
           },
           "operations": {
             "type": "array",
             "uniqueItems": true,
+            "description": "When present, only these exact operations may run. An empty list refuses every write.",
             "items": {
               "type": "string",
               "enum": [
@@ -1097,7 +1097,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1114,7 +1113,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1131,7 +1129,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1144,11 +1141,9 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1165,7 +1160,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "type": "value",
@@ -1188,7 +1182,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "type": "value",
@@ -1235,7 +1228,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1249,11 +1241,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "zone": "value"
@@ -1272,7 +1261,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "zone": "value",
@@ -1293,7 +1281,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "zone": "value",
@@ -1313,7 +1300,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "zone": "value"
@@ -1332,7 +1318,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "zone": "value"
@@ -1351,7 +1336,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "domain": "value",
@@ -1372,7 +1356,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "domain": "value",
         "direction": "value"
@@ -1391,7 +1374,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "domain": "value",
@@ -1407,11 +1389,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1429,7 +1408,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "domain": "value",
@@ -1445,11 +1423,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1467,7 +1442,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1485,7 +1459,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1499,11 +1472,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "name": "value"
@@ -1522,7 +1492,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "domain": "value",
@@ -1542,7 +1511,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1559,7 +1527,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1572,11 +1539,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "auth-config": "value",
@@ -1607,7 +1571,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1624,7 +1587,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value"
       }
     },
@@ -1641,7 +1603,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "name": "value"
       }
@@ -1659,7 +1620,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1677,7 +1637,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1695,7 +1654,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "user": "value",
@@ -1715,7 +1673,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1733,7 +1690,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "group": "value",
@@ -1753,7 +1709,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1771,7 +1726,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "section": "value",
         "include-users-and-groups": "value"
@@ -1790,7 +1744,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "include-groups": "value"
       }
@@ -1808,7 +1761,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "include-server-ip-addresses": "value"
@@ -1823,11 +1775,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "include-zones": "value",
         "if-modified-since": "value"
@@ -1846,7 +1795,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value"
       }
@@ -1860,11 +1808,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "file-name": "value",
@@ -1912,11 +1857,8 @@
       "flags": {
         "json": "boolean",
         "help": "boolean",
-        "fields": "value",
-        "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "node": "value",
         "name": "value",
@@ -1945,7 +1887,6 @@
         "full": "boolean",
         "max-bytes": "value",
         "max-requests": "value",
-        "max-pages": "value",
         "max-elapsed-ms": "value",
         "include-groups": "value"
       }
