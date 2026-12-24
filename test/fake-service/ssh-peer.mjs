@@ -18,6 +18,8 @@ export async function sshPeer(toolPackage, { password, passphrase }) {
     'print password': { out: `before ${password} after` },
     'print encoded': { out: base64(password) },
     'print shifted': { out: base64(`user:${password}`) },
+    'print shifted and an Artium token': { out: `${base64(`user:${password}`)} artd_${'a'.repeat(43)}` },
+    'print an Artium token': { out: `artd_${'a'.repeat(43)}` },
     'print password on stderr': { out: 'plain', err: password },
     'print key': { out: privateKey },
     'print token': { out: 'Bearer abcdefghijklmnop0123456789' },

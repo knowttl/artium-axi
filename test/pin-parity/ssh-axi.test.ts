@@ -155,6 +155,7 @@ const cases: Record<string, () => Promise<unknown>> = {
   ...Object.fromEntries([['id'], ["printf '%s' \"$1\"\nid"], ['print shifted'], ['sudo refuses'], ['exit 3']].map(([command]) => [`password sudo: ${command}`, () => execute({ host: 'password-host', command, sudo: true })])),
   ...Object.fromEntries(["echo 'id'", 'needs a password'].map(command => [`key sudo: ${command}`, () => execute({ host: 'key-host', command, sudo: true })])),
   'connection: ordinary': () => connection('password-host', false, ['id', 'print password', 'print shifted', 'print large', 'print large with password', `echo ${shifted}`]),
+  ...Object.fromEntries(['print an Artium token', 'print shifted and an Artium token'].flatMap(command => [[`exec: ${command}`, () => execute({ host: 'password-host', command })], [`connection: ${command}`, () => connection('password-host', false, [command, 'id'])]])),
   'connection: password sudo': () => connection('password-host', true, ['id', "echo 'two'"]), 'connection: key sudo': () => connection('key-host', true, ['id']),
   // A locked host refuses commands and still opens connections, with sudo too. src/server/admin/person-access.ts tells administrators so.
   'locked host: ordinary connection': () => connection('locked-host', false, ['id']), 'locked host: sudo connection': () => connection('locked-host', true, ['id']), 'locked host: exec': () => execute({ host: 'locked-host', command: 'id' }),
@@ -190,9 +191,14 @@ const withheld = (text: string) => ({ text: '', retainedBytes: 0, truncated: fal
 type Body = Record<string, unknown> & { stdout: unknown, stderr: unknown }
 // Output that holds the password inside longer base64 text was shown. It is now withheld as the password itself always was, so the execution reports failed.
 const nowWithheld = (body: Body) => Object.assign(body, { outcome: 'failed', diagnostic: 'Protected output withheld.', stdout: withheld(shifted), stderr: withheld('') })
+// With an Artium token in the same output, Artium's own scan dropped the whole answer and the run ended as unknown. The tool now withholds it first.
+const nowKnown = (body: Body) => Object.assign(nowWithheld(body), { address: '127.0.0.1', remoteExit: 0, termination: 'remote-exit', durationMs: 0, stdout: withheld(`${shifted} artd_${'a'.repeat(43)}`) })
 const expectedDifferences: Record<string, (earlier: Observation) => void> = {
   'exec: print shifted': o => { nowWithheld((o.answer as { body: Body }).body) },
   'password sudo: print shifted': o => { nowWithheld((o.answer as { body: Body }).body) },
+  'exec: print shifted and an Artium token': o => { nowKnown((o.answer as { body: Body }).body) },
+  // Not allowed here: the earlier version also closed the connection, so its next command was refused with CONNECTION_CLOSED. It now runs.
+  'connection: print shifted and an Artium token': o => { nowKnown((o.answer as { body: Body }[])[2]!.body) },
   'connection: ordinary': o => { nowWithheld((o.answer as { body: Body }[])[4]!.body) },
 }
 
