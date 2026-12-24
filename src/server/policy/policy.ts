@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import btInv from '../../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
 import cpInv from '../../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
@@ -26,25 +25,14 @@ import type { SshHosts } from '../store/ssh-hosts.js'
 import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { matchRawApiRoute, readRawApiCall, type RawApiCall } from './raw-api.js'
 import { toolSettings, type ToolSettings } from './tool-settings.js'
+import { comparingRoleModel, forcedModel, isComparing, modelOf, roleModelDecides } from './answering-model.js'
 
 /** A question one entry point answers, as recorded in a shadow-mode mismatch. Never the call's arguments. */
 export interface AccessQuestion { userId: string; tool: ToolName; target?: string; kind: string }
 type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown }
 const settle = <T>(fn: () => T): Outcome<T> => { try { return { ok: true, value: fn() } } catch (error) { return { ok: false, error } } }
 const answerOf = (o: Outcome<unknown>) => !o.ok ? `denied:${o.error instanceof ArtiumError ? o.error.code : 'INTERNAL_ERROR'}` : o.value === false ? 'denied' : 'allowed'
-let comparing = false
-/** Which model answers inside `answeringFrom`. */
-export type AnsweringModel = 'old-model' | 'role-model'
-const answering = new AsyncLocalStorage<AnsweringModel>()
-/**
- * Runs `fn`, including its awaits, with every entry point answering from `model` and nothing compared or recorded.
- * "Check a call" uses it so a check never writes a mismatch, and so a paused trial can show what the role gives beside what is enforced.
- */
-export const answeringFrom = <T>(model: AnsweringModel, fn: () => T): T => answering.run(model, fn)
-// A store from before the access model migration has only the old model, which then decides alone.
-const modelOf = (db: Database.Database): AccessModel | 'old-only' => { try { return accessModel(db) } catch (e) { if (e instanceof Error && /no such table: access_settings/.test(e.message)) return 'old-only'; throw e } }
-/** True when the role model decides calls (`trial` and `final`). In `shadow` and `trial-paused` the old code decides on the old tables. */
-export const roleModelDecides = (db: Database.Database): boolean => { const forced = answering.getStore(); if (forced) return forced === 'role-model'; if (comparing) return true; const model = modelOf(db); return model === 'trial' || model === 'final' }
+export { answeringFrom, roleModelDecides, type AnsweringModel } from './answering-model.js'
 // Until the shadow rebuild has caught up with the old records, the role model is stale and any difference would be noise in the comparison log.
 const staleRebuild = new WeakMap<Database.Database, (db: Database.Database) => void>()
 /** Set at server start: what a shadow comparison on this store asks for when it finds the rebuild stale, so the calls after it are compared again. */
@@ -53,10 +41,10 @@ const rebuildCurrent = (db: Database.Database) => { const r = stmt(db, 'SELECT s
 function compareInShadow(db: Database.Database, q: AccessQuestion, legacy: Outcome<unknown>, role: () => unknown) {
   try {
     if (!rebuildCurrent(db)) { staleRebuild.get(db)?.(db); return }
-    comparing = true; const next = settle(role); comparing = false
+    const next = comparingRoleModel(() => settle(role))
     const before = answerOf(legacy), after = answerOf(next)
     if (before.split(':')[0] !== after.split(':')[0]) recordAccessMismatch(db, { userId: q.userId, tool: q.tool, targetId: q.target ?? null, kind: q.kind, oldAnswer: before, newAnswer: after })
-  } catch {} finally { comparing = false }
+  } catch {}
 }
 /**
  * The one switch on `access_model` behind every enforcement entry point.
@@ -65,8 +53,8 @@ function compareInShadow(db: Database.Database, q: AccessQuestion, legacy: Outco
  * Entry points nested in `role` answer from the role model too, and are not compared on their own.
  */
 export function decideAccess<T>(db: Database.Database, q: AccessQuestion, legacy: () => T, role: () => T): T {
-  const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
-  if (comparing) return role()
+  const forced = forcedModel(); if (forced) return forced === 'role-model' ? role() : legacy()
+  if (isComparing()) return role()
   const model = modelOf(db)
   if (model === 'trial' || model === 'final') return role()
   if (model !== 'shadow') return legacy()
@@ -76,17 +64,17 @@ export function decideAccess<T>(db: Database.Database, q: AccessQuestion, legacy
 }
 /** Like `decideAccess` for a listing, compared item by item. A listing of tools leaves out `tool`, and each listed tool is then the item. */
 export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestion, 'target' | 'tool'> & { tool?: ToolName }, legacy: () => T[], role: () => T[], key: (item: T) => string): T[] {
-  const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
-  if (comparing) return role()
+  const forced = forcedModel(); if (forced) return forced === 'role-model' ? role() : legacy()
+  if (isComparing()) return role()
   const model = modelOf(db)
   if (model === 'trial' || model === 'final') return role()
   const listed = legacy(); if (model !== 'shadow') return listed
   try {
     if (!rebuildCurrent(db)) { staleRebuild.get(db)?.(db); return listed }
-    comparing = true; const next = new Set(role().map(key)); comparing = false
+    const next = comparingRoleModel(() => new Set(role().map(key)))
     const before = new Set(listed.map(key))
     for (const target of new Set([...before, ...next])) if (before.has(target) !== next.has(target)) recordAccessMismatch(db, { ...q, tool: q.tool ?? target as ToolName, targetId: q.tool ? target : null, oldAnswer: before.has(target) ? 'allowed' : 'denied', newAnswer: next.has(target) ? 'allowed' : 'denied' })
-  } catch {} finally { comparing = false }
+  } catch {}
   return listed
 }
 

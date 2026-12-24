@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { accessLevels, roleAccessSchema, roleToolAccessSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import { readAccessSettings } from './access-settings.js'
 import { stmt, type ToolName } from './db.js'
 
 // The only module that writes the role access tables and a person's role.
@@ -10,8 +11,7 @@ import { stmt, type ToolName } from './db.js'
 export { accessLevels, roleAccessSchema, roleToolAccessSchema }
 export type AccessLevel = typeof accessLevels[number]
 export type InstanceLevel = Exclude<AccessLevel, 'none'>
-export const accessModels = ['shadow', 'trial', 'trial-paused', 'final'] as const
-export type AccessModel = typeof accessModels[number]
+export { accessModel, accessModels, readAccessSettings, type AccessModel, type AccessSettings } from './access-settings.js'
 export type InstanceTool = Exclude<ToolName, 'ssh-axi'>
 
 /** A role's whole access. Instances are keyed by credential id and hosts by SSH host id. A missing instance or host means No access, and a host entry means Read/write. */
@@ -19,7 +19,6 @@ export type RoleAccess = z.infer<typeof roleAccessSchema>
 export type RoleToolAccess = z.infer<typeof roleToolAccessSchema>
 /** `ruleId` is the SSO rule that set the role, or null when an admin set it by hand. */
 export interface PersonRole { roleId: string; ruleId: string | null }
-export interface AccessSettings { accessModel: AccessModel; backupDirectory: string | null; revision: number }
 
 export function readRoleAccess(db: Database.Database, roleId: string): RoleAccess {
   const access: RoleAccess = { tools: {}, sshHosts: {} }
@@ -101,9 +100,4 @@ export function clearPersonRoles(db: Database.Database, from: { roleId: string }
   return rows.map(r => r.id).sort()
 }
 
-export function readAccessSettings(db: Database.Database): AccessSettings {
-  const r = stmt(db, 'SELECT access_model, backup_directory, revision FROM access_settings WHERE id = 1').get() as { access_model: AccessModel; backup_directory: string | null; revision: number }
-  return { accessModel: r.access_model, backupDirectory: r.backup_directory, revision: r.revision }
-}
-export const accessModel = (db: Database.Database): AccessModel => readAccessSettings(db).accessModel
 export const accessBackupDirectory = (db: Database.Database): string | null => readAccessSettings(db).backupDirectory
