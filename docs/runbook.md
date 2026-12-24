@@ -1117,7 +1117,7 @@ The current image creates a new store from one baseline schema and its later mig
 It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool row the store has, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
 A new store created by this release, or a tool first added by this or a later release, starts with the setting off, while an upgraded store keeps it on for every tool it already had.
-With the setting off, in the trial and final access models a tool's roles' Read only and Read/write decide.
+With the setting off, in the trial and final access models a tool's roles' Read only and Read/write decide, except that commands that handle credentials or confidential data, and every command of a tool that keeps its settings such as Kubernetes, still use the stored settings.
 An administrator turns the setting off or on from the tool's **Safety limits** tab, as [Restrict commands](safety.md#restrict-commands) describes.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
 Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
