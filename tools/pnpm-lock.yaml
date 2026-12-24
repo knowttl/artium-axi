@@ -48,8 +48,8 @@ importers:
         specifier: 0.1.4
         version: 0.1.4
       '@knowttl/shodan-axi':
-        specifier: 0.1.2
-        version: 0.1.2
+        specifier: 0.2.1
+        version: 0.2.1
       '@knowttl/ssh-axi':
         specifier: 0.2.0
         version: 0.2.0
@@ -164,8 +164,8 @@ packages:
     engines: {node: '>=24.11.0'}
     hasBin: true
 
-  '@knowttl/shodan-axi@0.1.2':
-    resolution: {integrity: sha512-FUVFX9QvSOU59vNkb3snSgASYoj3WhVghQk+fOAf6o1qj1TwocSnNtqRJhXk1Pe6x9Si8TCsGMyiFegCDQ5N4A==}
+  '@knowttl/shodan-axi@0.2.1':
+    resolution: {integrity: sha512-qSuurzbXAvxVZzq5VQ0wSbeZASKZhJOfOPkMOtcqxHnA00jTyYoOZjB37wFUiZL/s6TLVaV1tUVsbYvSzGWtlQ==}
     engines: {node: '>=24.14.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
@@ -1335,13 +1335,12 @@ snapshots:
       '@toon-format/toon': 2.3.1
       ajv: 8.20.0
 
-  '@knowttl/shodan-axi@0.1.2':
+  '@knowttl/shodan-axi@0.2.1':
     dependencies:
       '@toon-format/toon': 2.3.1
       exceljs: 4.4.0
       ipaddr.js: 2.2.0
       jpeg-js: 0.4.4
-      toml-eslint-parser: 1.0.3
       zod: 4.1.12
 
   '@knowttl/ssh-axi@0.2.0':

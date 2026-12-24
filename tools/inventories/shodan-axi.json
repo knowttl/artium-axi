@@ -2,24 +2,28 @@
   "generatedBy": "scripts/shodan-inventory.ts",
   "tool": "shodan-axi",
   "package": "@knowttl/shodan-axi",
-  "version": "0.1.2",
-  "integrity": "sha512-FUVFX9QvSOU59vNkb3snSgASYoj3WhVghQk+fOAf6o1qj1TwocSnNtqRJhXk1Pe6x9Si8TCsGMyiFegCDQ5N4A==",
+  "version": "0.2.1",
+  "integrity": "sha512-qSuurzbXAvxVZzq5VQ0wSbeZASKZhJOfOPkMOtcqxHnA00jTyYoOZjB37wFUiZL/s6TLVaV1tUVsbYvSzGWtlQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "9f13e6cb0daf522671ddf916ebcf7ee8c4e9b9f2af3a3bf7f0870364ae564ec9"
+      "sha256": "527a0bd2bd8a4932e92639dea4d1cfb605ebf62c118d6fd29cacbfc0632e725d"
     },
     {
       "path": "command-inventory.json",
-      "sha256": "389e23c070c50b35d6d0de90476d2ad7d49926fb15609e80ebd90a7592d96304"
+      "sha256": "94b37a00fe8d2e31cc79a0137bf4c5b27a0d90e59ff04926c57a19613aaa6477"
     },
     {
       "path": "axi-credential.schema.json",
-      "sha256": "de6d9c69684764aff693ea192fb40027b0e01fcae9c0b438b79042a8ebf54b4f"
+      "sha256": "c91737aeee586894423497a1cfb247630abb169b62a40d61695f5b297cf285ff"
     },
     {
       "path": "bin/shodan-axi.js",
       "sha256": "e13416f7293f82abfa6e18815a245a2348b8a65f5e78c7948c31efbac5086c48"
+    },
+    {
+      "path": "bin/shodan-stream-worker.js",
+      "sha256": "e388d29d7cab4a2784199b769662fa28aed35afe71b0c974ed2da26d5c0cf80a"
     },
     {
       "path": "dist/alert-evidence.js",
@@ -43,15 +47,15 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "8f71f298e638cc76e3fe6e9fbff50fc9d3c942ad4cafe1381019dadc320975fb"
+      "sha256": "230679b4e26a688afde9800c3f1365a30e030dc41911e6c0050c4261cfe569a8"
     },
     {
       "path": "dist/contracts.js",
-      "sha256": "fd212d61e31ef8bc6d46d9406872f9f9585c237b08ad5d96cb03392176b4695a"
+      "sha256": "30af30bd841b048f9c2e1b5f781124abff0d9004b2b9fb042317bd87243db4f4"
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "56742cdc4fc41ef976ca050e4e161e55ae3584a8b207e11de8d19c0b75543327"
+      "sha256": "782884d7465b7abf0d2c18acf21365d09fb765bd6e65efeb31b27f0af13799f7"
     },
     {
       "path": "dist/discovery.js",
@@ -59,11 +63,11 @@
     },
     {
       "path": "dist/errors.js",
-      "sha256": "6f6fbbca339ba908f72199487090e5f9285eab4c284d7478133a065224791549"
+      "sha256": "d66772e9744560612f55145b50f5d82c3a38a1d878a5b981cc9fefac362bc87c"
     },
     {
       "path": "dist/evidence.js",
-      "sha256": "ce9067725597489d297e6978505d37d633a0d52138dbb94126b41d5965383f55"
+      "sha256": "f6209949c8a008bc23197c6e9ed1adc4d541014a0d91079c349bbf92ea0371a8"
     },
     {
       "path": "dist/geonet.js",
@@ -71,15 +75,15 @@
     },
     {
       "path": "dist/hosted-worker.js",
-      "sha256": "876c555e1ba136e6e03197209f85cb0a48e6d83641f338a9fa351448a5903ec8"
+      "sha256": "53351ed06f63ae736f7cef7477316e4391fc050ceb07d61932638fa207c533b7"
     },
     {
       "path": "dist/hosted-writes.js",
-      "sha256": "a03d25d696073da96034458e9fc27495c4b255a49066740bb744ba813701ab2f"
+      "sha256": "d1c8c2ce8dfba72063feca012e904e7606155198b300340abcfdb22aad5298b4"
     },
     {
       "path": "dist/investigation.js",
-      "sha256": "d7f920440632827c4ebf3d18a164c973322c28d7c1a3e4141c3f1fede23e1099"
+      "sha256": "dddb3b51d7fa4546d9ec53fb1d64b824a330be0e79de9492f6e7711bf8df9c06"
     },
     {
       "path": "dist/mutation-catalogue.js",
@@ -87,7 +91,7 @@
     },
     {
       "path": "dist/mutations.js",
-      "sha256": "ca7c593e66829823efc63315fe27af51229fab2c2fdad67d676cff404688883a"
+      "sha256": "4e672f72233d8c894173918f90835b00b97d207753e169c98224121764a367a4"
     },
     {
       "path": "dist/private-file.js",
@@ -99,7 +103,7 @@
     },
     {
       "path": "dist/redact.js",
-      "sha256": "bcb2b35f292e55262bd9b165b2f87557973638b777162b703701e45c88a2383a"
+      "sha256": "e3668b4f48c3751e734c6e7b28a9fc2014ca0a7107e0c72f03f90bdb8cec3ecd"
     },
     {
       "path": "dist/scan-collect.js",
@@ -111,7 +115,7 @@
     },
     {
       "path": "dist/setup.js",
-      "sha256": "395b623497a98fc5d2be55bda09a9e88da80b8ef70a14f7f53837c63a036655c"
+      "sha256": "966efb70186cdc6f18397c0ef97c5286c0d4c249b9d45211e1a3fcda49385f76"
     },
     {
       "path": "dist/stream-storage.js",
@@ -123,11 +127,11 @@
     },
     {
       "path": "dist/vendor.js",
-      "sha256": "4f7e13e405021f820705f084f8df8e62ef40d02e487a22e26f4d087fdca01c45"
+      "sha256": "c84815f6de482d3dc1f84cd4f12a5751952f52c4d71c82c4ba6fb1637d246311"
     },
     {
       "path": "dist/version.js",
-      "sha256": "4d14633359a4538e76a42d3cba2da37df776375f4a0bfaaa535f3fdf8ce8a690"
+      "sha256": "3fbca3a711f0827fb8f785299d5f9710d2c2a7f4b0232f670a1ec26bdb898b4e"
     },
     {
       "path": "dist/windows-acl.js",
@@ -135,7 +139,7 @@
     },
     {
       "path": "skills/shodan-axi/SKILL.md",
-      "sha256": "8a8d08d09ea8d46b96c00f7693951e781a67badd11ac2b995fe9b42b02119084"
+      "sha256": "997076961423186c59097c658034c68a95d21ab6251fe88cef732affe0d96fb3"
     }
   ],
   "credentialSchema": {
@@ -170,6 +174,11 @@
         "default": {
           "env": "SHODAN_AXI_API_KEY"
         }
+      },
+      "showSecrets": {
+        "type": "boolean",
+        "default": false,
+        "description": "Show notifier arguments that Shodan returns, so account permissions decide. The API key stays hidden. SHODAN_AXI_SHOW_SECRETS overrides it when set."
       }
     },
     "allOf": [

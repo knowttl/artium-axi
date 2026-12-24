@@ -6,7 +6,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 import { toolSchema } from '../shared/cli-api.js'
 import { createUnifiAdapter } from './adapters/standard.js'
 import { Runner } from './runner/runner.js'
-import { execToolSync, forkTool, hostedMarker, spawnTool } from './tool-process.js'
+import { toolPaths } from './config.js'
+import { execToolSync, forkTool, hostedMarker, importTool, spawnTool } from './tool-process.js'
 
 const print = (name: string) => `process.stdout.write(String(process.env[${JSON.stringify(name)}]))`
 let directory: string, runner: Runner
@@ -49,4 +50,22 @@ test('the pinned unifi-axi branches that read the marker are refused before any 
   await expect(unifi.prepare(['setup'], ref)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   for (const args of [['config', 'show', '--secret-output', '/tmp/synthetic'], ['wifi', 'broadcast', 'create', '--secret-output=/tmp/synthetic']])
     await expect(unifi.prepare(args, ref)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
+})
+
+// shodan-axi decides about scans by its marker alone, so this pinned function shows whether code loaded into the server follows the hosted rules.
+test('tool code loaded into the server follows the hosted rules, even when the server environment sets the marker otherwise', async () => {
+  const previous = toolPaths['shodan-axi'], marker = process.env.SHODAN_AXI_HOSTED
+  Object.assign(toolPaths, { 'shodan-axi': join(process.cwd(), 'tools/node_modules/@knowttl/shodan-axi/bin/shodan-axi.js') })
+  type HostedWrites = { hostedWriteBudget: (words: string[], flags: Map<string, string | boolean>, credentials: () => Promise<never>) => Promise<unknown> }
+  try {
+    for (const value of [undefined, '0', 'false']) {
+      if (value === undefined) delete process.env.SHODAN_AXI_HOSTED; else process.env.SHODAN_AXI_HOSTED = value
+      const { hostedWriteBudget } = await importTool<HostedWrites>('shodan-axi', 'dist/hosted-writes.js')
+      for (const [words, operation] of [[['scan', 'submit', '192.0.2.1'], 'OP-009'], [['scan', 'internet', '443', 'https'], 'OP-010']] as const)
+        await expect(hostedWriteBudget([...words], new Map<string, string | boolean>([['--allow-operation', operation], ['--scan-credit-budget', '1'], ['--accept-unknown-cost', true]]), async () => { throw new Error('no credential is read') })).rejects.toMatchObject({ code: 'INVALID_INPUT', message: 'This write is not approved for hosted execution' })
+    }
+  } finally {
+    Object.assign(toolPaths, { 'shodan-axi': previous })
+    if (marker === undefined) delete process.env.SHODAN_AXI_HOSTED; else process.env.SHODAN_AXI_HOSTED = marker
+  }
 })

@@ -56,7 +56,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   } },
   'shodan-axi': { strip: ['sessions', 'scans', 'writes', 'exports', 'queries', 'allowedOperations'], patch: s => {
     Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), allowedOperations: z.toJSONSchema(shodanAllowedOperations), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })
-    s.required = ['auth', 'origin', 'apiKey']; delete s.properties.streamOrigin
+    s.required = ['auth', 'origin', 'apiKey']; delete s.properties.streamOrigin; delete s.properties.showSecrets
   } },
   'gitea-axi': { patch: s => { delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin } } },
   'ha-axi': { patch: s => { s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$' } },
