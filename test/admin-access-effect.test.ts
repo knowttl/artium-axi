@@ -10,6 +10,7 @@ import { AzureTokenCache } from '../src/server/adapters/azure-token-cache.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
+import { localAuthenticationMethod } from '../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { checkRawApiPolicy, toolWriteCatalogues } from '../src/server/policy/policy.js'
 import { Runner } from '../src/server/runner/runner.js'
@@ -135,9 +136,37 @@ describe('Raw API routes', () => {
     expect((await preview('PUT', routesUrl, routes([...get], [...write]))).operations).toMatchObject([{ opened: [unmatched], closed: [] }])
   })
 
-  test('naming three of the four methods still closes every other write route', async () => {
+  test('taking one of the four method patterns off names it alone, because it is the whole difference', async () => {
     stored('read-writes', [devices], everyWrite)
-    expect((await preview('PUT', routesUrl, routes([devices], everyWrite.slice(0, 3)))).operations).toMatchObject([{ opened: [], closed: ['DELETE **', 'any other write route'] }])
+    expect((await preview('PUT', routesUrl, routes([devices], everyWrite.slice(0, 3)))).operations).toMatchObject([{ opened: [], closed: ['DELETE **'] }])
+  })
+
+  const narrowed = 'Narrowed: the new list still allows some of its paths.', widened = 'Widened: the old list already allowed some of its paths.'
+  test.each<[string, string, 'get' | 'write', string[], string[], string[], string[]]>([
+    ['a pattern cut to the paths below it', 'part of GET devices/**', 'get', ['devices/**'], ['devices/*/**'], [], ['devices/one', 'devices/one/two']],
+    ['a pattern replaced by one of its paths', 'part of GET devices/**', 'get', ['devices/**'], ['devices/one'], ['devices', 'devices/two'], ['devices/one']],
+    ['a pattern with a wildcard first replaced by one that overlaps it', 'part of GET */v1', 'get', ['*/v1', 'alerts/v2'], ['devices/*', 'alerts/v2'], ['alerts/v1'], ['devices/v1']],
+    ['a write pattern cut to one path', 'part of DELETE **', 'write', ['POST **', 'DELETE **'], ['POST **', 'DELETE alerts/one'], ['DELETE alerts/two'], ['DELETE alerts/one', 'POST a']],
+  ])('%s is named as narrowed, and as widened the other way', async (_name, shown, list, wide, narrow, closes, stays) => {
+    const both = (patterns: string[]) => list === 'get' ? [patterns, []] as const : [[devices], patterns] as const, mode = list === 'get' ? 'read' : 'read-writes'
+    const run = (route: string) => { const [method, path] = list === 'get' ? ['GET', route] : route.split(' '), args = method === 'GET' ? ['raw', 'get', '--path', `/${path}`] : ['raw', 'write', '--method', method!, '--path', `/${path}`]
+      try { checkRawApiPolicy(db, 'wes', adapters.find(a => a.name === 'falcon-axi')!, args); return true } catch { return false } }
+    const [wideGet, wideWrite] = both(wide), [narrowGet, narrowWrite] = both(narrow)
+    stored(mode, [...wideGet], [...wideWrite]); expect([...closes, ...stays].filter(r => !run(r))).toEqual([])
+    const [closing] = (await preview('PUT', routesUrl, routes([...narrowGet], [...narrowWrite]))).operations
+    expect(closing!.closed).toContain(shown); expect(closing!.notes[shown]).toBe(narrowed); expect(closing!.closed.join()).not.toContain('any other')
+    stored(mode, [...narrowGet], [...narrowWrite]); expect([...closes, ...stays].filter(run)).toEqual(stays)
+    const [opening] = (await preview('PUT', routesUrl, routes([...wideGet], [...wideWrite]))).operations
+    expect(opening!.opened).toContain(shown); expect(opening!.notes[shown]).toBe(widened); expect(opening!.opened.join()).not.toContain('any other')
+  })
+
+  test('narrowing a pattern reads as a part of it closing, and a pattern the new list shares no path with closes whole', async () => {
+    stored('read', ['devices/**'])
+    const part = await preview('PUT', routesUrl, routes(['devices/*/**']))
+    expect(part.operations).toMatchObject([{ opened: [], closed: ['part of GET devices/**'] }]); expect(words(part)).toContain(`1 route closes part of GET devices/** ${narrowed}`)
+    for (const other of ['alerts/**', 'devicesx', '*x/one']) expect((await preview('PUT', routesUrl, routes([other]))).operations, other).toMatchObject([{ opened: [`GET ${other}`], closed: ['GET devices/**'], notes: {} }])
+    stored('read', ['devices/*'])
+    expect((await preview('PUT', routesUrl, routes(['devices/*/*', 'devices']))).operations).toMatchObject([{ closed: ['GET devices/*'], notes: {} }])
   })
 
   test('where an empty write list means no raw write, clearing the four method patterns closes them and opens no unmatched call', () => {
@@ -148,7 +177,7 @@ describe('Raw API routes', () => {
     let after: string[] = []
     const { operations } = previewAccessChange(db, { kind: 'raw-api-routes', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => closed) }, {}, () => { after = clear() })
     expect(after).toEqual(['RAW_API_DENIED', 'RAW_API_DENIED'])
-    expect(operations).toMatchObject([{ opened: [], closed: ['DELETE **', 'PATCH **', 'POST **', 'PUT **', 'any other write route'] }])
+    expect(operations).toMatchObject([{ opened: [], closed: ['DELETE **', 'PATCH **', 'POST **', 'PUT **'] }])
   })
 
   test('the same edit in another order has the same fingerprint', async () => {
@@ -258,6 +287,33 @@ describe('named settings', () => {
       expect(side(edited(tool, allowing(tool, all), allowing(tool, without))[0]), operation).toEqual([[], commands, []])
       expect(side(edited(tool, allowing(tool, without), allowing(tool, all))[0]), operation).toEqual([commands, [], []])
     }
+  })
+
+  // Every kind's settings object is there, so the lists alone decide.
+  const shodan = (lists: Record<string, string[]>) => ({ sessions: {}, scans: {}, writes: {}, exports: {}, allowedOperations: { streams: [], scans: [], writes: [], exports: [], ...lists } })
+  test.each([
+    ['OP-040', []], ['OP-013', ['alert create (OP-013)']], ['OP-019', ['alert enable (OP-019)']],
+  ])('Shodan %s added to or taken off a writes list that has the other two of alert domain names alert domain', (code, own) => {
+    const all = ['OP-013', 'OP-019', 'OP-040'], [added] = edited('shodan-axi', shodan({ writes: all.filter(o => o !== code) }), shodan({ writes: all })), [removed] = edited('shodan-axi', shodan({ writes: all }), shodan({ writes: all.filter(o => o !== code) }))
+    const names = ['alert domain (OP-040, OP-013, OP-019)', ...own].sort(), imports = code === 'OP-040' ? [] : ['alert import (OP-013)']
+    expect([[...added!.opened].sort(), added!.closed, added!.depends]).toEqual([names, [], imports]); expect([removed!.opened, [...removed!.closed].sort(), removed!.depends]).toEqual([[], names, imports])
+  })
+
+  test('a Shodan alert import depends on its file until every operation it may need is listed, and an unrelated edit leaves it out', () => {
+    const base = ['OP-013', 'OP-019', 'OP-021', 'OP-023'], name = 'alert import (OP-013)', sides = (before: unknown, after: unknown) => edited('shodan-axi', before, after)[0]
+    expect(sides(shodan({ writes: base }), shodan({ writes: [...base, 'OP-027'] }))).toMatchObject({ opened: ['notifier create (OP-027)'], depends: [name], notes: { [name]: expect.stringContaining('may also need OP-019, OP-021, OP-023, OP-027') } })
+    expect(sides(shodan({ writes: base }), shodan({ writes: [...base, 'OP-037'] }))).toMatchObject({ opened: ['org add (OP-037)'], closed: [], depends: [] })
+    expect(sides(shodan({ writes: base }), shodan({ writes: base, exports: ['CLI-005'] }))).toMatchObject({ opened: ['download (CLI-005)'], closed: [], depends: [] })
+    expect(sides(shodan({ writes: ['OP-019'] }), shodan({ writes: ['OP-019', 'OP-021'] }))).toMatchObject({ opened: ['alert ignore (OP-021)'], depends: [] })
+  })
+
+  test('a Shodan scan that waits for its results needs its stream too, whichever of the two is added last', () => {
+    const both = shodan({ streams: ['OP-046'], scans: ['OP-009'] }), waiting = 'scan submit --wait (OP-009, OP-046)'
+    for (const [before, own] of [[shodan({ scans: ['OP-009'] }), 'stream (OP-046)'], [shodan({ streams: ['OP-046'] }), 'scan submit (OP-009)']] as const) {
+      expect([...edited('shodan-axi', before, both)[0]!.opened].sort()).toEqual([waiting, own].sort()); expect([...edited('shodan-axi', both, before)[0]!.closed].sort()).toEqual([waiting, own].sort())
+    }
+    const { sessions: _s, ...noSessions } = both
+    expect([...edited('shodan-axi', noSessions, both)[0]!.opened].sort()).toEqual([waiting, 'stream (OP-046)'].sort())
   })
 
   const lists = (host: readonly string[], native: readonly string[]) => ({ hostWrites: { allowWrites: true, operations: host }, writes: { allowWrites: true, operations: native } })
@@ -555,14 +611,16 @@ describe('the instances an operation change reaches', () => {
 })
 
 describe('account capabilities', () => {
-  const account = (administrator: boolean, canSignIn: boolean, breakGlass = false) => ({ administrator, canSignIn, breakGlass })
+  const account = (administrator: boolean, enabled: boolean, breakGlass = false) => ({ administrator, enabled, breakGlass })
   const patch = (input: Record<string, unknown>) => (id: string) => ['PATCH', `/v1/admin/users/${id}`, { ...input, expectedRevision: revision('users', id) }] as const
   const cases: [string, Record<string, number>, (id: string) => readonly [Method, string, Record<string, unknown>], ReturnType<typeof account>, ReturnType<typeof account>, string][] = [
     ['promoting', {}, patch({ administrator: true }), account(false, true), account(true, true), 'gain administrator access'],
     ['demoting', { administrator: 1 }, patch({ administrator: false }), account(true, true), account(false, true), 'lose administrator access'],
-    ['disabling', {}, patch({ enabled: false }), account(false, true), account(false, false), 'lose sign-in to Artium'],
-    ['enabling', { disabled: 1 }, patch({ enabled: true }), account(false, false), account(false, true), 'gain sign-in to Artium'],
-    ['archiving', {}, id => ['POST', `/v1/admin/users/${id}/archive`, { expectedRevision: revision('users', id) }], account(false, true), account(false, false), 'lose sign-in to Artium'],
+    ['disabling', {}, patch({ enabled: false }), account(false, true), account(false, false), 'their account is turned off'],
+    ['enabling', { disabled: 1 }, patch({ enabled: true }), account(false, false), account(false, true), 'their account is turned on'],
+    ['enabling the administrator account of', { disabled: 1, administrator: 1 }, patch({ enabled: true }), account(true, false), account(true, true), 'their administrator account is turned on'],
+    ['promoting the turned-off account of', { disabled: 1 }, patch({ administrator: true }), account(false, false), account(true, false), 'who has access once their account is turned on'],
+    ['archiving', {}, id => ['POST', `/v1/admin/users/${id}/archive`, { expectedRevision: revision('users', id) }], account(false, true), account(false, false), 'their account is turned off'],
     ['designating break-glass for', { administrator: 1 }, patch({ breakGlass: true }), account(true, true), account(true, true, true), 'gain break-glass sign-in'],
     ['removing break-glass from', { administrator: 1, break_glass: 1 }, patch({ breakGlass: false }), account(true, true, true), account(true, true), 'lose break-glass sign-in'],
   ]
@@ -584,6 +642,13 @@ describe('account capabilities', () => {
     expect(effect.groups).toMatchObject([{ count: 1, people: [{ username: 'tess' }], account: { before: null, after: account(true, true) } }])
     expect(words(effect)).toContain('gain a new administrator account')
     expect(outcome(await send('POST', '/v1/admin/users', { ...create(true)[2], accessFingerprint: ordinary.fingerprint }))).toBe('ACCESS_PREVIEW_STALE')
+  })
+
+  test('enabling a local account while an SSO provider is enabled promises no sign-in, because its password is refused', async () => {
+    person('ana', null, { disabled: 1 }); const effect = await preview(...patch({ enabled: true })('ana'))
+    db.exec("INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test', 1)"); db.exec("UPDATE users SET disabled = 0 WHERE id = 'ana'")
+    expect(() => localAuthenticationMethod(db, 'ana')).toThrow(expect.objectContaining({ code: 'SIGN_IN_FAILED' }))
+    expect(words(effect)).toContain('their account is turned on'); expect(words(effect)).not.toMatch(/sign[- ]in/)
   })
 
   test('renaming a person changes nothing for them', async () => {

@@ -38,8 +38,8 @@ export type TargetAnswer = Omit<InstanceAccess, 'target' | 'tool' | 'credentialI
 /** A target whose answer differs. Null means the person's role gives no level on it. */
 export interface TargetEffect { tool: ToolName; targetId: string; targetName: string; before: TargetAnswer | null; after: TargetAnswer | null }
 export interface LaterLevelEffect { tool: ToolName; before: AccessLevel; after: AccessLevel }
-/** What a person's account can do besides using tools. `canSignIn` means enabled and not archived. */
-export interface AccountState { administrator: boolean; canSignIn: boolean; breakGlass: boolean }
+/** What a person's account can do besides using tools. `enabled` means turned on and not archived. How such a person may sign in depends on the sign-in settings too. */
+export interface AccountState { administrator: boolean; enabled: boolean; breakGlass: boolean }
 export interface AffectedPerson { id: string; username: string; displayName: string }
 /** People whose effect is identical share one group. `account` is null when nothing changes there, and its `before` is null for a person the change creates. */
 export interface AccessEffectGroup {
@@ -93,7 +93,7 @@ export function roleTargets(db: Database.Database, userId: string, environment: 
 function personState(db: Database.Database, userId: string, tools: ReadonlySet<ToolName> | undefined, environment: NodeJS.ProcessEnv): PersonState {
   const user = stmt(db, 'SELECT role_id, administrator, disabled, archived_at, break_glass FROM users WHERE id = ?').get(userId) as { role_id: string | null; administrator: number; disabled: number; archived_at: number | null; break_glass: number } | undefined
   if (!user) return noPerson
-  const account = { administrator: user.administrator === 1, canSignIn: user.disabled === 0 && user.archived_at === null, breakGlass: user.break_glass === 1 }
+  const account = { administrator: user.administrator === 1, enabled: user.disabled === 0 && user.archived_at === null, breakGlass: user.break_glass === 1 }
   if (!user.role_id) return { ...noPerson, account }
   const targets = new Map(roleTargets(db, userId, environment, tools).map(t => [`${t.tool}\0${t.targetId}`, t]))
   const later = new Map((stmt(db, "SELECT tool, later_level FROM role_tool_access WHERE role_id = ? AND later_level != 'none'").all(user.role_id) as { tool: ToolName; later_level: AccessLevel }[]).map(r => [r.tool, r.later_level]))

@@ -137,6 +137,14 @@ export function rawApiRouteCovered(list: readonly string[], write: boolean, rout
   for (let depth = path.length; depth <= deepest; depth++) if (!matchRawApiRoute(list, write, { method: method ?? 'GET', path: [...path, ...Array<string>(depth - path.length).fill(unnamed)].join('/') })) return false
   return true
 }
+/** Whether the list lets at least one request of the route pattern through: some path matches both it and a pattern of the list. */
+export function rawApiRouteOverlaps(list: readonly string[], write: boolean, route: string): boolean {
+  const a = parsePattern(route, write)
+  return list.some(entry => {
+    const b = parsePattern(entry, write), depth = Math.max(a.segments.length, b.segments.length)
+    return a.method === b.method && [a, b].every(p => p.prefix || p.segments.length === depth) && a.segments.every((s, i) => { const o = b.segments[i]; return s === null || o == null || s === o })
+  })
+}
 /** Whether the list lets every request through whose path Artium can match. */
 export const rawApiEveryRouteCovered = (list: readonly string[], write: boolean): boolean => (write ? writeMethods.map(m => `${m} **`) : ['**']).every(route => rawApiRouteCovered(list, write, route))
 export function haRawResult(stdout: string): { status: number | null; uncertain: boolean } {

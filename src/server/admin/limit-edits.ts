@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { awxCommandLimits } from '../adapters/awx.js'
 import type { Adapter } from '../adapters/types.js'
 import { namedWriteAllowed, namedWritesAllowed, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, toolWriteCatalogues } from '../policy/policy.js'
-import { rawApiEveryRouteCovered, rawApiRouteCovered, type RawApiRoutes } from '../policy/raw-api.js'
+import { rawApiEveryRouteCovered, rawApiRouteCovered, rawApiRouteOverlaps, type RawApiRoutes } from '../policy/raw-api.js'
 import { checkOperationLimit, operationLimitAllows, settingsPastSecondGate } from '../policy/tool-limits.js'
 import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
@@ -75,12 +75,12 @@ const operationRuns = (adapter: Adapter<unknown>, tool: ToolName, command: strin
 function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool: ToolName) {
   const applied = toolSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => settingsPastSecondGate(tool, applied(commands))
   const commands = commandDecisions(adapter, tool, applied)!.map((d): SettingsDecision => {
-    const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, batch = limited && isBatch(adapter, tool, d.command), off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
+    const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, batch = limited && (d.batch ?? isBatch(adapter, tool, d.command)), off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
     // An operation's own check answers even where the request's arguments decide the rest.
     const own = d.step ?? (d.answer === 'depends' && d.effect === 'write' && adapter.authorizeOperation ? stepOf(() => checkOperationLimit(db, adapter, d.command, settings)) : undefined)
     // A run checks the write switch, and AWX's delete and security switches, only once it prepares the request.
     const step = own === 'allowed' && (off || limited && tool === 'awx-axi' && stepOf(() => awxCommandLimits(d.command, settings)) === 'refused') ? 'refused' : own
-    return { ...d, off, batch, ...(step ? { step } : {}), ...(note ? { note } : {}), settings: otherLimits(tool, settings) }
+    return { ...d, off, batch, ...(step ? { step } : {}), ...(note ? { note } : {}), settings: d.batch ? d.settings : otherLimits(tool, settings) }
   })
   return { commands, settingsFor, eventActions: allowedEventActions(tool, settingsFor([])) }
 }
@@ -131,8 +131,11 @@ export const settingsMeasure = (adapterOf: AdapterOf, storedOf: (tool: ToolName)
 
 const anyOther = { get: 'any other GET route', write: 'any other write route' } as const
 const unmatched = { get: 'any GET call with no path Artium can match', write: 'any write call with no path Artium can match' } as const
+const partly = { closes: { label: 'Narrowed', value: 'the new list still allows some of its paths' }, opens: { label: 'Widened', value: 'the old list already allowed some of its paths' } }
 /**
- * The Raw API routes an edit opens or closes, asked of the run's own mode and route checks. An empty list limits nothing, so its first route closes every other one.
+ * The Raw API routes an edit opens or closes, asked of the run's own mode and route checks.
+ * A route that one of the lists lets through only for some of its paths is named as a part of it, because only the rest opens or closes.
+ * An empty list limits nothing, so its first route closes every other one. Between two lists of routes, every path that opens or closes is in a named route.
  * Only an empty list lets a call through whose path the run cannot match, such as one with a colon or a Home Assistant WebSocket call, so even `**` is not the same as no list.
  */
 export const rawApiRoutesMeasure = (adapterOf: AdapterOf): OperationMeasure => (db, tool) => {
@@ -142,11 +145,18 @@ export const rawApiRoutesMeasure = (adapterOf: AdapterOf): OperationMeasure => (
     const after = read()
     if (canonical(after) === canonical(before)) return undefined
     if (!adapter) return { ...comparePreview(undefined, undefined), rawApi: true }
-    const answers = ({ mode, routes }: { mode: string; routes: RawApiRoutes }) => (['get', 'write'] as const).flatMap(list => {
-      const effect = list === 'get' ? 'read' as const : 'write' as const, on = rawApiModeAllows(adapter, mode, effect), unlimited = !routes[list].length && unlisted[list]
-      const answer = (command: string, allowed: boolean): CommandDecision => ({ command, effect, answer: on && allowed ? 'allowed' : 'refused', open: false, kept: false, settings: '' })
-      return [...[...new Set([...before.routes[list], ...after.routes[list]])].sort().map(route => answer(list === 'get' ? `GET ${route}` : route, unlimited || rawApiRouteCovered(routes[list], list === 'write', route))), answer(anyOther[list], unlimited || rawApiEveryRouteCovered(routes[list], list === 'write')), answer(unmatched[list], unlimited)]
+    const pairs = (['get', 'write'] as const).flatMap(list => {
+      const effect = list === 'get' ? 'read' as const : 'write' as const, write = list === 'write'
+      const side = ({ mode, routes }: { mode: string; routes: RawApiRoutes }) => { const on = rawApiModeAllows(adapter, mode, effect); return { on, routes: routes[list], unlimited: on && !routes[list].length && unlisted[list] } }
+      const was = side(before), is = side(after)
+      const pair = (command: string, allowed: (s: typeof was) => boolean, note?: CommandDecision['note']) => [was, is].map((s): CommandDecision => ({ command, effect, answer: s.on && (s.unlimited || allowed(s)) ? 'allowed' : 'refused', open: false, kept: false, settings: '', ...(note ? { note } : {}) }))
+      const named = [...new Set([...was.routes, ...is.routes])].sort().map(route => {
+        const covered = (s: typeof was) => rawApiRouteCovered(s.routes, write, route), part = (s: typeof was) => s.on && !s.unlimited && !covered(s) && rawApiRouteOverlaps(s.routes, write, route)
+        const name = write ? route : `GET ${route}`, note = part(is) ? partly.closes : part(was) ? partly.opens : undefined
+        return note ? pair(`part of ${name}`, covered, note) : pair(name, covered)
+      })
+      return [...named, ...(was.unlimited || is.unlimited ? [pair(anyOther[list], s => rawApiEveryRouteCovered(s.routes, write)), pair(unmatched[list], () => false)] : [])]
     })
-    return { ...comparePreview(answers(before), answers(after)), rawApi: true }
+    return { ...comparePreview(pairs.map(p => p[0]!), pairs.map(p => p[1]!)), rawApi: true }
   }
 }

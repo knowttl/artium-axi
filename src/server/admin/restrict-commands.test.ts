@@ -6,6 +6,7 @@ import { toolSchema } from '../../shared/cli-api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
+import { shodanWriteCommands, type ShodanWriteCommand } from '../../shared/shodan-write.js'
 import { createServerAdapters } from '../adapters/all.js'
 import { AzureTokenCache } from '../adapters/azure-token-cache.js'
 import type { Adapter } from '../adapters/types.js'
@@ -16,6 +17,7 @@ import { commandSettings, toolSettings, type ToolSettings } from '../policy/tool
 import { createCredentialStore, openStore } from '../store/db.js'
 import { EnvironmentKeyProvider } from '../store/key-provider.js'
 import { SshHosts } from '../store/ssh-hosts.js'
+import { shodanWriteOperation } from '../shodan-stream.js'
 import type { ToolName } from '../store/credential-store.js'
 import { limitsThatStillApply, offeredCommands, readOnlyAfter, restrictMatters, restrictPreview, type PreviewList, type RestrictPreview } from './restrict-commands.js'
 
@@ -39,15 +41,33 @@ const entry = (p: RestrictPreview, command: string) => Object.values(p.lists).fl
 type Answer = 'allowed' | 'refused' | 'depends'
 const limit = (e: unknown) => e instanceof ArtiumError && e.code === 'FLAG_BLOCKED'
 const alone = (a: Adapter<unknown>, command: string, s: ToolSettings) => { try { a.authorizeOperation!(command, s); return 'allowed' } catch (e) { return limit(e) ? 'refused' : 'unknown' } }
-const shodanOperations = new Map<string, { kind: keyof typeof shodanOperationCatalogues; id: string }>((Object.keys(shodanOperationCatalogues) as (keyof typeof shodanOperationCatalogues)[]).flatMap(kind => shodanOperationCatalogues[kind].map(o => [`${o.label} (${o.id})`, { kind, id: o.id }] as const)))
+type ShodanKind = keyof typeof shodanOperationCatalogues
+const streamSelectors = ['OP-046', 'OP-047', 'OP-048', 'OP-049', 'OP-050', 'OP-051', 'OP-052', 'OP-053', 'OP-065'], importNeeds = ['OP-019', 'OP-021', 'OP-023', 'OP-027']
+// Every session, scan, write and export Artium runs for Shodan, with the operations each run asks for, written out from docs/commands.md. `alert import` may need more, which its file shows.
+const shodanWrites: Record<string, string[]> = {
+  'alert create (OP-013)': ['OP-013'], 'alert update (OP-016)': ['OP-016'], 'alert remove (OP-015)': ['OP-015'], 'alert enable (OP-019)': ['OP-019'], 'alert disable (OP-020)': ['OP-020'],
+  'alert ignore (OP-021)': ['OP-021'], 'alert ignore --vulns (OP-070)': ['OP-070'], 'alert unignore (OP-022)': ['OP-022'], 'alert notifier add (OP-023)': ['OP-023'], 'alert notifier remove (OP-024)': ['OP-024'],
+  'notifier create (OP-027)': ['OP-027'], 'notifier update (OP-030)': ['OP-030'], 'notifier remove (OP-028)': ['OP-028'], 'org add (OP-037)': ['OP-037'], 'org remove (OP-038)': ['OP-038'],
+  'alert clear (OP-015)': ['OP-015'], 'alert domain (OP-040, OP-013, OP-019)': ['OP-040', 'OP-013', 'OP-019'], 'alert import (OP-013)': ['OP-013'],
+}
+const shodanHosted = new Map<string, Partial<Record<ShodanKind, string[]>>>(Object.entries({
+  ...Object.fromEntries(streamSelectors.map(o => [`stream (${o})`, { streams: [o] }])),
+  'threatnet events (OP-067)': { streams: ['OP-067'] }, 'threatnet backscatter (OP-068)': { streams: ['OP-068'] }, 'threatnet ssh (OP-069)': { streams: ['OP-069'] },
+  'scan submit (OP-009)': { scans: ['OP-009'] }, 'scan submit --wait (OP-009, OP-046)': { scans: ['OP-009'], streams: ['OP-046'] },
+  ...Object.fromEntries(Object.entries(shodanWrites).map(([c, writes]) => [c, { writes }])),
+  'download (CLI-005)': { exports: ['CLI-005'] }, 'alert download (CLI-020)': { exports: ['CLI-020'] },
+}))
 /** Whether the tool lists home as a command. The others list their dashboard as the bare tool name, which runs without arguments. */
 const namesHome = (tool: ToolName) => (toolManifests[tool] as { commands?: readonly { command: string }[] }).commands?.some(r => r.command === 'home') ?? false
 // The commands BeyondTrust's own tool counts as deletes, from its deletes.js. It refuses them without Allow deletes, after Artium's own steps.
 const beyondtrustDeletes = ['computer deactivate', 'computer delete', 'domain delete', 'group delete', 'policy app remove', 'policy delete', 'policy discard-draft']
 /** The run's answer for the command's name alone, asked of its own steps. */
 function oracle(a: Adapter<unknown>, command: string, s: ToolSettings): Answer {
-  const shodan = a.name === 'shodan-axi' ? shodanOperations.get(command) : undefined
-  if (shodan) return shodanOperationsAllowed(s, shodan.kind, [shodan.id]) ? 'allowed' : 'refused'
+  const shodan = a.name === 'shodan-axi' ? shodanHosted.get(command) : undefined
+  if (shodan) {
+    if (!(Object.keys(shodan) as ShodanKind[]).every(kind => shodanOperationsAllowed(s, kind, shodan[kind]!))) return 'refused'
+    return command.startsWith('alert import') && !shodanOperationsAllowed(s, 'writes', importNeeds) ? 'depends' : 'allowed'
+  }
   if (a.name === 'beyondtrust-axi' && beyondtrustDeletes.includes(command) && (s.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes !== true) return 'refused'
   const args = command === 'home' && !namesHome(a.name) ? [] : command.split(' ')
   let cls: { command: string; effect: string }
@@ -74,7 +94,7 @@ function checkAgainstRun(tool: ToolName, stored: Record<string, unknown>, contex
   expect(new Set(listed), `${context}: every command once`).toEqual(new Set(offered))
   const wrong = offered.flatMap(c => {
     // A Shodan session, scan, write or export binding takes the tool's settings for no command in particular.
-    const commands = tool === 'shodan-axi' && shodanOperations.has(c) ? [] : [c]
+    const commands = tool === 'shodan-axi' && shodanHosted.has(c) ? [] : [c]
     const want = expectedList(oracle(a, c, commandSettings(tool, stored, false, commands)), oracle(a, c, commandSettings(tool, stored, true, commands))), got = listOf(p, c)
     return got.length === 1 && got[0] === want ? [] : [`${c}: preview ${got.join('+')}, run ${want}`]
   })
@@ -111,6 +131,19 @@ describe('every command the tool offers', () => {
     expect(transferred.map(c => listOf(preview(tool, {}), c))).toEqual(transferred.map(() => [tool === 'checkpoint-axi' ? 'depends' : 'opens']))
   })
 
+  test('Shodan offers each session, scan, write and export it runs itself, named with the operations it needs', () => {
+    const manifest = new Set(Object.values(toolManifests['shodan-axi']).flatMap(rows => Array.isArray(rows) ? (rows as { command?: string }[]).map(r => r.command || 'home') : []))
+    expect(offeredCommands('shodan-axi').filter(c => !manifest.has(c)).sort()).toEqual([...shodanHosted.keys()].sort())
+  })
+  // The operations the write routes ask the binding for, from the input of a run.
+  test('a Shodan write is run with the operations it is listed with', () => {
+    const bounds = { arguments: [], queryCreditBudget: 1, maxRequests: 1 }, body = { importBody: 'e30=', allowOperations: ['OP-013' as const] }
+    const ran = (Object.keys(shodanWriteCommands) as ShodanWriteCommand[]).flatMap(command => [
+      `${command} (${shodanWriteOperation({ ...bounds, command, ...(command === 'alert import' ? body : {}) }).split(',').join(', ')})`,
+      ...(command === 'alert ignore' ? [`${command} --vulns (${shodanWriteOperation({ ...bounds, command, vulns: 'CVE-2024-0001' })})`] : [])])
+    expect(ran.sort()).toEqual(Object.keys(shodanWrites).sort())
+  })
+
   test('a tool that is not installed has no preview, and says so rather than that nothing changes', () => {
     const p = restrictPreview(undefined, 'hybrid-axi', {})
     expect(p.unavailable).toContain('not installed')
@@ -143,7 +176,7 @@ function storedShape(tool: ToolName, r: () => number): Record<string, unknown> {
       const s: Record<string, unknown> = {}
       for (const policy of ['sessions', 'scans', 'writes', 'exports']) if (r() < 0.5) s[policy] = { maxRequests: 10, maxScanCredits: 10 }
       if (r() < 0.7) {
-        const codes = (kind: keyof typeof shodanOperationCatalogues) => { const all = shodanOperationCatalogues[kind].map(o => o.id); return pick([[], all.filter(() => r() < 0.4), all, ['OP-027', 'OP-030', 'OP-999']]) }
+        const codes = (kind: keyof typeof shodanOperationCatalogues) => { const all = shodanOperationCatalogues[kind].map(o => o.id); return pick([[], all.filter(() => r() < 0.4), all, ['OP-013', 'OP-019', 'OP-040'], ['OP-027', 'OP-030', 'OP-999']]) }
         s.allowedOperations = Object.fromEntries((['streams', 'scans', 'writes', 'exports'] as const).filter(() => r() < 0.7).map(k => [k, codes(k)]))
       }
       return s

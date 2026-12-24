@@ -213,7 +213,8 @@ Confirmation dialogs are titled with the action and explain its consequence befo
 A change that can alter access, such as adding or disabling a person, turning an instance or tool on or off, or saving Safety limits, first asks the server for its preview.
 The confirmation then lists the people affected and what each of them gains or loses, or says that nobody's access changes, and Confirm stays unavailable until the preview has loaded.
 An edit of a tool's Safety limits or Raw API routes also names the commands, operations or routes it opens and closes, with the people who can use them and the instances or SSH hosts each role reaches.
-A change to a person's account also says when they gain or lose administrator access, sign-in or break-glass sign-in, whether or not they have a role.
+A Raw API route that the other list still covers in part is named as **part of** the route, with a note that it was narrowed or widened.
+A change to a person's account also says when they gain or lose administrator access or break-glass sign-in, and when the account is turned on or off, whether or not they have a role.
 If the people or access it affects change before you confirm, nothing is saved and the same dialog shows the new effect to confirm again.
 For scripted administration, see [Access change previews](#access-change-previews).
 While the page is loading or when JavaScript is disabled, session and token revocations and user unlock use a server confirmation page.
@@ -522,13 +523,14 @@ Open a new one once access is restored.
 For scripted administration, the [access change route list](../src/shared/access-change-routes.ts) owns which routes have a preview twin.
 Send the same mutation body to `POST <route>/preview/<lowercase-http-method>`, for example `POST /v1/admin/roles/<role-id>/access/preview/put` to preview a role save.
 Previewing measures the effects without saving the change.
-`groups` lists the people whose levels, role or account change, and `account` holds the administrator, sign-in and break-glass state before and after, or null when none of them changes.
+`groups` lists the people whose levels, role or account change, and `account` holds the administrator, `enabled` and break-glass state before and after, or null when none of them changes.
 Creating a person with no role who is not an administrator affects nobody.
 `operations` lists the commands, operations or Raw API routes a tool's change opens and closes while every level stays the same, with the roles and people who hold the level they need.
 Under each level, `targets` names the instances or SSH hosts each role reaches at that level now.
 A role's level for instances added later reaches nothing yet, so `later` lists that role apart and its people do not count.
 An operation that also needs a second switch or list, such as a Microsoft Graph pack or the second write list of Proxmox and Technitium, is listed only once a run would allow it.
 Raw API routes count only the people whose role allows raw API calls.
+A Shodan session, scan, write or export is named with every operation it needs, such as `alert domain (OP-040, OP-013, OP-019)`, and is listed once a run would allow all of them.
 `peopleAffected` counts the people in both, and the fingerprint covers who they are, so it goes stale when one person replaces another.
 It also covers where the operations reach, so it goes stale when a role gains an instance, or when an instance it reaches is turned on or unlocked.
 People, roles, instances and SSH hosts are compared by id, so one that is deleted and made again under the same name makes the preview stale.

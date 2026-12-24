@@ -1,7 +1,8 @@
 import { ArtiumError } from '../../shared/errors.js'
 import { toolAllowsWrites, toolWriteAllowList, checkpointEventActionOperation, transferCommand, transferOperations, transferTool } from '../../shared/api.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
-import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
+import { shodanCollectionStream, shodanOperationCatalogues } from '../../shared/shodan-operations.js'
+import { shodanWriteCommands, shodanWriteGrants, type ShodanWriteCommand } from '../../shared/shodan-write.js'
 import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
@@ -20,6 +21,8 @@ export interface CommandDecision {
   command: string; effect: 'read' | 'write'; answer: 'allowed' | 'refused' | 'depends'; reason?: string; step?: 'allowed' | 'refused'; open: boolean; kept: boolean; note?: SettingNote
   /** The settings the run applied, as text, so a command whose answer needs the request counts as a change only where they differ. */
   settings: string
+  /** Set on a hosted Shodan command whose request names further operations, so its `settings` are the ones of them that are listed. */
+  batch?: boolean
 }
 /** A setting the command also needs, with its value in words. */
 export interface SettingNote { label: string; value: string }
@@ -29,18 +32,37 @@ export type SettingsFor = (commands: readonly string[]) => ToolSettings
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
 type ManifestRow = { command: string; operation?: string; effect?: string }
 const manifestRows = (tool: ToolName) => sections.flatMap(s => ((toolManifests[tool] as Partial<Record<typeof sections[number], readonly ManifestRow[]>>)[s] ?? []).map(r => ({ ...r, stream: s === 'streamCommands' })))
-// A Shodan stream with an operation code is started through a stream session, so it is offered as its operations below, not as a command.
+// A Shodan stream with an operation code is started through a stream session, so it is offered as the hosted entries below, not as a command.
 const shodanOperationCode = /^OP-\d{3}$/
 // An ordinary run refuses a blocked command, so it is offered only where an authenticated transfer runs it instead.
 const neverRuns = (tool: ToolName, r: ManifestRow) => r.effect === 'blocked' && !transferOperations.some(o => transferTool(o) === tool && transferCommand(o) === r.command)
-/** Every command the tool offers through Artium, by name, and for Shodan every operation its sessions, scans, writes and exports offer. */
+/** Every command the tool offers through Artium, by name, and for Shodan every session, scan, write and export it runs itself, named with the operations each needs. */
 export function offeredCommands(tool: ToolName): string[] {
   const rows = manifestRows(tool).filter(r => !neverRuns(tool, r) && !(tool === 'shodan-axi' && r.stream && shodanOperationCode.test(r.operation ?? '')))
   return [...new Set([...rows.map(r => r.command || 'home'), ...shodanEntries(tool).map(e => e.command)])]
 }
 // Some tools list their dashboard as the bare tool name, which a run also calls home.
 const bareHome = (tool: ToolName, command: string) => command === 'home' && !manifestRows(tool).some(r => r.command === 'home')
-const shodanEntries = (tool: ToolName) => tool !== 'shodan-axi' ? [] : (Object.keys(shodanOperationCatalogues) as (keyof ShodanOperations)[]).flatMap(kind => shodanOperationCatalogues[kind].map(o => ({ command: `${o.label} (${o.id})`, kind, operation: o.id })))
+type ShodanGrants = Partial<Record<keyof ShodanOperations, readonly string[]>>
+/** A command Artium runs for Shodan itself, with every operation a run asks the lists for and the ones only its request shows. */
+interface ShodanEntry { command: string; effect: 'read' | 'write'; needs: ShodanGrants; byRequest: readonly string[] }
+const shodanEntry = (name: string, effect: 'read' | 'write', needs: ShodanGrants, byRequest: readonly string[] = []): ShodanEntry => ({ command: `${name} (${Object.values(needs).flat().join(', ')})`, effect, needs, byRequest })
+const shodanWriteEntry = (command: ShodanWriteCommand, flag = ''): ShodanEntry => { const { needs, byRequest } = shodanWriteGrants(command, flag === ' --vulns'); return shodanEntry(command + flag, 'write', { writes: needs }, byRequest) }
+const shodanHosted: readonly ShodanEntry[] = [
+  ...shodanOperationCatalogues.streams.map(o => shodanEntry(o.label, 'read', { streams: [o.id] })),
+  ...shodanOperationCatalogues.scans.flatMap(o => [shodanEntry(o.label, 'write', { scans: [o.id] }), shodanEntry(`${o.label} --wait`, 'write', { scans: [o.id], streams: [shodanCollectionStream] })]),
+  ...(Object.keys(shodanWriteCommands) as ShodanWriteCommand[]).flatMap(c => [shodanWriteEntry(c), ...(c === 'alert ignore' ? [shodanWriteEntry(c, ' --vulns')] : [])]),
+  ...shodanOperationCatalogues.exports.map(o => shodanEntry(o.label, 'write', { exports: [o.id] })),
+]
+const shodanEntries = (tool: ToolName) => tool === 'shodan-axi' ? shodanHosted : []
+/** The answer of the check the Shodan bindings make, which takes every operation of a run together. */
+function shodanDecision({ command, effect, needs, byRequest }: ShodanEntry, settings: ToolSettings): CommandDecision {
+  const allows = (grants: ShodanGrants) => (Object.keys(grants) as (keyof ShodanOperations)[]).every(kind => shodanOperationsAllowed(settings, kind, grants[kind]!))
+  const step = allows(needs) ? 'allowed' as const : 'refused' as const, base = { command, effect, step, open: false, kept: false }
+  if (!byRequest.length) return { ...base, answer: step, settings: '' }
+  const listed = step === 'allowed' ? byRequest.filter(o => allows({ writes: [o] })) : []
+  return { ...base, batch: true, answer: step === 'allowed' && listed.length < byRequest.length ? 'depends' : step, settings: `${step} ${listed.join(' ')}`, reason: `Its file may also need ${byRequest.join(', ')}, and each one it needs must be allowed too.` }
+}
 
 const limitRefusal = (e: unknown) => e instanceof ArtiumError && e.code === 'FLAG_BLOCKED'
 /** The answer of a limit check, or undefined when it needs the request. */
@@ -102,14 +124,10 @@ function noteFor(tool: ToolName, command: string, settings: ToolSettings): Setti
  */
 export function commandDecisions(adapter: Adapter<unknown> | undefined, tool: ToolName, settingsFor: SettingsFor): CommandDecision[] | undefined {
   if (!adapter || adapter.name !== tool) return undefined
-  const entries = new Map(shodanEntries(tool).map(e => [e.command, e]))
+  const hosted = new Map(shodanEntries(tool).map(e => [e.command, e]))
   return offeredCommands(tool).map(command => {
-    const shodan = entries.get(command)
-    if (shodan) {
-      // Shodan sessions, scans, writes and exports are started through their bindings, which ask the same check as here, never through a tool call.
-      const allowed = shodanOperationsAllowed(settingsFor([]), shodan.kind, [shodan.operation])
-      return { command, effect: shodan.kind === 'streams' ? 'read' : 'write', answer: allowed ? 'allowed' : 'refused', step: allowed ? 'allowed' : 'refused', open: false, kept: false, settings: '' }
-    }
+    // Shodan sessions, scans, writes and exports are started through their bindings, never through a tool call.
+    const entry = hosted.get(command); if (entry) return shodanDecision(entry, settingsFor([]))
     const settings = settingsPastSecondGate(tool, settingsFor([command])), note = noteFor(tool, command, settings)
     return { ...decide(adapter, command, settings), kept: keepsStoredSettings(tool, command), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
   })

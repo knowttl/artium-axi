@@ -45,7 +45,7 @@ interface SshAnswerShape { allowed: boolean, decidedBy?: string }
 interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: SshAnswerShape, command: SshAnswerShape }, sudo?: { connect?: SshAnswerShape, command: SshAnswerShape }, roleSudo?: boolean }
 export interface EffectTarget { tool: string, targetName: string, before: AnswerShape | null, after: AnswerShape | null }
 export interface LaterEffect { tool: string, before: Level, after: Level }
-export interface AccountShape { administrator: boolean, canSignIn: boolean, breakGlass: boolean }
+export interface AccountShape { administrator: boolean, enabled: boolean, breakGlass: boolean }
 interface PersonShape { id: string, username: string, displayName: string }
 export interface EffectGroup { count: number, people: PersonShape[], account?: { before: AccountShape | null, after: AccountShape } | null, role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
@@ -102,14 +102,14 @@ export function roleLine(role: EffectGroup['role']): EffectLine[] {
   return [{ kind: 'note', text: role.after === null ? 'no longer have a role, so they cannot use any tool' : role.before === null ? 'get a role' : 'move to a different role', write: false }]
 }
 
-/** What a person's own account gains or loses: administrator access, sign-in and break-glass sign-in. A new account is named only when it is an administrator's. */
+/** What changes for a person's own account: administrator access, whether it is turned on, and break-glass sign-in. A new account is named only when it is an administrator's. */
 export function accountLines(account: EffectGroup['account']): EffectLine[] {
   if (!account) return []
   const { before: b, after: a } = account, line = (on: boolean, text: string): EffectLine => ({ kind: on ? 'gain' : 'lose', text: `${on ? 'gain' : 'lose'} ${text}`, write: false })
   if (!b) return [line(true, 'a new administrator account, which can change every setting and who has access')]
   return [
-    ...b.administrator !== a.administrator ? [line(a.administrator, a.administrator ? `administrator access, so they can change every setting and who has access${a.canSignIn ? '' : ' once they can sign in'}` : 'administrator access')] : [],
-    ...b.canSignIn !== a.canSignIn ? [line(a.canSignIn, `sign-in to Artium${a.administrator ? ' as an administrator' : ''}`)] : [],
+    ...b.administrator !== a.administrator ? [line(a.administrator, a.administrator ? `administrator access, so they can change every setting and who has access${a.enabled ? '' : ' once their account is turned on'}` : 'administrator access')] : [],
+    ...b.enabled !== a.enabled ? [{ kind: 'note' as const, text: `their ${a.administrator ? 'administrator ' : ''}account is turned ${a.enabled ? 'on' : 'off'}`, write: false }] : [],
     ...b.breakGlass !== a.breakGlass ? [line(a.breakGlass, 'break-glass sign-in, the emergency password sign-in')] : [],
   ]
 }

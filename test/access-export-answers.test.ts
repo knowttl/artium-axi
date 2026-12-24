@@ -3,7 +3,7 @@ import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { accessRecords } from './fixtures/access-records.js'
 import { accessStore, type AccessStore } from './fixtures/access-store.js'
-import { buildAccessExport } from '../src/server/access-migration/restore-review.js'
+import { buildAccessExport, openRestoreReview, restoreReview, type AccessExport } from '../src/server/access-migration/restore-review.js'
 import type { InstanceTool } from '../src/server/store/role-access.js'
 
 // The exported changes answer from the settings a run of each would get.
@@ -74,5 +74,41 @@ describe.each([true, false])('Shodan with "Restrict commands" %s', restricted =>
   ])('an operation is listed only where its settings block exists: %s', (_name, present, expected) => {
     const listed = exporter('shodan-axi'), known = new Set(Object.values(allowedOperations).flat().concat('OP-009+OP-046'))
     expect(calls.map(call => listed({ allowedOperations, ...present }, restricted, call).filter(d => known.has(d)))).toEqual(expected)
+  })
+})
+
+// One operation of each tool that a run asks a second gate about, with the settings that shut the gate and open it. The allow-list names the operation in both.
+const list = (...operations: string[]) => ({ allowWrites: true, operations })
+const gated: [string, InstanceTool, string, Record<string, unknown>, Record<string, unknown>][] = [
+  ['BeyondTrust Allow deletes', 'beyondtrust-axi', 'computer.delete', { writes: list('computer.delete') }, { writes: { ...list('computer.delete'), allowDeletes: true } }],
+  ['the operation a BeyondTrust forced delete also needs', 'beyondtrust-axi', 'policy.delete.force', { writes: { ...list('policy.delete.force'), allowDeletes: true } }, { writes: { ...list('policy.delete.force', 'policy.delete'), allowDeletes: true } }],
+  ['a Microsoft Graph pack', 'mg-axi', 'mail.rule.create', { enabledPacks: ['entra'], writes: list('mail.rule.create') }, { enabledPacks: ['entra', 'mail'], writes: list('mail.rule.create') }],
+  ['the own list of Proxmox', 'proxmox-axi', 'OP-POST-345014c6ff', { hostWrites: list('OP-POST-345014c6ff') }, { hostWrites: list('OP-POST-345014c6ff'), writes: { operations: ['OP-POST-345014c6ff'] } }],
+  ['the own list of Technitium', 'technitium-axi', 'OP-119', { hostWrites: list('OP-119') }, { hostWrites: list('OP-119'), writes: list('OP-119') }],
+  ['the write switch of that list', 'technitium-axi', 'OP-119', { hostWrites: list('OP-119'), writes: { ...list('OP-119'), allowWrites: false } }, { hostWrites: list('OP-119'), writes: list('OP-119') }],
+]
+describe('a change behind a second gate', () => {
+  test.each(gated)('is listed only while %s is on', (_name, tool, operation, shut, open) => {
+    const changes = exporter(tool); expect(changes(shut, true)).not.toContain(operation); expect(changes(open, true)).toContain(operation)
+  })
+
+  test.each(gated)('going from Read only to Read/write while %s is off gives no line for it', (_name, tool, operation, shut, open) => {
+    const changes = exporter(tool), review = (settings: Record<string, unknown>) => {
+      changes(settings, true)
+      db.prepare("UPDATE role_instance_levels SET level = 'read'").run(); const before = buildAccessExport(db, {})
+      db.prepare("UPDATE role_instance_levels SET level = 'write'").run(); openRestoreReview(db, before)
+      return restoreReview(db, {})!.lines.map(l => [l.kind, l.detail])
+    }
+    expect(review(shut)).not.toContainEqual(['access', operation]); expect(review(open)).toContainEqual(['access', operation])
+  })
+
+  // The export of an earlier release named the change whether or not the gate was on, so only the limits can show the gate opening.
+  test.each(gated)('%s going on since the export has a limits line, also when the export names the change or has no limits', (_name, tool, operation, shut, open) => {
+    const changes = exporter(tool); changes(shut, true); const exported = buildAccessExport(db, {}), key = ['p4', tool, 'target', 'change', operation].join('\0')
+    changes(open, true)
+    const kinds = (e: AccessExport) => { openRestoreReview(db, e); return restoreReview(db, {})!.lines.map(l => [l.kind, l.tool, l.detail]) }
+    const earlier = { ...exported, access: [...exported.access, key] }, noLimits = { ...earlier, tools: earlier.tools.map(({ limits: _l, ...t }) => t) }
+    expect(kinds(exported)).toEqual(expect.arrayContaining([['tool-limits', tool, null], ['access', tool, operation]]))
+    for (const e of [earlier, noLimits]) expect(kinds(e)).toContainEqual(['tool-limits', tool, null])
   })
 })

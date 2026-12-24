@@ -1,7 +1,9 @@
 import type Database from 'better-sqlite3'
 import { nativeSettingsSchemas, toolSchema, toolWriteAllowList } from '../../shared/api.js'
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
+import { shodanCollectionStream } from '../../shared/shodan-operations.js'
 import { effectiveAccess, hasTool, namedWriteAllowed, openWriteCommands, parseRawApiRoutes, rawApiCapabilities, shodanOperationsAllowed, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
+import { secondGateAllows } from '../policy/tool-limits.js'
 import { protectedCommandsRunning, toolSettings, toolSettingsSnapshot } from '../policy/tool-settings.js'
 import { stmt, type ToolName } from '../store/db.js'
 import type { InstanceTool } from '../store/role-access.js'
@@ -14,13 +16,15 @@ export const accessCalls = ['has-tool', 'see', 'read', 'change', 'raw-read', 'ra
 export type AccessCall = typeof accessCalls[number]
 interface Answer { call: AccessCall; detail: string; allowed: boolean }
 
-const collectionStream = 'OP-046'
 type NamedChangeTool = Exclude<InstanceTool, 'shodan-axi'>
 
-/** The changes that pass the tool's write switch and allow-list: its operations, or `*` for a tool with no operations list. What else a change needs is in the tool's limits, which the review compares whole. */
+/**
+ * The changes that pass the tool's write switch, its allow-list and its second gate: its operations, or `*` for a tool with no operations list.
+ * A change left out because its gate is off gives nobody anything, and the review compares the tool's limits whole, so a gate that opens has a line of its own.
+ */
 function namedChanges(db: Database.Database, tool: NamedChangeTool): string[] {
   const settingsFor = toolSettingsSnapshot(db, tool), ordinary = settingsFor([]), operations = toolWriteAllowList(tool, ordinary)
-  return operations ? operations.filter(op => namedWriteAllowed(tool, op, settingsFor(protectedCommandsRunning(tool, op)))) : namedWriteAllowed(tool, '*', ordinary) ? ['*'] : []
+  return operations ? operations.filter(op => { const settings = settingsFor(protectedCommandsRunning(tool, op)); return namedWriteAllowed(tool, op, settings) && secondGateAllows(tool, op, settings) }) : namedWriteAllowed(tool, '*', ordinary) ? ['*'] : []
 }
 
 function instanceAnswers(db: Database.Database, tool: InstanceTool, a: InstanceAccess, changes: readonly string[]): Answer[] {
@@ -40,7 +44,7 @@ function instanceAnswers(db: Database.Database, tool: InstanceTool, a: InstanceA
     const ops = a.shodanOperations!, lists = nativeSettingsSchemas['shodan-axi'].shape.allowedOperations.safeParse(settings.allowedOperations).data ?? {}
     const runs = (kind: keyof typeof ops, op: string) => ops[kind].includes(op) && shodanOperationsAllowed(settings, kind, [op])
     for (const op of lists.streams ?? []) out.push({ call: 'shodan-stream', detail: op, allowed: runs('streams', op) })
-    for (const op of lists.scans ?? []) out.push({ call: 'shodan-scan', detail: op, allowed: runs('scans', op) }, { call: 'shodan-scan-with-stream', detail: `${op}+${collectionStream}`, allowed: runs('scans', op) && runs('streams', collectionStream) })
+    for (const op of lists.scans ?? []) out.push({ call: 'shodan-scan', detail: op, allowed: runs('scans', op) }, { call: 'shodan-scan-with-stream', detail: `${op}+${shodanCollectionStream}`, allowed: runs('scans', op) && runs('streams', shodanCollectionStream) })
     for (const op of lists.writes ?? []) out.push({ call: 'shodan-write', detail: op, allowed: runs('writes', op) })
     for (const op of lists.exports ?? []) out.push({ call: 'shodan-export', detail: op, allowed: runs('exports', op) })
   }
