@@ -187,7 +187,9 @@ export interface WritesProps {
 }
 const SAVED = 'Saving keeps the credential and other settings. Audited.'
 
-export function renderWrites({ csrf, name, api, product, revision, panel: p }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps }): RawHtml {
+/** With `stillApply`, the panel sits under "Limits that still apply", where it decides only the commands and operations listed there. */
+export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply = false }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: boolean }): RawHtml {
+  const p = stillApply ? { ...given, switches: given.switches.map(s => s.name === 'enabled' ? { ...s, text: 'Decides only the commands and operations listed above. Everything else follows the role\'s level and the vendor\'s permissions.' } : s) } : given
   const opsPanel = () => {
     if (!p.operations) return raw('')
     const { supported, familyNote, q, show, deleteCount, groups } = p.operations
@@ -209,7 +211,7 @@ export function renderWrites({ csrf, name, api, product, revision, panel: p }: {
         })}</div>
       </details>`
     })
-    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. Unselected operations stay blocked. At least one is required to turn writes on.${familyNote}`,
+    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. ${stillApply ? 'For the commands and operations listed above, unselected operations stay blocked.' : 'Unselected operations stay blocked.'} At least one is required to turn writes on.${familyNote}`,
       children: html`<div class="stack gap-3"${attrs({ 'data-require-checked': p.minimum ? 'operations' : undefined, 'data-require-when': p.minimum ? 'enabled' : undefined, 'data-require-message': p.minimum ?? undefined })}><p class="field-error" data-field-error="" role="alert" hidden></p><div class="filters row center wrap gap-2">${textInput({ label: 'Filter operations', hideLabel: true, type: 'search', name: 'q', value: q, startIcon: 'search', size: 'sm', placeholder: 'Filter operations, for example note or close', form: 'ops-filter' })}<div class="seg" role="radiogroup" aria-label="Show">${(['all', 'selected', 'deletes'] as const).map(v => html`<label><input class="sr-only" type="radio" name="show" value="${v}" form="ops-filter"${show === v ? raw(' checked') : ''} />${labels[v]}</label>`)}</div>${btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm', attrs: { form: 'ops-filter', 'data-hide-on-hydrate': '' } })}</div>${selCtrl('shown operations')}<div class="ops">${list}</div><p class="supporting" data-ops-empty=""${any ? raw(' hidden') : ''}>No operations match this filter.</p></div>` })
   }
   return html`<div class="split has-aside" data-write-access="">
@@ -352,8 +354,8 @@ export function renderLimits({ csrf, name, api, product, revision, panel: l }: {
     ${renderRestrict({ csrf, api, product, revision, restrict: r })}
     <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
       <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the operations listed here. ' : keptOperations.length ? 'The operations listed here keep their stored settings, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
-      ${namesList('Commands that handle credentials', protectedCommands)}${namesList('Operations kept as listed', keptOperations)}
-      ${writes ? renderWrites({ csrf, name, api, product, revision, panel: l.writes }) : ''}
+      ${namesList('Commands that handle credentials or confidential data', protectedCommands)}${namesList('Operations kept as listed', keptOperations)}
+      ${writes ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: true }) : ''}
       ${raw_}
     </section>
   </div>`

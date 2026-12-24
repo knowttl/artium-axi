@@ -127,7 +127,8 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
   }
   const reference = auth.reference
   if (reference) {
-    if (auth.pathPrefix) { checkRawApiPolicy(db, userId, adapter, args, input, reference.id, 'defer-route'); auth.apiCall = readRawApiCall(adapter, args, input, await auth.pathPrefix(reference)) }
+    const { pathPrefix } = auth
+    if (pathPrefix) { checkRawApiPolicy(db, userId, adapter, args, input, reference.id, 'defer-route'); auth.apiCall = readRawApiCall(adapter, args, input, await withCallSettings(adapter.name, requestToolSettings(db, adapter, args, input), () => pathPrefix(reference))) }
     const raw = checkRawApiPolicy(db, userId, adapter, args, input, reference.id, auth.apiCall); rawReadWrites = raw.readWrites; auth.apiRoute = raw.route
   }
   if (!resolutionFailure) {
