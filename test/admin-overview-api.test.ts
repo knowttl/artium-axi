@@ -162,12 +162,19 @@ test('Recent changes names each change in words and leaves out reads and the use
   expect((await overview()).changes.map((c: { title: string }) => c.title)).toEqual(['Created an invitation', 'Set the certificate name to verify', 'Resolved a restore review line', 'Changed what a role gives'])
 })
 
-test('an administration change without a name on Overview does not compile', () => {
-  const audit = new Audit(db), change = { event: 'admin-change', outcome: 'success', userId: 'synthetic-development-user', targetId: 'synthetic-target', tool: null, requestId: 'synthetic-request', clientAddress: '127.0.0.1' } as const
-  // @ts-expect-error The action takes its name from adminChangeNames, or is listed as a read in recordedActivity.
-  const unnamed: AuditEvent = { ...change, action: 'unnamed-change' }
-  audit.record({ ...change, action: 'create-role' })
-  expect(unnamed.event).toBe('admin-change')
+test('Recent changes names what earlier releases recorded, for as long as the audit log keeps it', async () => {
+  const labels = {
+    'assign-user-roles': 'Changed a person’s roles', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access',
+    'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role', 'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role',
+    'update-tool-user-grants': 'Changed a person’s tool grants', 'ssh-grant-save': 'Changed a person’s access to an SSH host',
+    'access-trial-start': 'Started the access model trial', 'access-trial-pause': 'Paused the access model trial', 'access-trial-resume': 'Resumed the access model trial', 'access-trial-finish': 'Finished the move to the new access model',
+    'set-access-backup-directory': 'Set the backup directory of the access model move', 'set-access-migration-decision': 'Decided an access change in the migration review',
+    'repair-certificate-chain': 'Repaired a certificate chain', 'migrate-certificate-to-ca-trust': 'Moved a trusted certificate to CA trust',
+    'keep-self-signed-certificate-pin': 'Kept trust in a self-signed certificate', 'keep-certificate-pin-no-issuing-ca-stored': 'Kept trust in a certificate without a stored CA',
+  }
+  const stored = db.prepare("INSERT INTO audit (occurred_at, event, action, outcome, request_id) VALUES (?, 'admin-change', ?, 'success', ?)"), shown: Record<string, string> = {}
+  for (const action of Object.keys(labels)) { stored.run(Date.now(), action, `synthetic-${action}`); shown[action] = (await overview()).changes[0]?.title }
+  expect(shown).toEqual(labels)
 })
 
 test('an open restore review is the first thing that needs attention', async () => {

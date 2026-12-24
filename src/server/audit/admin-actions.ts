@@ -20,11 +20,15 @@ export const adminChangeNames = {
   'resolve-access-restore-line': 'Resolved a restore review line', 'close-access-restore-review': 'Closed the restore review',
 } as const
 
-/** Actions earlier releases recorded, named while the audit log can still hold them. */
+/** Actions earlier releases recorded, named while the audit log can still hold them. A release that stops recording an action moves its name here. */
 export const retiredChangeNames = {
   'assign-user-roles': 'Changed a person’s roles', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access',
   'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role', 'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role',
-  'update-tool-user-grants': 'Changed a person’s tool grants',
+  'update-tool-user-grants': 'Changed a person’s tool grants', 'ssh-grant-save': 'Changed a person’s access to an SSH host',
+  'access-trial-start': 'Started the access model trial', 'access-trial-pause': 'Paused the access model trial', 'access-trial-resume': 'Resumed the access model trial', 'access-trial-finish': 'Finished the move to the new access model',
+  'set-access-backup-directory': 'Set the backup directory of the access model move', 'set-access-migration-decision': 'Decided an access change in the migration review',
+  'repair-certificate-chain': 'Repaired a certificate chain', 'migrate-certificate-to-ca-trust': 'Moved a trusted certificate to CA trust',
+  'keep-self-signed-certificate-pin': 'Kept trust in a self-signed certificate', 'keep-certificate-pin-no-issuing-ca-stored': 'Kept trust in a certificate without a stored CA',
 } as const
 
 /** Reads, checks and the use of a tool that are recorded as `admin-change` but change no administration setting, so Overview does not list them. */
