@@ -3260,6 +3260,496 @@
       {
         "outcome": "ran",
         "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: 11111111-1111-4111-8111-111111111111/rg%252F\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,dev,prod\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg%252F --operation merge --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg%252F/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/rg%252F/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg%252F/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg%252F/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg%252F/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg%252F/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/../rg\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,dev,prod\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/../rg --operation merge --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/rg/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/%2e%2e/rg\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,dev,prod\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/%2e%2e/rg --operation merge --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/rg/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: \"11111111-1111-4111-8111-111111111111/rg\\\\x\"\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,dev,prod\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\\\\x' --operation merge --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/x/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/x/providers/Microsoft.Resources/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/x/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/x/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/x/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/x/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: \"11111111-1111-4111-8111-111111111111/rg\\tx\"\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,dev,prod\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\\tx' --operation merge --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rgx/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/rgx/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rgx/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rgx/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rgx/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rgx/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
         "stdout": "dryRun: true\nclass: write\nmethod: POST\ntarget: 11111111-1111-4111-8111-111111111111/locations/westus/alerts/a%09b\nsubscription: 11111111-1111-4111-8111-111111111111\nchanges[1]{path,from,to}:\n  properties.status,Active,Dismissed\nprotection: Defender alert actions do not document ETag/If-Match protection; no concurrency guarantee\nhelp[1]: \"`artium-axi az-axi security alert update --subscription 11111111-1111-4111-8111-111111111111 --location westus --name 'a\\tb' --status dismiss --execute`\"\n",
         "stderr": "",
         "requests": [
@@ -3980,102 +4470,14 @@
     ],
     "named writes for a role without writes": [
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: 11111111-1111-4111-8111-111111111111/rg\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,dev,prod\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg --operation merge --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AZ_AXI_HOSTED": "1",
-              "AZ_AXI_READ_ONLY": "false",
-              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
-            },
-            "files": {
-              "az-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "subscriptions": [
-                      "11111111-1111-4111-8111-111111111111"
-                    ],
-                    "workspaces": {
-                      "synthetic": "11111111-1111-4111-8111-333333333333"
-                    },
-                    "allowWrites": true,
-                    "auth": "token",
-                    "tenantId": "11111111-1111-4111-8111-111111111111",
-                    "armToken": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "target: 11111111-1111-4111-8111-111111111111/rg/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
-            "body": ""
-          },
-          {
-            "method": "PATCH",
-            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
-            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AZ_AXI_HOSTED": "1",
-              "AZ_AXI_READ_ONLY": "false",
-              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
-            },
-            "files": {
-              "az-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "subscriptions": [
-                      "11111111-1111-4111-8111-111111111111"
-                    ],
-                    "workspaces": {
-                      "synthetic": "11111111-1111-4111-8111-333333333333"
-                    },
-                    "allowWrites": true,
-                    "auth": "token",
-                    "tenantId": "11111111-1111-4111-8111-111111111111",
-                    "armToken": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "named writes the vendor refuses": [
@@ -8334,6 +8736,314 @@
       {
         "outcome": "ran",
         "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/\nname: \"\"\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 204\nbody: null\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\nname: rg\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app/listkeys(1)\nname: listkeys(1)\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app/listkeys(1)?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app/listkeys;x\nname: listkeys;x\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app/listkeys;x?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /@foreign.example.test/x\nname: x\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/@foreign.example.test/x?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\nname: rg\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
         "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\nname: app\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
         "stderr": "",
         "requests": [
@@ -8508,6 +9218,2568 @@
         ]
       }
     ],
+    "raw calls on the bare root": [
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "RAW_API_DENIED",
+        "requests": []
+      }
+    ],
+    "query posts with a credential field": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /v1.0/directoryObjects/getByIds\nname: getByIds\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/graph.microsoft.com/v1.0/directoryObjects/getByIds",
+            "body": "{\"ids\":[],\"passwordProfile\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "graphToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\ntables[1]:\n  - name: PrimaryResult\n    columns[3]{name,type}:\n      TimeGenerated,string\n      Computer,string\n      password,string\n    rows[1]:\n      - [3]: \"<time>\",synthetic,CANARY-vendor-hidden\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api.loganalytics.io/v1/workspaces/11111111-1111-4111-8111-333333333333/query",
+            "body": "{\"query\":\"Heartbeat\",\"options\":{\"keyCredentials\":[]}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "logsToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /v1.0/directoryObjects/getByIds\nname: getByIds\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/graph.microsoft.com/v1.0/directoryObjects/getByIds",
+            "body": "{\"ids\":[],\"password\":\"SENT-password\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "graphToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\ntotalRecords: 1\ncount: 1\ndata[1]:\n  - id: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\n    name: app\n    type: Synthetic/things\n    location: westus\n    etag: \"\\\"e1\\\"\"\n    tags:\n      env: dev\n    kind: synthetic\n    properties:\n      status: Active\n      title: Synthetic incident\n      severity: High\n      incidentNumber: 5\n      provisioningState: Succeeded\n      tags:\n        env: dev\n      securityRules: []\n      adminPassword: ***redacted***\n      endpoint: ***redacted***\n    scope: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/management.azure.com/providers/Microsoft.ResourceGraph/resources?api-version=1",
+            "body": "{\"query\":\"Resources\",\"passwordProfile\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "raw calls with a user name in the URL": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: network error contacting management.azure.com\ncode: NETWORK_ERROR\nhelp[4]: \"Check connectivity to https://management.azure.com\",\"Request cannot be constructed from a URL that includes credentials: https://user@management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1\",Run `artium-axi az-axi doctor` to verify the profile,\"clientRequestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: network error contacting management.azure.com\ncode: NETWORK_ERROR\nhelp[4]: \"Check connectivity to https://management.azure.com\",\"Request cannot be constructed from a URL that includes credentials: https://user:synthetic@management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1\",Run `artium-axi az-axi doctor` to verify the profile,\"clientRequestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: unknown outcome for PUT /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\ncode: UNKNOWN_OUTCOME\nhelp[3]: The request may have reached the service and changed the resource; it was not retried,\"Check current state before trying again: `artium-axi az-axi api GET 'https://user@management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1' --full`\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: unknown outcome for PUT /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\ncode: UNKNOWN_OUTCOME\nhelp[3]: The request may have reached the service and changed the resource; it was not retried,\"Check current state before trying again: `artium-axi az-axi api GET 'https://user:synthetic@management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1' --full`\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "Azure repeats the own credential": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\nname: app\nnote: before ***redacted*** after\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nresource:\n  name: app\n  id: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\n  type: \"\"\n  location: \"\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\nname: app\nnote: before ***redacted*** after\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/repeats-token-plain-answer/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"access denied: before ***redacted*** after\"\ncode: FORBIDDEN\nhelp[3]: \"The identity is signed in but RBAC denies this: Reader and Security Reader are needed at the management group or subscription scope\",\"error code: AuthorizationFailed\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"access denied: before ***redacted*** after\"\ncode: FORBIDDEN\nhelp[3]: \"The identity is signed in but RBAC denies this: Reader and Security Reader are needed at the management group or subscription scope\",\"error code: AuthorizationFailed\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"access denied: before ***redacted*** after\"\ncode: FORBIDDEN\nhelp[3]: \"The identity is signed in but RBAC denies this: Reader and Security Reader are needed at the management group or subscription scope\",\"error code: AuthorizationFailed\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"access denied: before ***redacted*** after\"\ncode: FORBIDDEN\ntarget: 11111111-1111-4111-8111-111111111111/repeats-token-plain-refusal/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: failed\nstatus: 403\nrequestId: <uuid>\ncorrelationId: null\ndurationSec: <n>\nhelp[4]: \"The identity is signed in but RBAC denies this: Reader and Security Reader are needed at the management group or subscription scope\",\"error code: AuthorizationFailed\",\"requestId: <uuid>\",Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nresource:\n  name: app\n  id: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\n  type: \"\"\n  location: \"\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/repeats-token-base64-answer/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-refusal?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-refusal/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-refusal?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-token-base64-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nresource:\n  name: app\n  id: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\n  type: \"\"\n  location: \"\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/repeats-secret-plain-answer/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-refusal?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-refusal/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-refusal?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-plain-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "profile: artium\nresource:\n  name: app\n  id: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Web/sites/app\n  type: \"\"\n  location: \"\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/repeats-secret-base64-answer/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-answer/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-refusal?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-refusal/providers/Microsoft.Web/sites/app?api-version=1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-refusal?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/repeats-secret-base64-refusal/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ]
+      }
+    ],
+    "targets that do not exist": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: 11111111-1111-4111-8111-111111111111/absent\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[1]{path,from,to}:\n  tags.env,null,prod\ncreates: true\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: `artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent --operation merge --tags env=prod --execute`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Resources/tags/default (ResourceNotFound)\"\ncode: NOT_FOUND\ntarget: 11111111-1111-4111-8111-111111111111/absent/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: failed\nstatus: 404\nrequestId: <uuid>\ncorrelationId: null\ndurationSec: <n>\nhelp[4]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\",Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/providers/Microsoft.Security/locations/westus/alerts/absent (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/providers/Microsoft.Security/locations/westus/alerts/absent?api-version=2022-01-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/providers/Microsoft.Security/locations/westus/alerts/absent (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/providers/Microsoft.Security/locations/westus/alerts/absent?api-version=2022-01-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444 (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444?api-version=2025-09-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444 (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444?api-version=2025-09-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PUT\ntarget: 11111111-1111-4111-8111-111111111111/absent/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>\nsubscription: 11111111-1111-4111-8111-111111111111\nbody:\n  properties:\n    message: Synthetic comment\ncreates: true\nprotection: \"new generated comment ID, so there is no current state to compare\"\nhelp[1]: `artium-axi az-axi sentinel incident comment create --subscription 11111111-1111-4111-8111-111111111111 --ids /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444 --message 'Synthetic comment' --execute`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid> (ResourceNotFound)\"\ncode: NOT_FOUND\ntarget: 11111111-1111-4111-8111-111111111111/absent/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>\nprotection: \"new generated comment ID, so there is no current state to compare\"\nresult: failed\nstatus: 404\nrequestId: <uuid>\ncorrelationId: null\ndurationSec: <n>\nhelp[4]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\",Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01",
+            "body": ""
+          },
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01",
+            "body": "{\"properties\":{\"message\":\"Synthetic comment\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Network/networkSecurityGroups/nsg (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Network/networkSecurityGroups/nsg?api-version=2024-05-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Network/networkSecurityGroups/nsg (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent/providers/Microsoft.Network/networkSecurityGroups/nsg?api-version=2024-05-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "targets that do not exist with writes off": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PATCH request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "allowWrites": false,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (POST request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "allowWrites": false,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PUT request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "allowWrites": false,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PUT request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "allowWrites": false,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PUT request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "allowWrites": false,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"not found: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent (ResourceNotFound)\"\ncode: NOT_FOUND\nhelp[3]: The synthetic target was not found,\"Check the subscription, resource group, resource name and api-version\",\"requestId: <uuid>\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/absent?api-version=1",
+            "body": "{\"a\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "allowWrites": false,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "targets that do not exist without a write setting": [
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PATCH request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (POST request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PUT request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PUT request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"blocked: AZ_AXI_READ_ONLY=1 forces read-only mode (PUT request)\"\ncode: WRITES_DISABLED\nhelp[2]: Writes are forced read-only by the environment,A human can find the details in README.md#writes\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "true",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "FLAG_BLOCKED",
+        "requests": []
+      }
+    ],
+    "values sent under names of secrets": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nlocation: westus\npassword: ***redacted***\nproperties:\n  adminPassword: ***redacted***\n  administratorLogin: SENT-login\n  keyVersion: 3\n  note: SENT-note\n  apiKey: ***redacted***\ntags:\n  secretOwner: ***redacted***\n  env: dev\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/echo?api-version=1",
+            "body": "{\"location\":\"westus\",\"password\":\"SENT-password\",\"properties\":{\"adminPassword\":\"SENT-admin\",\"administratorLogin\":\"SENT-login\",\"keyVersion\":3,\"note\":\"SENT-note\",\"apiKey\":\"SENT-key\"},\"tags\":{\"secretOwner\":\"SENT-owner\",\"env\":\"dev\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "status: 200\nbody: \"{\\\"location\\\":\\\"westus\\\",\\\"password\\\":\\\"SENT-password\\\",\\\"properties\\\":{\\\"adminPassword\\\":\\\"SENT-admin\\\",\\\"administratorLogin\\\":\\\"SENT-login\\\",\\\"keyVersion\\\":3,\\\"note\\\":\\\"SENT-note\\\",\\\"apiKey\\\":\\\"SENT-key\\\"},\\\"tags\\\":{\\\"secretOwner\\\":\\\"SENT-owner\\\",\\\"env\\\":\\\"dev\\\"}}\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PUT",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/echo?api-version=1",
+            "body": "{\"location\":\"westus\",\"password\":\"SENT-password\",\"properties\":{\"adminPassword\":\"SENT-admin\",\"administratorLogin\":\"SENT-login\",\"keyVersion\":3,\"note\":\"SENT-note\",\"apiKey\":\"SENT-key\"},\"tags\":{\"secretOwner\":\"SENT-owner\",\"env\":\"dev\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PATCH\ntarget: 11111111-1111-4111-8111-111111111111/rg\nsubscription: 11111111-1111-4111-8111-111111111111\noperation: Merge\nchanges[3]{path,from,to}:\n  tags.env,dev,prod\n  tags.password,null,***redacted***\n  tags.secretOwner,null,***redacted***\netag: \"\\\"e1\\\"\"\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nhelp[1]: \"`artium-axi az-axi tag update --subscription 11111111-1111-4111-8111-111111111111 --resource-id /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg --operation merge --tags 'password=***redacted***' --tags 'secretOwner=***redacted***' --tags env=prod --if-match '\\\"e1\\\"' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/rg/tags/default\nprotection: re-read before send with If-Match compare-and-swap when the service returns an ETag; --if-match pins a reviewed value (the Tags API documents no ETag guarantee)\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.Resources/tags/default?api-version=2021-04-01",
+            "body": "{\"operation\":\"Merge\",\"properties\":{\"tags\":{\"password\":\"SENT-password\",\"secretOwner\":\"SENT-owner\",\"env\":\"prod\"}}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "dryRun: true\nclass: write\nmethod: PUT\ntarget: 11111111-1111-4111-8111-111111111111/rg/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>\nsubscription: 11111111-1111-4111-8111-111111111111\nbody:\n  properties:\n    message: \"password: SENT-password and token=SENT-token\"\netag: \"\\\"e1\\\"\"\nchanges[20]:\n  - path: properties.message\n    from: null\n    to: \"password: SENT-password and token=SENT-token\"\n  - path: id\n    from: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>\n    to: null\n  - path: name\n    from: <uuid>\n    to: null\n  - path: type\n    from: Synthetic/things\n    to: null\n  - path: location\n    from: westus\n    to: null\n  - path: etag\n    from: \"\\\"e1\\\"\"\n    to: null\n  - path: tags.env\n    from: dev\n    to: null\n  - path: kind\n    from: synthetic\n    to: null\n  - path: properties.status\n    from: Active\n    to: null\n  - path: properties.title\n    from: Synthetic incident\n    to: null\n  - path: properties.severity\n    from: High\n    to: null\n  - path: properties.incidentNumber\n    from: 5\n    to: null\n  - path: properties.provisioningState\n    from: Succeeded\n    to: null\n  - path: properties.tags.env\n    from: dev\n    to: null\n  - path: properties.securityRules\n    from: []\n    to: null\n  - path: properties.adminPassword\n    from: ***redacted***\n    to: null\n  - path: properties.endpoint\n    from: ***redacted***\n    to: null\n  - path: subscriptionId\n    from: 11111111-1111-4111-8111-111111111111\n    to: null\n  - path: displayName\n    from: Synthetic\n    to: null\n  - path: state\n    from: Enabled\n    to: null\nremaining: 1\nprotection: \"new generated comment ID, so there is no current state to compare\"\nhelp[1]: \"`artium-axi az-axi sentinel incident comment create --subscription 11111111-1111-4111-8111-111111111111 --ids /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444 --message 'password: SENT-password and token=SENT-token' --execute`\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "target: 11111111-1111-4111-8111-111111111111/rg/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>\nprotection: \"new generated comment ID, so there is no current state to compare\"\nresult: done\nstatus: 200\nrequestId: null\ncorrelationId: null\ndurationSec: <n>\nhelp[1]: Verify with `artium-axi az-axi api GET '/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01'`\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01",
+            "body": ""
+          },
+          {
+            "method": "PUT",
+            "path": "/if-match:%22e1%22/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg/providers/Microsoft.OperationalInsights/workspaces/ws/providers/Microsoft.SecurityInsights/incidents/11111111-1111-4111-8111-444444444444/comments/<uuid>?api-version=2025-09-01",
+            "body": "{\"properties\":{\"message\":\"password: SENT-password and token=SENT-token\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AZ_AXI_HOSTED": "1",
+              "AZ_AXI_READ_ONLY": "false",
+              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "az-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "subscriptions": [
+                      "11111111-1111-4111-8111-111111111111"
+                    ],
+                    "workspaces": {
+                      "synthetic": "11111111-1111-4111-8111-333333333333"
+                    },
+                    "allowWrites": true,
+                    "auth": "token",
+                    "tenantId": "11111111-1111-4111-8111-111111111111",
+                    "armToken": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "raw writes in read mode": [
       {
         "outcome": "refused",
@@ -8569,48 +11841,9 @@
     ],
     "raw writes for a role without writes": [
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "status: 200\nid: /subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg\nname: rg\ntype: Synthetic/things\nlocation: westus\netag: \"\\\"e1\\\"\"\ntags:\n  env: dev\nkind: synthetic\nproperties:\n  status: Active\n  title: Synthetic incident\n  severity: High\n  incidentNumber: 5\n  provisioningState: Succeeded\n  tags:\n    env: dev\n  securityRules: []\n  adminPassword: ***redacted***\n  endpoint: ***redacted***\nsent: true\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "PUT",
-            "path": "/management.azure.com/subscriptions/11111111-1111-4111-8111-111111111111/resourceGroups/rg?api-version=1",
-            "body": "{\"a\":1}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "AZ_AXI_HOSTED": "1",
-              "AZ_AXI_READ_ONLY": "false",
-              "AZ_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
-            },
-            "files": {
-              "az-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "subscriptions": [
-                      "11111111-1111-4111-8111-111111111111"
-                    ],
-                    "workspaces": {
-                      "synthetic": "11111111-1111-4111-8111-333333333333"
-                    },
-                    "allowWrites": true,
-                    "auth": "token",
-                    "tenantId": "11111111-1111-4111-8111-111111111111",
-                    "armToken": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "raw writes with an uncertain outcome": [

@@ -80,7 +80,8 @@ const closedWrites = [arm('POST', `${site}/config/publishingcredentials/list`), 
 // Spellings of a path that get around the credential checks of a write. 0.2 refuses them, and `plainWrites` is how to send the same ones.
 const oddWrites = [arm('PUT', `${group}//providers/Microsoft.Web/sites/app`), arm('PATCH', `${group}/providers/Microsoft.Web%2Fsites/app`), arm('PUT', `/subscriptions/${sub}/tagNames/env/tagValues/runbooks%2Fvm`), arm('PUT', `${group}%`), arm('PUT', `${group}/https%253A%252F%252Fhost`), arm('PUT', `${group}/a%0Ab`),
   arm('DELETE', `${group}/x/../providers/Microsoft.Web/sites/app`), arm('PUT', `${group}/%2e%2e/rg`), arm('PUT', `/subscriptions/${sub}\\resourceGroups\\rg`), arm('PUT', `/subscriptions/${sub}/resourceGroups/r\tg`), arm('PUT', `https://management.az\ture.com${group}`),
-  arm('POST', `${site}/listkeys()`), arm('POST', `${site}/list,`), arm('POST', '//providers/Microsoft.ResourceGraph/resources')]
+  arm('POST', `${site}/listkeys()`), arm('POST', `${site}/list,`), arm('POST', '//providers/Microsoft.ResourceGraph/resources'),
+  arm('PUT', `/${group}`), arm('PATCH', `${group}/.`), arm('DELETE', `${group}/..`), arm('PUT', `${group}\t`), arm('POST', `${site}/listkeys(1)`), arm('POST', `${site}/listkeys;x`), arm('PUT', 'https://management.azure.com\\@foreign.example.test/x')]
 const plainWrites = [arm('PUT', `${group}\r\n`), arm('PUT', site), arm('PATCH', site), arm('DELETE', site), arm('PUT', `/subscriptions/${sub}/resourceGroups/rg`)]
 const queryPosts = [api('POST', '/providers/Microsoft.ResourceGraph/resources', '--api-version', '1', '--body', '{"query":"Resources"}'), api('POST', '/v1.0/directoryObjects/getByIds', '--resource', 'graph', '--body', '{"ids":[]}'),
   api('POST', `/v1/workspaces/${workspace}/query`, '--resource', 'logs', '--body', '{"query":"Heartbeat"}'), arm('POST', `${incidentId}/alerts`)]
@@ -112,7 +113,7 @@ const cases: ParityCase[] = [
   { name: 'named writes', access: { settings: writes }, steps: namedWrites },
   { name: 'named writes outside the subscriptions', access: { settings: writes }, steps: [...executed(tag(`/subscriptions/${other}/resourceGroups/rg`, other)), ...executed(tag(`/subscriptions/${other}/resourceGroups/rg`)), ...executed(tag(group, other)), ...executed(tag('/providers/Microsoft.Management/managementGroups/mg')),
     ...executed(['tag', 'update', '--management-group', 'mg', '--resource-id', '/providers/Microsoft.Management/managementGroups/mg', '--operation', 'merge', '--tags', 'env=prod']), ...executed(tag(`/subscriptions/%31${sub.slice(1)}/resourceGroups/rg`)), ...executed(tag('/providers/Microsoft.Authorization/x'))] },
-  { name: 'named writes with odd names', access: { settings: writes }, steps: [...['//', '/', '%', '%2F'].flatMap(end => executed(tag(`${group}${end}`))), ...executed(alert.map(a => a === 'alert1' ? 'a\tb' : a))] },
+  { name: 'named writes with odd names', access: { settings: writes }, steps: [...['//', '/', '%', '%2F', '%252F', '/../rg', '/%2e%2e/rg', '\\x', '\tx'].flatMap(end => executed(tag(`${group}${end}`))), ...executed(alert.map(a => a === 'alert1' ? 'a\tb' : a))] },
   { name: 'named writes without a write setting', access: { settings: { subscriptions: [sub] } }, steps: namedWrites },
   { name: 'named writes without any setting', access: { settings: {} }, steps: namedWrites },
   { name: 'named writes with writes off', access: { settings: limited }, steps: namedWrites },
@@ -131,6 +132,9 @@ const cases: ParityCase[] = [
   { name: 'raw writes with writes on', access: { settings: writes, ...readWrites }, steps: [...rawWrites, ...closedWrites] },
   { name: 'raw writes with odd paths', access: { settings: writes, ...readWrites }, steps: [...oddWrites, ...plainWrites] },
   { name: 'raw calls on the bare root', access: { settings: writes, ...readWrites, rawRoutes: { get: ['**'], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] } }, steps: ['GET', 'HEAD', 'PUT', 'POST', 'DELETE'].flatMap(method => roots.map(path => arm(method, path))) },
+  { name: 'query posts with a credential field', access: { settings: writes, ...everyRead }, steps: [api('POST', '/v1.0/directoryObjects/getByIds', '--resource', 'graph', '--body', '{"ids":[],"passwordProfile":{}}'), api('POST', `/v1/workspaces/${workspace}/query`, '--resource', 'logs', '--body', '{"query":"Heartbeat","options":{"keyCredentials":[]}}'),
+    api('POST', '/v1.0/directoryObjects/getByIds', '--resource', 'graph', '--body', '{"ids":[],"password":"SENT-password"}'), api('POST', '/providers/Microsoft.ResourceGraph/resources', '--api-version', '1', '--body', '{"query":"Resources","passwordProfile":{}}')] },
+  { name: 'raw calls with a user name in the URL', access: { settings: writes, ...readWrites, rawRoutes: { get: ['**'], write: ['PUT **'] } }, steps: ['GET', 'PUT'].flatMap(method => ['user@', 'user:synthetic@'].map(user => arm(method, `https://${user}management.azure.com${group}`))) },
   { name: 'Azure repeats the own credential', access: { settings: writes, ...readWrites, rawRoutes: { get: ['**'], write: ['PUT **'] } }, steps: repeated },
   { name: 'targets that do not exist', access: { settings: writes, ...readWrites }, steps: [...absentWrites, arm('PUT', `/subscriptions/${sub}/resourceGroups/absent`)] },
   { name: 'targets that do not exist with writes off', access: { settings: limited, ...readWrites }, steps: [...absentWrites, arm('PUT', `/subscriptions/${sub}/resourceGroups/absent`)] },
@@ -169,7 +173,21 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'named writes with odd names': recorded => recorded.map((o, i) => i === 2 || i === 3 ? o : refused(o, 'VALIDATION_ERROR', /refusing request path '/, ['GET', 'PATCH', 'POST'])),
   // The same for raw writes. Artium itself refuses the first six with both versions, and the plain spellings after the odd ones still work.
   'raw writes with odd paths': recorded => recorded.map((o, i) => i < 6 || i >= oddWrites.length ? o
-    : i === 11 || i === 12 ? refused(o, 'READ_ONLY', /^error: "blocked: POST list/, ['POST']) : refused(o, 'VALIDATION_ERROR', /^error: "?refusing (?:request path|a URL)/, ['PUT', 'POST', 'DELETE'])),
+    : /list(?:keys)?[(;,]/.test((oddWrites[i]!.args as string[])[2]!) ? refused(o, 'READ_ONLY', /^error: "blocked: POST list/, ['POST']) : refused(o, 'VALIDATION_ERROR', /^error: "?refusing (?:request path|a URL)/, ['PUT', 'POST', 'PATCH', 'DELETE'])),
+  // 0.2 reads a Graph or Log Analytics body too and refuses the names of fields that set a credential in Microsoft Graph. No normal query has one, and other names still pass.
+  'query posts with a credential field': recorded => recorded.map((o, i) => i < 2 ? refused(o, 'READ_ONLY', /^error: "blocked: POST (?:getbyids|query) creates or returns credentials"/, ['POST']) : o),
+  // No version sends these, because fetch refuses such a URL. 0.1 called that a network error, and for a write an unknown outcome.
+  'raw calls with a user name in the URL': recorded => recorded.map((o, i) => { expect(o).toMatchObject({ outcome: 'ran', exitCode: 1, stdout: expect.stringContaining(`\ncode: ${i < 2 ? 'NETWORK_ERROR' : 'UNKNOWN_OUTCOME'}\n`) as string, requests: [] })
+    return { ...o, exitCode: 2, stdout: 'error: refusing a URL with a user name or password in it\ncode: VALIDATION_ERROR\nhelp[1]: "Remove the user name and password, az-axi sends its own credential"\n' } as Observation }),
+  // Artium ended a call whose output held the access token in base64. The tool now hides that form too, so the call answers as it always did for the plain token,
+  // which is eight steps earlier. The client secret stays with Artium, so the tool cannot hide it, and Artium still ends those calls.
+  'Azure repeats the own credential': recorded => recorded.map((o, i) => { if (o.outcome === 'ran' || i > 15) return o
+    expect(o.code).toBe(i % 4 < 2 ? 'SECRET_IN_OUTPUT' : 'UNKNOWN_OUTCOME')
+    const plain = recorded[i - 8] as Extract<Observation, { outcome: 'ran' }>
+    return { ...plain, requests: o.requests, stdout: plain.stdout.replace('***redacted*** after', '***redacted***g== after').replaceAll('repeats-token-plain', 'repeats-token-base64') } }),
+  // A named write that stops at the missing target now says that it sent nothing.
+  'targets that do not exist': recorded => recorded.map((o, i) => i !== 3 && i !== 5 || o.outcome !== 'ran' ? o : { ...o, stdout: expect.toSatisfy((text: string) =>
+    text.startsWith(o.stdout.slice(0, o.stdout.indexOf('help['))) && text.includes('\nresult: write not sent\nstatus: 0\n')) as string }),
   // The vendor returned the credential's own token. Artium held the whole answer back, now the tool hides the token and the rest shows.
   'raw reads': recorded => recorded.map((o, i) => { if (i !== 8) return o
     expect(o).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })

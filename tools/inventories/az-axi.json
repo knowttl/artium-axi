@@ -1,10 +1,10 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "az-axi",
-  "version": "0.2.0",
-  "integrity": "sha512-ajJYJ7bD+WZF+LVbwDYI1vFGBY4ynYZL+zPFsPvcOuFiPCs5utBeQMasCr2w2Qe2u+XpplMOU4r8+gWh0UvDtA==",
+  "version": "0.2.1",
+  "integrity": "sha512-/mH8bSoZyQ/IzboWLSLyfaIn1mtiFjqi3SkTbD8dUwxHm74j30vImZfdm4UDONpKMRoaC2eL+bkrEFSq4MwVxg==",
   "parserEvidence": "Installed pinned catalogue exports, provisional until adapter acceptance",
-  "packageManifestSha256": "8e3e9580a6016210587e4c9ad730531cb4941bd533432bf4b8464ee7c63947ad",
+  "packageManifestSha256": "7f888f41546b6b61ed2e73ce5da1312cbc6247674c19b9dbbdcdd80652f5d0d6",
   "skillSha256": "4aaba953ea67f38a087b9686ed5dccc811f4f4229220ff0c535f501fa3c580a7",
   "environment": [
     {
@@ -109,7 +109,7 @@
     },
     {
       "path": "dist/lib/auth.js",
-      "sha256": "63a132222428a4118fa0af6f27fcc6e37276323eb406b0056932dfaf09f30441"
+      "sha256": "e91e41b22d457a277fd5c29ad36b9d0f1ec8b9e21829428e05d8771cf12094f0"
     },
     {
       "path": "dist/lib/writeLog.js",
@@ -135,7 +135,7 @@
       },
       {
         "path": "dist/lib/gates.js",
-        "sha256": "5d1c9274d1de83fbb3b6db115c642d2eb682f50eb9968b64b230203ee73dc75b"
+        "sha256": "4e7cd0ba3a34fa7b89aa0744b5d6e7cff856ec3203ff8cce5348d251a7b3c7ec"
       }
     ]
   },
@@ -273,7 +273,7 @@
       },
       {
         "path": "dist/commands/api.js",
-        "sha256": "95acadc7bc59f8e6e0ee496f979e241742386c18eee16b8b4e0a9e2c38f1e074"
+        "sha256": "5e063b5096fd325244dfa5136b4cd08044c3a1afb65e04af4324e11b34257857"
       },
       {
         "path": "dist/commands/auth.js",
@@ -357,7 +357,7 @@
       },
       {
         "path": "dist/commands/rg.js",
-        "sha256": "c8ef204eb888a558563373251117fb4274ef82dd9abd4a9afce83c8bc42a8c6e"
+        "sha256": "c3e77733469b51c6dcc330f027065fabf3af6b1119304f178617fe9ce646f172"
       },
       {
         "path": "dist/commands/role.js",
@@ -385,7 +385,7 @@
       },
       {
         "path": "dist/commands/tag.js",
-        "sha256": "0a1e5b91697890ad856687d9818fab2dff4bb6c443b03b041affaf1dbea169ff"
+        "sha256": "7280930c1e6e914642b2dfe3a0372e91fcf668eb20646aa8adf4386c3b0c1fcb"
       },
       {
         "path": "dist/commands/vm.js",
@@ -421,7 +421,7 @@
       },
       {
         "path": "dist/lib/auth.js",
-        "sha256": "63a132222428a4118fa0af6f27fcc6e37276323eb406b0056932dfaf09f30441"
+        "sha256": "e91e41b22d457a277fd5c29ad36b9d0f1ec8b9e21829428e05d8771cf12094f0"
       },
       {
         "path": "dist/lib/azHelp.js",
@@ -437,7 +437,7 @@
       },
       {
         "path": "dist/lib/client.js",
-        "sha256": "513d6b8e2568c056d1735dffd95d863ecd560cbd7255372691a5f5f7585d61f3"
+        "sha256": "0d13900a6aec4713af28acc4a00c4dbfae12aa6855bcfed905aed33b17fa8f40"
       },
       {
         "path": "dist/lib/computeHelp.js",
@@ -473,11 +473,11 @@
       },
       {
         "path": "dist/lib/format.js",
-        "sha256": "c81c9d7ee278c01277ee94f5a2b1f86dd9a41cf85abb54797f5bd22bec728019"
+        "sha256": "bf28639fdd582441fe1cfaf1faa6b5098dfb16eced27281837805bc627f7404b"
       },
       {
         "path": "dist/lib/gates.js",
-        "sha256": "5d1c9274d1de83fbb3b6db115c642d2eb682f50eb9968b64b230203ee73dc75b"
+        "sha256": "4e7cd0ba3a34fa7b89aa0744b5d6e7cff856ec3203ff8cce5348d251a7b3c7ec"
       },
       {
         "path": "dist/lib/governance.js",
@@ -509,7 +509,7 @@
       },
       {
         "path": "dist/lib/kusto.js",
-        "sha256": "1327da373f807657fa85ac707e8d2f75022c14ec1f0bc347c93c2ccb5b1ad744"
+        "sha256": "5a03b72713c9140754a1375361b1491c1f145496224367d193e203d72756c26d"
       },
       {
         "path": "dist/lib/lro.js",
@@ -537,7 +537,7 @@
       },
       {
         "path": "dist/lib/policy.js",
-        "sha256": "21a516a7ff18f3de46621320d358a5941195d2050abb086ea088f834ab96b72a"
+        "sha256": "a51c916f01087d0be8a2c9af17b0a7ff57ac9e7db509882d7922ba5cd2d08073"
       },
       {
         "path": "dist/lib/principals.js",
@@ -553,11 +553,11 @@
       },
       {
         "path": "dist/lib/redact.js",
-        "sha256": "5d106aac8902196825a2a0d1bd3fd013384dfeb80b41b15029df0fd29731072a"
+        "sha256": "afdb50f3c6bb0c36d0db1098f28aa95792c00beb4b2e25e3106805c53823f370"
       },
       {
         "path": "dist/lib/registry.js",
-        "sha256": "3cbe8edc72368881ae207e23ae7ff89d98315f18e9172bfba169de31ddd974e8"
+        "sha256": "1a828bc941fd3c36d491da3120f29d0c07a1f496382317e6f4b93b4303800a4a"
       },
       {
         "path": "dist/lib/requestPath.js",
@@ -632,11 +632,11 @@
   "tokenResourceSources": [
     {
       "path": "dist/lib/registry.js",
-      "sha256": "3cbe8edc72368881ae207e23ae7ff89d98315f18e9172bfba169de31ddd974e8"
+      "sha256": "1a828bc941fd3c36d491da3120f29d0c07a1f496382317e6f4b93b4303800a4a"
     },
     {
       "path": "dist/lib/client.js",
-      "sha256": "513d6b8e2568c056d1735dffd95d863ecd560cbd7255372691a5f5f7585d61f3"
+      "sha256": "0d13900a6aec4713af28acc4a00c4dbfae12aa6855bcfed905aed33b17fa8f40"
     },
     {
       "path": "dist/lib/principals.js",
@@ -668,7 +668,7 @@
     },
     {
       "path": "dist/commands/api.js",
-      "sha256": "95acadc7bc59f8e6e0ee496f979e241742386c18eee16b8b4e0a9e2c38f1e074"
+      "sha256": "5e063b5096fd325244dfa5136b4cd08044c3a1afb65e04af4324e11b34257857"
     }
   ],
   "flags": [
@@ -882,10 +882,6 @@
     },
     {
       "name": "name",
-      "disposition": "passthrough candidate"
-    },
-    {
-      "name": "no-truncate",
       "disposition": "passthrough candidate"
     },
     {
@@ -1827,7 +1823,6 @@
         "limit": "value",
         "skip-token": "value",
         "file": "value",
-        "no-truncate": "boolean",
         "graph-query": "value",
         "subscriptions": "list",
         "management-groups": "list"
@@ -1863,8 +1858,7 @@
         "fields": "list",
         "limit": "value",
         "skip-token": "value",
-        "file": "value",
-        "no-truncate": "boolean"
+        "file": "value"
       },
       "flagAliases": {},
       "shortFlags": {
