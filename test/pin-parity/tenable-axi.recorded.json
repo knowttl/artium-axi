@@ -85,6 +85,417 @@
     }
   },
   "cases": {
+    "named write refused with 401": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000000401\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000000401\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000000401\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000401\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000401",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: AUTH_REQUIRED\n  message: Synthetic vendor reason\n  operation: tags-delete-tag-value\n  status: 401\n  auditId: <uuid>\nhelp[0]:\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000401",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000401",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000401",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "raw write refused with 401": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: AUTH_REQUIRED\n  message: Synthetic vendor reason\n  operation: raw-write\n  status: 401\nhelp[0]:\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/refused/401",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "incomplete card lists": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "cards[1]{id,name,score}:\n  card-0,Synthetic exposure,42\ncount: 1\ntotal: 1000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjEsInRvdGFsIjoxMDAwfQ\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '1' '--query' 'more' --cursor 'eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjEsInRvdGFsIjoxMDAwfQ'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=1&offset=0",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "cards[20]{id,name,score}:\n  card-0,Synthetic exposure,42\n  card-1,Synthetic exposure,42\n  card-2,Synthetic exposure,42\n  card-3,Synthetic exposure,42\n  card-4,Synthetic exposure,42\n  card-5,Synthetic exposure,42\n  card-6,Synthetic exposure,42\n  card-7,Synthetic exposure,42\n  card-8,Synthetic exposure,42\n  card-9,Synthetic exposure,42\n  card-10,Synthetic exposure,42\n  card-11,Synthetic exposure,42\n  card-12,Synthetic exposure,42\n  card-13,Synthetic exposure,42\n  card-14,Synthetic exposure,42\n  card-15,Synthetic exposure,42\n  card-16,Synthetic exposure,42\n  card-17,Synthetic exposure,42\n  card-18,Synthetic exposure,42\n  card-19,Synthetic exposure,42\ncount: 20\ntotal: 1000\ncomplete: false\nreason: request budget\ncursor: eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjIwLCJ0b3RhbCI6MTAwMH0\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '100' '--query' 'more' --cursor 'eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjIwLCJ0b3RhbCI6MTAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=0",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=2",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=3",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=4",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=5",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=6",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=7",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=8",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=9",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=10",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=11",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=12",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=13",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=14",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=15",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=16",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=17",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=18",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=25&offset=19",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "finding list with CVEs": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "findings[1]:\n  - id: finding-1\n    cves[1]: CVE-2026-0002\ncount: 1\ntotal: 1\ncomplete: true\nhelp[2]: Run artium-axi tenable-axi finding properties,Run artium-axi tenable-axi finding show --id <id>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/inventory/findings/search?extra_properties=cves&offset=0&limit=100",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "secret-named fields that hold no value": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]:\n  - id: tag-empty\n    name: Synthetic\n    extra_properties:\n      password: ***redacted***\n      token: ***redacted***\n      secret_key: ***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI5NDQxNzdkZDI5YzU3M2EyODVmODA4OTRkN2JmYzFmOGYzNGI0NjA5ZDI4ZGY5NTgzZjViYzFjYjM2YjcxNDAiLCJvZmZzZXQiOjQwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,\"Run artium-axi tenable-axi tag list '--fields' 'id,name,extra_properties' '--limit' '1' --cursor 'eyJzY29wZSI6IjI5NDQxNzdkZDI5YzU3M2EyODVmODA4OTRkN2JmYzFmOGYzNGI0NjA5ZDI4ZGY5NTgzZjViYzFjYjM2YjcxNDAiLCJvZmZzZXQiOjQwMDEsInRvdGFsIjoxMDAwMH0'\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?limit=1&offset=4000",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "reads with writes off": [
       {
         "outcome": "ran",
@@ -210,8 +621,8 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\nauditId: <uuid>\nstatus: 200\nhelp[1]: Run artium-axi tenable-axi tag value list\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-111111109111 undefined\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
         "stderr": "",
         "requests": [
           {
@@ -491,8 +902,8 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\nauditId: <uuid>\nstatus: 200\nhelp[1]: Run artium-axi tenable-axi tag value list\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-111111109111 undefined\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
         "stderr": "",
         "requests": [
           {
@@ -2279,8 +2690,8 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "kind: success\nauditId: <uuid>\nstatus: 200\nhelp[1]: Run artium-axi tenable-axi tag value list\n",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-111111109111 undefined\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
         "stderr": "",
         "requests": [
           {
@@ -11451,6 +11862,2243 @@
                     },
                     "secretKey": {
                       "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "named write refused with 403": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000000403\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000000403\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000000403\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000000403\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000403",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: PERMISSION_DENIED\n  message: Not licensed or not permitted for this key\n  operation: tags-delete-tag-value\n  status: 403\n  auditId: <uuid>\nhelp[1]: \"Requires Scan Operator [24] or PS.ACCT_MGMT.TAGS.DELETE; edit permission on the value\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000403",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000403",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000000403",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "raw write refused with 403": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: PERMISSION_DENIED\n  message: Not licensed or not permitted for this key\n  operation: raw-write\n  status: 403\nhelp[1]: Check that the key has the permission for this route\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/refused/403",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "texts in a named read": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2000,null,shown-control-0 ?sig=***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDEsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2000",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2001,null,shown-control-1 AccountKey=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDIsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDIsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2001",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2002,null,shown-control-2 ?sig=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDMsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDMsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2002",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2003,null,shown-control-3 ***redacted***=SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDQsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDQsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2003",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2004,null,shown-control-4 ?sig=***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDUsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDUsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2004",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2005,null,shown-control-5 eyJa.***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDYsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDYsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2005",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2006,null,\"shown-control-6 Authorization: Bearer password: SYNTHETICMARK\"\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDcsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDcsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2006",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2007,null,\"shown-control-7 ?sig=***redacted*** RSA\\nPRIVATE KEY-----SYNTHETICMARK-----END RSA PRIVATE KEY-----\"\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDgsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDgsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2007",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]{id,category,value}:\n  tag-2008,null,shown-control-8 AccountKey=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDksInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDksInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=2008",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "texts in the error of a partial read": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3000,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDEsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-0 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDEsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3000",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3001",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3002,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDMsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-1 AccountKey=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDMsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3002",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3003",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3004,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDUsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-2 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDUsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3004",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3005",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3006,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDcsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: \"shown-control-3 eyJa.b.[REDACTED]\"\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDcsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3006",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3007",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3008,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDksInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-4 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDksInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3008",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3009",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3010,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTEsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-5 eyJa.***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTEsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3010",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3011",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3012,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTMsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: \"shown-control-6 [REDACTED] [REDACTED]\"\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTMsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3012",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3013",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3014,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTUsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-7 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTUsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3014",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3015",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "tags[1]{id,category,value}:\n  tag-3016,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTcsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-8 AccountKey=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTcsInRvdGFsIjoxMDAwMH0'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=2&offset=3016",
+            "body": "{}"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=3017",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "texts in a named write error": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002000\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002000\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002000\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002000\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002000",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-0 ?sig=AAAA#[REDACTED]\"\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002000",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002000",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002000",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002001\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002001\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002001\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002001\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002001",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-1 AccountKey=AAAA,[REDACTED]\"\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002001",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002001",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002002\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002002\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002002\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002002\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002002",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-2 ?sig=AAAA/access_[REDACTED]\"\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002002",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002002",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002003\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002003\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002003\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002003\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002003",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-3 eyJa.b.[REDACTED]\"\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002003",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002003",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002004\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002004\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002004\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002004\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002004",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-4 ?sig=#SYNTHETICMARK\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002004",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002004",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002005\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002005\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002005\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002005\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002005",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-5 eyJa.eyJb.--.SYNTHETICMARK\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002005",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002005",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002006\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002006\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002006\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002006\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002006",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-6 [REDACTED] [REDACTED]\"\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002006",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002006",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002007\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002007\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002007\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002007\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002007",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-7 ?sig=-----BEGIN RSA PRIVATE KEY-----SYNTHETICMARK-----END RSA PRIVATE KEY-----\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002007",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002007",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000002008\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000002008\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000002008\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000002008\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002008",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-8 AccountKey=<hex>\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002008",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000002008",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "texts in a raw write error": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-0 ?sig=AAAA#[REDACTED]\"\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/0",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-1 AccountKey=AAAA,[REDACTED]\"\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-2 ?sig=AAAA/access_[REDACTED]\"\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/2",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-3 eyJa.b.[REDACTED]\"\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/3",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-4 ?sig=#SYNTHETICMARK\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/4",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-5 eyJa.eyJb.--.SYNTHETICMARK\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/5",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: \"shown-control-6 [REDACTED] [REDACTED]\"\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/6",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-7 ?sig=-----BEGIN RSA PRIVATE KEY-----SYNTHETICMARK-----END RSA PRIVATE KEY-----\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/7",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-8 AccountKey=<hex>\n  operation: raw-write\n  status: 400\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/texts/8",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
                     }
                   }
                 }

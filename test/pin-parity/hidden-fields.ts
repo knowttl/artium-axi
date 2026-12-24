@@ -42,7 +42,7 @@ export function hiddenFieldChunks(prefix: string, size = 600, base: Record<strin
 }
 
 const countsPath = (tool: string) => join(process.cwd(), `test/pin-parity/${tool}.hidden-fields.json`)
-const printed = (o: Observation) => o.outcome === 'ran' ? `${o.stdout}\n${o.stderr}` : ''
+const printed = (o: Observation) => o.outcome === 'ran' ? [o.stdout, o.stderr, ...o.results ?? []].join('\n') : ''
 const occurrences = (text: string, value: string) => value.length < 8 && /^\d+$/.test(value) ? (text.match(new RegExp(`(?<!\\d)${value}(?!\\d)`, 'g')) ?? []).length : text.split(value).length - 1
 
 /** Per surface and value, how often the output printed it. One observation per chunk, in chunk order. */
@@ -56,6 +56,11 @@ export function hiddenFieldCounts(surfaces: Record<string, Observation[]>, chunk
 /** Per surface, how many observations ran the tool, so a comparison of refusals alone cannot pass. */
 export function hiddenFieldRuns(surfaces: Record<string, Observation[]>): Record<string, number> {
   return Object.fromEntries(Object.entries(surfaces).map(([surface, observed]) => [surface, observed.filter(o => o.outcome === 'ran').length]))
+}
+
+/** Every observation that lacks its control text, a harmless value the output must hold, so a surface that prints nothing cannot pass. */
+export function missingControls(surfaces: Record<string, Observation[]>, control: (surface: string, chunk: number) => string): string[] {
+  return Object.entries(surfaces).flatMap(([surface, observed]) => observed.flatMap((o, i) => printed(o).includes(control(surface, i)) ? [] : [`${surface} ${i}`]))
 }
 
 export type HiddenFields = { version: string, runs: Record<string, number>, counts: Record<string, Record<string, number>> }
@@ -72,8 +77,11 @@ export function earlierHiddenFields(tool: string): HiddenFields {
 export function newlyShown(earlier: Record<string, Record<string, number>>, now: Record<string, Record<string, number>>, chunks: Chunk[]): string[] {
   const byValue = new Map(chunks.flatMap(chunk => chunk.canaries.map(c => [c.value, c])))
   return Object.entries(now).flatMap(([surface, counts]) => {
-    if (!earlier[surface]) throw new Error(`No earlier counts for ${surface}`)
-    return Object.entries(counts).filter(([value, count]) => count > (earlier[surface]![value] ?? Infinity))
-      .map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${earlier[surface]![value]}->${count}` })
+    const before = earlier[surface]
+    if (!before) throw new Error(`No earlier counts for ${surface}`)
+    return Object.entries(counts).filter(([value, count]) => {
+      if (before[value] === undefined) throw new Error(`No earlier count for ${value} in ${surface}`)
+      return count > before[value]
+    }).map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${before[value]}->${count}` })
   })
 }
