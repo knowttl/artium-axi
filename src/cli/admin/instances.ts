@@ -157,17 +157,17 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    checkOfflineCredentialInput(tool, parsed)
+    const input = checkOfflineCredentialInput(tool, parsed)
     const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
     const schema = await readToolSchema(client, headers, tool)
     // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
     if (access.previewing) {
-      const planned = previewCredentialInput(schema, parsed, { mode: 'create' })
+      const planned = previewCredentialInput(schema, input, parsed, { mode: 'create' })
       access.showChanges(hideHeaderValues(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers)))
     }
-    const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: 'create' })
+    const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, input, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
     const created = adminInstanceRoutes.create.response.parse(
       browser && !access.previewing
@@ -268,7 +268,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    checkOfflineCredentialInput(tool, parsed)
+    const input = checkOfflineCredentialInput(tool, parsed)
     const replace = parsed.booleans.has('--replace')
     const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()
@@ -277,14 +277,14 @@ export async function adminInstancesCommand(
       readInstance(client, headers, tool, name),
     ])
     // A dry run reads no secret and sends no credential value. Saving a credential changes access the same way whatever its value.
-    const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: replace ? 'replace' : 'patch', configured: current.configured })
+    const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, input, parsed, guard, { mode: replace ? 'replace' : 'patch', configured: current.configured })
     const nonSecretKeys = new Set(schema.fields.map(field => field.name))
     const preservedNonSecrets = replace
       ? {}
       : Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
     const mergedNonSecrets = { ...preservedNonSecrets, ...assembled?.nonSecretFields }
     if (access.previewing) {
-      const planned = previewCredentialInput(schema, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
+      const planned = previewCredentialInput(schema, input, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
       const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
       access.showChanges(hideHeaderValues(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers)))
     }

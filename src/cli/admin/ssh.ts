@@ -1,12 +1,13 @@
 import { type AccessRun, confirmed, savingRun } from './access-change.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
-import type { SshAdminHost } from '../../shared/ssh-admin.js'
+import { type SshAdminHost, sshHostInput } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
-import { type AdminOutputGuard, readSecrets, type SecretFieldSpec } from '../secrets.js'
+import { type AdminOutputGuard, readSecrets, type SecretFieldSpec, secretSources } from '../secrets.js'
 import { checkNewOutputPathOffline, streamExportToPrivateFile } from './audit.js'
+import { refuseValue, secretInputOptions } from './fields.js'
 import {
   computeChanges,
   emitDryRun,
@@ -14,6 +15,7 @@ import {
   emitStructured,
   handleGroupHelp,
   parseCommandArgs,
+  type SecretMarker,
 } from './plan.js'
 
 interface SshBindingRow {
@@ -179,14 +181,18 @@ async function handleHosts(
     const parsedIdleMin = idleMinRaw !== undefined ? parseIntInRange(idleMinRaw, '--idle-minutes', 1, 60) : undefined
     const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
 
+    const typedAddress = parsed.strings.get('--address'), typedAllowed = parsed.repeatables.get('--allowed-address')
+    if (typedAddress !== undefined && !sshHostInput.shape.address.safeParse(typedAddress).success) throw refuseValue('--address', 'It must be a host name or an IP address.')
+    if (typedAllowed && !sshHostInput.shape.allowedAddresses.safeParse(typedAllowed).success) throw refuseValue('--allowed-address', 'Each one must be an IP address.')
+
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const { hosts } = await fetchSshHosts(client, ticket)
     const existing = hosts.find(h => h.id === id)
 
-    const address = parsed.strings.get('--address') ?? existing?.address
+    const address = typedAddress ?? existing?.address
     const approvedHostKeys = parsed.repeatables.get('--host-key') ?? existing?.approvedHostKeys
-    const allowedAddresses = parsed.repeatables.get('--allowed-address') ?? existing?.allowedAddresses
+    const allowedAddresses = typedAllowed ?? existing?.allowedAddresses
     const independentVerification = parsed.strings.get('--verification') ?? existing?.independentVerification
 
     if (!address || !approvedHostKeys?.length || !allowedAddresses?.length || !independentVerification) {
@@ -350,21 +356,14 @@ async function handleCredentials(
     const expRevRaw = parsed.strings.get('--expected-revision')
     const overrideRev = expRevRaw !== undefined ? parseIntInRange(expRevRaw, '--expected-revision', 0, Number.MAX_SAFE_INTEGER) : undefined
 
-    const secrets = await readSecrets(sshCredentialSecretSpecs, {
-      secretFiles: parsed.repeatables.get('--secret-file'),
-      secretsJsonFile: parsed.strings.get('--secrets-json-file'),
-      secretStdin: parsed.strings.get('--secret-stdin'),
-      secretsJsonStdin: parsed.booleans.has('--secrets-json-stdin'),
-      secretFds: parsed.repeatables.get('--secret-fd'),
-      promptSecrets: parsed.booleans.has('--prompt-secrets'),
-      rawSecret: parsed.booleans.has('--raw-secret'),
-      dryRun,
-    })
-    guard.addSecrets(secrets.rawSecrets)
+    const sources = secretSources(sshCredentialSecretSpecs, secretInputOptions(parsed))
+    const secrets = dryRun ? undefined : await readSecrets(sshCredentialSecretSpecs, secretInputOptions(parsed))
+    if (secrets) guard.addSecrets(secrets.rawSecrets)
 
-    const hasPrivateKey = Object.hasOwn(secrets.values, 'privateKey')
-    const hasPassphrase = Object.hasOwn(secrets.values, 'passphrase')
-    const hasPassword = Object.hasOwn(secrets.values, 'password')
+    const supplied = (field: string) => secrets ? Object.hasOwn(secrets.values, field) : sources.named.has(field)
+    const hasPrivateKey = supplied('privateKey')
+    const hasPassphrase = supplied('passphrase')
+    const hasPassword = supplied('password')
     if (hasPassword && (hasPrivateKey || hasPassphrase)) {
       throw new ArtiumError('INVALID_INPUT', 'Provide either privateKey (+ optional passphrase) or password, not both.', 'Supply either a key credential or a password credential.')
     }
@@ -378,11 +377,12 @@ async function handleCredentials(
     const existing = credentials.find(c => c.id === id)
 
     if (dryRun) {
-      const markers: Record<string, '[provided]' | '[unchanged]' | '[required]'> = {}
-      if (hasPrivateKey) markers.privateKey = '[provided]'
-      if (hasPassphrase) markers.passphrase = '[provided]'
-      if (hasPassword) markers.password = '[provided]'
-      if (!hasPrivateKey && !hasPassword) markers.privateKey = '[required]'
+      const markers: Record<string, SecretMarker> = {}
+      for (const { name } of sshCredentialSecretSpecs) {
+        if (supplied(name)) markers[name] = '[provided]'
+        else if (sources.json) markers[name] = '[if in JSON]'
+      }
+      if (!hasPrivateKey && !hasPassword && !sources.json) markers.privateKey = '[required]'
       emitDryRun(guard, {
         action: 'ssh-credential-save',
         target: id,
@@ -400,7 +400,7 @@ async function handleCredentials(
         id,
         expectedRevision: overrideRev ?? existing?.revision ?? 0,
         confirm: true,
-        ...secrets.values,
+        ...secrets!.values,
       },
       undefined,
       { 'x-artium-reauth-ticket': ticket },

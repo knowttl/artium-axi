@@ -22,7 +22,6 @@ export interface SecretInputOptions {
   secretFds?: readonly string[]
   promptSecrets?: boolean
   rawSecret?: boolean
-  dryRun?: boolean
   ownerUid?: number
   stdinTimeoutMs?: number
   stdin?: NodeJS.ReadableStream & { isTTY?: boolean, setRawMode?: (mode: boolean) => void, pause?: () => void, resume?: () => void }
@@ -471,7 +470,7 @@ export async function readSecrets(spec: readonly SecretFieldSpec[], options: Sec
     assign(options.secretStdin, content)
   }
 
-  if (options.promptSecrets && !options.dryRun) {
+  if (options.promptSecrets) {
     for (const field of spec) {
       if (Object.hasOwn(values, field.name)) continue
       if (field.required === false) continue

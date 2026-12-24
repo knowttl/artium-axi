@@ -50,7 +50,7 @@ test('assembles --field, --config-json, clearable null, non-secret tokenUrl, and
   ], { flags: credentialInputFlags, usage: 'test' })
 
   const guard = createAdminOutputGuard([], () => {})
-  const assembled = await assembleCredentialInput(restSchema, parsed, guard, { mode: 'create' })
+  const assembled = await assembleCredentialInput(restSchema, parseOfflineNonSecretInput(parsed), parsed, guard, { mode: 'create' })
 
   expect(assembled.nonSecretFields).toEqual({
     baseUrl: 'https://api.example.test',
@@ -80,7 +80,7 @@ test('rejects static secret keys offline and schema-only secret keys without ech
   const guard = createAdminOutputGuard([], () => {})
   let schemaErr: unknown
   try {
-    await assembleCredentialInput(restSchema, parsed, guard, { mode: 'create' })
+    await assembleCredentialInput(restSchema, parseOfflineNonSecretInput(parsed), parsed, guard, { mode: 'create' })
   } catch (err) { schemaErr = err }
   expect(schemaErr).toBeInstanceOf(ArtiumError)
   expect(errors[(schemaErr as ArtiumError).code].exitCode).toBe(2)
@@ -91,7 +91,10 @@ test('rejects static secret keys offline and schema-only secret keys without ech
 // Every source here would fail if it were read: the file does not exist, the descriptor is not open and stdin is never written.
 test('a dry run checks the non-secret fields and marks the secrets from the flags alone, reading no secret source', () => {
   const missing = join(directory, 'never-written.json')
-  const preview = (args: string[], mode: 'create' | 'patch' = 'create') => previewCredentialInput(restSchema, parseCommandArgs(['--field', 'baseUrl=https://api.example.test', ...args], { flags: credentialInputFlags, usage: 'test' }), { mode, configured: true })
+  const preview = (args: string[], mode: 'create' | 'patch' = 'create') => {
+    const parsed = parseCommandArgs(['--field', 'baseUrl=https://api.example.test', ...args], { flags: credentialInputFlags, usage: 'test' })
+    return previewCredentialInput(restSchema, parseOfflineNonSecretInput(parsed), parsed, { mode, configured: true })
+  }
   expect(preview(['--field', 'timeoutMs=15000', '--secret-file', `auth=${missing}`])).toEqual({ nonSecretFields: { baseUrl: 'https://api.example.test', timeoutMs: 15000 }, secretMarkers: { auth: '[provided]' } })
   expect(preview(['--secret-fd', 'customCredentialBlob=97', '--secret-stdin', 'auth']).secretMarkers).toEqual({ auth: '[provided]', customCredentialBlob: '[provided]' })
   expect(preview([]).secretMarkers).toEqual({ auth: '[required]' })
