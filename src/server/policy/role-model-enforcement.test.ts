@@ -6,7 +6,7 @@ import { createSshAdapter } from '../adapters/ssh.js'
 import { accountTokens } from '../admin/delegated-tokens.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import { createTenableAdapter } from '../adapters/tenable.js'
-import { ProxmoxAccess } from '../runner/proxmox.js'
+import { ProxmoxAccess, proxmoxTrust } from '../runner/proxmox.js'
 import { migrate } from '../store/db.js'
 import { replaceRoleAccess, setPersonRole, type RoleAccess } from '../store/role-access.js'
 import { SshHosts } from '../store/ssh-hosts.js'
@@ -148,11 +148,11 @@ describe('Proxmox streams', () => {
   test('a downgrade fails the access check the stream re-runs', () => {
     instance('node', 'proxmox-axi'); newGrant({ tools: { 'proxmox-axi': { laterLevel: 'none', rawApi: false, instances: { node: 'write' } } } })
     const access = new ProxmoxAccess(db, { hasInstances: () => true } as never, {} as never, {} as never)
-    const stream = { userId: 'person', familyId: 'family', trustRevision: 'none', credential: { id: 'node', tool: 'proxmox-axi' as const, revision: 1 }, operation: 'op' }
+    const credential = { id: 'node', tool: 'proxmox-axi' as const, revision: 1 }, stream = { userId: 'person', familyId: 'family', trustRevision: proxmoxTrust(db, credential), credential, operation: 'op' }
     const write = () => checkInstanceChange(db, 'person', 'proxmox-axi', 'node', () => true)
-    expect(write).not.toThrow()
+    expect(write).not.toThrow(); expect(access.valid(stream)).toBe(true)
     newGrant({ tools: { 'proxmox-axi': { laterLevel: 'none', rawApi: false, instances: { node: 'read' } } } })
-    expect(write).toThrow(expect.objectContaining({ code: 'READ_ONLY_ACCESS' }))
+    expect(write).toThrow(expect.objectContaining({ code: 'READ_ONLY_ACCESS' })); expect(access.valid(stream)).toBe(true)
     newGrant({ tools: { 'proxmox-axi': { laterLevel: 'none', rawApi: false, instances: {} } } })
     expect(access.valid(stream)).toBe(false)
   })
