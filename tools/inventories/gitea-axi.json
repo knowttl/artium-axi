@@ -2,12 +2,12 @@
   "generatedBy": "scripts/gitea-inventory.ts",
   "tool": "gitea-axi",
   "package": "@knowttl/gitea-axi",
-  "version": "0.2.0",
-  "integrity": "sha512-tP/4/eLTlaXUbebxtYx9fFEe9wseAw1XDzrVeISI/WTgSu/chYxV+R9+4n+a4JkId2nwIO84L6MNd++humKVQw==",
+  "version": "0.2.1",
+  "integrity": "sha512-Q4fBPuN2A8UhRm0RmC57gciYd4rh3NAgvmWt8SCCSXp/XsQ64ZH9ntZoSK2vxhURBO16BzMp28/h4cVxSs6oWg==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "93586160a2676f21d9e1446d82a446df2d93593963c68766b2053435cb522b18"
+      "sha256": "b203274bd5dbb0e2300f6ae21aede269c5d19c27093393891b83b81219145a35"
     },
     {
       "path": "axi-credential.schema.json",
@@ -15,11 +15,11 @@
     },
     {
       "path": "README.md",
-      "sha256": "6cd9dbf104ceba7cd18cef9b05c579149bfa66630d176f40bc84980b61be8023"
+      "sha256": "b35ff180998d252f213a3fb9ab74183c7c63d72cd4895bb159100373a21ad723"
     },
     {
       "path": "generated/SKILL.md",
-      "sha256": "60da36ce830dfc25865c8a6b1ebe58bda499272b9259c68ae8698ae2ea7802ae"
+      "sha256": "f77c66a0f574bfdcb15c78015616c66a6695511f1f2f8a8134a3574d76871a52"
     },
     {
       "path": "generated/host-inventory.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "302c8a82c745ad0b5984cfc06fc35cba4ba15a361ae8747701c554992756e378"
+      "sha256": "1a7051d4ea0c6a690bfd09fd2fc05f6b5ea0981436e80628871b0948b42a2dd0"
     },
     {
       "path": "dist/attachments.js",
@@ -71,7 +71,7 @@
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "ae6ecb025628c720a08a61ae4a412ccb7cd4209b49ab38ba8b1493b415d47e89"
+      "sha256": "df259be5c8a45f15d5fa502d00b19e05efd855a087d3cbb5dc8dd45047eb4273"
     },
     {
       "path": "dist/error.js",
@@ -95,7 +95,7 @@
     },
     {
       "path": "dist/main.js",
-      "sha256": "21fc8d90bc78ea3594e82cddb6c9faacd770c490788652a6562f31a29d892342"
+      "sha256": "0f450f7f93bb76d6705c1fdb7e1fac763f6c089d979952fdc6e1b0c6fb2afa2b"
     },
     {
       "path": "dist/output.js",
@@ -147,7 +147,7 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "58567f743f4938d54d8add4849884a7fd588ad98636d4c58729f56d103c711de"
+      "sha256": "2f3d5e4a535176f8b89a658a672b58fc8234f762887b948f1f37defd73a6391a"
     }
   ],
   "credentialSchema": {
