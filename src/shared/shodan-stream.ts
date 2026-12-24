@@ -1,14 +1,13 @@
 import { z } from 'zod'
 
 const pos = (max: number) => z.number().int().min(1).max(max), obj = z.strictObject, str = z.string
-const grants = (re: RegExp) => z.record(str().min(1).max(128), z.array(str().regex(re)).max(32))
 const opCode = /^OP-\d{3}$/, writeOpCode = /^OP-(013|015|016|019|020|021|022|023|024|027|028|030|037|038|040|070)$/, exportOpCode = /^CLI-(005|020)$/
 const opList = (re: RegExp) => z.array(str().regex(re)).max(32).refine(a => new Set(a).size === a.length).optional()
 export const shodanAllowedOperations = obj({ streams: opList(opCode), scans: opList(opCode), writes: opList(writeOpCode), exports: opList(exportOpCode) })
-export const shodanScanPolicy = obj({ grants: grants(opCode), maxScanCredits: pos(1000000), maxRequests: pos(1000) })
+export const shodanScanPolicy = obj({ maxScanCredits: pos(1000000), maxRequests: pos(1000) })
 export const shodanQueryPolicy = obj({ maxQueryCredits: pos(1000) })
-export const shodanWritePolicy = obj({ grants: grants(writeOpCode), maxQueryCredits: pos(1000), maxRequests: pos(1000) })
-export const shodanExportPolicy = obj({ grants: grants(exportOpCode), maxQueryCredits: pos(1000), maxRequests: pos(1000), maxRecords: pos(1000000), maxBytes: pos(1024 * 1024 * 1024), retentionSeconds: pos(86400) })
+export const shodanWritePolicy = obj({ maxQueryCredits: pos(1000), maxRequests: pos(1000) })
+export const shodanExportPolicy = obj({ maxQueryCredits: pos(1000), maxRequests: pos(1000), maxRecords: pos(1000000), maxBytes: pos(1024 * 1024 * 1024), retentionSeconds: pos(86400) })
 export const shodanScanInput = obj({
   scope: obj({ kind: z.literal('targets'), targets: str().min(1).max(4096), force: z.boolean().default(false) }),
   waitSeconds: z.number().int().min(0).max(3600), limit: pos(10000), maxBytes: pos(1024 * 1024), idleTimeout: pos(3600000),
@@ -31,7 +30,7 @@ export const shodanExportInput = z.discriminatedUnion('command', [
   obj({ command: z.literal('download'), query: str().min(1).max(4096), ...exportBounds }),
   obj({ command: z.literal('alert download'), alertId: str().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(), ...exportBounds }),
 ])
-export const shodanStreamPolicy = obj({ grants: grants(opCode), perUser: pos(100), perCredential: pos(100), total: pos(1000), sessionEvents: pos(100000), totalEvents: pos(1000000), sessionBytes: pos(100 * 1024 * 1024), totalBytes: pos(1024 * 1024 * 1024), retentionSeconds: pos(86400), leaseSeconds: pos(3600) })
+export const shodanStreamPolicy = obj({ perUser: pos(100), perCredential: pos(100), total: pos(1000), sessionEvents: pos(100000), totalEvents: pos(1000000), sessionBytes: pos(100 * 1024 * 1024), totalBytes: pos(1024 * 1024 * 1024), retentionSeconds: pos(86400), leaseSeconds: pos(3600) })
 export const shodanStreamBounds = obj({ events: pos(100000).optional(), bytes: pos(100 * 1024 * 1024).optional(), retentionSeconds: pos(86400).optional(), leaseSeconds: pos(3600).optional() }).default({})
 export const shodanWorkerBounds = obj({ limit: pos(10000), maxBytes: pos(1024 * 1024), timeout: pos(3600000), idleTimeout: pos(3600000) })
 export const shodanStreamSelector = obj({ flag: str().regex(/^--[a-z][a-z-]*$/).optional(), value: str().min(1).max(2048).optional() }).refine(v => (v.flag === undefined) === (v.value === undefined))

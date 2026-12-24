@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { decode } from '@toon-format/toon'
 import { z } from 'zod'
-import { transferPreviewSchema, transferTool, transferWarningFor, type TransferScope } from '../../shared/api.js'
+import { transferCommand, transferPreviewSchema, transferTool, transferWarningFor, type TransferScope } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { giteaTransferBytes } from '../../shared/gitea-writes.js'
 import type { PreparedCall } from '../adapters/types.js'
@@ -37,12 +37,12 @@ async function nativeJournal(path: string | undefined, scope: TransferScope, out
 }
 
 function nativeArgs(scope: TransferScope, output: string): string[] {
-  const { operation: op, selector, type } = scope.selection, tool = transferTool(op)
-  if (tool === 'gitea-axi') { const [o, r, ...p] = selector.split('/'), asset = p.pop()!; return [op.split('.')[1], 'download', '--repo', `${o}/${r}`, '--asset-id', asset, '--output', output, '--', p.join('/')] }
-  if (tool === 'beyondtrust-axi') return [...op.split('.'), ...(op === 'api-definition.download' ? [] : [selector]), '--out', output]
-  if (tool === 'mg-axi') { const [mb, msg, att] = selector.split('/'); return ['mail', att ? 'attachment' : 'message', att ? 'save' : 'export', '--mailbox', mb, '--id', msg, ...(att ? ['--attachment', att] : []), '--out', output] }
-  if (tool === 'checkpoint-axi') { const [e, a] = selector.split('/'); return [op === 'email.download' ? 'email' : 'attachment', op === 'attachment.download-all' ? 'download-all' : 'download', e, ...(op === 'attachment.download' ? [a] : []), ...(type === 'original' ? ['--original'] : []), '--out', output] }
-  return [op === 'hash-download-bin' ? 'hash' : 'report', 'file', selector, ...(op === 'hash-download-bin' ? [] : ['--type', type]), '--output', output]
+  const { operation: op, selector, type } = scope.selection, tool = transferTool(op), command = transferCommand(op).split(' ')
+  if (tool === 'gitea-axi') { const [o, r, ...p] = selector.split('/'), asset = p.pop()!; return [...command, '--repo', `${o}/${r}`, '--asset-id', asset, '--output', output, '--', p.join('/')] }
+  if (tool === 'beyondtrust-axi') return [...command, ...(op === 'api-definition.download' ? [] : [selector]), '--out', output]
+  if (tool === 'mg-axi') { const [mb, msg, att] = selector.split('/'); return [...command, '--mailbox', mb, '--id', msg, ...(att ? ['--attachment', att] : []), '--out', output] }
+  if (tool === 'checkpoint-axi') { const [e, a] = selector.split('/'); return [...command, e, ...(op === 'attachment.download' ? [a] : []), ...(type === 'original' ? ['--original'] : []), '--out', output] }
+  return [...command, selector, ...(op === 'hash-download-bin' ? [] : ['--type', type]), '--output', output]
 }
 const hostedConfirm = (s: TransferScope) => JSON.stringify([s.transferId, s.targetDigest, s.credentialRevision, s.selection, s.expiresAt])
 

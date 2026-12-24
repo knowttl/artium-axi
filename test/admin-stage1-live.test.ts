@@ -48,6 +48,7 @@ beforeEach(async () => {
       VALUES ('00000000-0000-4000-8000-000000000021', 'viewer', 0, 'synthetic-development-user');
   `)
   const store = createCredentialStore(db, key)
+  store.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-falcon-secret', region: 'us-1' }, 0, 'synthetic-development-user', Date.now())
   const shell = createAppShell({
     db,
     runner: await Runner.create(join(directory, 'calls')),
@@ -83,6 +84,8 @@ afterEach(async () => {
   db.close()
   rmSync(directory, { recursive: true, force: true })
 })
+
+const fingerprintOf = (dryRun: string) => /--access-fingerprint (\S+)/.exec(dryRun)?.[1] ?? ''
 
 async function runCliSubprocess(args: string[], env: NodeJS.ProcessEnv): Promise<{ code: number, stdout: string, stderr: string }> {
   try {
@@ -135,8 +138,9 @@ test('Stage 1 end-to-end live workflow passes with zero canary secret leaks in s
 
   const roleCreateRes = await run(['admin', 'roles', 'create', 'soc-analyst'], adminEnv)
   expect(roleCreateRes.code).toBe(0)
-  const roleToolsRes = await run(['admin', 'roles', 'tools', 'soc-analyst', '--add', 'falcon-axi'], adminEnv)
-  expect(roleToolsRes.code).toBe(0)
+  const roleShowRes = await run(['admin', 'roles', 'show', 'soc-analyst'], adminEnv)
+  expect(roleShowRes.code).toBe(0)
+  expect(roleShowRes.stdout).toContain('soc-analyst')
 
   const userDryRes = await run([
     'admin', 'users', 'create', '--username', 'alice', '--display-name', 'Alice',
@@ -147,23 +151,27 @@ test('Stage 1 end-to-end live workflow passes with zero canary secret leaks in s
 
   const userCreateRes = await run([
     'admin', 'users', 'create', '--username', 'alice', '--display-name', 'Alice',
-    '--role', 'viewer', '--secret-file', `temporaryPassword=${alicePwFile}`,
+    '--role', 'viewer', '--secret-file', `temporaryPassword=${alicePwFile}`, '--access-fingerprint', fingerprintOf(userDryRes.stdout),
   ], adminEnv)
   expect(userCreateRes.code).toBe(0)
   expect(userCreateRes.stdout).toContain('status: created')
 
-  const addRole1 = await run(['admin', 'users', 'roles', 'alice', '--add', 'soc-analyst'], adminEnv)
-  expect(addRole1.code).toBe(0)
-  expect(addRole1.stdout).toContain('status: updated')
+  const renameDry = await run(['admin', 'users', 'update', 'alice', '--display-name', 'Alice Example', '--dry-run'], adminEnv)
+  expect(renameDry.code, renameDry.stdout).toBe(0)
+  const rename1 = await run(['admin', 'users', 'update', 'alice', '--display-name', 'Alice Example', '--access-fingerprint', fingerprintOf(renameDry.stdout)], adminEnv)
+  expect(rename1.code, rename1.stdout).toBe(0)
+  expect(rename1.stdout).toContain('status: updated')
 
-  const addRole2 = await run(['admin', 'users', 'roles', 'alice', '--add', 'soc-analyst'], adminEnv)
-  expect(addRole2.code).toBe(0)
-  expect(addRole2.stdout).toContain('status: no-op')
+  const rename2 = await run(['admin', 'users', 'update', 'alice', '--display-name', 'Alice Example', '--dry-run'], adminEnv)
+  expect(rename2.code, rename2.stdout).toBe(0)
+  expect(rename2.stdout).toContain('status: no-op')
 
   const archiveNoConfirm = await run(['admin', 'users', 'archive', 'alice'], adminEnv)
   expect(archiveNoConfirm.code).toBe(2)
 
-  const archiveConfirm = await run(['admin', 'users', 'archive', 'alice', '--confirm', 'alice'], adminEnv)
+  const archiveDry = await run(['admin', 'users', 'archive', 'alice', '--dry-run'], adminEnv)
+  expect(archiveDry.code).toBe(0)
+  const archiveConfirm = await run(['admin', 'users', 'archive', 'alice', '--confirm', 'alice', '--access-fingerprint', fingerprintOf(archiveDry.stdout)], adminEnv)
   expect(archiveConfirm.code).toBe(0)
   expect(archiveConfirm.stdout).toContain('status: archived')
 

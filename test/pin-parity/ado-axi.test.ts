@@ -10,29 +10,21 @@ import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { createDelegation } from '../../src/server/auth/delegations.js'
 import { exchangeDelegation } from '../../src/server/auth/tokens.js'
-import { replaceRoleAccess, setPersonRole } from '../../src/server/store/role-access.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { FakeTokenTransport } from '../fixtures/azure-token-transport.js'
 import { earlierRecording, parityHarness, type Access, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 vi.mock('../../src/server/config.js', async importOriginal => ({ ...await importOriginal<typeof import('../../src/server/config.js')>(), adoPathPrefix: join(process.cwd(), 'libexec/ado-axi') }))
-// `delegated` calls the tool with a delegated token in place of the person's own. `level` lets the role model decide, with a role of that level.
-type Caller = { delegated?: { readOnly: boolean, tool: Record<string, unknown> }, level?: 'read' | 'write' }
+// `delegated` calls the tool with a delegated token in place of the person's own.
+type Caller = { delegated?: { readOnly: boolean, tool: Record<string, unknown> } }
 const caller = vi.hoisted(() => ({ next: {} as Caller }))
 vi.mock('../fixtures/tokens.js', async importOriginal => {
   const original = await importOriginal<typeof import('../fixtures/tokens.js')>()
   return { ...original, issueTestAccessToken: (db: Database.Database, userId: string) => {
-    const { delegated, level } = caller.next
-    if (level) {
-      const { id } = db.prepare("SELECT id FROM credentials WHERE tool = 'ado-axi'").get() as { id: string }
-      db.exec("INSERT INTO roles (id, name) VALUES ('synthetic-level', 'Synthetic Level')")
-      replaceRoleAccess(db, 'synthetic-level', { tools: { 'ado-axi': { laterLevel: 'none', rawApi: true, instances: { [id]: level } } }, sshHosts: {} }, null, Date.now())
-      setPersonRole(db, userId, { roleId: 'synthetic-level', ruleId: null })
-      db.exec("UPDATE access_settings SET access_model = 'final'")
-    }
+    const { delegated } = caller.next
     if (!delegated) return original.issueTestAccessToken(db, userId)
-    db.exec("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = '{\"get\":[],\"write\":[]}' WHERE name = 'ado-axi'; UPDATE role_tools SET raw_api = 1, writes = 1 WHERE tool = 'ado-axi'")
+    db.exec("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = '{\"get\":[],\"write\":[]}' WHERE name = 'ado-axi'; UPDATE role_tool_access SET raw_api = 1 WHERE tool = 'ado-axi'")
     const { readOnly, tool } = delegated, input = { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000, scope: { tools: [{ tool: 'ado-axi', ...tool }] } }
     return (exchangeDelegation(db, createDelegation(db, userId, input as Parameters<typeof createDelegation>[2], [createAdoAdapter({ getCredential: async () => credential }) as Adapter<unknown>]).token) as { accessToken: string }).accessToken
   } }
@@ -159,6 +151,8 @@ const cases: ParityCase[] = [
   { name: 'raw calls with writes off', access: { settings: {}, ...rawOn }, steps: [...steps(['api', '_apis/projects/7', '--full'], ['api', '_apis/projects', '--raw'], ['api', '_apis/projects', '--paginate', '--fields', 'id,name']), ...rawWrites] },
   { name: 'raw calls with writes on', access: { settings: writes, ...rawOn }, steps: rawWrites },
   { name: 'raw calls on a read-only credential', access: { settings: writes, readOnlyCredential: true, ...rawOn }, steps: [...steps(['api', '_apis/projects/7']), ...rawWrites] },
+  { name: 'role with read access only', access: { settings: writes, roleWrites: false, ...rawOn }, steps: [...steps(['project', 'list'], ['api', '_apis/projects/7']), ...eachGroup, ...rawWrites] },
+  { name: 'role with write access', access: { settings: writes, ...rawOn }, steps: [...steps(['project', 'list']), ...eachGroup.slice(0, 2), ...rawWrites.slice(0, 1)] },
   { name: 'raw calls for a role without raw API', access: { settings: writes, roleRawApi: false, ...rawOn }, steps: [...steps(['api', '_apis/projects/7']), ...rawWrites] },
   { name: 'raw calls outside the configured routes', access: { settings: writes, ...rawOn, rawRoutes: { get: [], write: ['POST _apis/wit/**'] } }, steps: rawWrites },
   { name: 'raw routes and methods', access: { settings: {}, ...rawOn }, steps: rawRoutes },
@@ -186,8 +180,6 @@ const callerCases: [Caller, ParityCase][] = [
   [{ delegated: { readOnly: true, tool: {} } }, { name: 'delegated read-only token', access: { settings: writes, ...rawOn }, steps: [...steps(['project', 'list'], ['api', '_apis/projects/7']), ...eachGroup.slice(0, 2), ...rawWrites.slice(0, 1)] }],
   [{ delegated: { readOnly: false, tool: {} } }, { name: 'delegated token with writes', access: { settings: writes, ...rawOn }, steps: [...steps(['project', 'list']), ...eachGroup.slice(0, 2), ...rawWrites.slice(0, 1)] }],
   [{ delegated: { readOnly: false, tool: { commands: ['api', 'project list'] } } }, { name: 'delegated token with a read grant on raw calls', access: { settings: writes, ...rawOn }, steps: [...steps(['project', 'list'], ['api', '_apis/projects/7']), ...eachGroup.slice(0, 1), ...rawWrites.slice(0, 1)] }],
-  [{ level: 'read' }, { name: 'role with read access only', access: { settings: writes, ...rawOn }, steps: [...steps(['project', 'list'], ['api', '_apis/projects/7']), ...eachGroup, ...rawWrites] }],
-  [{ level: 'write' }, { name: 'role with write access', access: { settings: writes, ...rawOn }, steps: [...steps(['project', 'list']), ...eachGroup.slice(0, 2), ...rawWrites.slice(0, 1)] }],
 ]
 
 type Ran = Extract<Observation, { outcome: 'ran' }>
