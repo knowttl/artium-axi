@@ -52,7 +52,27 @@ async function devtools(url: string) {
     for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 25))) if (await evaluate(condition)) return
     throw new Error(`Timed out waiting for ${label}`)
   }
-  return { send, evaluate, press, until, close: () => socket.close() }
+  /**
+   * Does a step that loads another page and returns once that page has loaded. It listens for the load and asks the page nothing until then,
+   * because Chrome refuses a question that a busy old page has not answered when the new page replaces it.
+   */
+  const load = async (go: () => Promise<unknown>, label: string) => {
+    await send('Page.enable')
+    let navigated = false, heard = (_event: MessageEvent) => {}, timer: NodeJS.Timeout | undefined
+    try {
+      const loaded = new Promise<void>((resolve, reject) => {
+        heard = event => {
+          const { method, params } = JSON.parse(String(event.data))
+          if (method === 'Page.frameNavigated' && !params.frame.parentId) navigated = true
+          else if (method === 'Page.loadEventFired' && navigated) resolve()
+        }
+        socket.addEventListener('message', heard)
+        timer = setTimeout(() => reject(new Error(`Timed out waiting for ${label}`)), 10_000)
+      })
+      await Promise.all([loaded, go()])
+    } finally { clearTimeout(timer); socket.removeEventListener('message', heard) }
+  }
+  return { send, evaluate, press, until, load, close: () => socket.close() }
 }
 const focusLabel = `(() => { const e = document.activeElement; return e ? (e.id ? '#' + e.id : e.name ? e.tagName.toLowerCase() + '[name="' + e.name + '"]' : e.tagName.toLowerCase() + ':' + (e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 40))) : '' })()`
 
@@ -164,7 +184,7 @@ test('with the keyboard only the administrator changes a level, raw API calls an
     await d.until(`document.querySelector('#sheet-review[open] [data-review-save]:enabled') !== null`, 'the review again')
     for (let i = 0; i < 20 && !await d.evaluate(`document.activeElement.matches('[data-review-save]')`); i++) await d.press('Tab')
     assert.equal(await d.evaluate(`document.activeElement.textContent.trim()`), 'Save role', 'Tab did not reach Save role')
-    await d.press('Enter')
+    await d.load(() => d.press('Enter'), 'the saved role')
     await d.until(`document.querySelector('.toast')?.textContent.startsWith('Operations saved') === true`, 'the saved notice')
     assert.deepEqual(await d.evaluate(`[document.querySelector('input[name="' + ${production}.name + '"]:checked').value, document.querySelector('[name="raw.vectra-axi"]').checked, document.querySelector('[name="sudo.bastion-01"]').checked, document.activeElement.tagName]`),
       ['write', true, true, 'H1'], 'The saved role does not show the three changes with focus on the heading')
@@ -262,17 +282,12 @@ test('before scripts load the role page reads and navigates by real links and fo
   const d = await devtools(path)
   try {
     await d.send('Emulation.setScriptExecutionDisabled', { value: true })
-    const load = async (go: () => Promise<unknown>) => {
-      const before = await d.evaluate<number>(`performance.timeOrigin`)
-      await go()
-      await d.until(`performance.timeOrigin !== ${before} && document.readyState === 'complete'`, 'the next page')
-    }
     const click = async (selector: string) => {
       const box = await d.evaluate<{ x: number, y: number } | null>(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`)
       assert.ok(box, `Nothing matches ${selector}`)
       for (const type of ['mousePressed', 'mouseReleased']) await d.send('Input.dispatchMouseEvent', { type, ...box, button: 'left', clickCount: 1 })
     }
-    await load(() => d.send('Page.reload'))
+    await d.load(() => d.send('Page.reload'), 'the page without scripts')
     assert.equal(await d.evaluate(`document.querySelector('[data-tool-toggle]').hidden && document.querySelector('[data-hydration-gate]').disabled`), true, 'The page hydrated with scripts blocked')
     const read = await d.evaluate<{ tools: number, levels: Record<string, string>, radios: number, enabled: string[], disabled: string[], bar: boolean, summary: string }>(`(() => {
       const shown = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -296,18 +311,18 @@ test('before scripts load the role page reads and navigates by real links and fo
     const raw = nodes.find(n => n.role?.value === 'checkbox' && n.name?.value?.includes('Vectra'))
     assert.equal(prop(raw!, 'disabled'), true, 'The raw API tick is not disabled for a screen reader')
 
-    await load(() => click('form[data-role-filter] [data-show="with-access"]'))
+    await d.load(() => click('form[data-role-filter] [data-show="with-access"]'), 'the With access filter')
     assert.deepEqual(await d.evaluate(`[location.search, document.querySelector('[data-tools-shown]').textContent]`), ['', '3 of 21 tools shown'], 'The With access link does not filter on the server')
     await d.evaluate(`document.querySelector('[data-tool-filter]').focus()`)
     await d.send('Input.insertText', { text: 'vec' })
-    await load(() => click('form[data-role-filter] [data-hide-on-hydrate]'))
+    await d.load(() => click('form[data-role-filter] [data-hide-on-hydrate]'), 'the applied filter')
     assert.deepEqual(await d.evaluate(`[[...document.querySelectorAll('section[data-tool]')].filter(s => !s.hidden).map(s => s.dataset.tool).join(','), document.querySelector('[data-tools-shown]').textContent]`), ['vectra-axi', '1 of 21 tools shown'], 'Apply does not filter the tools on the server')
-    await load(() => click('nav[aria-label="Operations sections"] a[href$="tab=people"]'))
+    await d.load(() => click('nav[aria-label="Operations sections"] a[href$="tab=people"]'), 'the People tab')
     const people = await d.evaluate<[string, number, string | null]>(`[document.querySelector('nav[aria-label="Operations sections"] [aria-current]')?.textContent.replace(/\\s+/g, ' ').trim() ?? '', document.querySelectorAll('tbody tr').length, document.querySelector('.card-flush .row-link')?.getAttribute('href')]`)
     assert.deepEqual(people, ['People 500', 25, '/admin/users/member-001'], 'The People tab does not read before scripts load')
-    await load(() => click('a[href*="page=2"]'))
+    await d.load(() => click('a[href*="page=2"]'), 'the next people')
     assert.equal(await d.evaluate(`document.querySelector('.count-note').textContent`), 'Showing 26 to 50 of 500 people', 'Next does not page the people')
-    await load(() => click('nav[aria-label="Operations sections"] a[href$="tab=history"]'))
+    await d.load(() => click('nav[aria-label="Operations sections"] a[href$="tab=history"]'), 'the History tab')
     assert.ok((await d.evaluate<string>(`document.querySelector('main').innerText`)).includes('Version'), 'The History tab does not read before scripts load')
   } finally {
     await d.send('Emulation.setScriptExecutionDisabled', { value: false })

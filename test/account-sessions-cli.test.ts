@@ -69,6 +69,8 @@ beforeEach(async () => {
       VALUES ('${aliceId}', 'alice', 'Alice', 'x', 0, 0, 0, 'synthetic-development-user');
   `)
   const store = createCredentialStore(db, key)
+  // A role reaches a tool only through an instance, so the falcon tokens below need one.
+  store.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-falcon-secret', region: 'us-1' }, 0, 'synthetic-development-user', Date.now())
   const shell = createAppShell({
     db,
     runner: await Runner.create(join(directory, 'calls')),

@@ -105,3 +105,30 @@ test('raw API, SSH, Proxmox, Kubernetes, and Gitea method/flag classifications',
   expect(byName('ado-axi').classify(['wi', 'view', '42'])).toEqual({ command: 'work-item get', effect: 'read' })
   expect(byName('kubernetes-axi').classify(['native', '--', 'get', '-n', 's', 'pods'])).toEqual({ command: 'native -- get', effect: 'read' })
 })
+
+test.each<[string, string, string[], string, 'read' | 'write']>([
+  ['an exact read', 'awx-axi', ['job', 'list'], 'job list', 'read'],
+  ['an exact write', 'awx-axi', ['job', 'launch'], 'job launch', 'write'],
+  ['an exact command given as one argument', 'awx-axi', ['job list'], 'job list', 'read'],
+  ['an alias the inventory lists', 'az-axi', ['rg', 'query'], 'graph query', 'read'],
+  ['an alias the parser resolves', 'ado-axi', ['wi', 'view', '42'], 'work-item get', 'read'],
+  ['a flag before the command words', 'gh-axi', ['-R', 's/r', 'issue', 'list'], 'issue list', 'read'],
+  ['a flag between the command words', 'gh-axi', ['issue', '-R', 's/r', 'list'], 'issue list', 'read'],
+  ['an unknown flag between the command words', 'awx-axi', ['job', '--json', 'list'], 'unknown', 'write'],
+  ['-- before the command words', 'gh-axi', ['--', 'issue', 'list'], 'unknown', 'write'],
+  ['-- between the command words', 'gh-axi', ['issue', '--', 'list'], 'unknown', 'write'],
+  ['-- alone', 'awx-axi', ['--'], 'unknown', 'write'],
+  ['no arguments where home is a command', 'awx-axi', [], 'home', 'read'],
+  ['no arguments where home is the bare tool name', 'proxmox-axi', [], 'home', 'read'],
+  ['one empty argument', 'awx-axi', [''], 'unknown', 'write'],
+  ['one empty argument where home is the bare tool name', 'proxmox-axi', [''], 'home', 'read'],
+  ['an empty argument between the command words', 'awx-axi', ['job', '', 'list'], 'unknown', 'write'],
+  ['an empty argument after the command words', 'awx-axi', ['job', 'list', ''], 'unknown', 'write'],
+  ['repeated spaces inside one argument', 'gh-axi', ['issue  list'], 'unknown', 'write'],
+  ['mixed case', 'awx-axi', ['Job', 'List'], 'unknown', 'write'],
+  ['mixed case in an alias', 'ado-axi', ['WI', 'view', '42'], 'unknown', 'write'],
+  ['a command that is a prefix of another', 'az-axi', ['defender', 'alerts'], 'defender alerts', 'read'],
+  ['a longer alias whose prefix is a read', 'az-axi', ['defender', 'alerts', 'update'], 'security alert update', 'write'],
+  ['a longer command whose prefix is a read, with arguments', 'ado-axi', ['pipeline', 'runs', 'artifact', 'download', '7', '--name', 's'], 'pipeline runs artifact download', 'read'],
+  ['only part of a command', 'awx-axi', ['job'], 'unknown', 'write'],
+])('%s is classified by its literal words', (_shape, tool, args, command, effect) => { expect(byName(tool).classify(args)).toEqual({ command, effect }) })

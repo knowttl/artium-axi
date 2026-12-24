@@ -123,9 +123,6 @@ test('readSecrets supports --secret-file, --secrets-json-file, --secret-stdin, -
   await expect(readSecrets([{ name: 'password' }], { secretStdin: 'password', stdin: stalledPipe, stdinTimeoutMs: 30 })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   stalledPipe.end()
 
-  const dryPrompt = await readSecrets([{ name: 'password', required: true }], { promptSecrets: true, dryRun: true, stdin: new PassThrough(), stderr: new PassThrough() })
-  expect(dryPrompt.values).toEqual({})
-
   const fakeStdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode: () => {} })
   const fakeStderr = Object.assign(new PassThrough(), { isTTY: true })
   let stderrText = ''

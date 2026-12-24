@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { ShodanCapacity } from './shodan-capacity.js'
 
-const policy = { grants: {}, perUser: 1, perCredential: 2, total: 2, sessionEvents: 10, totalEvents: 20,
+const policy = { perUser: 1, perCredential: 2, total: 2, sessionEvents: 10, totalEvents: 20,
   sessionBytes: 100, totalBytes: 200, retentionSeconds: 60, leaseSeconds: 3600 }
 
 test('session limits enforce user, credential and global ceilings', () => {

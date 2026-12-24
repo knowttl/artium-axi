@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import btInv from '../../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
 import cpInv from '../../../tools/inventories/checkpoint-axi.json' with { type: 'json' }
@@ -20,75 +19,11 @@ import { delegationPaused, verifyFamilyPrincipal } from '../auth/tokens.js'
 import type { RunnerInput } from '../runner/input.js'
 import { stmt, verifiedPrincipal, type PluginApp } from '../shell.js'
 import { isAwxOriginOnly, type CredentialInstance, type CredentialReference, type CredentialStore, type ToolName } from '../store/credential-store.js'
-import { recordAccessMismatch } from '../store/access-mismatches.js'
-import { accessModel, type AccessLevel, type AccessModel, type InstanceLevel, type InstanceTool } from '../store/role-access.js'
+import type { AccessLevel, InstanceLevel, InstanceTool } from '../store/role-access.js'
 import type { SshHosts } from '../store/ssh-hosts.js'
 import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { matchRawApiRoute, readRawApiCall, type RawApiCall } from './raw-api.js'
 import { toolSettings, type ToolSettings } from './tool-settings.js'
-
-/** A question one entry point answers, as recorded in a shadow-mode mismatch. Never the call's arguments. */
-export interface AccessQuestion { userId: string; tool: ToolName; target?: string; kind: string }
-type Outcome<T> = { ok: true; value: T } | { ok: false; error: unknown }
-const settle = <T>(fn: () => T): Outcome<T> => { try { return { ok: true, value: fn() } } catch (error) { return { ok: false, error } } }
-const answerOf = (o: Outcome<unknown>) => !o.ok ? `denied:${o.error instanceof ArtiumError ? o.error.code : 'INTERNAL_ERROR'}` : o.value === false ? 'denied' : 'allowed'
-let comparing = false
-/** Which model answers inside `answeringFrom`. */
-export type AnsweringModel = 'old-model' | 'role-model'
-const answering = new AsyncLocalStorage<AnsweringModel>()
-/**
- * Runs `fn`, including its awaits, with every entry point answering from `model` and nothing compared or recorded.
- * "Check a call" uses it so a check never writes a mismatch, and so a paused trial can show what the role gives beside what is enforced.
- */
-export const answeringFrom = <T>(model: AnsweringModel, fn: () => T): T => answering.run(model, fn)
-// A store from before the access model migration has only the old model, which then decides alone.
-const modelOf = (db: Database.Database): AccessModel | 'old-only' => { try { return accessModel(db) } catch (e) { if (e instanceof Error && /no such table: access_settings/.test(e.message)) return 'old-only'; throw e } }
-/** True when the role model decides calls (`trial` and `final`). In `shadow` and `trial-paused` the old code decides on the old tables. */
-export const roleModelDecides = (db: Database.Database): boolean => { const forced = answering.getStore(); if (forced) return forced === 'role-model'; if (comparing) return true; const model = modelOf(db); return model === 'trial' || model === 'final' }
-// Until the shadow rebuild has caught up with the old records, the role model is stale and any difference would be noise in the comparison log.
-const staleRebuild = new WeakMap<Database.Database, (db: Database.Database) => void>()
-/** Set at server start: what a shadow comparison on this store asks for when it finds the rebuild stale, so the calls after it are compared again. */
-export const onStaleShadowRebuild = (db: Database.Database, schedule: (db: Database.Database) => void): void => { staleRebuild.set(db, schedule) }
-const rebuildCurrent = (db: Database.Database) => { const r = stmt(db, 'SELECT source_revision = rebuilt_revision AS current FROM access_migration_state WHERE id = 1').get() as { current: number } | undefined; return r?.current === 1 }
-function compareInShadow(db: Database.Database, q: AccessQuestion, legacy: Outcome<unknown>, role: () => unknown) {
-  try {
-    if (!rebuildCurrent(db)) { staleRebuild.get(db)?.(db); return }
-    comparing = true; const next = settle(role); comparing = false
-    const before = answerOf(legacy), after = answerOf(next)
-    if (before.split(':')[0] !== after.split(':')[0]) recordAccessMismatch(db, { userId: q.userId, tool: q.tool, targetId: q.target ?? null, kind: q.kind, oldAnswer: before, newAnswer: after })
-  } catch {} finally { comparing = false }
-}
-/**
- * The one switch on `access_model` behind every enforcement entry point.
- * `legacy` is today's code on the old tables and decides in `shadow` and `trial-paused`. `role` reads `effectiveAccess` and decides in `trial` and `final`.
- * In `shadow` both run and a differing allowed-or-denied answer is recorded. The comparison never changes the outcome and never fails the call.
- * Entry points nested in `role` answer from the role model too, and are not compared on their own.
- */
-export function decideAccess<T>(db: Database.Database, q: AccessQuestion, legacy: () => T, role: () => T): T {
-  const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
-  if (comparing) return role()
-  const model = modelOf(db)
-  if (model === 'trial' || model === 'final') return role()
-  if (model !== 'shadow') return legacy()
-  const outcome = settle(legacy); compareInShadow(db, q, outcome, role)
-  if (!outcome.ok) throw outcome.error
-  return outcome.value
-}
-/** Like `decideAccess` for a listing, compared item by item. A listing of tools leaves out `tool`, and each listed tool is then the item. */
-export function decideAccessList<T>(db: Database.Database, q: Omit<AccessQuestion, 'target' | 'tool'> & { tool?: ToolName }, legacy: () => T[], role: () => T[], key: (item: T) => string): T[] {
-  const forced = answering.getStore(); if (forced) return forced === 'role-model' ? role() : legacy()
-  if (comparing) return role()
-  const model = modelOf(db)
-  if (model === 'trial' || model === 'final') return role()
-  const listed = legacy(); if (model !== 'shadow') return listed
-  try {
-    if (!rebuildCurrent(db)) { staleRebuild.get(db)?.(db); return listed }
-    comparing = true; const next = new Set(role().map(key)); comparing = false
-    const before = new Set(listed.map(key))
-    for (const target of new Set([...before, ...next])) if (before.has(target) !== next.has(target)) recordAccessMismatch(db, { ...q, tool: q.tool ?? target as ToolName, targetId: q.tool ? target : null, oldAnswer: before.has(target) ? 'allowed' : 'denied', newAnswer: next.has(target) ? 'allowed' : 'denied' })
-  } catch {} finally { comparing = false }
-  return listed
-}
 
 export const instanceLockedError = (target: 'instance' | 'host' = 'instance') => new ArtiumError('FLAG_BLOCKED', target === 'host' ? 'This host is locked read only, so commands cannot run on it.' : 'This instance is locked read only, so no change can be made on it.', 'Ask an administrator. A role change will not help.')
 export const toolLimitError = () => new ArtiumError('FLAG_BLOCKED', "The tool's Safety limits do not allow this action.", 'Ask an administrator. The tool does not allow this action for anyone.')
@@ -113,50 +48,28 @@ const rawApiGiven = (a: InstanceAccess | undefined) => reaches(a) && !(a.rawApi.
 const roleAllowsChange = (a: InstanceAccess) => a.level === 'write' || a.decidedBy === 'tool-limit'
 const toolInstanceIds = (db: Database.Database, tool: ToolName) => (stmt(db, 'SELECT id FROM credentials WHERE tool = ? ORDER BY id').all(tool) as { id: string }[]).map(r => r.id)
 
-const instanceClause = 'AND (role_tools.all_instances = 1 OR EXISTS (SELECT 1 FROM role_tool_instances WHERE role_tool_instances.role_id = role_tools.role_id AND role_tool_instances.tool = role_tools.tool AND role_tool_instances.credential_id = ?))'
-function roleToolGranted(db: Database.Database, userId: string, tool: ToolName, flag: '' | 'raw_api' | 'writes', credentialId?: string): boolean {
-  const sql = `SELECT 1 FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? AND role_tools.tool = ? ${flag ? `AND role_tools.${flag} = 1` : ''} ${credentialId !== undefined ? instanceClause : ''} LIMIT 1`
-  return !!(credentialId !== undefined ? stmt(db, sql).get(userId, tool, credentialId) : stmt(db, sql).get(userId, tool))
-}
 export const toolReadOnly = (adapter: Adapter<unknown> | undefined, writesEnabled: boolean): boolean => !writesEnabled && !adapter?.openPassthroughs?.length
-export const instanceGranted = (db: Database.Database, userId: string, tool: ToolName, credentialId: string, rawApiOnly = false): boolean => decideAccess(db, { userId, tool, target: credentialId, kind: rawApiOnly ? 'raw-api' : 'instance' },
-  () => roleToolGranted(db, userId, tool, rawApiOnly ? 'raw_api' : '', credentialId), () => { const a = instanceAccessOf(db, userId, tool, credentialId); return rawApiOnly ? rawApiGiven(a) : reaches(a) })
+export const instanceGranted = (db: Database.Database, userId: string, tool: ToolName, credentialId: string, rawApiOnly = false): boolean => { const a = instanceAccessOf(db, userId, tool, credentialId); return rawApiOnly ? rawApiGiven(a) : reaches(a) }
 export const rawApiModes = (adapter: Adapter<unknown> | undefined): z.infer<typeof rawApiModeSchema>[] => adapter?.rawApi ? ['off', 'read', 'read-writes'] : []
 export const parseRawApiRoutes = (stored: string | null) => rawApiRoutesSchema.parse(stored === null ? { get: [], write: [] } : JSON.parse(stored))
 export const rawApiRouteList = (stored: string | null, effect: 'read' | 'write'): readonly string[] => parseRawApiRoutes(stored)[effect === 'write' ? 'write' : 'get']
-export const rawApiGranted = (db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean => decideAccess(db, { userId, tool, target: credentialId, kind: 'raw-api' },
-  () => roleToolGranted(db, userId, tool, 'raw_api', credentialId), () => (credentialId !== undefined ? [credentialId] : toolInstanceIds(db, tool)).some(id => rawApiGiven(instanceAccessOf(db, userId, tool, id))))
-export const roleWriteGranted = (db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean => decideAccess(db, { userId, tool, target: credentialId, kind: 'role-write' },
-  () => roleToolGranted(db, userId, tool, 'writes', credentialId), () => (credentialId !== undefined ? [credentialId] : toolInstanceIds(db, tool)).some(id => instanceAccessOf(db, userId, tool, id)?.roleLevel === 'write'))
+export const rawApiGranted = (db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean => (credentialId !== undefined ? [credentialId] : toolInstanceIds(db, tool)).some(id => rawApiGiven(instanceAccessOf(db, userId, tool, id)))
+export const roleWriteGranted = (db: Database.Database, userId: string, tool: ToolName, credentialId?: string): boolean => (credentialId !== undefined ? [credentialId] : toolInstanceIds(db, tool)).some(id => instanceAccessOf(db, userId, tool, id)?.roleLevel === 'write')
 export const rawApiCommand = (adapter: Adapter<unknown>, command: string): boolean => adapter.rawApi?.commands.some(p => command === p || command.startsWith(`${p} `)) ?? false
 export const rawApiModeAllows = (adapter: Adapter<unknown>, mode: string, effect: 'read' | 'write'): boolean => effect === 'read' ? mode === 'read' || mode === 'read-writes' : mode === 'read-writes' && !!adapter.rawApi?.writes
 
-const checkPolicySql = `SELECT (SELECT disabled FROM users WHERE id = ?) AS userDisabled, (SELECT enabled FROM tools WHERE name = ?) AS toolEnabled,
-  EXISTS (SELECT 1 FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? AND role_tools.tool = ?) AS hasGrant,
-  (? IS NULL OR EXISTS (SELECT 1 FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? AND role_tools.tool = ? ${instanceClause})) AS hasInstance`
 /** May the person use the tool and, with an instance, reach that instance. A hidden instance is reported as not found. */
 export function checkToolPolicy(db: Database.Database, userId: string, tool: ToolName, credentialId?: string): void {
-  decideAccess(db, { userId, tool, target: credentialId, kind: credentialId === undefined ? 'tool' : 'instance' }, () => {
-    const c = credentialId ?? null, r = stmt(db, checkPolicySql).get(userId, tool, userId, tool, c, userId, tool, c) as { userDisabled: number | null; toolEnabled: number | null; hasGrant: number; hasInstance: number }
-    if (r.userDisabled === null || r.userDisabled) throw new ArtiumError('USER_DISABLED')
-    if (!r.toolEnabled) throw new ArtiumError('TOOL_DISABLED'); if (!r.hasGrant) throw new ArtiumError('TOOL_NOT_GRANTED'); if (!r.hasInstance) throw new ArtiumError('INSTANCE_NOT_FOUND')
-  }, () => {
-    const r = stmt(db, 'SELECT (SELECT disabled FROM users WHERE id = ?) AS userDisabled, (SELECT enabled FROM tools WHERE name = ?) AS toolEnabled').get(userId, tool) as { userDisabled: number | null; toolEnabled: number | null }
-    if (r.userDisabled === null || r.userDisabled) throw new ArtiumError('USER_DISABLED')
-    if (!r.toolEnabled) throw new ArtiumError('TOOL_DISABLED'); if (!hasTool(db, userId, tool)) throw new ArtiumError('TOOL_NOT_GRANTED')
-    if (credentialId !== undefined && (tool === 'ssh-axi' ? effectiveAccess(db, userId, tool, credentialId)?.roleLevel !== 'write' : !reaches(effectiveAccess(db, userId, tool, credentialId)))) throw new ArtiumError('INSTANCE_NOT_FOUND')
-  })
+  const r = stmt(db, 'SELECT (SELECT disabled FROM users WHERE id = ?) AS userDisabled, (SELECT enabled FROM tools WHERE name = ?) AS toolEnabled').get(userId, tool) as { userDisabled: number | null; toolEnabled: number | null }
+  if (r.userDisabled === null || r.userDisabled) throw new ArtiumError('USER_DISABLED')
+  if (!r.toolEnabled) throw new ArtiumError('TOOL_DISABLED'); if (!hasTool(db, userId, tool)) throw new ArtiumError('TOOL_NOT_GRANTED')
+  if (credentialId !== undefined && (tool === 'ssh-axi' ? effectiveAccess(db, userId, tool, credentialId)?.roleLevel !== 'write' : !reaches(effectiveAccess(db, userId, tool, credentialId)))) throw new ArtiumError('INSTANCE_NOT_FOUND')
 }
-/**
- * May the person make a change on this instance, as far as the role and the instance lock decide. Tool limits are the tool-limit wrapper's.
- * `legacyLocked` is the lock flag the old code read at this point, and `changes` says whether the call is a change. Both are evaluated as the old code did.
- */
-export function checkInstanceChange(db: Database.Database, userId: string, tool: ToolName, credentialId: string, legacyLocked: boolean, changes: () => boolean, legacyRefusal = () => new ArtiumError('FLAG_BLOCKED')): void {
-  decideAccess(db, { userId, tool, target: credentialId, kind: 'change' }, () => { if (legacyLocked && changes()) throw legacyRefusal() }, () => {
-    if (!changes()) return
-    const a = instanceAccessOf(db, userId, tool, credentialId); if (!reaches(a)) throw new ArtiumError('INSTANCE_NOT_FOUND')
-    if (!roleAllowsChange(a)) throw accessRefusal(a.decidedBy)
-  })
+/** May the person make a change on this instance, as far as the role and the instance lock decide. Tool limits are the tool-limit wrapper's. `changes` says whether the call is a change. */
+export function checkInstanceChange(db: Database.Database, userId: string, tool: ToolName, credentialId: string, changes: () => boolean): void {
+  if (!changes()) return
+  const a = instanceAccessOf(db, userId, tool, credentialId); if (!reaches(a)) throw new ArtiumError('INSTANCE_NOT_FOUND')
+  if (!roleAllowsChange(a)) throw accessRefusal(a.decidedBy)
 }
 /** Whether the person can make any change on the instance right now, named or through Raw API, after every limit. For listings. */
 export const instanceChangeable = (db: Database.Database, userId: string, tool: ToolName, credentialId: string): boolean => { const a = instanceAccessOf(db, userId, tool, credentialId); return !!a && (a.level === 'write' || a.rawApi.level === 'write') }
@@ -175,9 +88,8 @@ export function roleInstanceGrants(db: Database.Database, userId: string): Map<T
   if (hasTool(db, userId, 'ssh-axi')) grants.set('ssh-axi', { instances: new Set(), rawApi: new Set(), writes: new Set() })
   return grants
 }
-/** The resolver's read-only answer for an instance: the lock flag in the old model, "the role or the lock gives less than Read/write" in the role model. */
-export const instanceReadOnly = (db: Database.Database, userId: string, tool: ToolName, instance: Pick<CredentialInstance, 'id' | 'readOnly'>): boolean => !decideAccess(db, { userId, tool, target: instance.id, kind: 'change' },
-  () => !instance.readOnly, () => { const a = instanceAccessOf(db, userId, tool, instance.id); return !!a && roleAllowsChange(a) })
+/** The resolver's read-only answer for an instance: the role or the lock gives less than Read/write. */
+export const instanceReadOnly = (db: Database.Database, userId: string, tool: ToolName, instance: Pick<CredentialInstance, 'id'>): boolean => { const a = instanceAccessOf(db, userId, tool, instance.id); return !a || !roleAllowsChange(a) }
 
 export function checkRawApiPolicy(db: Database.Database, userId: string, adapter: Adapter<unknown>, args: readonly string[], input?: RunnerInput, credentialId?: string, request?: RawApiCall | 'defer-route'): { readWrites: boolean; route: string | null } {
   const call = adapter.classify(args, input), raw = rawApiCommand(adapter, call.command) || rawApiCommand(adapter, args.join(' '))
@@ -189,12 +101,10 @@ export function checkRawApiCall(db: Database.Database, userId: string, adapter: 
   const { rawApiMode: mode, rawApiRoutes: stored } = toolSettings(db, adapter.name)
   if (!rawApiModeAllows(adapter, mode, effect) || !rawApiGranted(db, userId, adapter.name, credentialId)) throw new ArtiumError('RAW_API_DENIED')
   const write = effect === 'write', list = rawApiRouteList(stored, effect)
-  if (write && credentialId !== undefined) decideAccess(db, { userId, tool: adapter.name, target: credentialId, kind: 'raw-write' }, () => {},
-    () => {
-      // Raw API not given is answered by rawApiGranted above. In shadow the old lock refusal comes later from checkInstanceChange, so a lock here is no disagreement.
-      const a = instanceAccessOf(db, userId, adapter.name, credentialId); if (!a || !rawApiGiven(a) || a.rawApi.level === 'write') return
-      if (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock' && accessModel(db) !== 'shadow') throw accessRefusal(a.rawApi.decidedBy)
-    })
+  if (write && credentialId !== undefined) {
+    const a = instanceAccessOf(db, userId, adapter.name, credentialId)
+    if (a && rawApiGiven(a) && a.rawApi.level !== 'write' && (a.rawApi.decidedBy === 'role' || a.rawApi.decidedBy === 'instance-lock')) throw accessRefusal(a.rawApi.decidedBy)
+  }
   if (write && !list.length && !open) throw new ArtiumError('RAW_API_DENIED')
   if (request === 'defer-route') return { readWrites: mode === 'read-writes', route: null }
   const req = typeof request === 'function' ? request() : request, route = list.length ? req && matchRawApiRoute(list, write, req) : undefined
@@ -215,7 +125,7 @@ export class SharedIdentityResolver implements IdentityResolver {
   resolve = async (userId: string, tool: ToolName, instance?: string, delegation?: Delegation, command?: string) => (await this.resolveForRun(userId, tool, instance, delegation, command)).reference
   private reachable(userId: string, tool: ToolName, delegation?: Delegation, command?: string) {
     const scoped = delegatedInstanceIds(delegation, tool, command), reached = this.store.listInstances(tool).filter(c => (!scoped || scoped.has(c.id)) && instanceGranted(this.grants, userId, tool, c.id))
-    return roleModelDecides(this.grants) ? reached.map(c => ({ ...c, readOnly: instanceReadOnly(this.grants, userId, tool, c) })) : reached
+    return reached.map(c => ({ ...c, readOnly: instanceReadOnly(this.grants, userId, tool, c) }))
   }
   private isUsable = (tool: ToolName, c: CredentialInstance) => c.enabled && !(tool === 'awx-axi' && isAwxOriginOnly(tool, this.store.readCredential(c)))
   usableInstances = (userId: string, tool: ToolName, delegation?: Delegation, command?: string) => this.reachable(userId, tool, delegation, command).filter(c => this.isUsable(tool, c))
@@ -229,7 +139,7 @@ export class SharedIdentityResolver implements IdentityResolver {
     if (!usable.length && instances.some(c => c.enabled)) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
     if (!usable[0]?.enabled) throw new ArtiumError('INSTANCE_DISABLED')
     if (tool === 'awx-axi' && isAwxOriginOnly(tool, this.store.readCredential(usable[0]))) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED')
-    return { reference: { id: usable[0].id, tool, revision: usable[0].revision }, readOnly: roleModelDecides(this.grants) ? usable[0].readOnly : instanceReadOnly(this.grants, userId, tool, usable[0]) }
+    return { reference: { id: usable[0].id, tool, revision: usable[0].revision }, readOnly: usable[0].readOnly }
   }
 }
 
@@ -243,17 +153,9 @@ export function checkSshCommand(db: Database.Database, userId: string, hostId: s
   if (!command?.allowed) throw command?.decidedBy === 'instance-lock' || command?.decidedBy === 'tool-limit' ? accessRefusal(command.decidedBy, 'host') : new ArtiumError('NOT_FOUND')
 }
 
-/**
- * Running a command on the host, in either model. `bind` reads the host's account binding for the person, and its answer is returned.
- * The old model refuses while `SSH_AXI_READ_ONLY` is set and on a locked host. The role model answers with `checkSshCommand`.
- */
-export function decideSshCommand<T extends { selected: { read_only: number } }>(db: Database.Database, userId: string, hostId: string, sudo: boolean, environment: NodeJS.ProcessEnv, bind: () => T): T {
-  return decideAccess(db, { userId, tool: 'ssh-axi', target: hostId, kind: sudo ? 'ssh-command:sudo' : 'ssh-command' }, () => {
-    if (environment.SSH_AXI_READ_ONLY && !['false', '0'].includes(environment.SSH_AXI_READ_ONLY)) throw toolLimitError()
-    const current = bind()
-    if (current.selected.read_only) throw instanceLockedError('host')
-    return current
-  }, () => { const current = bind(); checkSshCommand(db, userId, hostId, sudo, environment); return current })
+/** Running a command on the host. `bind` reads the host's account binding for the person, and its answer is returned once `checkSshCommand` allows the command. */
+export function decideSshCommand<T>(db: Database.Database, userId: string, hostId: string, sudo: boolean, environment: NodeJS.ProcessEnv, bind: () => T): T {
+  const current = bind(); checkSshCommand(db, userId, hostId, sudo, environment); return current
 }
 
 export interface SshOwner { user: string; family: string }
@@ -267,17 +169,11 @@ export interface KubernetesOwner { user: string; family: string; delegation?: { 
 export function kubernetesOwner(db: Database.Database, request: Pick<FastifyRequest, 'headers'>): KubernetesOwner {
   const { userId: user, familyId: family, delegation } = verifiedPrincipal(db, request); checkToolPolicy(db, user, 'kubernetes-axi'); return { user, family, ...(delegation ? { delegation } : {}) }
 }
-const authK8sKind = (settings: z.infer<typeof nativeSettingsSchemas['kubernetes-axi']>, user: string, op: z.infer<typeof kubernetesSessionKind>) => {
-  if (!settings.sessions?.grants[user]?.includes(op)) throw new ArtiumError('TOOL_NOT_GRANTED')
-  if (!['watch', 'logs'].includes(op) && settings.allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED')
-}
 export function authorizeKubernetesOwner(db: Database.Database, owner: { user: string; delegation?: { scopeJson: string; readOnly: boolean } }, adapter: Adapter<unknown>, command: string, instanceId?: string) {
   checkToolPolicy(db, owner.user, 'kubernetes-axi')
   const route = kubernetesHostedRoutes.find(r => r.command === command); if (!route) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
   if (owner.delegation) checkDelegation(owner.delegation.scopeJson, owner.delegation.readOnly, adapter, command, route.effect === 'read' ? 'read' : 'write', false, instanceId)
-  if (command.startsWith('session start ')) decideAccess(db, { userId: owner.user, tool: 'kubernetes-axi', ...(instanceId === undefined ? {} : { target: instanceId }), kind: `kubernetes-session:${command.slice('session start '.length)}` },
-    () => authK8sKind(nativeSettingsSchemas['kubernetes-axi'].parse(toolSettings(db, 'kubernetes-axi').native), owner.user, kubernetesSessionKind.parse(command.slice('session start '.length))),
-    () => roleKubernetesKind(db, owner.user, kubernetesSessionKind.parse(command.slice('session start '.length)), instanceId))
+  if (command.startsWith('session start ')) roleKubernetesKind(db, owner.user, kubernetesSessionKind.parse(command.slice('session start '.length)), instanceId)
 }
 // The tool-wide list and write switch limit the session kind for everyone. With an instance, the role's level there must allow the kind too.
 function roleKubernetesKind(db: Database.Database, userId: string, kind: z.infer<typeof kubernetesSessionKind>, credentialId?: string) {
@@ -294,11 +190,9 @@ export function kubernetesBinding(db: Database.Database, owner: KubernetesOwner,
   const settings = nativeSettingsSchemas['kubernetes-axi'].parse(toolSettings(db, 'kubernetes-axi').native)
   const writing = operation !== undefined && !['watch', 'logs'].includes(operation)
   const credential = () => { const c = stmt(db, "SELECT id,revision,read_only FROM credentials WHERE tool='kubernetes-axi' AND id=?").get(credentialId) as { id: string; revision: number; read_only: number } | undefined; if (!c) throw new ArtiumError('CREDENTIAL_NOT_CONFIGURED'); return c }
-  const cred = !operation ? credential() : decideAccess(db, { userId: owner.user, tool: 'kubernetes-axi', target: credentialId, kind: `kubernetes-session:${operation}` },
-    () => { authK8sKind(settings, owner.user, operation); const c = credential(); if (writing && c.read_only) throw new ArtiumError('FLAG_BLOCKED'); return c },
-    () => { const c = credential(); roleKubernetesKind(db, owner.user, operation, credentialId); return c })
+  const cred = credential(); if (operation) roleKubernetesKind(db, owner.user, operation, credentialId)
   const reference = { id: cred.id, revision: cred.revision, tool: 'kubernetes-axi' as const }
-  return { settings, credential: reference, hash: createHash('sha256').update(JSON.stringify({ credential: cred, trust: readCredentialTrust(db, reference), policy: operation ? { granted: roleModelDecides(db) ? !!settings.allowedSessionKinds?.includes(operation) : settings.sessions?.grants[owner.user]?.includes(operation), allowWrites: writing ? settings.allowWrites : undefined, collectionDelete: writing ? settings.collectionDelete : undefined, lifetimeSeconds: settings.sessions?.lifetimeSeconds, outputBytes: settings.sessions?.outputBytes } : undefined })).digest('hex') }
+  return { settings, credential: reference, hash: createHash('sha256').update(JSON.stringify({ credential: cred, trust: readCredentialTrust(db, reference), policy: operation ? { granted: !!settings.allowedSessionKinds?.includes(operation), allowWrites: writing ? settings.allowWrites : undefined, collectionDelete: writing ? settings.collectionDelete : undefined, lifetimeSeconds: settings.sessions?.lifetimeSeconds, outputBytes: settings.sessions?.outputBytes } : undefined })).digest('hex') }
 }
 
 export interface ShodanOwner { user: string; family: string }
@@ -343,7 +237,7 @@ function shodanBaseBinding(db: Database.Database, owner: ShodanOwner, credential
 }
 const shodanAccess = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference) => { const a = effectiveAccess(db, owner.user, 'shodan-axi', credential.id); if (!a?.shodanOperations) throw new ArtiumError('INSTANCE_NOT_FOUND'); return a as InstanceAccess & { shodanOperations: ShodanOperations } }
 const shodanPolicies = { streams: 'sessions', scans: 'scans', writes: 'writes', exports: 'exports' } as const
-/** Whether the Shodan settings allow the operations of one kind: the kind's settings object, which holds its budgets and grants, exists, and the tool-wide list names each operation. */
+/** Whether the Shodan settings allow the operations of one kind: the kind's settings object, which holds its budgets, exists, and the tool-wide list names each operation. */
 export function shodanOperationsAllowed(settings: ToolSettings, key: keyof ShodanOperations, ops: readonly string[]): boolean {
   const lists = listOrEmpty(nativeSettingsSchemas['shodan-axi'].shape.allowedOperations, settings.allowedOperations)
   return !!settings[shodanPolicies[key]] && ops.every(o => lists?.[key]?.includes(o) === true)
@@ -359,22 +253,20 @@ function roleShodanChange(db: Database.Database, owner: ShodanOwner, credential:
 }
 export function shodanBinding(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, operation: string) {
   const r = shodanBaseBinding(db, owner, credential), s = r.settings.sessions
-  decideAccess(db, { userId: owner.user, tool: 'shodan-axi', target: credential.id, kind: `shodan-stream:${operation}` }, () => { if (!s?.grants[owner.user]?.includes(operation)) throw new ArtiumError('TOOL_NOT_GRANTED') }, () => roleShodanStream(db, owner, credential, operation))
+  roleShodanStream(db, owner, credential, operation)
   return { settings: s!, instance: r.instance, hash: r.hash }
 }
-function shodanWritable<K extends 'scans' | 'writes' | 'exports'>(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, key: K, ops: readonly string[], checkRoFirst = true) {
+function shodanWritable<K extends 'scans' | 'writes' | 'exports'>(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, key: K, ops: readonly string[]) {
   const r = shodanBaseBinding(db, owner, credential), s = r.settings[key] as NonNullable<typeof r.settings[K]> | undefined
-  decideAccess(db, { userId: owner.user, tool: 'shodan-axi', target: credential.id, kind: `shodan-${key}:${ops.join(',')}` }, () => {
-    if (checkRoFirst && r.readOnly) throw new ArtiumError('FLAG_BLOCKED'); if (!s || ops.some(o => !s.grants[owner.user]?.includes(o))) throw new ArtiumError('TOOL_NOT_GRANTED'); if (!checkRoFirst && r.readOnly) throw new ArtiumError('FLAG_BLOCKED')
-  }, () => roleShodanChange(db, owner, credential, key, ops))
+  roleShodanChange(db, owner, credential, key, ops)
   return { settings: s!, sessions: r.settings.sessions, instance: r.instance, hash: r.hash }
 }
 export function shodanScanBinding(db: Database.Database, owner: ShodanOwner, credential: CredentialReference, ops: readonly string[], streamOp?: string) {
   const { settings, sessions, instance, hash } = shodanWritable(db, owner, credential, 'scans', ops)
-  if (streamOp) decideAccess(db, { userId: owner.user, tool: 'shodan-axi', target: credential.id, kind: `shodan-stream:${streamOp}` }, () => { if (!sessions?.grants[owner.user]?.includes(streamOp)) throw new ArtiumError('TOOL_NOT_GRANTED') }, () => roleShodanStream(db, owner, credential, streamOp))
+  if (streamOp) roleShodanStream(db, owner, credential, streamOp)
   return { settings, instance, hash }
 }
-export const shodanWriteBinding = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference, ops: readonly string[]) => { const { settings, instance, hash } = shodanWritable(db, owner, credential, 'writes', ops, false); return { settings, instance, hash } }
+export const shodanWriteBinding = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference, ops: readonly string[]) => { const { settings, instance, hash } = shodanWritable(db, owner, credential, 'writes', ops); return { settings, instance, hash } }
 export const shodanExportBinding = (db: Database.Database, owner: ShodanOwner, credential: CredentialReference, op: string) => { const { settings, instance, hash } = shodanWritable(db, owner, credential, 'exports', [op]); return { settings, instance, hash } }
 export function checkShodanQueryCredits(db: Database.Database, args: readonly string[]) {
   const idx = args.findIndex(a => a === '--query-credit-budget' || a.startsWith('--query-credit-budget=')); if (idx < 0) return
@@ -383,7 +275,7 @@ export function checkShodanQueryCredits(db: Database.Database, args: readonly st
   if (!/^[1-9]\d*$/.test(val ?? '') || Number(val) > ceiling) throw new ArtiumError('INVALID_INPUT')
 }
 
-export type AccessDecider = 'role' | 'instance-lock' | 'tool-limit' | 'instance-off' | 'tool-off' | 'no-role' | 'person-disabled' | 'no-sudo-account' | 'no-ordinary-account' | 'trial-paused'
+export type AccessDecider = 'role' | 'instance-lock' | 'tool-limit' | 'instance-off' | 'tool-off' | 'no-role' | 'person-disabled' | 'no-sudo-account' | 'no-ordinary-account'
 export interface AccessAnswer { level: AccessLevel; decidedBy: AccessDecider }
 export interface ShodanOperations { streams: readonly string[]; scans: readonly string[]; writes: readonly string[]; exports: readonly string[] }
 export interface InstanceAccess extends AccessAnswer {
@@ -464,7 +356,6 @@ const sshReadOnlyProcess = (environment: NodeJS.ProcessEnv) => !!environment.SSH
  *   A host lock and `SSH_AXI_READ_ONLY` block commands, never listing or connections. The SSH tool's write switch does not, as today (commands are open passthroughs).
  *   A host is listed only when it has an ordinary account, as `SshHosts.list` does today, so a sudo-only host offers sudo connections and commands but is not listed.
  * - Returns undefined when the person or the target does not exist, or the target belongs to another tool. Callers report that as not found.
- * - Never returns `trial-paused`. Callers in a paused trial answer from the old model and use that decider themselves.
  */
 export function effectiveAccess(db: Database.Database, userId: string, tool: 'ssh-axi', targetId: string, environment?: NodeJS.ProcessEnv): SshHostAccess | undefined
 export function effectiveAccess(db: Database.Database, userId: string, tool: InstanceTool, targetId: string, environment?: NodeJS.ProcessEnv): InstanceAccess | undefined
