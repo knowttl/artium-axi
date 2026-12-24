@@ -324,9 +324,10 @@ describe('Restrict commands', () => {
 
   test('with Restrict commands off, a write switch promises no effect, because Allow deletes for BeyondTrust has none', async () => {
     const operations = [...toolWriteCatalogues['beyondtrust-axi']!], stored = (allowDeletes: boolean) => ({ writes: { allowWrites: true, operations, allowDeletes } })
-    const allowed = (allowDeletes: boolean, unrestricted: boolean) => operations.filter(op => namedWriteAllowed('beyondtrust-axi', op, commandSettings('beyondtrust-axi', stored(allowDeletes), unrestricted, [op.replaceAll('.', ' ')])))
-    expect(allowed(false, false)).not.toEqual(allowed(true, false))
-    expect(allowed(false, true)).toEqual(allowed(true, true))
+    const deletes = operations.filter(op => op.endsWith('.delete')).map(op => op.replaceAll('.', ' ')); expect(deletes.length).toBeGreaterThan(0)
+    const applied = (allowDeletes: boolean, unrestricted: boolean) => new Set(deletes.map(c => (commandSettings('beyondtrust-axi', stored(allowDeletes), unrestricted, [c]).writes as { allowDeletes: boolean }).allowDeletes))
+    expect([applied(false, false), applied(true, false)]).toEqual([new Set([false]), new Set([true])])
+    expect([applied(false, true), applied(true, true)]).toEqual([new Set([true]), new Set([true])])
     db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'beyondtrust-axi'").run(JSON.stringify(stored(true)))
     const p = await toolPage('/admin/tools/beyondtrust-axi?tab=limits'), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/beyondtrust-axi/write-access')!
     for (const label of ['Allow writes', 'Allow deletes']) expect(words(nodes(form).find(e => e.tagName === 'label' && words(e).startsWith(label))!)).toBe(`${label} On. While Restrict commands is off, this can only affect the commands and operations listed above.`)
