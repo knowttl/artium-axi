@@ -70,6 +70,7 @@ test('the Azure DevOps help asks for a matching route only where the tool has Ra
   const directory = mkdtempSync(join(tmpdir(), 'artium-ado-help-'))
   const db = openStore(join(directory, 'artium.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') }))
   try {
+    db.exec("INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag, read_only) VALUES ('lab', 'ado-axi', 'lab', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0)")
     await seedToolUser(db)
     const patch = (routes: string[]) => {
       allowRawApi(db, 'ado-axi', 'read-writes', routes)
