@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { adminInstanceRoutes, adminToolRoutes, githubDeviceRoutes, instanceNameSchema, toolSchema } from '../../shared/api.js'
+import { credentialFields } from '../../shared/credential-fields.js'
+import { savedFields } from '../../shared/credential-tls-settings.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
@@ -157,7 +159,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    const input = checkOfflineCredentialInput(tool, parsed)
+    const input = checkOfflineCredentialInput(tool, parsed, { clears: false })
     const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
@@ -165,7 +167,7 @@ export async function adminInstancesCommand(
     // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
     if (access.previewing) {
       const planned = previewCredentialInput(schema, input, parsed, { mode: 'create' })
-      access.showChanges(hideSecretValues(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers)))
+      access.showChanges(hideSecretValues(computeChanges({}, { name, ...(description ? { description } : {}), ...savedFields(tool, {}, planned.nonSecretFields) }, planned.secretMarkers)))
     }
     const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, input, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
@@ -268,8 +270,8 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    const input = checkOfflineCredentialInput(tool, parsed)
     const replace = parsed.booleans.has('--replace')
+    const input = checkOfflineCredentialInput(tool, parsed, { clears: !replace })
     const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()
     const [schema, current] = await Promise.all([
@@ -285,8 +287,10 @@ export async function adminInstancesCommand(
     const mergedNonSecrets = { ...preservedNonSecrets, ...assembled?.nonSecretFields }
     if (access.previewing) {
       const planned = previewCredentialInput(schema, input, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
-      const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
-      access.showChanges(hideSecretValues(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers)))
+      // The schema leaves out the certificate settings, which a save keeps only while the address stays the same.
+      const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => credentialFields[tool].includes(k)))
+      const after = savedFields(tool, before, { ...preservedNonSecrets, ...planned.nonSecretFields }, replace)
+      access.showChanges(hideSecretValues(computeChanges(before, after, planned.secretMarkers)))
     }
     const payloadValue = assembled ? { ...mergedNonSecrets, ...assembled.secretFields } : {}
 
