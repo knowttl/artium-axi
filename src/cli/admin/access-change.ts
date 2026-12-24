@@ -62,7 +62,7 @@ export function accessCommand(args: readonly string[]): AccessCommand {
   return { args: rest, mode: { command, preview: false, fingerprint, again } }
 }
 
-interface AccessEffect { peopleAffected: number; groups: unknown[]; laterInstances: unknown[]; fingerprint: string }
+interface AccessEffect { peopleAffected: number; groups: unknown[]; operations: unknown[]; laterInstances: unknown[]; fingerprint: string }
 export class AccessPreviewed { constructor(readonly effect: AccessEffect) {} }
 
 /**
@@ -89,7 +89,7 @@ export class AccessChangeClient extends Client {
 
 export function emitAccessPreview(guard: AdminOutputGuard, mode: Extract<AccessChangeMode, { preview: true }>, { effect }: AccessPreviewed, json: boolean): void {
   emitStructured(guard, {
-    status: 'dry-run', command: mode.command, ...mode.changes && { changes: mode.changes }, peopleAffected: effect.peopleAffected, groups: effect.groups, laterInstances: effect.laterInstances,
+    status: 'dry-run', command: mode.command, ...mode.changes && { changes: mode.changes }, peopleAffected: effect.peopleAffected, groups: effect.groups, operations: effect.operations, laterInstances: effect.laterInstances,
     accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? mode.args : [...mode.args, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
   }, json)
 }

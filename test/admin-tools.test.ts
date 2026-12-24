@@ -271,3 +271,14 @@ test('a save whose effect changed since its dry run is refused as stale and name
   expect(refused).toMatchObject({ code: 'ACCESS_PREVIEW_STALE', next: expect.stringContaining('artium-axi admin tools disable falcon-axi --dry-run') })
   expect(falconEnabled()).toBe(1)
 })
+
+// Proposal section 6.3: the dry run returns the people affected. The people and the route are the ones this test sets up.
+test('the dry run of a Raw API route edit prints the route it opens and who can call it, and its fingerprint goes stale once another reader joins', async () => {
+  db.exec(`UPDATE tools SET raw_api_mode = 'read', raw_api_routes = '{"get":["devices/queries/*"],"write":[]}' WHERE name = 'falcon-axi'; UPDATE role_tool_access SET raw_api = 1 WHERE role_id = 'synthetic-role' AND tool = 'falcon-axi'`)
+  const edit = ['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'alerts/queries/*', '--json']
+  const dry = JSON.parse((await runAdmin([...edit, '--dry-run'])).stdout)
+  expect(dry).toMatchObject({ status: 'dry-run', peopleAffected: 1, groups: [], operations: [{ tool: 'falcon-axi', rawApi: true, opened: ['GET alerts/queries/*'], closed: [], holders: [{ level: 'read', count: 1, people: [{ username: 'synthetic-user' }] }] }] })
+  expect((await runAdmin(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'alerts/queries/*', '--dry-run'])).stdout).toContain('GET alerts/queries/*')
+  db.prepare("UPDATE users SET role_id = 'synthetic-role' WHERE username = 'alice'").run()
+  await expect(runAdmin([...edit, '--access-fingerprint', dry.accessFingerprint])).rejects.toMatchObject({ code: 'ACCESS_PREVIEW_STALE' })
+})

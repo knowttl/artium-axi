@@ -41,7 +41,8 @@ const bareHome = (tool: ToolName, command: string) => command === 'home' && !man
 const shodanEntries = (tool: ToolName) => tool !== 'shodan-axi' ? [] : (Object.keys(shodanOperationCatalogues) as (keyof ShodanOperations)[]).flatMap(kind => shodanOperationCatalogues[kind].map(o => ({ command: `${o.label} (${o.id})`, kind, operation: o.id })))
 
 const limitRefusal = (e: unknown) => e instanceof ArtiumError && e.code === 'FLAG_BLOCKED'
-const stepOf = (check: () => void): 'allowed' | 'refused' | undefined => { try { check(); return 'allowed' } catch (e) { return limitRefusal(e) ? 'refused' : undefined } }
+/** The answer of a limit check, or undefined when it needs the request. */
+export const stepOf = (check: () => void): 'allowed' | 'refused' | undefined => { try { check(); return 'allowed' } catch (e) { return limitRefusal(e) ? 'refused' : undefined } }
 const fromName = 'Artium checks it with the request\'s arguments.'
 /** How the run answers the command from its name alone with the settings, through the adapter's own classify, limit and prepare steps. */
 function decide(adapter: Adapter<unknown>, command: string, settings: ToolSettings): Omit<CommandDecision, 'kept' | 'note' | 'settings'> {
@@ -68,6 +69,10 @@ function decide(adapter: Adapter<unknown>, command: string, settings: ToolSettin
 }
 
 const onOff = (on: boolean) => on ? 'on' : 'off'
+/** The Check Point event actions the settings allow. Each is named in the allow-list and no catalogue lists them. */
+export const allowedEventActions = (tool: ToolName, settings: ToolSettings): string[] =>
+  tool === 'checkpoint-axi' && toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)) : []
+
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
  * the Microsoft Graph pack, Falcon's RTR switch and command list, and the Check Point event actions.
@@ -82,7 +87,7 @@ function noteFor(tool: ToolName, command: string, settings: ToolSettings): Setti
     return { label: 'Falcon also needs RTR on and the command in its RTR command list', value: `RTR ${onOff(rtr?.enabled === true)}, ${commands === 1 ? '1 command' : `${commands} commands`}` }
   }
   if (tool === 'checkpoint-axi' && command === 'event action') {
-    const actions = toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)) : []
+    const actions = allowedEventActions(tool, settings)
     return { label: 'Allowed event actions', value: actions.length ? actions.join(', ') : 'none' }
   }
   return undefined

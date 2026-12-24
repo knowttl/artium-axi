@@ -226,7 +226,8 @@ describe('Restrict commands', () => {
   // The Hybrid Analysis commands its write operations gate, from its inventory.
   const hybridWrites = ['hunting matches', 'hunting yara create', 'hunting yara delete', 'hunting yara update', 'quick-scan submit', 'submit dropped-file', 'submit file', 'submit url']
   const sorted = (o: { opened: string[], closed: string[] }) => ({ ...o, opened: [...o.opened].sort(), closed: [...o.closed].sort() })
-  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], people: 1 }] }]
+  const mayaPerson = { id: maya, username: 'maya.okafor', displayName: 'Maya Okafor' }, reached = { count: 1, people: [mayaPerson] }, nobody = { count: 0, people: [] }
+  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], ...reached }] }]
   const restricted = () => db.prepare("SELECT restrict_commands AS restrict, native_settings AS settings FROM tools WHERE name = 'hybrid-axi'").get() as { restrict: number, settings: string }
   const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form('/v1/admin/tools/hybrid-axi/restrict-commands', 'Restrict commands')
   const writeForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')
@@ -324,23 +325,23 @@ describe('Restrict commands', () => {
     }
     replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
     db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'responder'").run(); db.prepare("DELETE FROM role_tool_access WHERE role_id = 'responder'").run()
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], ...reached }])
     db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(maya)
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 0 }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: ['Analyst'], ...nobody }])
     db.prepare('UPDATE users SET disabled = 0 WHERE id = ?').run(maya)
     for (const lock of ['read_only = 1', 'enabled = 0']) {
       db.prepare(`UPDATE credentials SET ${lock} WHERE id = ?`).run(ids.production)
-      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      expect(await preview('hybrid-axi'), lock).toEqual([{ level: 'write', roles: [], ...nobody }])
       db.prepare('UPDATE credentials SET read_only = 0, enabled = 1 WHERE id = ?').run(ids.production)
     }
-    expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    expect(await preview('ssh-axi')).toEqual([{ level: 'write', roles: ['Analyst'], ...reached }])
     for (const lock of ['read_only = 1', 'enabled = 0']) {
       db.prepare(`UPDATE ssh_hosts SET ${lock} WHERE id = 'build-host'`).run()
-      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], people: 0 }])
+      expect(await preview('ssh-axi'), lock).toEqual([{ level: 'write', roles: [], ...nobody }])
       db.prepare("UPDATE ssh_hosts SET read_only = 0, enabled = 1 WHERE id = 'build-host'").run()
     }
     db.prepare("UPDATE tools SET enabled = 0 WHERE name = 'hybrid-axi'").run()
-    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], people: 0 }])
+    expect(await preview('hybrid-axi')).toEqual([{ level: 'write', roles: [], ...nobody }])
   })
 
   test('a preview made before a role gains Read/write on the tool is refused, because the holders are part of what was previewed', async () => {
@@ -366,9 +367,9 @@ describe('Restrict commands', () => {
     const mg = await preview('mg-axi')
     expect(mg.opened).toEqual(expect.arrayContaining(['mail message list', 'mail message trash']))
     expect(mg.notes['mail message trash']).toBe('Needs the mail pack: off before, on after.')
-    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], people: 0 }, { level: 'write', roles: [], people: 0 }])
+    expect(mg.holders).toEqual([{ level: 'read', roles: ['Responder'], ...nobody }, { level: 'write', roles: [], ...nobody }])
     expect(confirmationEffectHtml({ ...previewed!, groups: [], peopleAffected: 0, operations: [mg] } as AccessEffectShape, {})).toContain('Reads: Read only or Read/write is held by the role Responder, 0 people.')
-    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
+    expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], ...reached }])
   })
 
   test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Technitium write lists', async () => {

@@ -275,6 +275,18 @@ describe('access changes', () => {
     expect(server.db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'intake-user'").get()).toEqual({ n: 1 })
   })
 
+  test('a new administrator with no role goes to the review step, and is created only once confirmed', async () => {
+    const headers = cliHeaders(server), browser = await signedIn(), created = () => server.db.prepare("SELECT administrator FROM users WHERE username = 'intake-admin'").all()
+    const started = await startIntake(server, headers, { target: { kind: 'user-create' }, nonSecretFields: { username: 'intake-admin', displayName: 'Intake Admin', administrator: true, roleIds: [] } })
+    const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)
+    const review = await browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code: started.userCode, 'secret.temporaryPassword': 'CANARY-temporary-password' })
+    expect(text(review.body)).toContain('Check what this change does to access')
+    expect(text(review.body)).toContain('1 person affected gain a new administrator account')
+    expect(created()).toEqual([])
+    expect((await browser.confirmAccess(started.userCode, review)).body).toContain('Secrets saved')
+    expect(created()).toEqual([{ administrator: 1 }])
+  })
+
   test('an instance that a role gives on instances added later shows the people it reaches, and saves only once confirmed', async () => {
     const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
     const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)

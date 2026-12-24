@@ -1,0 +1,261 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type Database from 'better-sqlite3'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { previewAccessChange, type AccessEffect } from '../src/server/admin/access-changes.js'
+import { settingsMeasure } from '../src/server/admin/limit-edits.js'
+import { createServerAdapters } from '../src/server/adapters/all.js'
+import { AzureTokenCache } from '../src/server/adapters/azure-token-cache.js'
+import type { Adapter } from '../src/server/adapters/types.js'
+import { createAppShell } from '../src/server/app.js'
+import { Audit } from '../src/server/audit/audit.js'
+import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
+import { toolWriteCatalogues } from '../src/server/policy/policy.js'
+import { Runner } from '../src/server/runner/runner.js'
+import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
+import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
+import { replaceRoleAccess } from '../src/server/store/role-access.js'
+import type { ToolName } from '../src/server/store/credential-store.js'
+import { SshHosts } from '../src/server/store/ssh-hosts.js'
+import { ArtiumError } from '../src/shared/errors.js'
+import { confirmationEffectHtml, nobodyAffectedText } from '../src/views/role-access-changes.js'
+import { createStoreSnapshot } from './fixtures/store-reset.js'
+import { seedToolUser } from './fixtures/tokens.js'
+import { restrictEveryTool } from './fixtures/tool-settings.js'
+
+// Proposal section 6.3: a preview returns the people affected and a fingerprint, and the save is refused if the effect differs.
+// Each case here changes which calls are allowed, or what an account can do, while every role level stays the same.
+// The expected routes, operations and people are the ones the test puts in the edit and in the roles.
+
+const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 7).toString('base64') })
+const admin = 'synthetic-development-user', password = 'CANARY-local-password'
+const falconValue = { clientId: 'synthetic-client', clientSecret: 'CANARY-secret', region: 'us-2' }
+type Method = 'POST' | 'PUT' | 'PATCH'
+let directory: string, db: Database.Database, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], reset: () => void, headers: Record<string, string>, adapters: Adapter<unknown>[]
+
+beforeAll(async () => {
+  directory = mkdtempSync(join(tmpdir(), 'artium-access-effect-'))
+  db = openStore(join(directory, 'artium.db'), key); restrictEveryTool(db)
+  await seedToolUser(db, { withRole: false })
+  db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('falcon-axi', 'gh-axi', 'unifi-axi', 'mg-axi')`)
+  store = createCredentialStore(db, key); const sshHosts = new SshHosts(db, key)
+  adapters = await createServerAdapters({ db, store, sshHosts, source: { getCredential: async () => { throw new ArtiumError('INTERNAL_ERROR', 'A preview never reads a secret.') } }, environment: {}, azureTokens: new AzureTokenCache(),
+    toolLog: (tool, file = 'writes.log') => join(directory, tool, file), vectraWriteLog: join(directory, 'vectra.log'), kubernetesRequests: join(directory, 'kubernetes') })
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters, credentialStore: store, sshHosts, resolver: new SharedIdentityResolver(store, db), environment: {} }).app
+  await app.ready()
+  const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } }), authorization = `Bearer ${login.json().accessToken as string}`
+  const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: { authorization }, payload: { password } })
+  headers = { authorization, 'x-artium-reauth-ticket': reauth.json().ticket as string }
+  reset = createStoreSnapshot(db)
+})
+beforeEach(() => { reset() })
+afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
+
+const send = (method: Method, url: string, payload: unknown, extra: Record<string, string> = {}) => app.inject({ method, url, headers: { ...headers, ...extra }, payload: payload as Record<string, unknown> })
+async function preview(method: Method, url: string, payload: unknown): Promise<AccessEffect> {
+  const r = await send('POST', `${url}/preview/${method.toLowerCase()}`, payload); expect(r.statusCode, r.body).toBe(200); return r.json()
+}
+const outcome = (r: { statusCode: number, json: () => { error?: { code: string } } }) => r.json().error?.code ?? r.statusCode
+const person = (id: string, roleId: string | null = null, columns: Record<string, number> = {}) => {
+  db.prepare("INSERT INTO users (id, username, display_name, password_hash, role_id, must_change) VALUES (?, ?, ?, 'CANARY-hash', ?, 0)").run(id, `${id}.user`, id, roleId)
+  for (const [column, value] of Object.entries(columns)) db.prepare(`UPDATE users SET ${column} = ? WHERE id = ?`).run(value, id)
+}
+const named = (id: string) => ({ id, username: `${id}.user`, displayName: id })
+const revision = (table: 'users' | 'tools', key: string) => (db.prepare(`SELECT revision FROM ${table} WHERE ${table === 'tools' ? 'name' : 'id'} = ?`).get(key) as { revision: number }).revision
+const words = (effect: AccessEffect) => confirmationEffectHtml(effect, { 'falcon-axi': 'CrowdStrike Falcon' }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+
+type Tool = 'falcon-axi' | 'gh-axi' | 'unifi-axi' | 'mg-axi'
+function instance(tool: Tool, name = 'lab', value: Record<string, unknown> = falconValue): string {
+  const { id } = store.createInstance(tool, { name, description: '' }, value, admin, 0)
+  db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(id); return id
+}
+function role(id: string, name: string, tool: Tool, credentialId: string, level: 'read' | 'write', rawApi: boolean) {
+  db.prepare('INSERT INTO roles (id, name) VALUES (?, ?)').run(id, name)
+  replaceRoleAccess(db, id, { tools: { [tool]: { laterLevel: 'none', rawApi, instances: { [credentialId]: level } } }, sshHosts: {} }, null, 0)
+}
+
+describe('Raw API routes', () => {
+  const routesUrl = '/v1/admin/tools/falcon-axi/raw-api/routes', devices = 'devices/queries/devices/v1', alerts = 'alerts/queries/alerts/v2'
+  const routes = (get: string[], write: string[] = []) => ({ get, write, expectedRevision: revision('tools', 'falcon-axi') })
+  const stored = (mode: string, get: string[], write: string[] = []) => db.prepare("UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = 'falcon-axi'").run(mode, JSON.stringify({ get, write }))
+  const quiet = { depends: [], settingChanges: [], notes: {} }
+  beforeEach(() => {
+    const lab = instance('falcon-axi')
+    role('readers', 'Readers', 'falcon-axi', lab, 'read', true); role('writers', 'Writers', 'falcon-axi', lab, 'write', true); role('named', 'Named only', 'falcon-axi', lab, 'write', false)
+    person('ana', 'readers'); person('ben', 'named'); person('wes', 'writers'); person('off', 'readers', { disabled: 1 })
+  })
+
+  test('a GET route added to a nonempty list names the route and the people who can call it, and nobody without the role\'s raw API checkbox', async () => {
+    stored('read', [devices])
+    const effect = await preview('PUT', routesUrl, routes([devices, alerts]))
+    expect(effect.operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [`GET ${alerts}`], closed: [], ...quiet, holders: [{ level: 'read', roles: ['Readers', 'Writers'], count: 2, people: [named('ana'), named('wes')] }] }])
+    expect(effect.peopleAffected).toBe(2)
+    const shown = words(effect)
+    expect(shown).toContain('Raw API routes on CrowdStrike Falcon'); expect(shown).toContain(`1 route opens GET ${alerts}`)
+    expect(shown).toContain('ana ana.user'); expect(shown).not.toContain('ben.user'); expect(shown).not.toContain(nobodyAffectedText)
+  })
+
+  test('the save of a GET route is refused once another reader joins, and once one reader replaces another', async () => {
+    stored('read', [devices])
+    const body = routes([devices, alerts]), save = async (fingerprint: string) => outcome(await send('PUT', routesUrl, { ...body, accessFingerprint: fingerprint }))
+    const first = await preview('PUT', routesUrl, body)
+    person('cam', 'readers'); expect(await save(first.fingerprint)).toBe('ACCESS_PREVIEW_STALE')
+    const second = await preview('PUT', routesUrl, body)
+    db.exec("UPDATE users SET role_id = NULL WHERE id = 'cam'"); person('dee', 'readers')
+    expect((await preview('PUT', routesUrl, body)).operations[0]!.holders[0]!.count).toBe(second.operations[0]!.holders[0]!.count)
+    expect(await save(second.fingerprint)).toBe('ACCESS_PREVIEW_STALE')
+    expect(await save((await preview('PUT', routesUrl, body)).fingerprint)).toBe(200)
+  })
+
+  test('a write route removed from the list is named with the people whose role gives raw API changes on an unlocked instance', async () => {
+    const kept = 'POST devices/entities/devices-actions/v2', removed = 'DELETE alerts/entities/alerts/v1'
+    stored('read-writes', [devices], [kept, removed])
+    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations).toEqual([{ tool: 'falcon-axi', rawApi: true, opened: [], closed: [removed], ...quiet, holders: [{ level: 'write', roles: ['Writers'], count: 1, people: [named('wes')] }] }])
+    db.exec('UPDATE credentials SET read_only = 1')
+    expect((await preview('PUT', routesUrl, routes([devices], [kept]))).operations[0]!.holders).toEqual([{ level: 'write', roles: [], count: 0, people: [] }])
+  })
+
+  test('the first route on an empty list closes every other route, and clearing the list opens them again', async () => {
+    stored('read', [])
+    expect((await preview('PUT', routesUrl, routes([devices]))).operations).toMatchObject([{ opened: [], closed: ['any other GET route'] }])
+    stored('read', [devices])
+    expect((await preview('PUT', routesUrl, routes([]))).operations).toMatchObject([{ opened: ['any other GET route'], closed: [] }])
+  })
+
+  test.each([
+    ['a route a listed pattern already covers', 'read', ['devices/**'], [], ['devices/**', devices], []],
+    ['two patterns that together say the same as the one they replace', 'read', ['devices/**'], [], ['devices', 'devices/*/**'], []],
+    ['the same routes in another order', 'read', [devices, alerts], [], [alerts, devices], []],
+    ['a GET route while raw API is off', 'off', [devices], [], [devices, alerts], []],
+    ['a write route while raw API allows reads only', 'read', [devices], ['POST a/b'], [devices], ['POST a/b', 'POST a/c']],
+  ] as const)('%s changes nothing for anyone and says so', async (_name, mode, get, write, nextGet, nextWrite) => {
+    stored(mode, [...get], [...write])
+    const effect = await preview('PUT', routesUrl, routes([...nextGet], [...nextWrite]))
+    expect([effect.peopleAffected, effect.operations]).toEqual([0, []]); expect(words(effect)).toContain(nobodyAffectedText)
+  })
+})
+
+describe('named settings', () => {
+  const settings = (tool: ToolName, native: unknown) => db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(native), tool)
+  const writes = (...operations: string[]) => ({ writes: { allowWrites: true, operations } })
+  const writeAccess = (tool: Tool, operations: string[]) => ['PATCH', `/v1/admin/tools/${tool}/write-access`, { enabled: true, operations, expectedRevision: revision('tools', tool) }] as const
+  const holders = [{ level: 'write', roles: ['Responders'], count: 1, people: [named('ana')] }]
+  const responders = (tool: Tool, value?: Record<string, unknown>) => { role('responders', 'Responders', tool, instance(tool, 'default', value), 'write', false); person('ana', 'responders') }
+
+  test.each([
+    ['the write access form', () => writeAccess('falcon-axi', ['search start'])],
+    ['the tool settings', () => ['PATCH', '/v1/admin/tools/falcon-axi', { nativeSettings: writes('search start'), expectedRevision: revision('tools', 'falcon-axi') }] as const],
+    ['the tool-level credential', () => ['PUT', '/v1/admin/tools/falcon-axi/credential', { value: { ...falconValue, ...writes('search start') }, expectedRevision: 1, expectedToolRevision: revision('tools', 'falcon-axi') }] as const],
+  ])('an allow-list edit through %s that leaves one allowed write names the operations it opens and closes, and goes stale when a holder is replaced', async (_name, request) => {
+    responders('falcon-axi'); settings('falcon-axi', writes('host usb', 'search stop'))
+    const [method, url, body] = request(), effect = await preview(method, url, body)
+    expect(effect.operations).toEqual([{ tool: 'falcon-axi', opened: ['search start'], closed: expect.arrayContaining(['host usb', 'search stop']), depends: [], settingChanges: [], notes: {}, holders }])
+    expect(effect.operations[0]!.closed).toHaveLength(2); expect(effect.peopleAffected).toBe(1)
+    expect(outcome(await send(method, url, body))).toBe('ACCESS_PREVIEW_REQUIRED')
+    db.exec("UPDATE users SET role_id = NULL WHERE id = 'ana'"); person('bea', 'responders')
+    expect(outcome(await send(method, url, { ...body, accessFingerprint: effect.fingerprint }))).toBe('ACCESS_PREVIEW_STALE')
+  })
+
+  test('a GitHub operation is named even though its command also needs the request\'s arguments, and the other commands are left out', async () => {
+    responders('gh-axi', { auth: 'pat', token: 'CANARY-token', origin: 'https://github.example' }); settings('gh-axi', writes('issue create', 'issue comment'))
+    expect((await preview(...writeAccess('gh-axi', ['issue create', 'pr create']))).operations).toEqual([{ tool: 'gh-axi', opened: ['pr create'], closed: ['issue comment'], depends: [], settingChanges: [], notes: {}, holders }])
+  })
+
+  test('an operation that no command name shows on its own is named by its code', async () => {
+    responders('unifi-axi', { origin: 'https://unifi.example', apiKey: 'CANARY-key', siteId: 'default' }); settings('unifi-axi', writes('createNetwork:GATEWAY', 'adoptDevice'))
+    expect((await preview(...writeAccess('unifi-axi', ['createNetwork:SWITCH', 'adoptDevice']))).operations).toMatchObject([{ opened: ['createNetwork:SWITCH'], closed: ['createNetwork:GATEWAY'], depends: [] }])
+  })
+
+  test('the Falcon RTR commands are named when one replaces another, unless rtr run itself is refused', async () => {
+    responders('falcon-axi')
+    const rtr = (...commands: string[]) => ({ rtr: { enabled: true, commands } }), swap = (operation: string) => preview('PATCH', '/v1/admin/tools/falcon-axi', { nativeSettings: { ...writes(operation), ...rtr('ls') }, expectedRevision: revision('tools', 'falcon-axi') })
+    settings('falcon-axi', { ...writes('rtr run'), ...rtr('cat') })
+    const [changed] = (await swap('rtr run')).operations
+    expect(changed).toMatchObject({ opened: [], closed: [], settingChanges: ['rtr run'], holders }); expect(changed!.notes['rtr run']).toMatch(/cat before.* ls after/)
+    settings('falcon-axi', { ...writes('host usb'), ...rtr('cat') })
+    expect((await swap('host usb')).operations).toEqual([])
+  })
+
+  // Straight through the shared measurement, for tools and settings whose forms need no case of their own.
+  const stored = (tool: ToolName) => JSON.parse((db.prepare('SELECT native_settings AS s FROM tools WHERE name = ?').get(tool) as { s: string }).s) as Record<string, unknown>
+  const edited = (tool: ToolName, before: unknown, after: unknown) => {
+    settings(tool, before); return previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: settingsMeasure(t => adapters.find(a => a.name === t), stored) }, {}, () => settings(tool, after)).operations
+  }
+
+  // The property the finding asks for: whichever allowed write an edit removes or adds back, while others stay allowed, the effect names exactly one side of it.
+  test.each(Object.keys(toolWriteCatalogues) as (keyof typeof toolWriteCatalogues)[])('every %s operation taken off or put back on a nonempty allow-list is reported on the right side', tool => {
+    const all = toolWriteCatalogues[tool]!.filter(o => !(tool === 'tenable-axi' && o === 'raw-write')), key = tool === 'proxmox-axi' || tool === 'technitium-axi' ? 'hostWrites' : 'writes'
+    const only = (operations: readonly string[]) => ({ [key]: { allowWrites: true, operations } })
+    for (let i = 0; i < all.length; i += Math.ceil(all.length / 6)) {
+      const without = all.filter((_, n) => n !== i), [removed] = edited(tool, only(all), only(without)), [added] = edited(tool, only(without), only(all))
+      expect([removed?.opened, removed?.depends, added?.closed, added?.depends], all[i]).toEqual([[], [], [], []])
+      expect(removed!.closed.length, all[i]).toBeGreaterThan(0); expect(added!.opened, all[i]).toEqual(removed!.closed)
+    }
+  })
+
+  test.each<[string, ToolName, unknown, unknown, object]>([
+    ['a Check Point event action replaced by another', 'checkpoint-axi', writes('event.action.alpha'), writes('event.action.beta'), { opened: ['event.action.beta'], closed: ['event.action.alpha'] }],
+    ['the BeyondTrust delete switch, which its own tool reads', 'beyondtrust-axi', { writes: { ...writes('computer.delete', 'admin-request.create').writes, allowDeletes: false } }, { writes: { ...writes('computer.delete', 'admin-request.create').writes, allowDeletes: true } }, { opened: [], closed: [], notes: { 'computer delete': 'Needs Allow deletes: off before, on after.' } }],
+    ['the Kubernetes token switch', 'kubernetes-axi', { allowWrites: true }, { allowWrites: true, acquireCredential: true }, { opened: ['create token'], closed: [] }],
+  ])('%s is named', (_name, tool, before, after, expected) => { expect(edited(tool, before, after)).toMatchObject([expected]) })
+
+  test('turning the AWX delete switch on lists the writes whose answer then needs the request, and no reads', () => {
+    const [effect] = edited('awx-axi', { allowWrites: true }, { allowWrites: true, allowDeletes: true })
+    expect(effect!.depends.length).toBeGreaterThan(0); expect(effect!.holders.map(h => h.level)).toEqual(['write'])
+  })
+
+  test.each<[string, ToolName, unknown, unknown]>([
+    ['the Azure description', 'az-axi', { allowWrites: true, description: 'one' }, { allowWrites: true, description: 'two' }],
+    ['the Kubernetes session budgets', 'kubernetes-axi', { allowWrites: true, sessions: { lifetimeSeconds: 60, outputBytes: 1024 } }, { allowWrites: true, sessions: { lifetimeSeconds: 90, outputBytes: 1024 } }],
+  ])('%s opens and closes nothing', (_name, tool, before, after) => { expect(edited(tool, before, after)).toEqual([]) })
+
+  test('the same operations in another order change nothing for anyone and say so', async () => {
+    responders('falcon-axi'); settings('falcon-axi', writes('host usb', 'search start'))
+    const effect = await preview(...writeAccess('falcon-axi', ['search start', 'host usb']))
+    expect([effect.peopleAffected, effect.operations]).toEqual([0, []]); expect(words(effect)).toContain(nobodyAffectedText)
+  })
+})
+
+describe('account capabilities', () => {
+  const account = (administrator: boolean, canSignIn: boolean, breakGlass = false) => ({ administrator, canSignIn, breakGlass })
+  const patch = (input: Record<string, unknown>) => (id: string) => ['PATCH', `/v1/admin/users/${id}`, { ...input, expectedRevision: revision('users', id) }] as const
+  const cases: [string, Record<string, number>, (id: string) => readonly [Method, string, Record<string, unknown>], ReturnType<typeof account>, ReturnType<typeof account>, string][] = [
+    ['promoting', {}, patch({ administrator: true }), account(false, true), account(true, true), 'gain administrator access'],
+    ['demoting', { administrator: 1 }, patch({ administrator: false }), account(true, true), account(false, true), 'lose administrator access'],
+    ['disabling', {}, patch({ enabled: false }), account(false, true), account(false, false), 'lose sign-in to Artium'],
+    ['enabling', { disabled: 1 }, patch({ enabled: true }), account(false, false), account(false, true), 'gain sign-in to Artium'],
+    ['archiving', {}, id => ['POST', `/v1/admin/users/${id}/archive`, { expectedRevision: revision('users', id) }], account(false, true), account(false, false), 'lose sign-in to Artium'],
+    ['designating break-glass for', { administrator: 1 }, patch({ breakGlass: true }), account(true, true), account(true, true, true), 'gain break-glass sign-in'],
+    ['removing break-glass from', { administrator: 1, break_glass: 1 }, patch({ breakGlass: false }), account(true, true, true), account(true, true), 'lose break-glass sign-in'],
+  ]
+  test.each(cases)('%s a person with no role reports that person, and its fingerprint does not save the change for another person', async (_name, columns, request, before, after, text) => {
+    person('ana', null, columns); person('ben', null, columns)
+    const [method, url, body] = request('ana'), effect = await preview(method, url, body)
+    expect([effect.peopleAffected, effect.groups]).toEqual([1, [{ count: 1, people: [named('ana')], account: { before, after }, role: { before: null, after: null }, targets: [], later: [] }]])
+    expect(words(effect)).toContain(text)
+    const other = request('ben'), confirm = (id: string) => ({ 'x-artium-confirm-name': `${id}.user` })
+    expect(outcome(await send(other[0], other[1], { ...other[2], accessFingerprint: effect.fingerprint }, confirm('ben')))).toBe('ACCESS_PREVIEW_STALE')
+    expect(outcome(await send(method, url, { ...body, accessFingerprint: effect.fingerprint }, confirm('ana')))).toBe(200)
+  })
+
+  const create = (administrator: boolean) => ['POST', '/v1/admin/users', { username: 'tess', displayName: 'Tess', temporaryPassword: 'CANARY-temporary-password-1', administrator, roleIds: [] }] as const
+  test('creating a person with no role reports nobody, and creating an administrator reports them', async () => {
+    const ordinary = await preview(...create(false))
+    expect([ordinary.peopleAffected, ordinary.groups]).toEqual([0, []]); expect(words(ordinary)).toContain(nobodyAffectedText)
+    const effect = await preview(...create(true))
+    expect(effect.groups).toMatchObject([{ count: 1, people: [{ username: 'tess' }], account: { before: null, after: account(true, true) } }])
+    expect(words(effect)).toContain('gain a new administrator account')
+    expect(outcome(await send('POST', '/v1/admin/users', { ...create(true)[2], accessFingerprint: ordinary.fingerprint }))).toBe('ACCESS_PREVIEW_STALE')
+  })
+
+  test('renaming a person changes nothing for them', async () => {
+    person('ana'); expect((await preview(...patch({ displayName: 'Ana Renamed' })('ana'))).groups).toEqual([])
+  })
+
+  test('people who gain the same access stay one group whether or not they are administrators', async () => {
+    const lab = instance('falcon-axi'); role('ops', 'Ops', 'falcon-axi', lab, 'read', false); person('ana', 'ops'); person('boss', 'ops', { administrator: 1 })
+    const effect = await preview('PUT', '/v1/admin/roles/ops/access', { access: { tools: { 'falcon-axi': { laterLevel: 'none', rawApi: false, instances: { [lab]: 'write' } } }, sshHosts: {} }, expectedRevision: (db.prepare("SELECT revision FROM roles WHERE id = 'ops'").get() as { revision: number }).revision })
+    expect(effect.groups).toMatchObject([{ count: 2, account: null }])
+  })
+})

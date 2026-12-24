@@ -251,3 +251,10 @@ test('an archive dry run needs no --confirm and saves nothing, and its next step
   expect((db.prepare("SELECT archived_at FROM users WHERE username = 'alice'").get() as { archived_at: number | null }).archived_at).toBeNull()
   expect(JSON.parse((await runAdmin(nextStepArgs(archive.next))).stdout)).toMatchObject({ status: 'archived' })
 })
+
+// The person has no role, so the account itself is all that changes (proposal section 6.3).
+test('the dry run of promoting a person with no role prints that person and what their account gains', async () => {
+  const dry = JSON.parse((await runAdmin(['users', 'update', 'nonadmin', '--admin', '--dry-run', '--json'])).stdout)
+  expect(dry).toMatchObject({ status: 'dry-run', peopleAffected: 1, operations: [], groups: [{ people: [{ username: 'nonadmin' }], account: { before: { administrator: false, canSignIn: true }, after: { administrator: true, canSignIn: true } } }] })
+  expect(JSON.parse((await runAdmin(nextStepArgs(dry.next))).stdout)).toMatchObject({ status: 'updated' })
+})
