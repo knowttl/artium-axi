@@ -188,8 +188,8 @@ const SAVED = 'Saving keeps the credential and other settings. Audited.'
 export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply = false }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: boolean }): RawHtml {
   const p = stillApply ? {
     ...given, confirmation: 'These settings decide only the commands and operations listed under Limits that still apply. Other native settings stay unchanged. This change is audited.',
-    grant: 'Everything not listed above follows the role\'s level and the vendor\'s permissions, whatever these settings say.',
-    switches: given.switches.map(s => ({ ...s, text: 'Decides only the commands and operations listed above. Everything else follows the role\'s level and the vendor\'s permissions.' })),
+    grant: 'Other named commands follow the role\'s level and the vendor\'s permissions, within the budgets and scopes set in Advanced. Raw API calls follow their own settings.',
+    switches: given.switches.map(s => ({ ...s, text: 'Decides only the commands and operations listed above.' })),
   } : given
   const opsPanel = () => {
     if (!p.operations) return raw('')
@@ -340,7 +340,7 @@ export function renderTool({ csrf, name, api, product, mark, version, revision, 
   else {
     const js = describeJson(p.settings)
     body = html`<div class="stack gap-4">
-      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. ${p.vendorDecides ? 'Restrict commands is off, so the write settings decide only what Safety limits lists under Limits that still apply, and omitting them disables only those permissions. The vendor\'s own permissions decide the rest.' : 'Omitting write settings disables the permissions those settings control.'} Use Safety limits for everyday changes.` })}
+      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. ${p.vendorDecides ? 'Restrict commands is off, so the write settings decide only what Safety limits lists under Limits that still apply, and omitting them disables only those permissions. The vendor\'s own permissions decide the other named commands.' : 'Omitting write settings disables the permissions those settings control.'} Use Safety limits for everyday changes.` })}
       ${trackedForm({ action: api, method: 'PATCH', csrf, confirmation: { title: `Replace the native settings for ${product}?`, action: 'Replace settings', consequence: 'The credential is kept.' },
         children: panel({ title: 'Native settings (JSON)', description: `Current: ${p.writeState}.`, children: html`<div class="stack gap-3">${revisionInput(revision)}<p>${p.guide}</p>${textArea({ label: 'Native settings (JSON object)', name: 'nativeSettings', value: p.settings, rows: 10, spellCheck: false, required: true, attrs: { 'data-type': 'json', 'data-json-check': '' } })}<p class="note" data-json-status="" data-valid="${String(js.valid)}" aria-live="polite">${js.message}</p><span class="supporting">{} clears settings.</span></div>` }) })}
     </div>`

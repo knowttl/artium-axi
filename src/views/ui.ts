@@ -220,12 +220,12 @@ const restatingOpeners = /^(are you sure|you are about to|this will|do you want)
  * The rules read only its first sentence and its last character, so a name in it belongs after a first sentence of fixed words.
  */
 function restatement({ consequence, title, action }: Confirmation): string | undefined {
-  const text = consequence.trim(), firstWord = (s: string) => s.trim().split(/\s+/)[0]!.toLowerCase()
+  const text = consequence.trim(), firstWord = (s: string) => s.trim().split(/\s+/)[0]!.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), word = firstWord(text)
   if (text.startsWith(title)) return `repeats its title "${title}"`
   if (text.endsWith('?') || text.split(/(?<=[.?!])\s/, 1)[0]!.endsWith('?')) return 'asks a question'
   const opener = restatingOpeners.exec(text)?.[0]
   if (opener) return `opens with "${opener}"`
-  if (text && [title, action].some(s => firstWord(s) === firstWord(text))) return `starts with the verb of its title "${title}"`
+  if (word && [title, action].some(s => firstWord(s) === word)) return `starts with "${word}", as its title or button does`
   return undefined
 }
 export interface ConfirmationTokens { issued: Record<string, string>, mint?: (method: string, path: string, name: string) => string }

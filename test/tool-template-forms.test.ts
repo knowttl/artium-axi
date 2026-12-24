@@ -314,7 +314,8 @@ describe('Restrict commands', () => {
     const off = await texts()
     expect(off.save).toBe('These settings decide only the commands and operations listed under Limits that still apply. Other native settings stay unchanged. This change is audited.')
     expect(off.limits).not.toContain('No operations are enabled by this setting.')
-    expect(off.advanced).toContain('omitting them disables only those permissions. The vendor\'s own permissions decide the rest.')
+    expect(off.limits).toContain('Other named commands follow the role\'s level and the vendor\'s permissions, within the budgets and scopes set in Advanced. Raw API calls follow their own settings.')
+    expect(off.advanced).toContain('omitting them disables only those permissions. The vendor\'s own permissions decide the other named commands.')
     expect(off.advanced).toContain('Current: Restrict commands off.')
   })
 

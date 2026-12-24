@@ -106,11 +106,17 @@ test.each(rewritten)('%s: "%s" says only what happens, and its old text is refus
 
 test.each([
   ['Are you sure you want to turn this off for everyone.', 'opens with "Are you sure"'], ['You are about to block new calls.', 'opens with "You are about to"'], ['this will block new calls.', 'opens with "this will"'], ['Do you want to block new calls.', 'opens with "Do you want"'],
-  ['Turn off Vectra? New calls are blocked.', 'repeats its title "Turn off Vectra?"'], ['Block new calls? People keep their roles.', 'asks a question'], ['New calls are blocked. Is that right?', 'asks a question'], ['Turn off every new call.', 'starts with the verb of its title'],
+  ['Turn off Vectra? New calls are blocked.', 'repeats its title "Turn off Vectra?"'], ['Block new calls? People keep their roles.', 'asks a question'], ['New calls are blocked. Is that right?', 'asks a question'], ['Turn off every new call.', 'starts with "turn"'], ['Turn, then block new calls.', 'starts with "turn"'], ['“Turn off” blocks new calls.', 'starts with "turn"'],
 ])('a consequence that restates the question is refused: %s', (consequence, reason) => {
   const render = (text: string) => actionForm({ action: '/v1/admin/tools/vectra-axi/raw-api', method: 'PATCH', csrf: 'CANARY-csrf', confirmation: { title: 'Turn off Vectra?', action: 'Turn off', consequence: text }, children: '' })
   expect(() => render(consequence)).toThrow(reason)
   expect(() => render('New calls are blocked. People keep their roles.')).not.toThrow()
+})
+
+test('a consequence that starts with the verb of the button is refused when the title uses another verb', () => {
+  const render = (consequence: string) => actionForm({ action: '/v1/admin/tools/gh-axi/device', method: 'POST', csrf: 'CANARY-csrf', confirmation: { title: 'Connect a GitHub account?', action: 'Reconnect', consequence }, children: '' })
+  expect(() => render('Reconnect, then the old credential stops working.')).toThrow('starts with "reconnect"')
+  expect(() => render('The old credential stops working.')).not.toThrow()
 })
 
 test('every admin page still renders its confirmations', async () => {
