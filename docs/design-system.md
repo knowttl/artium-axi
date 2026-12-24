@@ -364,6 +364,7 @@ Create and edit flows that need several fields open in a side sheet.
 Astryx `Drawer` and `Dialog` render closed until hydration, so the server view uses the native dialog.
 Close and Cancel link back to the page without JavaScript.
 Once React hydrates, `sheetTrigger` opens an already rendered sheet in place when available.
+Change role on a person is a plain link instead, so each opening starts on the current role with no earlier preview.
 After hydration, `SheetFrame` promotes a server-open sheet to a modal without firing a dismissal event, removes its opening query parameters while preserving unrelated parameters, and hides the server-rendered scrim.
 Close, Cancel and Escape dismiss the modal and return focus to the actual in-page launcher or to the associated control for a server-opened sheet.
 For a launcher inside a menu, focus returns to the menu summary.
