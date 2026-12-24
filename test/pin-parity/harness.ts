@@ -26,8 +26,8 @@ import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
 export type VendorRequest = { method: string, path: string, body: string }
 export type Vendor = (request: VendorRequest, response: ServerResponse) => void
-export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean }
-export type Step = { args: string[] | ((previousStdout: string[]) => string[]), artifact?: { operation: string, selector: string } }
+export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean, rawApi?: 'off' | 'read' | 'read-writes' }
+export type Step = { args: string[] | ((previousStdout: string[]) => string[]), files?: Record<string, string>, artifact?: { operation: string, selector: string } }
 export type ParityCase = { name: string, access: Access, steps: Step[] }
 export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
 export type Recording = { tool: string, version: string, credentialSchema: Record<string, unknown>, cases: Record<string, Observation[]> }
@@ -94,7 +94,7 @@ export async function parityHarness(options: {
   const token = issueTestAccessToken(db, 'synthetic-development-user')
   const adapter = options.adapter(source, join(directory, 'writes.log'))
   const executable = join(packageRoot(options.tool), options.bin)
-  const relocate = (call: PreparedCall): PreparedCall => ({ ...call, executable: process.execPath, args: ['--import', join(process.cwd(), options.transport), executable, ...call.args],
+  const relocate = (call: PreparedCall): PreparedCall => ({ ...call, executable: process.execPath, args: ['--import', join(process.cwd(), options.transport), executable, ...call.args], fileArguments: call.fileArguments?.map(i => i + 3),
     environment: { ...call.environment, [fixedEnvironment(options.tool)]: origin } })
   const basePrepare = adapter.prepare.bind(adapter)
   vi.spyOn(adapter, 'prepare').mockImplementation(async (...args) => relocate(await basePrepare(...args)))
@@ -110,6 +110,9 @@ export async function parityHarness(options: {
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(access.settings), options.tool)
     db.prepare('UPDATE role_tools SET writes = ? WHERE tool = ?').run(access.roleWrites === false ? 0 : 1, options.tool)
     db.prepare('UPDATE credentials SET read_only = ? WHERE tool = ?').run(access.readOnlyCredential ? 1 : 0, options.tool)
+    const raw = access.rawApi ?? 'off'
+    db.prepare('UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(raw, raw === 'off' ? null : JSON.stringify({ get: [], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] }), options.tool)
+    db.prepare('UPDATE role_tools SET raw_api = ? WHERE tool = ?').run(raw === 'off' ? 0 : 1, options.tool)
   }
   const reference = () => {
     const row = db.prepare('SELECT id, revision FROM credentials WHERE tool = ?').get(options.tool) as { id: string, revision: number }
@@ -127,7 +130,7 @@ export async function parityHarness(options: {
     const sent = () => requests.map(r => ({ ...r, body: stable(r.body, directory) }))
     try {
       const result = s.artifact ? await artifact(args, s.artifact)
-        : await runTool(db, audit, runner, token, { args }, adapter, resolver, { requestId: `synthetic-parity-${sequence++}`, clientAddress: '192.0.2.1' })
+        : await runTool(db, audit, runner, token, { args, ...s.files ? { files: Object.entries(s.files).map(([name, content]) => ({ name, contentBase64: Buffer.from(content).toString('base64') })) } : {} }, adapter, resolver, { requestId: `synthetic-parity-${sequence++}`, clientAddress: '192.0.2.1' })
       const stdout = rewriteSuggestions(result.stdout, options.tool)
       return [{ outcome: 'ran', exitCode: result.exitCode, stdout: stable(stdout, directory), stderr: stable(rewriteSuggestions(result.stderr, options.tool), directory), requests: sent() }, stdout]
     } catch (error) {
