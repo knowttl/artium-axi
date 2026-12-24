@@ -69,9 +69,15 @@ jobs:
           persist-credentials: false
       - name: Take container acceptance tooling from the workflow ref for an existing tag
         if: ${{ matrix.check == 'test:containers' && github.event_name == 'workflow_dispatch' }}
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- scripts/container-checks.mjs scripts/build-fake-service-image.mjs scripts/mg-headless-check.mjs scripts/runner-container-check.mjs scripts/host-limits.mjs test/runner/probe.mjs
+          # The probes of v0.1.0 expect saved limits to apply on a new store without turning them on.
+          if [ "$TAG" = v0.1.0 ]; then
+            git checkout "$GITHUB_SHA" -- test/fake-tool/mg-adapter.mjs test/walking-skeleton/setup.mjs
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
