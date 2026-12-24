@@ -64,8 +64,8 @@ export const toolRunPlugin: RoutePlugin<ToolRunDeps, MountedShell> = {
         Object.assign(attempt, { credentialId: bound.id, instance: inst.name })
         const cred = await resolver.resolve(userId, tool, inst.name, delegation)
         if (delegation && tool === 'proxmox-axi') authorizeDelegatedOperation(db, userId, delegation, adapterMap.get(tool)!, { command: 'result take', effect: 'write' }, cred.id)
-        verifyPrincipal(db, token); checkToolPolicy(db, userId, tool, cred.id); checkInstanceChange(db, userId, tool, cred.id, false, () => protectedResults.madeByChange(req.params.id, owner))
-        if (tool === 'kubernetes-axi') { const { settings } = kubernetesBinding(db, { user: userId, family: familyId }, cred.id); if (settings.allowWrites !== true || settings.acquireCredential !== true) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED')) }
+        verifyPrincipal(db, token); checkToolPolicy(db, userId, tool, cred.id); checkInstanceChange(db, userId, tool, cred.id, () => protectedResults.madeByChange(req.params.id, owner))
+        if (tool === 'kubernetes-axi') { const { settings } = kubernetesBinding(db, { user: userId, family: familyId }, cred.id); if (settings.allowWrites !== true || settings.acquireCredential !== true) throw toolLimitRefusal(new ArtiumError('FLAG_BLOCKED')) }
         const bytes = protectedResults.take(req.params.id, { ...owner, credential: cred, ...(tool === 'proxmox-axi' ? { trustRevision: proxmoxTrust(db, cred) } : {}) },
           () => audit.record({ ...attempt, event: 'protected-result-take', requestId: req.id, clientAddress: req.ip, outcome: 'success' }))
         return reply.headers({ 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="result.bin"', 'x-content-type-options': 'nosniff', 'x-artium-content-sha256': createHash('sha256').update(bytes).digest('hex') }).type('application/octet-stream').send(bytes)

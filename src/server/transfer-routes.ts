@@ -38,7 +38,7 @@ export function registerTransfers(app: PluginApp, db: Database.Database, audit: 
     const s = e.reservation.scope
     checkTransferAccess(db, { userId: s.userId, sessionFamilyId: s.sessionFamilyId, reauthenticatedAt: Date.now() }, s.selection.operation, Date.now(), e.credential.id)
     checkToolPolicy(db, s.userId, e.credential.tool, e.credential.id)
-    checkInstanceChange(db, s.userId, e.credential.tool, e.credential.id, !!(stmt(db, 'SELECT read_only FROM credentials WHERE id = ? AND tool = ?').get(e.credential.id, e.credential.tool) as { read_only: number } | undefined)?.read_only, () => e.executing)
+    checkInstanceChange(db, s.userId, e.credential.tool, e.credential.id, () => e.executing)
     if (revision(e.credential) !== s.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
     if (s.expiresAt <= Date.now()) throw new ArtiumError('TOKEN_EXPIRED')
   }

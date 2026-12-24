@@ -9,7 +9,6 @@ export const sshHostInput = confirmed.extend({
   enabled: z.boolean(), readOnly: z.boolean(), commandSeconds: z.number().int().min(1).max(600), outputBytes: z.number().int().min(0).max(1048576), idleMinutes: z.number().int().min(1).max(60),
 }).strict().refine(v => new Set(v.approvedHostKeys).size === v.approvedHostKeys.length && new Set(v.allowedAddresses).size === v.allowedAddresses.length)
 export const sshBindingInput = confirmed.extend({ host: id, sudo: z.boolean(), username: z.string().min(1).max(128).regex(/^[A-Za-z0-9_.-]+$/), credential: id }).strict()
-export const sshGrantInput = confirmed.extend({ host: id, user: z.string().min(1).max(256), shell: z.boolean(), sudo: z.boolean() }).strict().refine(v => !v.sudo || v.shell)
 const sshKeyCredential = z.object({ privateKey: z.string().min(1).max(65536).regex(/\S/), passphrase: z.string().max(4096).refine(v => !v || /\S/.test(v)).transform(v => v === '' ? undefined : v).optional() }).strict()
 const sshPasswordCredential = z.object({ password: z.string().min(1).max(65536).regex(/\S/) }).strict()
 export const sshCredentialValue = z.union([sshKeyCredential, sshPasswordCredential])

@@ -134,11 +134,11 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
   if (!resolutionFailure) {
     executing = writeRequested() && (adapter.executesWrite?.(args, input) ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(a => /^--(?:confirm|execute)(?:=|$)/.test(a))))
     const execWrite = (instanceReadOnly || adapter.authorizeOperation) && executing
-    if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
+    if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, () => !!execWrite)
     if (execWrite && adapter.authorizeOperation) {
       const limits = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native)
       if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
-      if (limits.refusal !== undefined) throw toolLimitRefusal(db, limits.refusal)
+      if (limits.refusal !== undefined) throw toolLimitRefusal(limits.refusal)
     }
   }
   if (principal?.delegation && reference) {
@@ -212,7 +212,7 @@ export async function runTool<Credential>(
       if (awxKey && args.includes('--confirm') && !args.includes('--dry-run') && !previews.delete(awxKey)) throw new ArtiumError('FLAG_BLOCKED', 'A matching successful dry-run is required before deletion or security administration.', 'Repeat the same request with --dry-run, then --confirm.')
       const preview = prepared.preview || (prepared.effect === 'read' && !prepared.protectedResult)
       const writes = () => !prepared.invocation?.help && (prepared.effect === 'write' || !!prepared.write || (!preview && writeRequested()))
-      if (reference) try { checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, writes) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
+      if (reference) try { checkInstanceChange(db, userId, adapter.name, reference.id, writes) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
       if ((readOnly || instanceReadOnly || readGrant) && !(adapter.name === 'vectra-axi' && preview) && !(instanceReadOnly && !readOnly && prepared.nativeReadOnlyPreview))
         prepared.environment = { ...prepared.environment, [`${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`]: 'true' }
       const idScope = () => createHash('sha256').update(JSON.stringify({ userId, family: family(), reference })).digest('hex')
@@ -231,12 +231,12 @@ export async function runTool<Credential>(
         checkToolPolicy(db, userId, adapter.name, reference?.id)
         if (rawReadWrites && !checkRawApiPolicy(db, userId, adapter, args, input, reference?.id, apiCall).readWrites) throw new ArtiumError('RAW_API_DENIED')
         if (!reference) return undefined
-        const cur = stmt(db, 'SELECT enabled, read_only, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number; read_only: number; revision: number } | undefined
+        const cur = stmt(db, 'SELECT enabled, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number; revision: number } | undefined
         if (!cur || cur.enabled !== 1 || (beforeSpawn && cur.revision !== reference.revision)) throw new ArtiumError('CREDENTIAL_INVALID')
-        checkInstanceChange(db, userId, adapter.name, reference.id, cur.read_only === 1, writes)
+        checkInstanceChange(db, userId, adapter.name, reference.id, writes)
         if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
           if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
-          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
+          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input).native); if (command.refusal !== undefined) throw toolLimitRefusal(command.refusal) }
         }
         return cur
       }

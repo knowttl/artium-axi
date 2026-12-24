@@ -11,8 +11,6 @@ import type { Audit, AuditEvent } from '../audit/audit.js'
 import { ssoDefaults } from '../config.js'
 import { parseInput, stmt, type BrowserSessionProof, type BrowserShell } from '../shell.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
-import { accessModel } from '../store/role-access.js'
-import { heldStep } from '../access-migration/hold.js'
 import { browserCookie, cookieOptions, type registerDevice } from './browser.js'
 import { AuthRateLimits, browserIdentity, createBrowserSession, hashToken, revokeUserSessions, type BrowserSession } from './tokens.js'
 
@@ -125,10 +123,9 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
       }
       const csrfSecret = randomBytes(32).toString('base64url'), events: AuditEvent[] = []
       const session = audit.change(events, () => {
-        unchanged(tx); const oldModel = accessModel(db) === 'shadow'
+        unchanged(tx)
         const linked = stmt(db, 'SELECT users.id, users.disabled FROM identities JOIN users ON users.id = identities.user_id WHERE provider_id=? AND issuer=? AND subject=?').get(tx.provider.id, tx.provider.issuer, subject) as { id: string; disabled: number } | undefined
         if (tx.invitationHash) {
-          if (oldModel && heldStep(db)) throw new ArtiumError('ACCESS_CHANGE_HELD')
           const invite = invitation(tx.invitationHash, tx.provider.id); if (linked || identity.data.preferred_username !== invite.expected_username) throw new ArtiumError('SSO_INVITE_INVALID')
           const now = Date.now()
           if (invite.user_id) {
@@ -141,21 +138,10 @@ export function registerSso(shell: BrowserShell, db: Database.Database, audit: A
             userId = randomUUID(); stmt(db, "INSERT INTO users (id, username, display_name, source, must_change) VALUES (?, ?, ?, 'sso', 0)").run(userId, invite.expected_username, invite.display_name)
           }
           stmt(db, 'INSERT INTO identities (id, user_id, provider_id, issuer, subject, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), userId, tx.provider.id, tx.provider.issuer, subject, now)
-          if (oldModel) stmt(db, 'INSERT OR IGNORE INTO user_roles (user_id, role_id) SELECT ?, role_id FROM invitation_roles WHERE invitation_id = ?').run(userId, invite.id)
           stmt(db, 'UPDATE invitations SET user_id = ?, claimed_at = ?, revision = revision + 1 WHERE id = ?').run(userId, now, invite.id)
           events.push({ ...ev, event: 'invite-claim', userId, subject: subject!, targetId: invite.id, outcome: 'success' })
         } else { if (!linked) throw new ArtiumError('SSO_NOT_INVITED'); userId = linked.id; if (linked.disabled) throw new ArtiumError('USER_DISABLED') }
-        // After shadow a role is set only through the access contract, so sign-in and claim keep the role the person already has.
-        if (oldModel) {
-          const rules = stmt(db, 'SELECT id, role_id, claim, value FROM role_rules WHERE provider_id = ? ORDER BY id').all(tx.provider.id) as { id: string; role_id: string; claim: string; value: string }[]
-          const prev = stmt(db, 'SELECT origin FROM user_roles JOIN role_rules ON role_rules.id = user_roles.origin WHERE user_id = ? AND provider_id = ?').all(userId, tx.provider.id) as { origin: string }[]
-          // While a step of proposal section 7.3 holds changes, a sign-in removes roles but gives none. The role is applied at the next sign-in.
-          const held = heldStep(db) !== undefined, matching = rules.filter(r => (tx.provider.kind !== 'entra' || r.claim === 'roles') && matchesClaim(savedClaims, r) && (!held || prev.some(p => p.origin === r.id)))
-          const removed = prev.filter(r => !matching.some(m => m.id === r.origin)).map(r => r.origin), added = matching.filter(m => !prev.some(r => r.origin === m.id)).map(m => m.id)
-          for (const o of removed) stmt(db, 'DELETE FROM user_roles WHERE user_id = ? AND origin = ?').run(userId, o)
-          for (const r of matching) stmt(db, 'INSERT OR IGNORE INTO user_roles (user_id, role_id, origin) VALUES (?, ?, ?)').run(userId, r.role_id, r.id)
-          if (added.length || removed.length) events.push({ ...ev, event: 'role-sync', userId, subject: subject!, outcome: 'success', added, removed })
-        }
+        // SSO role mapping is deferred, so sign-in and claim keep the role the person already has and give none.
         stmt(db, 'UPDATE users SET last_sso_sign_in_at = ? WHERE id = ?').run(Date.now(), userId)
         events.push({ ...ev, userId, subject, outcome: 'success' })
         const created = createBrowserSession(db, userId!, csrfSecret), bound = stmt(db, 'SELECT id FROM identities WHERE user_id=? AND provider_id=? AND issuer=? AND subject=?').get(userId, tx.provider.id, tx.provider.issuer, subject) as { id: string }

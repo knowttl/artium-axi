@@ -18,6 +18,7 @@ import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { FakeCredentialStore } from './fixtures/credential-store.js'
 
 let directory: string
 let db: Database.Database
@@ -34,6 +35,7 @@ beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-admin-tokens-'))
   db = openStore(join(directory, 'artium.db'), key)
   await seedToolUser(db)
+  new FakeCredentialStore([{ reference: { tool: 'falcon-axi', id: 'synthetic-falcon' }, value: {} }]).seed(db)
   db.exec(`
     UPDATE users SET administrator = 1 WHERE id = 'synthetic-development-user';
     UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';

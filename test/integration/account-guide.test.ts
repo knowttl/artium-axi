@@ -31,14 +31,22 @@ beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-account-guide-'))
   db = openStore(join(directory, 'artium.db'), key)
   await seedToolUser(db)
-  db.exec('DELETE FROM role_tools')
+  db.exec("DELETE FROM role_tool_access WHERE role_id = 'synthetic-role'")
   const store = createCredentialStore(db, key)
   app = createApp({ db, audit: new Audit(db, Date.now, () => {}), runner: await Runner.create(join(directory, 'calls')), credentialStore: store,
     resolver: new SharedIdentityResolver(store, db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))], environment: {} })
 })
 afterEach(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const grant = (...tools: string[]) => { for (const tool of tools) db.prepare("INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', ?)").run(tool) }
+const giveLater = (...tools: string[]) => { for (const tool of tools) db.prepare("INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', ?, 'write')").run(tool) }
+const grant = (...tools: string[]) => {
+  giveLater(...tools)
+  for (const tool of tools) {
+    db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(tool)
+    db.prepare(`INSERT INTO credentials (id, tool, name, schema_version, key_id, nonce, ciphertext, authentication_tag) VALUES (?, ?, 'default', 1, 'k', zeroblob(12), x'00', zeroblob(16))`).run(`${tool}-default`, tool)
+    db.prepare("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('synthetic-role', ?, ?, 'write')").run(tool, `${tool}-default`)
+  }
+}
 const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
 const attribute = (element: Element, name: string) => element.attrs.find(item => item.name === name)?.value
 const words = (element: Element): string => element.childNodes.map(child => 'value' in child ? child.value : 'tagName' in child ? words(child) : '').join(' ').replace(/\s+/g, ' ').trim()
@@ -68,7 +76,7 @@ test('the Account response has at most one style element, authorized by the CSP 
 })
 
 test('Your access lists each instance the person can use with its CLI flag, and leaves out tools an administrator turned off', async () => {
-  grant('hybrid-axi', 'falcon-axi')
+  giveLater('hybrid-axi', 'falcon-axi')
   db.exec("UPDATE tools SET enabled = CASE name WHEN 'hybrid-axi' THEN 1 ELSE 0 END WHERE name IN ('hybrid-axi', 'falcon-axi')")
   const store = createCredentialStore(db, key)
   store.createInstance('hybrid-axi', { name: 'lab', description: '' }, { apiKey: 'CANARY-hybrid-lab' }, owner, 1000)
