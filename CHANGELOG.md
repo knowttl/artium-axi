@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.73](https://github.com/knowttl/artium-axi/compare/v0.0.72...v0.0.73) (2026-12-24)
+
+
+### Features
+
+* **admin:** add the Restrict commands switch to Safety limits ([#754](https://github.com/knowttl/artium-axi/issues/754)) ([155e546](https://github.com/knowttl/artium-axi/commit/155e546c7445b2d29430760577519c1857e27f6b))
+* **checkpoint:** pin @knowttl/checkpoint-axi 0.2.1 with today's access ([#766](https://github.com/knowttl/artium-axi/issues/766)) ([18c4b2f](https://github.com/knowttl/artium-axi/commit/18c4b2f1e4f4337856a61ad40d51addf8cbfee9b))
+
 ## [0.0.72](https://github.com/knowttl/artium-axi/compare/v0.0.71...v0.0.72) (2026-12-24)
 
 
