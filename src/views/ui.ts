@@ -316,7 +316,7 @@ export function sheet(o: SheetOptions): RawHtml {
     children: actionForm({
       action: o.action, method: o.method ?? 'POST', csrf: o.csrf, confirmation: o.confirmation, trackChanges: o.trackChanges,
       successUrl: o.successUrl, successMessage: o.successMessage, claimLink: o.claimLink, saveTool: o.saveTool,
-      children: html`<div class="sheet-body">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
+      children: html`<div class="sheet-body stack gap-3">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
     }),
   })
 }

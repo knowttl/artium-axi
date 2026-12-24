@@ -153,7 +153,7 @@ summary::-webkit-details-marker { display: none; }
 /* Cards, Lists & Tables */
 .card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
 .card-muted { background: var(--bg-subtle); }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 18px 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 18px 0; } .card-head:last-child { padding-bottom: 16px; }
 .card-body { padding: 16px 18px; } .card-flush > .card-body { padding: 0; }
 .card-note { padding: 10px 16px; border-top: 1px solid var(--border); }
 .card-foot, .pager-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

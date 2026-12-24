@@ -508,3 +508,30 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     } finally { resize(1280, 800) }
   })
 }
+
+test('a card that ends with its heading row keeps room under it', () => {
+  browser(`
+    await page.open(base + '/admin/tools/vectra-axi?tab=limits');
+    await page.wait('form[action$="/restrict-commands"]');
+    const room = await page.eval(() => { const form = document.querySelector('form[action$="/restrict-commands"]'); return Math.round(form.closest('.card').getBoundingClientRect().bottom - form.querySelector('button').getBoundingClientRect().bottom); });
+    check(room >= 12, 'Restrict commands ends ' + room + 'px from its card');
+  `)
+})
+
+test('the fields of a sheet and of a connection form keep their distance', () => {
+  browser(`${helpers}
+    const failures = [];
+    for (const [path, form] of [['/admin/users?sheet=add-user', '#sheet-add-user .sheet-body'], ['/admin/tools/vectra-axi?sheet=add-instance', '#sheet-add-instance .sheet-body'], ['/admin/tools/vectra-axi/instances/production', '[data-credential-editor]']]) {
+      await page.open(base + path);
+      await page.wait(form);
+      const near = await page.eval('(' + (form => {
+        const root = document.querySelector(form);
+        for (const d of root.querySelectorAll('details')) d.open = true;
+        const fields = [...root.querySelectorAll('.field')].filter(e => e.checkVisibility() && !e.parentElement.closest('.field')).map(e => [e.querySelector('label').textContent.trim(), e.getBoundingClientRect()]);
+        return fields.length < 2 ? ['fewer than two fields'] : fields.slice(1).flatMap(([label, box], i) => { const [above, over] = fields[i], gap = Math.round(box.top - over.bottom); return box.top > over.top && gap < 8 ? [label + ' is ' + gap + 'px under ' + above] : []; });
+      }) + ')(' + q(form) + ')');
+      if (near.length) failures.push(path + ': ' + near.join(', '));
+    }
+    check(!failures.length, failures.join('. '));
+  `)
+})
