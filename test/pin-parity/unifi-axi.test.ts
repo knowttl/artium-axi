@@ -28,6 +28,9 @@ const base64 = (value: string) => Buffer.from(value).toString('base64url')
 const keyJwts = ['', 'a', 'ab'].flatMap(pad => { const held = JSON.stringify({ [`k${pad}`]: 'CANARY-unifi-key' }), plain = JSON.stringify({ alg: 'HS256' })
   return [[base64(held), base64(plain), 'JWTMARK'].join('.'), [base64(plain), base64(held), 'JWTMARK'].join('.')] })
 const jwtNetwork = '77777777-7777-4777-8777-777777777777'
+// The API key alone, in base64 with and without padding. Artium refuses a call that prints either form.
+const encodedKeys = { base64: Buffer.from('CANARY-unifi-key').toString('base64'), base64url: base64('CANARY-unifi-key') }
+const encodedKinds = Object.keys(encodedKeys) as (keyof typeof encodedKeys)[], encodedNetwork = (kind: keyof typeof encodedKeys) => `7777777${encodedKinds.indexOf(kind)}-7777-4777-8777-777777777777`
 // Writes that take a list of targets, at sizes around the limits other AXI tools set and at the largest one the test sends.
 const manyId = (i: number) => `88888888-8888-4888-8888-${String(i).padStart(12, '0')}`, zone = (size: number) => `99999999-9999-4999-8999-${String(size).padStart(12, '0')}`
 const targets = (size: number) => Array.from({ length: size }, (_, i) => manyId(i)), sizes = [20, 21, 200]
@@ -45,6 +48,8 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (method === 'GET' && chunk && named[1] === 'networks') return send(200, { ...chunk.body, ...network, id: named[2], name: control(Number(named[2]!.slice(-12))) })
   if (method === 'GET' && chunk) return send(200, { ...chunk.body, ...wifi, id: named[2], name: control(Number(named[2]!.slice(-12))) })
   if (method === 'GET' && p === `${sites}/networks/${jwtNetwork}`) return send(200, { ...network, id: jwtNetwork, tokens: keyJwts.map(jwt => `shown ${jwt} shown`) })
+  const encoded = encodedKinds.find(kind => p === `${sites}/networks/${encodedNetwork(kind)}`)
+  if (method === 'GET' && encoded) return send(200, { ...network, id: encodedNetwork(encoded), name: `shown ${encodedKeys[encoded]} shown` })
   if (method === 'GET' && p === `${sites}/hotspot/vouchers/${voucher.id}`) return send(200, voucher)
   if (method === 'GET' && p === `${sites}/networks/${net}`) return send(200, network)
   if (method === 'GET' && p === `${sites}/wifi/broadcasts/${broadcast}`) return send(200, wifi)
@@ -64,6 +69,7 @@ const vendor: Vendor = ({ method, path, body }, res) => {
     if (name === 'rejected') return send(409, { statusCode: 409, statusName: 'CONFLICT', code: 'SYNTHETIC_CONFLICT', message: 'Rejected CANARY-unifi-key' })
     const denied = /^denied-(\d+)-(.+)$/.exec(name)
     if (denied) { res.statusCode = Number(denied[1]); res.end(deniedBodies[denied[2] as keyof typeof deniedBodies]); return }
+    if (name.startsWith('key-')) return send(403, { statusCode: 403, statusName: 'FORBIDDEN', message: `shown ${encodedKeys[name.slice(4) as keyof typeof encodedKeys]} shown` })
     if (name === 'jwt') return send(409, { statusCode: 409, statusName: 'CONFLICT', message: keyJwts.map(jwt => `shown ${jwt} shown`).join(' ') })
     if (hidden?.[1] === 'refused') return send(409, { statusCode: 409, statusName: 'CONFLICT', ...part!.body, message: `${control(Number(hidden[2]))} ${JSON.stringify(part!.body)}` })
     return send(201, { ...network, id: '66666666-6666-4666-8666-666666666666', name, ...part?.body })
@@ -94,7 +100,7 @@ const cases: ParityCase[] = [
   { name: 'vendor 503 on a sent write', access: granted(), steps: [create('unavailable'), confirmed('unavailable', 'synthetic-outage'), { args: ['write', 'reconcile', '--request-id', 'synthetic-outage'] }] },
   { name: 'vendor rejection of a sent write', access: granted(), steps: [create('rejected'), confirmed('rejected', 'synthetic-rejection')] },
   { name: 'read flags', access: { settings: {} }, steps: [{ args: ['--site', site] }, { args: ['--full'] }, { args: ['doctor', '--full'] }, { args: ['site', 'list', '--full', '--limit', '1'] }, { args: ['network', 'show', '--network-id', net, '--full'] }] },
-  { name: 'commands held back from hosted runs', access: granted(), steps: [{ args: ['hotspot', 'guest', 'list'] }, { args: ['hotspot', 'guest', 'show', '--guest-id', net] }, { args: ['internal', '--help'] }] },
+  { name: 'commands held back from hosted runs', access: granted(), steps: [{ args: ['hotspot', 'guest', 'list'] }, { args: ['hotspot', 'guest', 'show', '--guest-id', net] }, ...['list', 'show', 'set', 'clear'].map(verb => ({ args: ['client', 'reservation', verb] }))] },
   { name: 'blocked flags', access: { settings: {} }, steps: [{ args: ['network', 'show', '--network-id', net, '--secret-output', 'out.json'] }, { args: ['site', 'list', '--api-key', 'CANARY-override'] }] },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['commands'] }, { args: ['network', 'create', '--help'] }, { args: ['hotspot', 'voucher', 'list', '--help'] },
     { args: ['hotspot', 'voucher', 'create', '--help'] }, { args: ['wifi', 'broadcast', 'create', '--help'] }, { args: ['wifi', 'broadcast', 'update', '--help'] }, { args: ['write', 'show', '--help'] }, { args: ['write', 'reconcile', '--help'] }] },
@@ -124,10 +130,14 @@ const listCases: ParityCase[] = [
   { name: 'write settings without an operation list', access: { settings: { writes: { allowWrites: true } } }, steps: [create('created'), unconfirmed('created')] },
   { name: 'odd selectors', access: { settings: {} }, steps: [...oddIds.flatMap(id => [show(id), { args: ['network', 'list', '--site', id] }]),
     ...oddNumbers.flatMap(n => [{ args: ['network', 'list', '--limit', n] }, { args: ['network', 'list', '--offset', n] }])] },
+  { name: 'write checks with an invalid request ID', access: granted(), steps: ['../x', 'a b', '.', 'x'.repeat(129)].flatMap(id => ['show', 'reconcile'].map(verb => ({ args: ['write', verb, '--request-id', id] }))) },
   { name: 'odd deletion filters', access: granted(['deleteVouchers']), steps: oddFilters.map(filter => ({ args: ['hotspot', 'voucher', 'delete-many', '--filter', filter] })) },
 ]
 const keyJwtCases: ParityCase[] = [{ name: 'JWT with the API key in a read', access: { settings: {} }, steps: [show(jwtNetwork)] },
   { name: 'JWT with the API key in a refused write', access: granted(), steps: [create('jwt'), confirmed('jwt', 'jwt'), { args: ['write', 'show', '--request-id', 'jwt'] }] }]
+
+const encodedKeyCases: ParityCase[] = [{ name: 'API key in base64 in a read', access: { settings: {} }, steps: [show(net), ...encodedKinds.map(kind => show(encodedNetwork(kind)))] },
+  { name: 'API key in base64 in a refused write', access: granted(), steps: encodedKinds.flatMap(kind => [create(`key-${kind}`), confirmed(`key-${kind}`, `key-${kind}`), { args: ['write', 'show', '--request-id', `key-${kind}`] }]) }]
 
 const text = (from: string, to: string, value: string) => { expect(value).toContain(from); return value.replace(from, to) }
 const replaced = (steps: Record<number, [string, string][]>) => (recorded: Observation[]) => recorded.map((o, i) => !steps[i] || o.outcome !== 'ran' ? o
@@ -144,7 +154,31 @@ const writeOutput: [string, string] = ['output: "Preview by default. Execution r
   'output: "Preview by default. Execution requires a matching confirmation and a stable request ID. UNIFI_AXI_READ_ONLY, a profile write restriction, or hosted execution without writes.allowWrites: true refuses it."']
 const secretWriteOutput: [string, string] = [writeOutput[0], `${writeOutput[1]}\nsecrets: The preview always hides secrets. The receipt holds no secrets. --secret-output <absolute-path> writes them to a new private file.`]
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to UniFi or prints a value 0.1 hid. */
+const shownKey = (kind: keyof typeof encodedKeys) => `shown [REDACTED]${encodedKeys[kind].slice(21)} shown`
+const rejectedKey = (kind: keyof typeof encodedKeys) => `write:
+  requestId: key-${kind}
+  version: 1
+  auditId: <uuid>
+  outcome: rejected
+  binding: <hex>
+  identity: <hex>
+  confirmation: <hex>
+  operation: OP-049
+  site: <uuid>
+  target: null
+  bodyHash: <hex>
+  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId
+  selectors:
+error:
+  code: WRITE_REJECTED
+  ${refusedFinal(403)[1]}
+upstream:
+  status: 403
+  message: "${shownKey(kind)}"
+help[1]: "Preview a corrected request, then execute it with a new request ID."
+`
+
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to UniFi or prints a value 0.1 hid, except the last base64 character of an encoded API key. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // The wifi and voucher reads hide the same vendor secrets as before and now say so with the tool's showSecrets hint.
   'reads with writes off': replaced({ 5: [['    origin: USER_DEFINED\n', `    origin: USER_DEFINED\n${hint}`]], 6: [['complete: true\n', `complete: true\n${hint}`]] }),
@@ -161,6 +195,17 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   ...Object.fromEntries([400, 401, 403, 409].flatMap(status => deniedKinds.map(kind => { const wording = status === 401 || status === 403 ? refusedFinal(status) : final
     return [`write refused with ${status} and ${kind}`, replaced({ 1: [wording], 2: [wording], 3: [wording] })] }))),
   'JWT with the API key in a refused write': replaced({ 1: [final], 2: [final] }),
+  // 0.1.4 did not hide the key in base64, so Artium refused the whole call. 0.2 hides all but the last base64 character, which holds at most four bits of the key, and the call completes.
+  'API key in base64 in a read': recorded => recorded.map((o, i) => { const plain = recorded[0]!
+    if (i === 0 || plain.outcome !== 'ran') return o
+    expect(o).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })
+    return { ...plain, stdout: text('name: Synthetic network', `name: "${shownKey(encodedKinds[i - 1]!)}"`, text(net, '<uuid>', plain.stdout)), requests: o.requests } }),
+  'API key in base64 in a refused write': recorded => recorded.map((o, i) => { const preview = recorded[i - i % 3]!, kind = encodedKinds[Math.floor(i / 3)]!
+    if (i % 3 === 0 || preview.outcome !== 'ran') return o
+    expect(o).toMatchObject({ outcome: 'refused', code: i % 3 === 1 ? 'UNKNOWN_OUTCOME' : 'SECRET_IN_OUTPUT' })
+    return { ...preview, exitCode: 1, stdout: rejectedKey(kind), requests: o.requests } }),
+  // 0.1.4 read the application version before it refused the ID.
+  'write checks with an invalid request ID': recorded => recorded.map(o => { expect(o.requests.map(r => r.path)).toEqual(['/proxy/network/integration/v1/info']); return { ...o, requests: [] } }),
 }
 
 // 0.2 allows writes when the writes block is absent outside a hosted run, so Artium now passes writes off whenever the credential has none.
@@ -179,13 +224,14 @@ beforeAll(async () => {
 afterAll(() => harness?.close())
 
 test('re-pinned unifi-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const earlier = earlierRecording('unifi-axi'), observed = await harness.observe(earlier ? cases : [...cases, ...refusedWrites, ...listCases, ...keyJwtCases])
+  const earlier = earlierRecording('unifi-axi'), observed = await harness.observe(earlier ? cases : [...cases, ...refusedWrites, ...listCases, ...keyJwtCases, ...encodedKeyCases])
   if (record('unifi-axi', observed, 'dist/axi-credential.schema.json') || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(observed).toEqual(expected(cases, earlier.recording))
 }, 300_000)
 
-for (const [title, group] of [['hides the vendor text of a refused write that 0.1.4 hid', refusedWrites], ['keeps the target limits and selector checks of 0.1.4', listCases], ['hides a JWT that carries the API key whole', keyJwtCases]] as const)
+for (const [title, group] of [['hides the vendor text of a refused write that 0.1.4 hid', refusedWrites], ['keeps the target limits and selector checks of 0.1.4', listCases], ['hides a JWT that carries the API key whole', keyJwtCases],
+  ['completes a call that returns the API key in base64 and hides all but its last character', encodedKeyCases]] as const)
   test(`re-pinned unifi-axi ${title}`, async () => {
     const earlier = earlierRecording('unifi-axi')
     if (earlier) expect(await harness.observe(group)).toEqual(expected(group, earlier.recording))

@@ -1553,6 +1553,21 @@
         "outcome": "refused",
         "code": "INVALID_INPUT",
         "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
       }
     ],
     "blocked flags": [
@@ -9933,6 +9948,368 @@
         ]
       }
     ],
+    "write checks with an invalid request ID": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: INVALID_ARGUMENT\n  message: \"request-id must contain 1-128 letters, digits, dots, underscores or hyphens.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "odd deletion filters": [
       {
         "outcome": "ran",
@@ -10495,6 +10872,269 @@
                 }
               }
             }
+          }
+        ]
+      }
+    ],
+    "API key in base64 in a read": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api:\n  applicationVersion: 10.6.109\n  contract: 10.6.109\n  status: verified\n  writesAvailable: false\nselectedSite: <uuid>\nnetwork:\n  id: 11111111-1111-4111-8111-111111111111\n  name: Synthetic network\n  vlanId: 7\n  enabled: true\n  default: false\n  management: UNMANAGED\n  metadata:\n    origin: USER_DEFINED\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks/11111111-1111-4111-8111-111111111111",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks/77777770-7777-4777-8777-777777777777",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks/77777771-7777-4777-8777-777777777777",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "API key in base64 in a refused write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: key-base64\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"key-base64\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: key-base64url\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"key-base64url\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
           }
         ]
       }
