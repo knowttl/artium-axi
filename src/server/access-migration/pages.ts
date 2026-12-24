@@ -7,12 +7,13 @@ import { previewAccessChange } from '../admin/access-changes.js'
 import { toolProducts } from '../admin/design/status.js'
 import { stmt } from '../admin/forms.js'
 import { renderPage } from '../admin/render-page.js'
+import { rawApiCapabilities } from '../policy/policy.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/db.js'
-import { setPersonRole } from '../store/role-access.js'
-import { changeSwitches, type AccessCall } from './access-calls.js'
+import { setPersonRole, type InstanceTool } from '../store/role-access.js'
+import type { AccessCall } from './access-calls.js'
 import { readGeneratedRoles } from './needs-review.js'
-import { restoreReview, type RestoreLine } from './restore-review.js'
+import { restoreReview, settingChanges, type RestoreLine, type SettingChange } from './restore-review.js'
 import { effectLines } from '../../views/role-access-changes.js'
 
 // The Needs review and restore review screens of proposal sections 7.1 and 7.3, rendered from the same previews and restore review the admin API answers with.
@@ -23,17 +24,43 @@ const product = (tool: ToolName) => toolProducts[tool].name
 const toolNames: Record<string, string> = Object.fromEntries(Object.entries(toolProducts).map(([tool, p]) => [tool, p.name]))
 
 const callWords: Record<AccessCall, (detail: string) => string> = {
-  'has-tool': () => 'use of the tool', see: () => 'seeing the instance', read: () => 'read', change: d => d === '*' ? 'changes' : Object.hasOwn(changeSwitches, d) ? changeSwitches[d as keyof typeof changeSwitches] : `the change ${d}`,
-  'raw-read': d => `raw API reads ${d}`, 'raw-change': d => `raw API changes ${d}`, 'kubernetes-session': d => `${d} sessions`,
+  'has-tool': () => 'use of the tool', see: () => 'seeing the instance', read: () => 'read', change: d => d === '*' ? 'changes' : `the change ${d}`,
+  // An empty route list and the one-segment pattern `*` have the same key, so `*` says neither.
+  'raw-read': d => d === '*' ? 'raw API reads on the paths the tool allows' : `raw API reads ${d}`, 'raw-change': d => d === '*' ? 'raw API changes on the paths the tool allows' : `raw API changes ${d}`, 'kubernetes-session': d => `${d} sessions`,
   'shodan-stream': d => `stream ${d}`, 'shodan-scan': d => `scan ${d}`, 'shodan-scan-with-stream': d => `scan with stream ${d}`, 'shodan-write': d => `change ${d}`, 'shodan-export': d => `export ${d}`,
   'ssh-list': () => 'listing the host', 'ssh-connect': d => d === 'sudo' ? 'sudo connections' : 'connections', 'ssh-command': d => d === 'sudo' ? 'sudo commands' : 'commands',
 }
 
+// The names the Safety limits page gives a setting. Another setting keeps the name it has in Advanced.
+const settingLabels: Readonly<Record<string, string>> = {
+  restrictCommands: 'Restrict commands', allowWrites: 'Allow writes', 'writes.allowWrites': 'Allow writes', 'writes.allowDeletes': 'Allow deletes', allowDeletes: 'Allow destructive deletes', allowSecurityAdministration: 'Allow security administration',
+  rawApiMode: 'Raw API mode', 'rawApiRoutes.get': 'Raw API GET routes', 'rawApiRoutes.write': 'Raw API write routes',
+}
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+/** What an empty list allows. An empty Raw API list is no limit, except for the write routes of a tool that needs each one listed. */
+const emptyList = (tool: ToolName, setting: string) => setting === 'rawApiRoutes.get' || (setting === 'rawApiRoutes.write' && rawApiCapabilities[tool as InstanceTool]?.openWrites) ? 'any path' : 'none'
+/** One setting's difference in words, down to each part that differs. Two lists show what was added and removed, because a full operations list is too long to compare by eye. */
+function changeWords(tool: ToolName, path: readonly string[], before: unknown, now: unknown): string[] {
+  const setting = path.join('.'), name = Object.hasOwn(settingLabels, setting) ? settingLabels[setting] : path.join(' / ')
+  if ((isObject(before) || before === undefined) && (isObject(now) || now === undefined)) {
+    const parts = settingChanges(before ?? {}, now ?? {}).flatMap(c => changeWords(tool, [...path, c.setting], c.before, c.now))
+    if (parts.length) return parts
+  }
+  if (Array.isArray(before) && Array.isArray(now) && before.length && now.length) {
+    const added = now.filter(v => !before.includes(v)), removed = before.filter(v => !now.includes(v))
+    return [`${name}: ${[...added.length ? [`adds ${added.join(', ')}`] : [], ...removed.length ? [`removes ${removed.join(', ')}`] : []].join(' and ')}`]
+  }
+  const value = (v: unknown) => v === undefined ? 'not set' : typeof v === 'boolean' ? v ? 'on' : 'off' : Array.isArray(v) ? v.join(', ') || emptyList(tool, setting) : isObject(v) && !Object.keys(v).length ? 'empty' : typeof v === 'string' ? v : JSON.stringify(v)
+  return [`${name}: ${value(before)} before, ${value(now)} now`]
+}
+const limitWords = (tool: ToolName, changes: readonly SettingChange[]) => changes.flatMap(c => changeWords(tool, [c.setting], c.before, c.now))
+
 /** The words the restore review page shows for one line. */
-export const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) => string): Omit<RestoreLineView, 'key' | 'confirmName' | 'members'> => {
+const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) => string): Omit<RestoreLineView, 'key' | 'confirmName' | 'members'> => {
   const where = l.tool ? `${product(l.tool)}${l.target ? ` ${targetName(l.tool, l.target)}` : ''}` : ''
   switch (l.kind) {
     case 'tool-on': return { title: `${where} is on`, detail: 'The tool was off in the replaced store.', reduction: 'Turn off the tool', accept: 'accept' }
+    case 'tool-limits': return { title: l.changes ? `${where} has other limits` : `The export does not record the limits of ${where}`, detail: l.changes ? l.changes.length ? 'These settings differ from the replaced store.' : 'Its limits differ from the replaced store. Check its Safety limits and Advanced tabs before you accept it.' : 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.', changes: limitWords(l.tool!, l.changes ?? []), reduction: 'Turn off the tool', accept: 'accept' }
     case 'target-on': return { title: `${l.subject} is on`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was off in the replaced store.`, reduction: `Turn off ${l.subject}`, accept: 'accept' }
     case 'target-unlocked': return { title: `${l.subject} is unlocked`, detail: `This ${l.tool === 'ssh-axi' ? 'host' : 'instance'} of ${product(l.tool!)} was locked read only in the replaced store.`, reduction: `Lock ${l.subject} read only`, accept: 'accept' }
     case 'person-enabled': return { title: `${l.subject} is enabled`, detail: 'This person was disabled or archived in the replaced store.', reduction: `Disable ${l.subject}`, accept: 'accept' }

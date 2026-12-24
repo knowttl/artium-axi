@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import argon2 from 'argon2'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { accessAdapters } from './fixtures/access-records.js'
+import { accessAdapters, accessRecords } from './fixtures/access-records.js'
 import { storeKey, accessStore, type AccessStore } from './fixtures/access-store.js'
 import { buildAccessExport, openRestoreReview } from '../src/server/access-migration/restore-review.js'
 import type { Adapter } from '../src/server/adapters/types.js'
@@ -165,6 +165,40 @@ describe('the restore review', () => {
     expect((await t.call('GET', '/v1/admin/access-restore/review')).json()).toMatchObject({ open: true, lines: [] })
     expect((await t.call('POST', '/v1/admin/access-restore/review/close', {})).statusCode).toBe(200)
     expect(words((await t.view('/admin/access-restore')).main)).toContain('No restore review is open')
+  })
+
+  test('a tool with other limits shows each difference in words, and an export without limits says so', async () => {
+    const t = await migrationApp(), save = (tool: string, native: unknown, restrict: number, mode: string, routes: unknown) => t.db.prepare('UPDATE tools SET native_settings = ?, restrict_commands = ?, raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(JSON.stringify(native), restrict, mode, JSON.stringify(routes), tool)
+    const shown = async (name: string) => { const [row] = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr' && words(e).includes(name)); return nodes(row!).filter(e => e.tagName === 'strong' || (e.tagName === 'span' && attr(e, 'class') === 'supporting')).map(words) }
+    save('beyondtrust-axi', { writes: { allowWrites: true, operations: ['group.create', 'group.update'] } }, 1, 'off', { get: [], write: [] })
+    save('gh-axi', {}, 1, 'read', { get: ['*'], write: [] }); save('az-axi', { description: 'plain' }, 1, 'off', { get: [], write: [] })
+    const exported = buildAccessExport(t.db, {})
+    save('beyondtrust-axi', { writes: { allowWrites: true, operations: ['group.create', 'group.delete'], allowDeletes: true } }, 0, 'off', { get: [], write: [] })
+    save('gh-axi', {}, 1, 'read-writes', { get: [], write: ['POST repos/*'] }); save('az-axi', { description: '<b>CANARY</b>' }, 1, 'off', { get: [], write: [] })
+    openRestoreReview(t.db, exported)
+    const differ = 'These settings differ from the replaced store.'
+    expect(await shown('BeyondTrust')).toEqual(['BeyondTrust PM Cloud has other limits', differ, 'Restrict commands: on before, off now', 'writes / operations: adds group.delete and removes group.update', 'Allow deletes: not set before, on now'])
+    expect(await shown('GitHub')).toEqual(['GitHub has other limits', differ, 'Raw API mode: read before, read-writes now', 'Raw API GET routes: * before, any path now', 'Raw API write routes: none before, POST repos/* now'])
+    expect(await shown('Azure has other limits')).toContain('description: plain before, <b>CANARY</b> now')
+    openRestoreReview(t.db, { ...exported, tools: exported.tools.map(({ name, enabled }) => ({ name, enabled })) })
+    expect(await shown('GitHub')).toEqual(['The export does not record the limits of GitHub', 'It may allow more than the replaced store did. Check its Safety limits and Advanced tabs before you accept it.'])
+  })
+
+  test('a setting named like an object method shows its own name and values', async () => {
+    const t = await migrationApp(), save = (native: unknown) => t.db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'az-axi'").run(JSON.stringify(native))
+    save({}); const exported = buildAccessExport(t.db, {})
+    save({ constructor: 'one', toString: true, writes: { valueOf: 'two' } }); openRestoreReview(t.db, exported)
+    const [row] = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr' && words(e).includes('Azure has other limits'))
+    expect(nodes(row!).filter(e => attr(e, 'class') === 'supporting').map(words).slice(1)).toEqual(['constructor: not set before, one now', 'toString: not set before, on now', 'writes / valueOf: not set before, two now'])
+  })
+
+  test('raw API access without named routes says that the tool decides the paths, and the page says what its lines are', async () => {
+    const t = await migrationApp(), records = accessRecords(t.db); records.role('raw'); records.rawApi('ha-axi', 'read-writes')
+    const exported = buildAccessExport(t.db, {})
+    records.give('raw', 'ha-axi', { [t.s.more['ha-axi'].x]: 'write' }, { rawApi: true }); records.hold('p4', 'raw'); openRestoreReview(t.db, exported)
+    const { within, main } = await t.view('/admin/access-restore'), titles = within.filter(e => e.tagName === 'strong').map(words)
+    expect(titles).toEqual(expect.arrayContaining(['p4 has raw API reads on the paths the tool allows on Home Assistant hax', 'p4 has raw API changes on the paths the tool allows on Home Assistant hax']))
+    expect(words(main)).toContain('or a tool whose limits differ from it or are not recorded in it.')
   })
 
   test('a new administrator is offered the demotion, and reducing the last line closes the review', async () => {

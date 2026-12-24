@@ -201,9 +201,10 @@ const rawMethods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 export const accessCheckCallSchema = z.union([obj({ kind: z.enum([...accessCheckKinds, ...sshAccessCheckKinds]) }), runRequestSchema.omit({ instance: true }), obj({ method: z.enum(rawMethods), path: str().min(1).max(4096) })])
 export const adminAccessCheckRoute = adminRoute('POST', '/v1/admin/access-check', obj({ userId: accountId, tool: toolSchema, target: accountId, call: accessCheckCallSchema }), obj({ result: accessCheckAnswerSchema }), null)
 const restoreLineSchema = obj({
-  key: str(), kind: z.enum(['tool-on', 'target-on', 'target-unlocked', 'person-enabled', 'administrator', 'invitation-open', 'access', 'role-members']),
+  key: str(), kind: z.enum(['tool-on', 'tool-limits', 'target-on', 'target-unlocked', 'person-enabled', 'administrator', 'invitation-open', 'access', 'role-members']),
   reduction: z.enum(['turn-off-tool', 'turn-off-target', 'lock-target', 'disable-person', 'demote-administrator', 'revoke-invitation', 'remove-role']).nullable(), confirmName: str(), subject: str(),
   tool: toolSchema.nullable(), target: nullStr, call: nullStr, detail: nullStr, members: z.array(str()).optional(),
+  changes: z.array(obj({ setting: str(), before: z.unknown().optional(), now: z.unknown().optional() })).optional(),
 })
 const restoreReviewSchema = obj({ open: bool(), mode: z.enum(['export', 'no-export']).nullable(), startedAt: nullInt, lines: z.array(restoreLineSchema) })
 /** The restore review of proposal section 7.3. While it is open only administrators are let in. It closes when its last line is resolved, or by `close` when it started empty. */

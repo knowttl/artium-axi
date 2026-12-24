@@ -57,6 +57,7 @@ const settingsOwners: Record<string, string> = {
 const storedSettingsReaders: Record<string, string> = {
   'server/policy/tool-settings.ts': 'Defines storedToolSettings',
   'server/admin/access-changes.ts': 'A held step compares the stored settings too, which protected commands keep',
+  'server/access-migration/restore-review.ts': 'The access export records the stored settings, and the restore review compares them. They decide no access',
   'server/health/health.ts': 'Health checks and connection tests are started by Artium, not by a person, so they run on the stored settings',
 }
 const settingsColumn = /\b(?:native_settings|raw_api_mode|raw_api_routes|restrict_commands)\b/i

@@ -1050,12 +1050,15 @@ Do not assume a restored login still works.
 Every restore with this version opens the restore review at `/admin/access-restore`, and only administrators can sign in or keep a session until the review is closed.
 Before restoring over a store that is being replaced, stop its server and run `artium-axi-server access-export --out /backups/access-export.json` against that store with its master key.
 Use an existing protected directory for the new mode-0600 JSON file.
-The export contains no secrets, but lists people, invitations, targets, tools and what each person can reach, so keep it protected with the backup.
+The export contains no credentials, but lists people, invitations, targets, tools with their settings and what each person can reach, so keep it protected with the backup.
 Pass it to the restore with `--access-export /backups/access-export.json`.
 The review then lists every enabled tool, enabled target, unlocked target, enabled person, unclaimed and unrevoked invitation, and access the backup has beyond the export.
-An export written by an earlier release names the changes its lists allow, but not the switches some of them also need, such as Allow deletes, a second write list or a command pack.
-The review therefore lists each such switch the backup has on as beyond the export, once for each person and instance, and each Falcon RTR command the backup allows.
-Check each one against the replaced store before you accept it, because the older export cannot show whether that store had the switch on.
+It also has one line for each enabled tool whose limits differ from the export in either direction: its native settings, **Restrict commands**, and its Raw API mode and routes.
+An accepted line comes back when the tool's limits change again while the review is open.
+A tool that is off gets no limits line, so check its limits before you turn it on later.
+An export written by release 0.0.73 or earlier does not record these limits, so its review has one line for every enabled tool.
+Check each of those tools' **Safety limits** and **Advanced** tabs before you accept its line, because that export cannot show whether the replaced store allowed less.
+An export with recorded limits cannot be read by release 0.0.73 or earlier, so a restore with such an image runs without an export.
 Use the offered reduction to remove a line or type its name to accept it.
 Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
 A person who is an administrator in the backup but not in the export gets a line that can demote them, and the last enabled administrator can never be demoted or disabled.
