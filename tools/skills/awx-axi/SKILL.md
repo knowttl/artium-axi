@@ -1,6 +1,6 @@
 ---
 name: awx-axi
-description: "Manage AWX 24.6.1 automation from the shell - inspect, create, edit, copy, delete, launch, cancel, associate, and configure controller resources with dry-run previews and gated writes. Use for AWX or Ansible Tower jobs, templates, workflows, hosts, inventories, projects, schedules and their launch-time prompt overrides, organizations, credentials, notifications, execution environments, teams, users, roles, and maintenance runs."
+description: "Manage AWX 24.6.1 automation from the shell - inspect, create, edit, copy, delete, launch, cancel, associate, and configure controller resources with dry-run previews and confirmed writes. Use for AWX or Ansible Tower jobs, templates, workflows, hosts, inventories, projects, schedules and their launch-time prompt overrides, organizations, credentials, notifications, execution environments, teams, users, roles, and maintenance runs."
 user-invocable: false
 author: knowttl
 metadata:
@@ -24,7 +24,7 @@ Configure a profile with an HTTPS `origin`, optional `verifySsl`, and a token Se
 Use `--config` / `AWX_AXI_CONFIG` and `--profile` / `AWX_AXI_PROFILE` to select configuration.
 Inspect configuration with `config path`, `profile list`, and `auth status`.
 Login credentials use `AWX_AXI_USERNAME` and `AWX_AXI_PASSWORD`.
-Stored PATs are origin-bound; logout revokes them before local deletion and needs `AWX_AXI_ALLOW_DELETES=1`.
+Stored PATs are origin-bound. Logout revokes them before local deletion, and `AWX_AXI_ALLOW_DELETES=false` or `AWX_AXI_ALLOW_SECURITY_WRITES=false` refuses it.
 See https://github.com/knowttl/artium-axi/blob/main/docs/credential-standard.md for protected storage and SecretRefs.
 Use `awx-axi auth login` only when minting a token is authorized.
 
@@ -32,7 +32,7 @@ Use `awx-axi auth login` only when minting a token is authorized.
 
 Use awx-axi for the complete supported AWX management surface: inspect resources, create and edit configuration, copy resources, delete resources, launch and cancel runs, manage associations, and manage RBAC subjects.
 Dedicated domain mutations preview the request as TOON by default.
-They require `--confirm` and any applicable environment safety gate before sending the request.
+They send the request only with `--confirm`, and the controller's permissions decide what the token may change.
 
 Use `job` for unified job history, stdout, events, host summaries, cancellation, relaunch, and bounded polling.
 Use `template` and `workflow` to manage launch templates, inspect workflow-template nodes and topology separately from workflow-job-run nodes, manage edges and notification associations, credentials, labels, instance groups, and launches.
@@ -51,10 +51,10 @@ See [TOON output behavior](https://github.com/knowttl/awx-axi/blob/main/docs/out
 
 Never put a token, password, credential input, notification secret, or private key on the command line.
 Use the documented 0600 file flags for secret-bearing inputs.
-Credential and identity writes, role grants, team credential creation, and token operations require `AWX_AXI_ALLOW_SECURITY_WRITES=1`.
-Ordinary configuration writes require `AWX_AXI_ALLOW_CONFIG_WRITES=1`.
-Deletes require `AWX_AXI_ALLOW_DELETES=1`.
-These gates, previews and `--confirm` apply to dedicated commands.
+With no setting, reads and writes are allowed as far as the controller's permissions go.
+Optional restrictions refuse one kind of write, named or raw, when set to `false`: `AWX_AXI_ALLOW_SECURITY_WRITES` for credential and identity writes, role grants, team credential creation, and token operations, `AWX_AXI_ALLOW_CONFIG_WRITES` for ordinary configuration writes, and `AWX_AXI_ALLOW_DELETES` for deletes.
+Previews and `--confirm` apply to dedicated commands.
+Secrets the controller returns are hidden as `***` unless `showSecrets: true` or `AWX_AXI_SHOW_SECRETS=1` shows them. The tool's own token, access tokens, private keys and JWTs always stay hidden.
 Operational actions such as launches, tests, syncs, and cancellation use the operational path.
 `AWX_AXI_READ_ONLY=1` blocks every mutation at the transport boundary.
 Do not use write commands against a controller that has been designated read-only.
@@ -65,7 +65,7 @@ Do not use write commands against a controller that has been designated read-onl
 2. Run `npx -y @knowttl/awx-axi auth status` to verify the configured credential.
 3. List and inspect the object before changing it: `<noun> list` and `<noun> show <id|name>`.
 4. Run the dedicated mutation without `--confirm` to inspect its dry-run payload.
-5. Once the preview is correct, re-run the dedicated command with `--confirm` and any applicable `AWX_AXI_*` gate.
+5. Once the preview is correct, re-run the dedicated command with `--confirm`.
 6. Follow contextual `help` suggestions for the next read, watch, or rollback action.
 
 ## Commands
@@ -103,11 +103,11 @@ Built-in system-job-template definitions are also read-only; only their launch e
 Read-only generated commands: notification list, show <id>; activity-stream list, show <id>.
 Use the actual resource nouns above instead of inventing CRUD commands for generated history.
 Use `api get <path>` only for endpoints no dedicated noun covers; paths are relative to the API root, such as `jobs/1839/`.
-`api post|put|patch|delete <path>` send immediately without a preview, `--confirm`, configuration, deletion or security gates, or a journal entry.
-`AWX_AXI_READ_ONLY=1` refuses these writes.
-Raw writes refuse `bulk/job_launch/`.
+`api post|put|patch|delete <path>` send immediately without a preview, `--confirm` or a journal entry.
+`AWX_AXI_READ_ONLY=1` refuses these writes, and a configuration, deletion or security switch set to `false` refuses its kind as for named commands.
+Artium refuses raw `bulk/job_launch/`.
 Artium blocks raw token issuance. Use user token-create for protected token delivery.
-Credential passwords for launch, ad hoc command creation, and relaunch of jobs or ad hoc commands require a private `--body-file` and `AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1`.
+Credential passwords for launch, ad hoc command creation, and relaunch of jobs or ad hoc commands require a private `--body-file`, and `AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=false` refuses them.
 Put request bodies in a 0600 file passed with `--body-file`.
 
 ## Output and errors
@@ -136,3 +136,4 @@ Run `npx -y @knowttl/awx-axi --help` for top-level usage, or `npx -y @knowttl/aw
 - Use `workflow template-nodes <id|name>` and `workflow template-node <id>` for editable workflow-template nodes, prompts, runtime context, convergence, and success/failure/always edges. These are distinct from `workflow nodes <run-id>`, which reads a workflow job run.
 - `notification list` and `activity-stream list` remain read-only because AWX does not expose object mutation endpoints for those generated records.
 - Use `schedule create`/`schedule edit` with `--inventory`, `--limit`, `--extra-vars <json|@file>`, `--job-tags`, and `--skip-tags` to set a schedule's launch-time prompt overrides; each is rejected before the write if the job template's matching `ask_*_on_launch` setting is disabled.
+- Use `ad-hoc launch <inventory> --credential <id|name>` with optional `--module-name`, `--module-args`, `--limit`, `--extra-vars '<json|yaml>'`, and `--verbosity <0-5>` to preview and run ad hoc commands.

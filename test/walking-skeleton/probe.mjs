@@ -142,7 +142,7 @@ try {
       const falconHelp = await cli(['falcon-axi', '--help'])
       assert.equal(falconHelp.code, 0, falconHelp.stdout + falconHelp.stderr)
       assert.match(falconHelp.stdout, /Passive reads are available/)
-      assert.match(falconHelp.stdout, /exact administrator grants, off by default/)
+      assert.match(falconHelp.stdout, /exact administrator grants, and rtr run also requires [^.]* while the tool's Restrict commands setting is on, and always for commands that handle credentials\./)
       assert.doesNotMatch(falconHelp.stdout, /^  (?:profile|config|setup)\b/m)
       const clean = text => text.replace(/^(?:duration_ms|elapsed_ms|durationMs):.*\n/gm, '')
       const { decode } = await import(createRequire('/opt/artium/package.json').resolve('@toon-format/toon'))
@@ -229,7 +229,7 @@ try {
       assert.equal(statSync(logs).mode & 0o777, 0o700)
       console.log(JSON.stringify({ pinnedVectra: '0.1.14', profile: 'local and Artium parity', dryRun: 'zero mutations',
         execute: 'one confirmed canary write', nativeLog: 'durable mode 0600 after runner cleanup', live: 'unverified' }))
-      console.log(JSON.stringify({ runtime: process.version, bundle: 'no sibling assets or node_modules', pinnedFalcon: '1.4.0', parity: 'read, pagination, empty and malformed-response stdout/stderr/exit match', live: 'unverified' }))
+      console.log(JSON.stringify({ runtime: process.version, bundle: 'no sibling assets or node_modules', pinnedFalcon: '2.0.1', parity: 'read, pagination, empty and malformed-response stdout/stderr/exit match', live: 'unverified' }))
     }
   } finally { await new Promise((resolve, reject) => proxy.close(error => error ? reject(error) : resolve())) }
 } finally { rmSync(directory, { recursive: true, force: true }) }

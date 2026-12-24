@@ -28,6 +28,12 @@ const operationalWrites = ['job launch', 'job cancel', 'job relaunch', 'template
   'approval approve', 'approval deny', 'project sync', 'inventory sync', 'ad-hoc launch',
   'system-job-template launch', 'system-job cancel', 'notification-template test']
 const structuredInputFlags = ['extra-vars', 'variables', 'source-vars', 'module-args', 'args', 'scm-url']
+// New upstream flags that would widen today's access; admit one only as its own reviewed change.
+const heldFlags = { 'ad-hoc launch': ['become', 'forks'] }
+for (const [command, names] of Object.entries(heldFlags)) {
+  const offered = DOMAINS.flatMap(domain => domain.subcommands.filter(route => `${domain.name} ${route.name}` === command).flatMap(route => route.flags.map(flag => flag.name)))
+  if (names.some(name => !offered.includes(name))) throw new Error(`Held flags no longer match ${command}`)
+}
 const inputFileFlags = ['inputs-file', 'password-file', 'credential-passwords-file', 'hosts-file', 'configuration-file', 'config-file', 'messages-file', 'body-file', ...structuredInputFlags]
 const commands = DOMAINS.flatMap(domain => domain.subcommands.map(route => {
   const read = reads[domain.name]?.split(' ').includes(route.name)
@@ -36,7 +42,7 @@ const commands = DOMAINS.flatMap(domain => domain.subcommands.map(route => {
   return { command, effect: read ? 'read' : passthroughWrites.includes(command) ? 'passthrough-write' : operationalWrites.includes(command) ? 'write' : 'configuration-write',
     ...(!read && (['user', 'role'].includes(domain.name) || domain.name === 'team' && route.name !== 'credential-create' || domain.name === 'organization'
       && /^(create|edit|delete|(?:admin|user|team)-(?:add|remove))$/.test(route.name)) ? { securityAdministration: true } : {}),
-    flags: { help: 'boolean', ...Object.fromEntries(route.flags.map(flag => [flag.name, flag.takesValue ? 'value' : 'boolean'])) },
+    flags: { help: 'boolean', ...Object.fromEntries(route.flags.filter(flag => !heldFlags[command]?.includes(flag.name)).map(flag => [flag.name, flag.takesValue ? 'value' : 'boolean'])) },
     positionals: route.positionals }
 }))
 for (const command of ['home', 'doctor', 'auth status']) commands.push({ command, effect: 'read', flags: { help: 'boolean' }, positionals: { names: [], required: 0 } })
@@ -45,7 +51,14 @@ for (const command of ['auth login', 'auth logout', 'setup', 'config path', 'pro
 }
 const sources = readdirSync(new URL('dist/', packageRoot), { recursive: true }).filter(path => path.endsWith('.js')).sort()
   .map(path => ({ path: `dist/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/${path}`, packageRoot))).digest('hex') }))
-const skill = createSkillMarkdown().replace('Raw writes refuse `bulk/job_launch/`.', 'Raw writes refuse `bulk/job_launch/`.\n' + tokenIssuanceHelp)
+const skill = [
+  [/^`api post bulk\/job_launch\/` starts every listed job .*$/m, 'Artium refuses raw `bulk/job_launch/`.\n' + tokenIssuanceHelp],
+  [", `--become`, `--verbosity <0-5>`, and `--forks <n>` to preview", ', and `--verbosity <0-5>` to preview'],
+].reduce((text, [upstream, managed]) => {
+  const changed = text.replace(upstream, managed)
+  if (changed === text) throw new Error(`Skill text no longer holds ${upstream}`)
+  return changed
+}, createSkillMarkdown())
 export const data = { generatedBy: 'scripts/awx-inventory.mjs', tool: 'awx-axi', ...pin,
   parserEvidence: 'Published domain registry, reviewed plan effects and transport safety gates', sources,
   credentialSchema: JSON.parse(readFileSync(new URL('axi-credential.schema.json', packageRoot), 'utf8')),

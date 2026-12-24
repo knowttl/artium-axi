@@ -1,0 +1,1433 @@
+{
+  "[]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"version\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"pods\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-A\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"secrets\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"deployments\",\"-n\",\"other\",\"--selector\",\"app=web\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"describe\",\"configmap\",\"settings\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"logs\",\"web\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"whoami\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"status\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"doctor\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"api-resources\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"api-versions\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"rollout\",\"status\",\"deployment/web\",\"--watch=false\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"pods\",\"missing\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"--continue\",\"edited&watch=true\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"--continue\",\"eyJ2IjoibWV0YS5rOHMuaW8vdjEifQ\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"json\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"wide\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"name\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"jsonpath={.data}\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"go-template={{.data.password}}\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-o\",\"custom-columns=P:.data.password\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods,configmaps\",\"-o\",\"json\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"describe\",\"configmap\",\"settings\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"logs\",\"web\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"apply\",\"view-last-applied\",\"configmap\",\"settings\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"get\",\"pods\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"version\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/version\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/apis\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/apis/apps/v1\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/apis/apps/v1/namespaces/synthetic/deployments/web/status\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?labelSelector=app in (web)\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/healthz\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/livez/ping\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/readyz\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/metrics\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/logs\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/openapi/v2\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/openapi/v3\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/apis/apps\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/secrets/credentials\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/exec?command=id\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/attach\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/portforward\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/proxy/\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/serviceaccounts/reader/token\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/ephemeralcontainers\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/watch/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?watch=1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log?follow=true\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?watch=false&watch=true\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?Watch=true\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods;x\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1//pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/../v1/secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/%73ecrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=https://other.example.test/api/v1/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=//other.example.test/api/v1/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"secrets\",\"-o\",\"yaml\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmaps,secrets\",\"-o\",\"yaml\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"secret/credentials\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"describe\",\"secret\",\"credentials\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"describe\",\"secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"apply\",\"view-last-applied\",\"secret/credentials\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"get\",\"secrets\",\"-o\",\"yaml\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"--as=admin\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"--as=admin\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\",\"--as=admin\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"--as=\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"--as=\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\",\"--as=\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"--as=admin\",\"--as-group=system:masters\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"--as=admin\",\"--as-group=system:masters\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\",\"--as=admin\",\"--as-group=system:masters\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"--as-uid=1\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"--as-uid=1\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\",\"--as-uid=1\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"get\",\"deployment\",\"web\",\"--subresource=status\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"deployment\",\"web\",\"--subresource=scale\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"deployment\",\"web\",\"--subresource=resize\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"deployment\",\"web\",\"--subresource=ephemeralcontainers\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"deployment\",\"web\",\"--subresource=\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\",\"--subresource=status\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"exec\",\"web\",\"--\",\"id\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"exec\",\"web\",\"--\",\"id\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"attach\",\"web\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"port-forward\",\"web\",\"8080\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"proxy\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"cp\",\"web:/a\",\"b\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"edit\",\"configmap\",\"settings\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"config\",\"view\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"token\",\"reader\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"apply\",\"-f\",\"/tmp/x.yaml\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\",\"-f\",\"-\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"--watch\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"logs\",\"web\",\"-f\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"events\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"wait\",\"pod/web\",\"--for=delete\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"get\",\"pods\",\"--server=https://other.example.test\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"get\",\"pods\",\"--token=x\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"get\",\"pods\",\"--profile\",\"other\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"secret\",\"generic\",\"fresh\",\"--from-literal=a=b\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"secrets\",\"--all\",\"--wait=false\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/secrets/credentials\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps?watch=1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"debug\",\"web\",\"--image=x\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"configmap\",\"settings\",\"--wait=false\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"configmaps\",\"--all\",\"--wait=false\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"configmaps\",\"-l\",\"app=web\",\"--wait=false\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"create\",\"configmap\",\"fresh\",\"--from-literal=color=green\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"scale\",\"deployment\",\"web\",\"--replicas=2\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"rollout\",\"restart\",\"deployment/web\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"label\",\"configmap\",\"settings\",\"tier=web\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"pods\",\"web\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmaps\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-400\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-422\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-string-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-string-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-list-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-list-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-html-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-html-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-cut-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-cut-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-500\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-503\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-n\",\"read-json-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"read-json-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-n\",\"read-json-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"read-json-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-n\",\"read-json-500\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"read-json-500\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-n\",\"read-text-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"read-text-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-n\",\"read-text-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"read-text-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"configmaps\",\"-n\",\"read-text-500\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"read-text-500\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"echo-base64url\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"echo-unpadded\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"echo-escaped\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"echo-aligned\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"configmap\",\"settings\",\"-n\",\"echo-unsigned\",\"-o\",\"yaml\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/echo-base64url/configmaps/settings\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"--list\",\"-n\",\"write-json-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-json-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"--list\",\"-n\",\"write-json-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"--list\",\"-n\",\"write-json-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-json-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"--list\",\"-n\",\"write-json-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"--list\",\"-n\",\"write-text-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-text-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"--list\",\"-n\",\"write-text-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"--list\",\"-n\",\"write-text-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-text-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"auth\",\"can-i\",\"--list\",\"-n\",\"write-text-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-json-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-json-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-string-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-string-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-text-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-text-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-html-401\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"get\",\"pods\",\"-n\",\"write-html-403\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"create\",\"configmap\",\"fresh\",\"--from-literal=password=CANARY-caller-value\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"configmap\",\"settings\",\"--wait=false\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"scale\",\"deployment\",\"web\",\"--replicas=2\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"secret\",\"credentials\",\"--type=merge\",\"-p\",\"{\\\"stringData\\\":{\\\"key\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"synthetic\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"delete\",\"configmaps\",\"--all\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps?labelSelector=app in (a, b)\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/apis/x.io/v1/namespaces/n/widgets/a;b\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings/\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"read-json-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"read-text-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-html-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"read-html-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"read-json-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"read-text-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"server-dry-run\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-html-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"read-html-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"configmaps\",\"--all\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"configmaps\",\"--all\",\"--wait=false\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"create\",\"token\",\"reader\",\"--duration=600s\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"create\",\"token\",\"reader\",\"--duration=600s\",\"-n\",\"write-json-401\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"create\",\"token\",\"reader\",\"--duration=600s\",\"-n\",\"write-json-403\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"preview\",\"11111111-1111-4111-8111-111111111111\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-400\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-422\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-string-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-string-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-list-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-list-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-html-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-html-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-cut-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-cut-409\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-text-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-uncoded-401\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-uncoded-403\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-500\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-502\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-503\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"patch\",\"configmap\",\"settings\",\"-n\",\"write-json-504\",\"--type=merge\",\"-p\",\"{\\\"data\\\":{\\\"color\\\":\\\"green\\\",\\\"password\\\":\\\"CANARY-caller-value\\\"}}\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"get\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"patch\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"prepare\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"confirm\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"preview\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"auth\",\"can-i\",\"--help\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"--help\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/version\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/version\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/apis\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/apis\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/apis/apps/v1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/apis/apps/v1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/pods\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/pods\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/apis/apps/v1/namespaces/synthetic/deployments/web/status\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/apis/apps/v1/namespaces/synthetic/deployments/web/status\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/pods?labelSelector=app in (web)\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/pods?labelSelector=app in (web)\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/healthz\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/healthz\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/livez/ping\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/livez/ping\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/readyz\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/readyz\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/metrics\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/metrics\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/logs\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/logs\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/openapi/v2\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/openapi/v2\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/openapi/v3\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/openapi/v3\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/apis/apps\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/apis/apps\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/secrets/credentials\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/secrets/credentials\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/exec?command=id\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/exec?command=id\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/attach\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/attach\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/portforward\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/portforward\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/proxy/\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/proxy/\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/serviceaccounts/reader/token\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/serviceaccounts/reader/token\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/ephemeralcontainers\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/ephemeralcontainers\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/watch/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/watch/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/pods?watch=1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/pods?watch=1\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log?follow=true\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log?follow=true\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/pods?watch=false&watch=true\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/pods?watch=false&watch=true\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/pods?Watch=true\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/pods?Watch=true\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/pods;x\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/pods;x\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1//pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1//pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/../v1/secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/../v1/secrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=/api/v1/namespaces/synthetic/%73ecrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=/api/v1/namespaces/synthetic/%73ecrets\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=https://other.example.test/api/v1/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=https://other.example.test/api/v1/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"create\",\"--raw=//other.example.test/api/v1/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"native\",\"--\",\"replace\",\"--raw=//other.example.test/api/v1/pods\"]": [
+    "INVALID_INPUT"
+  ],
+  "[\"confirm\",\"11111111-1111-4111-8111-111111111111\",\"--digest\",\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "write READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "write READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?labelSelector=app in (a, b)\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log?follow=false&follow=true\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/namespaces/synthetic/pods/web/log?Follow=true\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps;x/settings\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings/status;x\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\\t\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic;x/configmaps/settings\"]": [
+    "write READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?limit=1\\t\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"native\",\"--\",\"get\",\"--raw=/api/v1/pods?watch=0&watch=false\"]": [
+    "read READ_ONLY=true COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"configmaps\",\"-l\",\"app=web\",\"--wait=false\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"prepare\",\"--\",\"create\",\"configmap\",\"fresh\",\"--from-literal=color=green\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"rollout\",\"restart\",\"deployment/web\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"label\",\"configmap\",\"settings\",\"tier=web\"]": [
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "FLAG_BLOCKED",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=false ACQUIRE_CREDENTIAL=true",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=false",
+    "read READ_ONLY=false COLLECTION_DELETE=true ACQUIRE_CREDENTIAL=true"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps?labelSelector=app in (a, b)\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"--raw=/apis/x.io/v1/namespaces/n/widgets/a;b\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/\"]": [
+    "FLAG_BLOCKED"
+  ],
+  "[\"prepare\",\"--\",\"delete\",\"--raw=/api/v1/namespaces/synthetic/configmaps/settings/\"]": [
+    "FLAG_BLOCKED"
+  ]
+}

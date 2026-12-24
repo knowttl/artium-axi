@@ -28,7 +28,7 @@ test('api writes are open passthroughs without tenant switch, refuse retired fla
       method === 'delete' ? {} : { files: [body] })
     expect(call).toMatchObject({ effect: 'write', requiresPreview: false, environment: { AWX_AXI_READ_ONLY: 'false' } })
     for (const gate of ['AWX_AXI_ALLOW_CONFIG_WRITES', 'AWX_AXI_ALLOW_DELETES', 'AWX_AXI_ALLOW_SECURITY_WRITES', 'AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS']) {
-      expect(call.environment).not.toHaveProperty(gate)
+      expect(call.environment).toHaveProperty(gate, '0')
     }
     expect(call.args.join(' ')).not.toContain('CANARY-')
     await expect(adapter(true, false, true).prepare(['api', method, 'jobs/42/cancel/', '--confirm'], reference)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
@@ -41,8 +41,7 @@ test('write gates enforce allowWrites, allowDeletes, and allowSecurityAdministra
   await expect(noWrite.prepare(['job', 'cancel', '42', '--confirm'], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
   expect(read).toBe(false)
   const ordinary = await adapter(true).prepare(['inventory', 'create', 'Synthetic', '--confirm'], reference)
-  expect(ordinary.environment).toMatchObject({ AWX_AXI_READ_ONLY: 'false', AWX_AXI_ALLOW_CONFIG_WRITES: '1' })
-  expect(ordinary.environment).not.toHaveProperty('AWX_AXI_ALLOW_DELETES')
+  expect(ordinary.environment).toMatchObject({ AWX_AXI_READ_ONLY: 'false', AWX_AXI_ALLOW_CONFIG_WRITES: '1', AWX_AXI_ALLOW_DELETES: '0' })
   const dryRun = await adapter(true, false, true).prepare(['job', 'cancel', '42', '--confirm', '--dry-run'], reference)
   expect(dryRun.effect).toBe('read')
   expect(dryRun.write).toBeUndefined()
@@ -85,26 +84,25 @@ test('rejects secret-bearing SCM URLs, server file paths, undeclared stdin, and 
 
 test('native runtime enforces read-only override, bulk launch refusal, and launch credential password gate', async () => {
   const roCall = await adapter().prepare(['api', 'post', 'labels/'], reference)
-  const roEnv = { ...roCall.environment, AWX_AXI_READ_ONLY: 'true' }
+  const roEnv = { ...roCall.environment, AWX_AXI_READ_ONLY: 'true', AWX_AXI_HOSTED: '1' }
   const roTransport = new RecordedTransport([], { env: roEnv })
   let roOut = ''
   await main({ argv: roCall.args.slice(4), env: roEnv, createTransport: () => roTransport, stdout: { write: c => { roOut += c } } })
   expect(roOut).toContain('READ_ONLY_VIOLATION')
   expect(roTransport.requests).toEqual([])
-  const bulkCall = await adapter(true, false, true).prepare(['api', 'post', 'bulk/job_launch/'], reference)
-  let bulkOut = ''
-  await main({ argv: bulkCall.args.slice(4), env: bulkCall.environment, createTransport: () => new RecordedTransport([], { env: bulkCall.environment }), stdout: { write: c => { bulkOut += c } } })
-  expect(bulkOut).toContain('refuses bulk/job_launch/')
+  for (const [method, path] of [['post', 'bulk/job_launch/'], ['put', 'bulk/job_launch'], ['patch', 'Bulk/Job_Launch/'], ['delete', 'bulk%2Fjob_launch/']]) {
+    await expect(adapter(true, false, true).prepare(['api', method, path], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED', next: expect.stringContaining('template launch') })
+  }
   const dir = mkdtempSync(join(tmpdir(), 'awx-body-'))
   try {
     const filePath = join(dir, 'body.json')
     writeFileSync(filePath, JSON.stringify({ credential_passwords: { ssh_password: 'CANARY-pw' } }), { mode: 0o600 })
     const body = { name: 'body.json', contentBase64: readFileSync(filePath).toString('base64') }
     for (const [allowWrites, expected, count] of [[false, 'LAUNCH_INPUT_REQUIRED', 0], [true, 'status: 201', 1]] as const) {
-      const call = await adapter(allowWrites).prepare(['api', 'post', 'job_templates/7/launch/', '--body-file', 'body.json'], reference, { files: [body] })
-      const transport = new RecordedTransport([{ status: 201, body: { id: 9 } }], { env: call.environment })
+      const call = await adapter(allowWrites).prepare(['api', 'post', 'job_templates/7/launch/', '--body-file', 'body.json'], reference, { files: [body] }), env = { ...call.environment, AWX_AXI_HOSTED: '1' }
+      const transport = new RecordedTransport([{ status: 201, body: { id: 9 } }], { env })
       let out = ''
-      await main({ argv: call.args.slice(4).map(a => a === 'body.json' ? filePath : a), env: call.environment, createTransport: () => transport, stdout: { write: c => { out += c } } })
+      await main({ argv: call.args.slice(4).map(a => a === 'body.json' ? filePath : a), env, createTransport: () => transport, stdout: { write: c => { out += c } } })
       expect(out).toContain(expected)
       expect(transport.requests).toHaveLength(count)
     }

@@ -261,7 +261,7 @@ See [browser administration](admin-guide.md#browser-administration) for the acti
 The New role and Rename sheets pass no confirmation text, so they submit without a confirmation dialog.
 Astryx checkboxes emit inline SVG shapes, so the role and administrator checkboxes stay native.
 `actionForm` in `src/views/ui.ts` owns the `data-api` form attributes (method, consequence, title, action, typed name, success URL and success message), and `sheet` builds on it, so a view writes an API form without repeating them.
-It rejects a confirmation whose consequence begins with its title, which the dialog already displays.
+It rejects a confirmation whose consequence restates the question in the title, as [Confirmations](#confirmations) describes.
 The person detail page's "More actions" overflow menu keeps a native `details` disclosure, because Astryx dropdown components need runtime inline styles (see issue 462), and builds its items from Astryx `Button` and `ActionForm`.
 The Sessions card (`Sessions` in `src/views/sessions.tsx`) is also on the Account page; see the Account rendering details below.
 The shared list filter, `filterRow` in `src/views/ui.ts`, renders a GET form with the search first, native `select` elements where needed, an Apply button that normally hides once scripts load, Clear when a filter is set and the count last.
@@ -406,6 +406,9 @@ API forms choose their tier:
 - Tier 1 has an empty or absent `data-confirm`: the change saves without an action confirmation dialog, and `data-success-message` (default "Change saved.") is shown in the toast after the page reloads.
 - Tier 2 sets `data-confirm` to the consequence, `data-confirm-title` to the action as a question, such as "Turn off Vectra?", and `data-confirm-action` to the verb that labels the confirm button, such as "Turn off".
   The `Confirmation` type requires both, and the title must end with a question mark, so the label of the control that opened the dialog never becomes its title or button.
+  The title asks the question, so the consequence states only what will happen and what cannot be undone, such as "New calls are blocked. People keep their roles."
+  `actionForm` refuses to render a consequence that starts with its title or with the first word of its title or button, asks a question in its first sentence or at its end, or opens with "Are you sure", "You are about to", "This will" or "Do you want".
+  Start the consequence with fixed words and put names people choose in a later sentence, so that a name never trips these rules.
 - Tier 3 also sets `data-confirm-name`: the dialog asks for that name and shows a red confirm button, which stays disabled until that exact name is typed.
 
 `data-success-url` sends the person to another page after success; `{id}` in it is replaced with the created record's id.

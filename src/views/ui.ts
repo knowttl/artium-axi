@@ -212,8 +212,22 @@ export const roleOptions = (legend: string, roles: RoleOption[]) =>
     ? [{ id: '', name: 'No role', detail: 'Assign one later on the person page.' }, ...roles].map(r => html`<label class="check"><input type="radio" name="roleIds" value="${r.id}"${attrs({ checked: r.id === '' || undefined })} /><span><strong>${r.name}</strong><span>${r.detail}</span></span></label>`)
     : html`<p class="hint">No roles yet. Create a role on Roles to grant tool access.</p>`}</fieldset>`
 
-/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. */
+/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. The consequence says only what will happen. */
 export interface Confirmation { consequence: string, title: `${string}?`, action: string, typedName?: string }
+const restatingOpeners = /^(are you sure|you are about to|this will|do you want)\b/i
+/**
+ * How a consequence says its dialog's question again, or undefined when it does not.
+ * The rules read only its first sentence and its last character, so a name in it belongs after a first sentence of fixed words.
+ */
+function restatement({ consequence, title, action }: Confirmation): string | undefined {
+  const text = consequence.trim(), firstWord = (s: string) => s.trim().split(/\s+/)[0]!.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), word = firstWord(text)
+  if (text.startsWith(title)) return `repeats its title "${title}"`
+  if (text.endsWith('?') || text.split(/(?<=[.?!])\s/, 1)[0]!.endsWith('?')) return 'asks a question'
+  const opener = restatingOpeners.exec(text)?.[0]
+  if (opener) return `opens with "${opener}"`
+  if (word && [title, action].some(s => firstWord(s) === word)) return `starts with "${word}", as its title or button does`
+  return undefined
+}
 export interface ConfirmationTokens { issued: Record<string, string>, mint?: (method: string, path: string, name: string) => string }
 export const ConfirmationTokenContext = null as unknown as { Provider?: unknown }
 let activeConfirmations: ConfirmationTokens = { issued: {} }
@@ -242,8 +256,9 @@ export function actionForm(p: ActionFormProps): RawHtml {
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
-  // The dialog shows the title above the consequence, so a consequence that starts with the title says it twice.
-  if (confirmation && confirmation.consequence.trimStart().startsWith(confirmation.title)) throw new Error(`${method} ${action}: the confirmation's consequence repeats its title "${confirmation.title}"`)
+  // The dialog shows the title above the consequence, so a consequence that restates it says it twice.
+  const restated = confirmation && restatement(confirmation)
+  if (restated) throw new Error(`${method} ${action}: the confirmation's consequence ${restated}`)
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)

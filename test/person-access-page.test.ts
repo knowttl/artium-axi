@@ -294,6 +294,7 @@ describe('the Account page', () => {
     const saving = a.all.find(e => e.tagName === 'summary' && words(e).startsWith('Saving files from tools'))!
     expect(words(saving)).toContain('Hybrid Analysis')
     expect(words(saving)).not.toContain('Check Point')
+    expect(words(a.all.find(e => e.tagName === 'main')!)).toContain("administrator selection of the requested operation while the tool's Restrict commands setting is on, and always for commands that handle credentials.")
   })
 
   test('the token form offers a change command only on the instances where the person can change', async () => {

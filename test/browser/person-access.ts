@@ -46,7 +46,7 @@ test('the administrator changes the role by keyboard after seeing what changes, 
     check(await focused() === 'Save role: Responder', 'Tab did not reach Save role: ' + await focused());
     await page.press('Enter');
     await page.wait('#confirmation[open]');
-    check((await page.eval(() => document.querySelector('#confirmation').innerText)).includes('from SOC Analyst to Responder? 2 access changes apply on their next call.'), 'The confirmation does not name the change');
+    check((await page.eval(() => document.querySelector('#confirmation').innerText)).includes('2 access changes apply on their next call. Their role goes from SOC Analyst to Responder.'), 'The confirmation does not name the change');
     check(await page.eval(async () => (await fetch('/test/lock-instance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'lab' }) })).ok), 'Could not lock lab');
     await page.press('Tab');
     check(await focused() === 'Change role', 'Tab in the confirmation did not reach Change role');
