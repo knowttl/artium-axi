@@ -1,5 +1,7 @@
 # Agent-Driven, CLI-Complete Configuration
 
+The access sections of this design are superseded by the final role model, described in the [administrator guide](admin-guide.md#browser-administration).
+
 Status: Approved
 Target: artium-axi
 Scope: Feature

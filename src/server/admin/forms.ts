@@ -34,7 +34,6 @@ export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyReques
 }
 export function adminChangeError(e: unknown): unknown {
   if (e instanceof Error && e.message === 'LAST_ADMINISTRATOR') return new ArtiumError('LAST_ADMINISTRATOR')
-  if (e instanceof Error && e.message === 'GENERATED_ROLE') return new ArtiumError('NOT_FOUND')
   if (e instanceof Error && e.message === 'ROLE_RULE_MISMATCH') return new ArtiumError('INVALID_INPUT', "A person's role must be the role of the SSO rule that set it.")
   if (e instanceof Error && 'code' in e && ['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'].includes(String(e.code))) return new ArtiumError('INVALID_INPUT')
   return e
