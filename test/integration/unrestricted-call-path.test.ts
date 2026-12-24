@@ -7,6 +7,7 @@ import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
+import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createApp } from '../../src/server/app.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { authorizeDelegatedCall } from '../../src/server/auth/delegations.js'
@@ -175,5 +176,18 @@ describe('hashes of a restricted tool use the stored text, as before', () => {
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'awx-axi'").run(unusual)
     expect(await del('--dry-run')).toBe('allowed')
     expect(await del('--confirm')).toBe('allowed')
+  })
+})
+
+describe('Vectra', () => {
+  test('a relative Raw API write reads its path prefix with the settings of the call', async () => {
+    const credential = { kind: 'qux', apiVersion: '2.5', origin: 'https://vectra.example.test', auth: 'token', token: 'CANARY-vectra-token' }
+    configure('vectra-axi', credential, {})
+    db.prepare("UPDATE tools SET raw_api_mode = 'read-writes', raw_api_routes = ? WHERE name = 'vectra-axi'").run(JSON.stringify({ get: [], write: ['POST api/v2.5/**'] }))
+    replaceRoleAccess(db, 'call-role', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi: true, instances: { [instanceId('vectra-axi')]: 'write' } } }, sshHosts: {} }, null, 1000)
+    const call = () => realCall(createVectraAdapter(source, join(directory, 'writes.log')), ['api', 'post', 'detections', '--body', '{}'])
+    expect(await call()).toBe('allowed')
+    restrict('vectra-axi', true)
+    expect(await call()).toBe('allowed')
   })
 })

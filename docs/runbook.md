@@ -1117,7 +1117,8 @@ The current image creates a new store from one baseline schema and its later mig
 It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool row the store has, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
 This release has no way to change the setting.
-A tool first added by a later release starts with the setting off, so in the trial and final access models its roles' Read only and Read/write decide.
+A new store created by this release, or a tool first added by this or a later release, starts with the setting off, while an upgraded store keeps it on for every tool it already had.
+With the setting off, in the trial and final access models a tool's roles' Read only and Read/write decide.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
 Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
