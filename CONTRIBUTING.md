@@ -188,7 +188,7 @@ The private hygiene requirements still apply.
 
 Run `pnpm test:containers` for image builds and the release runtime probes.
 `pnpm test:full` includes the isolated readiness smoke.
-After release-please creates a release, the release workflow's `verify` job runs acceptance and `pnpm test:gate` against the release commit, and both must pass before npm and image publication, as described in [npm client releases](docs/runbook.md#npm-client-releases).
+See [npm client releases](docs/runbook.md#npm-client-releases) for release verification and manual publication of existing tags.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.
 Until an owner installs it, `main` has no scheduled container acceptance.
