@@ -14,9 +14,10 @@ export interface RoleCardProps {
   change: { href: string, label: string } | null, unavailable: string | null
 }
 export function renderRoleCard({ role, ssoRule, change, unavailable }: RoleCardProps): RawHtml {
+  // Change role is a plain link, not an in-place `data-sheet` opener: a sheet closed after a preview would open again on the discarded role.
   return panel({
     title: 'Role', description: 'One role sets everything this person can use.',
-    actions: change ? btn({ href: change.href, label: change.label, variant: 'primary', size: 'sm', attrs: { 'data-sheet': 'sheet-change-role', id: 'change-role-opener' } })
+    actions: change ? btn({ href: change.href, label: change.label, variant: 'primary', size: 'sm', id: 'change-role-opener' })
       : btn({ type: 'button', label: role ? 'Change role' : 'Assign a role', variant: 'primary', size: 'sm', disabled: true, attrs: { 'aria-describedby': 'change-role-unavailable' } }),
     children: html`<div class="stack gap-3">
       ${role ? html`<div class="row center gap-2"><span class="tool-ico" aria-hidden="true">${icon('shield')}</span><div class="stack gap-0"><a class="label-text" href="${role.href}">${role.name}</a>${role.description ? html`<span class="supporting">${role.description}</span>` : ''}</div></div>`

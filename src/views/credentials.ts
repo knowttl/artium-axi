@@ -18,7 +18,7 @@ export interface TlsSection {
 function renderTlsInput({ path, id, label, help, value, required, clearable, upload }: TlsField): RawHtml {
   const hint = `${id}-hint`, name = `profile.${path}`
   const common = { id, name, 'data-profile-field': path, 'data-profile-type': 'string', 'data-tls-input': '', 'aria-describedby': hint, autocomplete: 'off', required: required || undefined }
-  return html`<div data-credential-field="${path}">${fieldWrap({
+  return html`<div class="stack gap-3" data-credential-field="${path}">${fieldWrap({
     label, inputId: id, description: help, descriptionId: hint,
     children: upload ? html`<textarea${attrs({ ...common, rows: 6, spellcheck: 'false', class: 'input mono' })}></textarea>`
       : html`<input${attrs({ ...common, type: 'text', value, class: 'input', 'data-profile-clearable': clearable ? '' : undefined })} />`,
@@ -29,16 +29,16 @@ const renderTlsRemove = (r: TlsRemoval | null) => r ? html`<label class="check">
 
 export function renderCertificateVerification(s: TlsSection): RawHtml {
   const { saved, certificate: cert, pin } = s
-  return html`<fieldset><legend>${s.legend}</legend><p class="supporting">${s.intro}</p>
+  return html`<fieldset class="stack gap-3"><legend>${s.legend}</legend><p class="supporting">${s.intro}</p>
     ${s.connection.map(e => 'field' in e ? renderTlsInput(e.field) : html`<p class="supporting"><strong>${e.label}</strong>: ${e.unsupported}</p>`)}
     <details><summary>${saved.certificateLabel}</summary><pre>${saved.certificate}</pre></details>
     <p class="supporting">${saved.fingerprintLabel}</p><pre>${saved.fingerprint}</pre>
-    ${cert ? html`<details${cert.open ? raw(' open') : ''}><summary>${cert.summary}</summary>${cert.note ? html`<p class="supporting">${cert.note}</p>` : ''}${cert.fields.map(renderTlsInput)}</details>` : ''}
+    ${cert ? html`<details${cert.open ? raw(' open') : ''}><summary>${cert.summary}</summary><div class="stack gap-3">${cert.note ? html`<p class="supporting">${cert.note}</p>` : ''}${cert.fields.map(renderTlsInput)}</div></details>` : ''}
     ${renderTlsRemove(s.certificateRemoval)}
-    ${pin ? html`<details><summary>${pin.summary}</summary>${renderTlsInput(pin.fingerprint)}${fieldWrap({
+    ${pin ? html`<details><summary>${pin.summary}</summary><div class="stack gap-3">${renderTlsInput(pin.fingerprint)}${fieldWrap({
       label: pin.hostname.label, inputId: pin.hostname.id, description: pin.hostname.help, descriptionId: `${pin.hostname.id}-hint`,
       children: html`<select id="${pin.hostname.id}" name="profile.${pin.hostname.path}" data-profile-field="${pin.hostname.path}" data-profile-type="json" data-tls-input="" aria-describedby="${pin.hostname.id}-hint" class="select"><option value="">${pin.hostname.emptyLabel}</option><option value="true">Yes</option><option value="false">No</option></select>`,
-    })}</details>` : ''}
+    })}</div></details>` : ''}
     ${renderTlsRemove(s.pinRemoval)}${s.note ? html`<p class="supporting">${s.note}</p>` : ''}
   </fieldset>`
 }
@@ -68,13 +68,13 @@ export function renderCredentialEditor({ intro, schema, identity, configured, co
   const init = Object.fromEntries(controls.map(c => [c.name, c.secret ? null : parseVal(c.kind === 'select' ? c.options!.find(o => o.selected)?.value ?? '' : c.value, c.dataType)]))
   const { required, forbidden, sameIdentity } = evaluateCredentialSchema(schema, identity, configured, init)
   const certHidden = forbidden.has('auth') || init.auth !== 'certificate' || !controls.some(c => ['thumbprint', 'thumbprintSha256'].includes(c.name))
-  return html`<div data-credential-editor=""><script type="application/json" data-credential-meta="">${raw(JSON.stringify({ schema, identity, configured }).replace(/</g, '\\u003c'))}</script><p class="supporting">${intro}</p>
+  return html`<div class="stack gap-3" data-credential-editor=""><script type="application/json" data-credential-meta="">${raw(JSON.stringify({ schema, identity, configured }).replace(/</g, '\\u003c'))}</script><p class="supporting">${intro}</p>
     ${controls.map(c => {
       const hidden = forbidden.has(c.name), needed = !hidden && required.has(c.name) && !(c.secret && !c.ephemeral && sameIdentity)
       return html`<div${attrs({ 'data-credential-field': c.name, 'data-secret': c.secret ? '' : undefined, 'data-ephemeral': c.ephemeral ? '' : undefined, hidden: hidden || undefined })}><div class="stack gap-1">${renderControl(c, needed, hidden)}${c.stored ? html`<p class="supporting" data-stored-secret="">${sameIdentity ? 'Stored when configured. Leave blank to keep; enter a value to replace.' : 'Identity changed. Enter a new secret before saving.'}</p>` : ''}</div></div>`
     })}
     ${tls ? renderCertificateVerification(tls) : ''}
-    <div data-certificate=""${certHidden ? raw(' hidden') : ''}>
+    <div class="stack gap-3" data-certificate=""${certHidden ? raw(' hidden') : ''}>
       ${fieldWrap({ label: 'Certificate and private key (one PEM file)', inputId: 'credential-certificate-file', children: html`<input id="credential-certificate-file" type="file" name="${pemPrefix}certificatePem" data-certificate-file="" data-pem-target="certificatePem" accept=".pem" />` })}
       ${fieldWrap({ label: 'Or paste certificate and private key', inputId: 'credential-certificate-pem', description: 'Include one certificate and its matching unencrypted private key. The server calculates the fingerprint. Leave blank to keep the stored key and fingerprint, or use the separate fields above.', children: html`<textarea id="credential-certificate-pem" name="certificatePem" data-certificate-pem=""${certHidden ? raw(' disabled') : ''} rows="8" autocomplete="off" spellcheck="false" class="input mono"></textarea>` })}
     </div>

@@ -84,8 +84,9 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       let current: BrowserSession | undefined
       if (request.cookies[browserCookie]) { try { current = browserShell.services.readBrowserSession(request) } catch (e) { if (!(e instanceof ArtiumError)) throw e } }
       const [href, label] = !current ? ['/login', 'Sign in'] : current.must_change ? ['/password', 'Change password'] : current.administrator ? ['/admin', 'Overview'] : ['/account', 'Your account']
-      return renderAuthPage(reply, { title: 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
-        { kind: 'text', parts: [`${errors[failure.code].message} ${errors[failure.code].next}`] },
+      const missing = failure.code === 'NOT_FOUND', text = missing ? 'This page does not exist, or what it showed was removed. Check the address, or go back and choose from a list.' : `${errors[failure.code].message} ${errors[failure.code].next}`
+      return renderAuthPage(reply, { title: missing ? 'Page not found' : 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
+        { kind: 'text', parts: [text] },
         { kind: 'details', rows: [{ label: 'Code', value: failure.code, mono: true }, { label: 'Request ID', value: request.id, mono: true, copyLabel: 'request ID' }] },
         { kind: 'buttons', row: true, buttons: [{ label: 'Go back', tone: 'secondary', back: true }, { label, tone: 'primary', href }] }] }, current)
     },

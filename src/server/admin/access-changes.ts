@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { accessChangeRoutes, previewPath } from '../../shared/access-change-routes.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { effectiveAccess, type InstanceAccess, type SshHostAccess } from '../policy/policy.js'
 import type { MountedShell, PluginApp } from '../shell.js'
@@ -243,7 +244,7 @@ export interface AccessSave {
   /** Runs the write as this route's access change in one audited transaction. For the preview twin it rolls the write back and answers with the effect. */
   change<T>(reach: AccessReach, events: AuditEvent | AuditEvent[], write: () => T): T
   /** The same as `change`, audited as `auditAdminChange` does. */
-  adminChange<T>(reach: AccessReach, action: string, targetId: string, write: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T
+  adminChange<T>(reach: AccessReach, action: AdminChangeAction, targetId: string, write: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T
   /** For a route whose write happens in a later request: checks the fingerprint against the effect of `write` without saving it, and returns the fingerprint for `applyAccessChange` in that request. */
   deferred(reach: AccessReach, write: () => unknown): string | undefined
 }

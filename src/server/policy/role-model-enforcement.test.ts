@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { toolSchema } from '../../shared/api.js'
+import type { ArtiumError } from '../../shared/errors.js'
 import { createSshAdapter } from '../adapters/ssh.js'
 import { accountTokens } from '../admin/delegated-tokens.js'
 import type { BrowserSession } from '../auth/sessions.js'
@@ -10,7 +11,7 @@ import { ProxmoxAccess, proxmoxTrust } from '../runner/proxmox.js'
 import { migrate } from '../store/db.js'
 import { replaceRoleAccess, setPersonRole, type RoleAccess } from '../store/role-access.js'
 import { SshHosts } from '../store/ssh-hosts.js'
-import { checkInstanceChange, checkRawApiPolicy, checkSshCommand, checkToolPolicy, instanceGranted, instanceReadOnly, kubernetesBinding, shodanBinding, shodanScanBinding, sshBinding } from './policy.js'
+import { checkInstanceChange, checkRawApiPolicy, checkSshCommand, checkToolPolicy, decideSshCommand, instanceGranted, instanceReadOnly, kubernetesBinding, shodanBinding, shodanScanBinding, sshBinding } from './policy.js'
 
 // Expected answers come from the proposal: section 6.2 (paths) and 2.2 (denied messages).
 
@@ -177,6 +178,19 @@ describe('SSH', () => {
     expect(() => sshBinding(db, hosts, owner, 'beta')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
     newGrant({ sshHosts: { alpha: { sudo: true } } })
     expect(listed(true)).not.toThrow()
+  })
+
+  test('a hidden host, a host that does not exist and sudo without the tick get one answer, which fits an SSH host', async () => {
+    db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'beta'")
+    newGrant({ sshHosts: { alpha: { sudo: false } } })
+    const adapter = createSshAdapter(hosts, '/synthetic/writes.log', join(process.cwd(), 'tools/node_modules/@knowttl/ssh-axi/dist/hosted.js')), caught = async (call: () => unknown) => { try { await call() } catch (error) { const { code, message, next } = error as ArtiumError; return { code, message, next } } }
+    const command = (id: string, sudo = false) => () => decideSshCommand(db, 'person', id, sudo, {}, () => sshBinding(db, hosts, owner, id, sudo))
+    const refusals = await Promise.all([
+      ...(['beta', 'no-such-host'] as const).flatMap(id => [() => sshBinding(db, hosts, owner, id), command(id), () => adapter.prepareForCaller!(['doctor', id], 'person')]),
+      listed(true), command('alpha', true),
+    ].map(caught))
+    const answer = { code: 'NOT_FOUND', message: 'This SSH host, or sudo on it, is not available to you.', next: 'Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.' }
+    expect(refusals).toEqual(refusals.map(() => answer))
   })
 
   test('a host lock and the process setting block commands with what decided, never connections', () => {

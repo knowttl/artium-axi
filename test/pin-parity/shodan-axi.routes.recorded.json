@@ -53,8 +53,8 @@
        "error": {
         "code": "NOT_FOUND",
         "source": "artium-axi",
-        "message": "The endpoint does not exist.",
-        "next": "Use a supported API endpoint and tool name.",
+        "message": "Nothing was found with this name, ID or address.",
+        "next": "Check it for a mistake. It may have been removed, or it may not be available to you.",
         "requestId": "<uuid>"
        }
       }

@@ -167,34 +167,6 @@ export function resolveRestoreLine(db: Database.Database, environment: NodeJS.Pr
   }).immediate()
   return found
 }
-
-const personOf = (l: RestoreLine) => ['person-enabled', 'administrator', 'access'].includes(l.kind) ? l.key.slice(l.kind.length + 1).split('\0')[0]! : null
-/** Whether the reduction of `l` can resolve the other line too, so that only those that can resolve every line are tried. */
-function couldResolve(l: RestoreLine, other: RestoreLine): boolean {
-  switch (l.reduction) {
-    case 'turn-off-tool': return other.tool === l.tool
-    case 'turn-off-target': case 'lock-target': return other.tool === l.tool && (other.target === null || other.target === l.target)
-    case 'disable-person': case 'demote-administrator': case 'remove-role': return personOf(other) === personOf(l)
-    default: return other === l
-  }
-}
-const undo = Symbol('undo a tried reduction')
-/** The keys of the lines whose reduction closes the review. One reduction can resolve several lines, so it runs as `resolveRestoreLine` does, in a transaction that is always rolled back. */
-export function closingReductions(db: Database.Database, environment: NodeJS.ProcessEnv, lines: readonly RestoreLine[], actor: string): ReadonlySet<string> {
-  const closes = (l: RestoreLine) => {
-    let closed = false
-    try { db.transaction(() => { resolveRestoreLine(db, environment, l.key, 'reduce', undefined, actor, Date.now()); closed = !readRestoreReview(db); throw undo }).immediate() }
-    catch (e) { if (e !== undo && !(e instanceof Error && e.message === 'LAST_ADMINISTRATOR')) throw e }
-    return closed
-  }
-  // Lines that share a reduction here also share what it changes, so each reduction is tried once.
-  const tried = new Map<RestoreReduction, boolean>()
-  return new Set(lines.filter(l => {
-    if (l.reduction === null || !lines.every(other => couldResolve(l, other))) return false
-    if (!tried.has(l.reduction)) tried.set(l.reduction, closes(l))
-    return tried.get(l.reduction)!
-  }).map(l => l.key))
-}
 function reduce(db: Database.Database, l: RestoreLine, actor: string, now: number): void {
   const id = l.key.slice(l.kind.length + 1), [tool, target] = id.split('\0') as [ToolName, string], table = tool === 'ssh-axi' ? 'ssh_hosts' : 'credentials'
   switch (l.reduction) {
