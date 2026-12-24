@@ -8,7 +8,7 @@ import { credentialEditor, editorProfile } from '../src/server/admin/credential-
 import { toolCredentialSchemaPaths } from '../src/server/config.js'
 import { credentialTlsSettings, tlsCredentialRoots } from '../src/server/credential-tls-settings.js'
 import { toolSchema } from '../src/shared/api.js'
-import { credentialFields } from '../src/shared/credential-fields.js'
+import { credentialFields, credentialObjectFields } from '../src/shared/credential-fields.js'
 import type { ToolName } from '../src/server/store/credential-store.js'
 
 const inventories = new URL('../tools/inventories/', import.meta.url)
@@ -60,6 +60,11 @@ test.each(toolSchema.options)('the CLI knows the credential fields of %s that ho
   const editors = [schemaRegistry[tool].editor, editorProfile(tool)].map(profile => credentialEditor(tool, profile, {}, false))
   const open = editors.flatMap(e => e.controls).filter(c => !c.secret).map(c => c.name)
   expect([...credentialFields[tool]].sort()).toEqual([...new Set([...open, ...tlsCredentialRoots(tool)])].sort())
+})
+
+test.each(toolSchema.options)('the CLI knows what each JSON object among the credential fields of %s accepts', tool => {
+  const objects = [schemaRegistry[tool].configured, schemaRegistry[tool].editor].flatMap(p => p?.fields() ?? []).filter(f => f.schema.type === 'object' && credentialFields[tool].includes(f.name) && f.name !== 'defaultHeaders')
+  expect(credentialObjectFields[tool] ?? {}).toEqual(Object.fromEntries(objects.map(({ name, schema }) => [name, schema.additionalProperties === false ? { names: Object.keys(schema.properties) } : { values: schema.additionalProperties.enum }])))
 })
 
 test.each(toolSchema.options)('%s explains supported certificate identity settings', tool => {

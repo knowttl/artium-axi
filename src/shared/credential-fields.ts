@@ -27,3 +27,12 @@ export const credentialFields: Record<typeof toolSchema.options[number], readonl
   'ha-axi': ['origin'],
   'rest-axi': ['baseUrl', 'defaultHeaders', 'allowPatterns', 'denyPatterns', 'docsUrls', 'openApiUrl', 'skill', 'timeoutMs', 'maxResponseBytes'],
 }
+
+/** What each credential setting that is a JSON object accepts: only these names, or any name with one of these values. The same test keeps it equal to the credential schemas. */
+export const credentialObjectFields: Partial<Record<keyof typeof credentialFields, Readonly<Record<string, { names: readonly string[] } | { values: readonly string[] }>>>> = {
+  'checkpoint-axi': { downloads: { names: ['allow'] } },
+  'beyondtrust-axi': { downloads: { names: ['allow'] } },
+  'gh-axi': { permissions: { values: ['read', 'write'] } },
+  'unifi-axi': { tls: { names: ['trustedCertificatePem', 'peerFingerprintSha256', 'connectAddress'] } },
+  'proxmox-axi': { certificatePin: { names: ['sha256', 'origin', 'replaceHostname'] } },
+}

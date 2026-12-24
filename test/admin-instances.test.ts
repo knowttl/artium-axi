@@ -280,6 +280,12 @@ const refusedInput: [string, string, string, unknown][] = [
   ['a login in an OpenAPI URL', 'rest-axi', 'openApiUrl', `${canaryLogin}/openapi.json`],
   ['a login in an origin', 'gitea-axi', 'origin', canaryLogin],
   ['a login without a scheme in a host', 'beyondtrust-axi', 'host', 'CANARY-user:CANARY-password@tenant.example.test'],
+  ['an unknown field in a certificate setting', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', privateKey: 'CANARY-key' }],
+  ['an unknown field in a certificate pin', 'proxmox-axi', 'certificatePin', { 'CANARY-name': 'CANARY-value' }],
+  ['an unknown field in a Check Point download setting', 'checkpoint-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
+  ['an unknown field in a BeyondTrust download setting', 'beyondtrust-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
+  ['a GitHub permission that is not a level', 'gh-axi', 'permissions', { contents: 'read', token: 'CANARY-token' }],
+  ['text for a certificate setting', 'unifi-axi', 'tls', 'CANARY-key'],
   ['a login in an LDAP URL', 'ldap-axi', 'url', 'ldaps://CANARY-user:CANARY-password@directory.example.test'],
 ]
 const inputForms: [string, (field: string, value: unknown) => string[]][] = [
@@ -298,8 +304,13 @@ test.each(refusedInput.flatMap(([what, ...rest]) => inputForms.map(([form, flags
   expect(seenRequests).toEqual([])
 })
 
-test('a dry run never shows the login of an address an earlier release saved', async () => {
-  createCredentialStore(db, key).createInstance('rest-axi', { name: 'legacy', description: '' }, { baseUrl: 'https://api.example.test', auth: { type: 'none' }, docsUrls: ['https://docs.example.test/a', 'https://CANARY-user:CANARY-pass@docs.example.test/b'], openApiUrl: 'https://CANARY-user@api.example.test/openapi.json' }, 'synthetic-development-user', 1000)
+// The server parses an address as a browser does, so these all hold a login.
+test.each([
+  ['written plainly', 'https://CANARY-user:CANARY-pass@docs.example.test/b', 'https://CANARY-user@api.example.test/openapi.json'],
+  ['after a space or with one slash', ' https://CANARY-user:CANARY-pass@docs.example.test/b', 'https:/CANARY-user@api.example.test/openapi.json'],
+  ['with backslashes or a tab in it', 'https:\\\\CANARY-user:CANARY-pass@docs.example.test\\b', 'ht\ttps://CANARY-user@api.example.test/openapi.json'],
+])('a dry run never shows the login of an address an earlier release saved, %s', async (_how, docs, openApiUrl) => {
+  createCredentialStore(db, key).createInstance('rest-axi', { name: 'legacy', description: '' }, { baseUrl: 'https://api.example.test', auth: { type: 'none' }, docsUrls: ['https://docs.example.test/a', docs], openApiUrl }, 'synthetic-development-user', 1000)
   const output = (await runAdmin(['instances', 'credential', 'rest-axi', 'legacy', '--config-json', JSON.stringify({ docsUrls: ['https://docs.example.test/a'], openApiUrl: null }), '--dry-run', '--json'])).stdout
   expect(output).not.toContain('CANARY')
   expect((JSON.parse(output) as { changes: object[] }).changes).toEqual(expect.arrayContaining([

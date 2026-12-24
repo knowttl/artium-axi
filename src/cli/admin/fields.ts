@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { ToolSchemaField, ToolSchemaResponse, ToolSchemaSecretField } from '../../server/admin/parity-api.js'
-import { credentialFields } from '../../shared/credential-fields.js'
+import { credentialFields, credentialObjectFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { createRestInstanceConfigSchema } from '../../shared/rest-axi.js'
 import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources, shownSecretKey } from '../secrets.js'
@@ -124,6 +124,15 @@ function checkValue(tool: keyof typeof credentialFields, key: string, value: unk
     if (typeof value !== 'string') throw refuseValue(key, 'It must be text.')
     return checkAddress(key, value)
   }
+  const inner = credentialObjectFields[tool]?.[key]
+  if (inner) {
+    const object = flagText ? coerceFieldValue({ type: 'object', clearable: true }, key, value as string) : value
+    if (object === null) return
+    if (typeof object !== 'object' || Array.isArray(object)) throw refuseValue(key, 'It must be a JSON object.')
+    if ('names' in inner && Object.keys(object).some(name => !inner.names.includes(name))) throw refuseValue(key, `It has a field that is unknown here or holds a secret. Valid fields: ${inner.names.join(', ')}.`)
+    if ('values' in inner && Object.values(object).some(v => !inner.values.includes(v as string))) throw refuseValue(key, `Each of its values must be ${inner.values.join(' or ')}.`)
+    return
+  }
   if (tool !== 'rest-axi' || !Object.hasOwn(restFieldTypes, key)) return
   const name = key as keyof typeof restFieldTypes, typed = flagText ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value as string) : value
   if (typed === null && name !== 'baseUrl') return
@@ -141,7 +150,12 @@ export function checkOfflineCredentialInput(tool: keyof typeof credentialFields,
 }
 
 // A server still accepts a login in a REST documentation address, so a stored one can hold it.
-const withoutLogins = (value: unknown): unknown => typeof value === 'string' ? value.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, '$1[redacted]@') : Array.isArray(value) ? value.map(withoutLogins) : value
+function withoutLogins(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutLogins)
+  if (typeof value !== 'string' || !URL.canParse(value) || !holdsLogin(value)) return value
+  const { protocol, host, pathname, search, hash } = new URL(value)
+  return `${protocol}//[redacted]@${host}${pathname}${search}${hash}`
+}
 /** The changes as a dry run shows them: default headers by name without their values, and addresses without a login. */
 export const hideSecretValues = (changes: readonly PlannedChange[]): PlannedChange[] => {
   const names = (headers: unknown) => headers !== null && typeof headers === 'object' ? Object.keys(headers) : headers

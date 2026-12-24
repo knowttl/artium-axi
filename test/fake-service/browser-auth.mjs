@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { createApp } from '../../dist/src/server/app.js'
+import { buildAccessExport, openRestoreReview } from '../../dist/src/server/access-migration/restore-review.js'
 import { Audit } from '../../dist/src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../dist/src/server/policy/identity-resolver.js'
 import { Runner } from '../../dist/src/server/runner/runner.js'
@@ -154,6 +155,12 @@ server.post('/test/clock', async request => {
 if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') server.post('/test/lock-instance', async request => {
   db.prepare("UPDATE credentials SET read_only = 1 WHERE tool = 'vectra-axi' AND name = ?").run(request.body.name)
   return { locked: request.body.name }
+})
+// Opens the review of a restore whose replaced store had other Vectra limits and the restricted instance locked.
+if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') server.post('/test/restore-review', async () => {
+  const exported = buildAccessExport(db, {})
+  openRestoreReview(db, { ...exported, tools: exported.tools.map(t => t.name === 'vectra-axi' ? { ...t, limits: { ...t.limits, nativeSettings: {} } } : t), targets: exported.targets.map(t => t.name === 'restricted' ? { ...t, locked: true } : t) })
+  return { opened: true }
 })
 server.post('/test/github-deny', async request => {
   denyGithub = request.body?.denied ?? true
