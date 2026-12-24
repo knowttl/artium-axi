@@ -29,6 +29,7 @@ import type { Adapter } from '../src/server/adapters/types.js'
 import { ArtiumError, errors } from '../src/shared/errors.js'
 import { fakeTool } from './fake-tool/tool.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -144,7 +145,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-test('admin tools list, show, schema, enable no-op, disable, settings, write-access, user-grants, raw-api, raw-api-routes, and test work end to end', async () => {
+test('admin tools list, show, schema, enable no-op, disable, settings, write-access, raw-api, raw-api-routes, and test work end to end', async () => {
   const captured: string[] = []
   const run = async (args: string[]) => {
     const res = await runAdmin(args)
@@ -165,7 +166,7 @@ test('admin tools list, show, schema, enable no-op, disable, settings, write-acc
   expect(schema.stdout).toContain('supportedOperations')
 
   const revBefore = (db.prepare("SELECT revision FROM tools WHERE name = 'falcon-axi'").get() as { revision: number }).revision
-  const enableNoop = await run(['tools', 'enable', 'falcon-axi'])
+  const enableNoop = await previewThenSave(run, ['tools', 'enable', 'falcon-axi'])
   expect(enableNoop.stdout).toContain('status: no-op')
   const revAfterNoop = (db.prepare("SELECT revision FROM tools WHERE name = 'falcon-axi'").get() as { revision: number }).revision
   expect(revAfterNoop).toBe(revBefore)
@@ -174,46 +175,41 @@ test('admin tools list, show, schema, enable no-op, disable, settings, write-acc
   expect(disableDry.stdout).toContain('status: dry-run')
   expect((db.prepare("SELECT enabled FROM tools WHERE name = 'falcon-axi'").get() as { enabled: number }).enabled).toBe(1)
 
-  const disable = await run(['tools', 'disable', 'falcon-axi'])
+  const disable = await previewThenSave(run, ['tools', 'disable', 'falcon-axi'])
   expect(disable.stdout).toContain('enabled: false')
   expect((db.prepare("SELECT enabled FROM tools WHERE name = 'falcon-axi'").get() as { enabled: number }).enabled).toBe(0)
 
-  const enable = await run(['tools', 'enable', 'falcon-axi'])
+  const enable = await previewThenSave(run, ['tools', 'enable', 'falcon-axi'])
   expect(enable.stdout).toContain('enabled: true')
 
   const settingsDry = await run(['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}', '--dry-run'])
   expect(settingsDry.stdout).toContain('status: dry-run')
 
-  const settings = await run(['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}'])
+  const settings = await previewThenSave(run, ['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}'])
   expect(settings.stdout).toContain('status: updated')
-  const settingsNoop = await run(['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}'])
+  const settingsNoop = await previewThenSave(run, ['tools', 'settings', 'falcon-axi', '--config-json', '{"allowWrites":false}'])
   expect(settingsNoop.stdout).toContain('status: no-op')
 
-  const writeAccess = await run(['tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'])
+  const writeAccess = await previewThenSave(run, ['tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'])
   expect(writeAccess.stdout).toContain('enabled: true')
-  const writeNoop = await run(['tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'])
+  const writeNoop = await previewThenSave(run, ['tools', 'write-access', 'falcon-axi', '--enable', '--add', 'rtr run'])
   expect(writeNoop.stdout).toContain('status: no-op')
 
-  await run(['tools', 'settings', 'kubernetes-axi', '--config-json', '{"sessions":{"lifetimeSeconds":60,"outputBytes":1024}}'])
-  const grantsDry = await run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs', '--dry-run'])
-  expect(grantsDry.stdout).toContain('status: dry-run')
-  const grants = await run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs'])
-  expect(grants.stdout).toContain('status: updated')
-  const grantsNoop = await run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs'])
-  expect(grantsNoop.stdout).toContain('status: no-op')
+  await previewThenSave(run, ['tools', 'settings', 'kubernetes-axi', '--config-json', '{"sessions":{"lifetimeSeconds":60,"outputBytes":1024}}'])
+  await expect(run(['tools', 'user-grants', 'kubernetes-axi', 'alice', '--policy', 'sessions', '--add', 'logs'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
 
   const rawApiDry = await run(['tools', 'raw-api', 'falcon-axi', '--mode', 'read', '--dry-run'])
   expect(rawApiDry.stdout).toContain('status: dry-run')
-  const rawApi = await run(['tools', 'raw-api', 'falcon-axi', '--mode', 'read'])
+  const rawApi = await previewThenSave(run, ['tools', 'raw-api', 'falcon-axi', '--mode', 'read'])
   expect(rawApi.stdout).toContain('mode: read')
-  const rawApiNoop = await run(['tools', 'raw-api', 'falcon-axi', '--mode', 'read'])
+  const rawApiNoop = await previewThenSave(run, ['tools', 'raw-api', 'falcon-axi', '--mode', 'read'])
   expect(rawApiNoop.stdout).toContain('status: no-op')
 
   const routesDry = await run(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*', '--dry-run'])
   expect(routesDry.stdout).toContain('status: dry-run')
-  const routes = await run(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*'])
+  const routes = await previewThenSave(run, ['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*'])
   expect(routes.stdout).toContain('devices/queries/*')
-  const routesNoop = await run(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*'])
+  const routesNoop = await previewThenSave(run, ['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'devices/queries/*'])
   expect(routesNoop.stdout).toContain('status: no-op')
 
   const tested = await run(['tools', 'test', 'falcon-axi', '--retest'])
@@ -244,4 +240,33 @@ test('admin tools subcommands reject unknown flags offline with exit code 2 and 
     expect(errors[(caught as ArtiumError).code].exitCode, args.join(' ')).toBe(2)
     expect(requestCount, args.join(' ')).toBe(0)
   }
+})
+
+const falconEnabled = () => (db.prepare("SELECT enabled FROM tools WHERE name = 'falcon-axi'").get() as { enabled: number }).enabled
+
+test('an access-changing command without --access-fingerprint is refused before any request, and its help and error name the dry run', async () => {
+  requestCount = 0
+  const refused = await runAdmin(['tools', 'disable', 'falcon-axi']).catch((error: unknown) => error)
+  expect(refused).toMatchObject({ code: 'ACCESS_PREVIEW_REQUIRED', next: expect.stringContaining('artium-axi admin tools disable falcon-axi --dry-run') })
+  expect(requestCount).toBe(0)
+  expect(falconEnabled()).toBe(1)
+  expect((await runAdmin(['tools', 'disable', '--help'])).stdout).toContain('then run it again with --access-fingerprint <fp>')
+})
+
+test('a dry run prints who the change affects and its fingerprint and saves nothing, and its next command saves', async () => {
+  const dry = JSON.parse((await runAdmin(['tools', 'disable', 'falcon-axi', '--dry-run', '--json'])).stdout)
+  expect(dry).toMatchObject({ status: 'dry-run', command: 'tools disable', peopleAffected: 1, groups: [{ people: [{ username: 'synthetic-user' }] }], accessFingerprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
+  expect(dry.next).toBe(`artium-axi admin tools disable falcon-axi --json --access-fingerprint ${dry.accessFingerprint}`)
+  expect(falconEnabled()).toBe(1)
+  const saved = JSON.parse((await runAdmin(dry.next.split(' ').slice(2))).stdout)
+  expect(saved).toMatchObject({ status: 'updated' })
+  expect(falconEnabled()).toBe(0)
+})
+
+test('a save whose effect changed since its dry run is refused as stale and names a new dry run', async () => {
+  const { accessFingerprint } = JSON.parse((await runAdmin(['tools', 'disable', 'falcon-axi', '--dry-run', '--json'])).stdout)
+  db.prepare("UPDATE users SET role_id = 'synthetic-role' WHERE username = 'alice'").run()
+  const refused = await runAdmin(['tools', 'disable', 'falcon-axi', '--access-fingerprint', accessFingerprint]).catch((error: unknown) => error)
+  expect(refused).toMatchObject({ code: 'ACCESS_PREVIEW_STALE', next: expect.stringContaining('artium-axi admin tools disable falcon-axi --dry-run') })
+  expect(falconEnabled()).toBe(1)
 })

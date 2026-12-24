@@ -19,6 +19,7 @@ import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
 import { ArtiumError } from '../src/shared/errors.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -151,14 +152,14 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   db.prepare('INSERT INTO identities (provider_id, issuer, subject, user_id, claim_values, claims_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(providerId, 'https://idp.example.test', 'sub-bob', ssoUserId, '{"groups":["soc-team"]}', 1700000000000, 1700000000000)
 
-  const ruleCreated = await run(['sso', 'rules', 'create', '--provider', 'Acme OIDC', '--claim', 'groups', '--value', 'soc-team', '--role', 'soc-analyst', '--json'])
+  const ruleCreated = await previewThenSave(run, ['sso', 'rules', 'create', '--provider', 'Acme OIDC', '--claim', 'groups', '--value', 'soc-team', '--role', 'soc-analyst', '--json'])
   const ruleId = JSON.parse(ruleCreated.stdout).rule.id as string
 
   const matches = await run(['sso', 'rules', 'matches', ruleId, '--json'])
   expect(JSON.parse(matches.stdout).matches).toEqual([{ id: ssoUserId, username: 'sso-bob', claimsAt: new Date(1700000000000).toISOString() }])
 
   const claimFile = join(directory, 'invite-claim.txt')
-  const invCreated = await run([
+  const invCreated = await previewThenSave(run, [
     'sso', 'invitations', 'create',
     '--provider', 'Acme OIDC',
     '--user', targetId,
@@ -179,7 +180,7 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   expect(invCreated.stdout).not.toContain(claimUrlText)
 
   const resendFile = join(directory, 'invite-resend.txt')
-  const resent = await run(['sso', 'invitations', 'resend', invId, '--expires-in-days', '14', '--claim-url-file', resendFile, '--json'])
+  const resent = await previewThenSave(run, ['sso', 'invitations', 'resend', invId, '--expires-in-days', '14', '--claim-url-file', resendFile, '--json'])
   expect(JSON.parse(resent.stdout).status).toBe('resent')
   expect(statSync(resendFile).mode & 0o777).toBe(0o600)
 
@@ -188,10 +189,10 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   const revoked = await run(['sso', 'invitations', 'revoke', invId])
   expect(revoked.stdout).toContain('status: revoked')
 
-  await expect(runAdmin(['sso', 'rules', 'delete', ruleId])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  const dryDelRule = await run(['sso', 'rules', 'delete', ruleId, '--dry-run'])
+  await expect(previewThenSave(runAdmin, ['sso', 'rules', 'delete', ruleId])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  const dryDelRule = await run(['sso', 'rules', 'delete', ruleId, '--confirm', 'soc-team', '--dry-run'])
   expect(dryDelRule.stdout).toContain('status: dry-run')
-  const delRule = await run(['sso', 'rules', 'delete', ruleId, '--confirm', 'soc-team'])
+  const delRule = await previewThenSave(run, ['sso', 'rules', 'delete', ruleId, '--confirm', 'soc-team'])
   expect(delRule.stdout).toContain('status: deleted')
 
   const auditRows = JSON.stringify(db.prepare('SELECT * FROM audit').all())
@@ -206,7 +207,7 @@ test('sso providers create, credential --secret-file, enable, rules create/match
 
 test('non-TTY invitations create/resend without claim-URL flag and existing/symlink claim-url-file fail pre-flight with exit 2 and zero HTTP requests', async () => {
   requestCount = 0
-  await expect(runAdmin([
+  await expect(previewThenSave(runAdmin, [
     'sso', 'invitations', 'create',
     '--provider', 'Acme OIDC',
     '--username', 'alice',
@@ -216,7 +217,7 @@ test('non-TTY invitations create/resend without claim-URL flag and existing/syml
 
   const existing = join(directory, 'existing-claim.txt')
   writeFileSync(existing, 'taken', { mode: 0o600 })
-  await expect(runAdmin([
+  await expect(previewThenSave(runAdmin, [
     'sso', 'invitations', 'create',
     '--provider', 'Acme OIDC',
     '--username', 'alice',
@@ -227,7 +228,7 @@ test('non-TTY invitations create/resend without claim-URL flag and existing/syml
 
   const linkPath = join(directory, 'symlink-claim.txt')
   symlinkSync(existing, linkPath)
-  await expect(runAdmin([
+  await expect(previewThenSave(runAdmin, [
     'sso', 'invitations', 'create',
     '--provider', 'Acme OIDC',
     '--username', 'alice',

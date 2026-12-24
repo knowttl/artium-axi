@@ -19,6 +19,8 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ArtiumError, errors } from '../src/shared/errors.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { FakeCredentialStore } from './fixtures/credential-store.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -61,6 +63,7 @@ beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-admin-users-'))
   db = openStore(join(directory, 'artium.db'), key)
   await seedToolUser(db)
+  new FakeCredentialStore([{ reference: { tool: 'falcon-axi', id: 'synthetic-falcon' }, value: {} }]).seed(db)
   db.exec(`
     UPDATE users SET administrator = 1 WHERE id = 'synthetic-development-user';
     UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';
@@ -128,7 +131,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-test('admin users covers create, list, show, update, additive roles with no-op, unlock, reset-password, sessions, and Tier-3 archive', async () => {
+test('admin users covers create, list, show, update with no-op, the removed roles command, unlock, reset-password, sessions, and Tier-3 archive', async () => {
   const canaryPw1 = 'CANARY-user-temp-pass-111'
   const canaryPw2 = 'CANARY-user-reset-pass-222'
   const pwFile1 = join(directory, 'pw1.txt')
@@ -144,11 +147,11 @@ test('admin users covers create, list, show, update, additive roles with no-op, 
     '--role', 'viewer', '--secret-file', `temporaryPassword=${pwFile1}`, '--dry-run',
   ])
   expect(dryCreate.stdout).toContain('status: dry-run')
-  expect(dryCreate.stdout).toContain('[provided]')
+  expect(dryCreate.stdout).toContain('accessFingerprint:')
   expect(dryCreate.stdout).not.toContain(canaryPw1)
   expect((db.prepare('SELECT COUNT(*) AS n FROM users').get() as { n: number }).n).toBe(usersBefore)
 
-  const created = await runAdmin([
+  const created = await previewThenSave(runAdmin, [
     'users', 'create', '--username', 'alice', '--display-name', 'Alice Analyst',
     '--role', 'viewer', '--secret-file', `temporaryPassword=${pwFile1}`, '--json',
   ])
@@ -164,18 +167,12 @@ test('admin users covers create, list, show, update, additive roles with no-op, 
   const shown = await runAdmin(['users', 'show', 'alice', '--json'])
   expect(JSON.parse(shown.stdout).username).toBe('alice')
 
-  const updated = await runAdmin(['users', 'update', 'alice', '--display-name', 'Alice Updated'])
+  const updated = await previewThenSave(runAdmin, ['users', 'update', 'alice', '--display-name', 'Alice Updated'])
   expect(updated.stdout).toContain('status: updated')
-  const updatedNoOp = await runAdmin(['users', 'update', 'alice', '--display-name', 'Alice Updated'])
+  const updatedNoOp = await previewThenSave(runAdmin, ['users', 'update', 'alice', '--display-name', 'Alice Updated'])
   expect(updatedNoOp.stdout).toContain('status: no-op')
 
-  const addRole = await runAdmin(['users', 'roles', 'alice', '--add', 'soc-analyst', '--json'])
-  const addRoleJson = JSON.parse(addRole.stdout)
-  expect(addRoleJson.status).toBe('updated')
-  expect(addRoleJson.user.roleIds).toHaveLength(2)
-
-  const repeatAdd = await runAdmin(['users', 'roles', 'alice', '--add', 'soc-analyst'])
-  expect(repeatAdd.stdout).toContain('status: no-op')
+  await expect(runAdmin(['users', 'roles', 'alice', '--add', 'soc-analyst'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
 
   const unlocked = await runAdmin(['users', 'unlock', 'alice'])
   expect(unlocked.stdout).toContain('status: unlocked')
@@ -193,9 +190,9 @@ test('admin users covers create, list, show, update, additive roles with no-op, 
   await runAdmin(['users', 'revoke-session', 'alice', sessions[0]!.id])
   await runAdmin(['users', 'revoke-sessions', 'alice'])
 
-  await expect(runAdmin(['users', 'archive', 'alice'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  await expect(runAdmin(['users', 'archive', 'alice', '--confirm', 'wrong'])).rejects.toMatchObject({ code: 'CONFIRMATION_REQUIRED' })
-  const archived = await runAdmin(['users', 'archive', 'alice', '--confirm', 'alice'])
+  await expect(previewThenSave(runAdmin, ['users', 'archive', 'alice'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  await expect(previewThenSave(runAdmin, ['users', 'archive', 'alice', '--confirm', 'wrong'])).rejects.toMatchObject({ code: 'CONFIRMATION_REQUIRED' })
+  const archived = await previewThenSave(runAdmin, ['users', 'archive', 'alice', '--confirm', 'alice'])
   expect(archived.stdout).toContain('status: archived')
 
   const auditDump = JSON.stringify(db.prepare('SELECT * FROM audit').all())

@@ -27,6 +27,7 @@ import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { ArtiumError, errors } from '../src/shared/errors.js'
 import { fakeTool } from './fake-tool/tool.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -138,15 +139,15 @@ test('instances create --dry-run, create with --secret-file, list, show, update,
 
   const dryRequired = await run(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--dry-run'])
   expect(dryRequired.stdout).toContain('status: dry-run')
-  expect(dryRequired.stdout).toContain('[required]')
+  expect(dryRequired.stdout).toContain('accessFingerprint:')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi'").get() as { n: number }).n).toBe(0)
 
   const dryProvided = await run(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile1}`, '--dry-run'])
   expect(dryProvided.stdout).toContain('status: dry-run')
-  expect(dryProvided.stdout).toContain('[provided]')
+  expect(dryProvided.stdout).toContain('accessFingerprint:')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi'").get() as { n: number }).n).toBe(0)
 
-  const created = await run(['instances', 'create', 'falcon-axi', 'prod', '--description', 'Production', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile1}`])
+  const created = await previewThenSave(run, ['instances', 'create', 'falcon-axi', 'prod', '--description', 'Production', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile1}`])
   expect(created.stdout).toContain('status: created')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n).toBe(1)
 
@@ -165,34 +166,34 @@ test('instances create --dry-run, create with --secret-file, list, show, update,
 
   const updDry = await run(['instances', 'update', 'falcon-axi', 'prod', '--writable', '--dry-run'])
   expect(updDry.stdout).toContain('status: dry-run')
-  const upd = await run(['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
+  const upd = await previewThenSave(run, ['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
   expect(upd.stdout).toContain('readOnly: false')
-  const updNoop = await run(['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
+  const updNoop = await previewThenSave(run, ['instances', 'update', 'falcon-axi', 'prod', '--writable', '--description', 'Prod RW'])
   expect(updNoop.stdout).toContain('status: no-op')
 
   const credPatchDry = await run(['instances', 'credential', 'falcon-axi', 'prod', '--field', 'memberCid=m-1', '--dry-run'])
-  expect(credPatchDry.stdout).toContain('[unchanged]')
-  const credPatch = await run(['instances', 'credential', 'falcon-axi', 'prod', '--field', 'memberCid=m-1'])
+  expect(credPatchDry.stdout).toContain('status: dry-run')
+  const credPatch = await previewThenSave(run, ['instances', 'credential', 'falcon-axi', 'prod', '--field', 'memberCid=m-1'])
   expect(credPatch.stdout).toContain('status: saved')
   expect(credPatch.stdout).toContain('memberCid: m-1')
 
-  const credPut = await run(['instances', 'credential', 'falcon-axi', 'prod', '--replace', '--field', 'clientId=cid-2', '--field', 'region=us-2', '--secret-file', `clientSecret=${secretFile2}`])
+  const credPut = await previewThenSave(run, ['instances', 'credential', 'falcon-axi', 'prod', '--replace', '--field', 'clientId=cid-2', '--field', 'region=us-2', '--secret-file', `clientSecret=${secretFile2}`])
   expect(credPut.stdout).toContain('status: replaced')
   expect(credPut.stdout).toContain('clientId: cid-2')
 
   let missingConfirmErr: unknown
-  try { await runAdmin(['instances', 'delete', 'falcon-axi', 'prod']) } catch (err) { missingConfirmErr = err }
+  try { await previewThenSave(runAdmin, ['instances', 'delete', 'falcon-axi', 'prod']) } catch (err) { missingConfirmErr = err }
   expect(missingConfirmErr).toBeInstanceOf(ArtiumError)
   expect(errors[(missingConfirmErr as ArtiumError).code].exitCode).toBe(2)
 
   let wrongConfirmErr: unknown
-  try { await runAdmin(['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'wrong-name']) } catch (err) { wrongConfirmErr = err }
+  try { await previewThenSave(runAdmin, ['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'wrong-name']) } catch (err) { wrongConfirmErr = err }
   expect(wrongConfirmErr).toBeInstanceOf(ArtiumError)
   expect((wrongConfirmErr as ArtiumError).code).toBe('CONFIRMATION_REQUIRED')
 
-  const delDry = await run(['instances', 'delete', 'falcon-axi', 'prod', '--dry-run'])
+  const delDry = await run(['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'prod', '--dry-run'])
   expect(delDry.stdout).toContain('status: dry-run')
-  const del = await run(['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'prod'])
+  const del = await previewThenSave(run, ['instances', 'delete', 'falcon-axi', 'prod', '--confirm', 'prod'])
   expect(del.stdout).toContain('status: deleted')
   expect((db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n).toBe(0)
 
