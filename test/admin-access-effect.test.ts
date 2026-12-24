@@ -4,14 +4,14 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { previewAccessChange, type AccessEffect } from '../src/server/admin/access-changes.js'
-import { settingsMeasure } from '../src/server/admin/limit-edits.js'
+import { rawApiRoutesMeasure, settingsMeasure } from '../src/server/admin/limit-edits.js'
 import { createServerAdapters } from '../src/server/adapters/all.js'
 import { AzureTokenCache } from '../src/server/adapters/azure-token-cache.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
-import { toolWriteCatalogues } from '../src/server/policy/policy.js'
+import { checkRawApiPolicy, toolWriteCatalogues } from '../src/server/policy/policy.js'
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
@@ -79,7 +79,7 @@ describe('Raw API routes', () => {
   const routesUrl = '/v1/admin/tools/falcon-axi/raw-api/routes', devices = 'devices/queries/devices/v1', alerts = 'alerts/queries/alerts/v2'
   const routes = (get: string[], write: string[] = []) => ({ get, write, expectedRevision: revision('tools', 'falcon-axi') })
   const stored = (mode: string, get: string[], write: string[] = []) => db.prepare("UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = 'falcon-axi'").run(mode, JSON.stringify({ get, write }))
-  const quiet = { depends: [], settingChanges: [], notes: {} }
+  const quiet = { depends: [], settingChanges: [], notes: {} }, unmatchedGet = 'any GET call with no path Artium can match', everyWrite = ['POST **', 'PATCH **', 'PUT **', 'DELETE **']
   beforeEach(() => {
     const lab = instance('falcon-axi')
     role('readers', 'Readers', 'falcon-axi', lab, 'read', true); role('writers', 'Writers', 'falcon-axi', lab, 'write', true); role('named', 'Named only', 'falcon-axi', lab, 'write', false)
@@ -118,12 +118,41 @@ describe('Raw API routes', () => {
 
   test('the first route on an empty list closes every other route, and clearing the list opens them again', async () => {
     stored('read', [])
-    expect((await preview('PUT', routesUrl, routes([devices]))).operations).toMatchObject([{ opened: [], closed: ['any other GET route'] }])
+    expect((await preview('PUT', routesUrl, routes([devices]))).operations).toMatchObject([{ opened: [], closed: ['any other GET route', unmatchedGet] }])
     stored('read', [devices])
-    expect((await preview('PUT', routesUrl, routes([]))).operations).toMatchObject([{ opened: ['any other GET route'], closed: [] }])
+    expect((await preview('PUT', routesUrl, routes([]))).operations).toMatchObject([{ opened: ['any other GET route', unmatchedGet], closed: [] }])
   })
 
   test.each([
+    ['GET', 'read', [], [], ['**'], [], unmatchedGet, ['raw', 'get', '--path', '/devices/a:b']],
+    ['write', 'read-writes', [devices], [], [devices], everyWrite, 'any write call with no path Artium can match', ['raw', 'write', '--method', 'POST', '--path', '/devices/a:b']],
+  ] as const)('an empty %s list and one naming every route differ only in the calls whose path the run cannot match, in both directions', async (_name, mode, get, write, everyGet, everyWrites, unmatched, call) => {
+    const runs = () => { try { checkRawApiPolicy(db, 'wes', adapters.find(a => a.name === 'falcon-axi')!, call); return 'allowed' } catch (e) { return (e as ArtiumError).code } }
+    stored(mode, [...get], [...write]); expect(runs()).toBe('allowed')
+    expect((await preview('PUT', routesUrl, routes([...everyGet], [...everyWrites]))).operations).toMatchObject([{ opened: [], closed: [unmatched] }])
+    stored(mode, [...everyGet], [...everyWrites]); expect(runs()).toBe('RAW_API_DENIED')
+    expect((await preview('PUT', routesUrl, routes([...get], [...write]))).operations).toMatchObject([{ opened: [unmatched], closed: [] }])
+  })
+
+  test('naming three of the four methods still closes every other write route', async () => {
+    stored('read-writes', [devices], everyWrite)
+    expect((await preview('PUT', routesUrl, routes([devices], everyWrite.slice(0, 3)))).operations).toMatchObject([{ opened: [], closed: ['DELETE **', 'any other write route'] }])
+  })
+
+  test('the same edit in another order has the same fingerprint', async () => {
+    stored('read', [devices]); const other = 'hosts/queries/hosts/v1'
+    const first = await preview('PUT', routesUrl, routes([devices, alerts, other])), second = await preview('PUT', routesUrl, routes([other, alerts, devices]))
+    expect(second).toEqual(first); expect(first.operations[0]!.opened).toEqual([`GET ${alerts}`, `GET ${other}`])
+  })
+
+  test('a tool that is not installed cannot be asked, and says so only when the routes change', () => {
+    const change = (next: string[]) => { stored('read', [devices]); return previewAccessChange(db, { kind: 'raw-api-routes', people: 'nobody', tools: ['falcon-axi'], operations: rawApiRoutesMeasure(() => undefined) }, {}, () => stored('read', next)).operations }
+    expect(change([devices, alerts])).toMatchObject([{ opened: [], closed: [], unavailable: expect.stringContaining('not installed') }]); expect(change([devices])).toEqual([])
+  })
+
+  test.each([
+    ['every GET route written as one pattern or as two', 'read', ['**'], [], ['*', '*/**'], []],
+    ['every write route written as one pattern a method or as two', 'read-writes', [devices], everyWrite, [devices], [...everyWrite.slice(1), 'POST *', 'POST */**']],
     ['a route a listed pattern already covers', 'read', ['devices/**'], [], ['devices/**', devices], []],
     ['two patterns that together say the same as the one they replace', 'read', ['devices/**'], [], ['devices', 'devices/*/**'], []],
     ['the same routes in another order', 'read', [devices, alerts], [], [alerts, devices], []],
@@ -200,9 +229,52 @@ describe('named settings', () => {
     ['the Kubernetes token switch', 'kubernetes-axi', { allowWrites: true }, { allowWrites: true, acquireCredential: true }, { opened: ['create token'], closed: [] }],
   ])('%s is named', (_name, tool, before, after, expected) => { expect(edited(tool, before, after)).toMatchObject([expected]) })
 
-  test('turning the AWX delete switch on lists the writes whose answer then needs the request, and no reads', () => {
-    const [effect] = edited('awx-axi', { allowWrites: true }, { allowWrites: true, allowDeletes: true })
-    expect(effect!.depends.length).toBeGreaterThan(0); expect(effect!.holders.map(h => h.level)).toEqual(['write'])
+  // A second switch opens nothing while the write switch or an empty allow-list refuses every change.
+  const off = { allowWrites: false, operations: [] }, deletes = /(?:^|[ -])delete$|^inventory host-bulk-create$/
+  test.each<[string, ToolName, object, object]>([
+    ['Kubernetes token', 'kubernetes-axi', { allowWrites: false }, { acquireCredential: true }],
+    ['Kubernetes bulk delete', 'kubernetes-axi', { allowWrites: false }, { collectionDelete: true }],
+    ['AWX delete', 'awx-axi', { allowWrites: false }, { allowDeletes: true }],
+    ['AWX security administration', 'awx-axi', { allowWrites: false }, { allowSecurityAdministration: true }],
+    ['BeyondTrust delete', 'beyondtrust-axi', { writes: off }, { writes: { ...off, allowDeletes: true } }],
+    ['Falcon RTR', 'falcon-axi', { writes: { allowWrites: false, operations: ['rtr run'] } }, { rtr: { enabled: true, commands: ['ls'] } }],
+    ['Proxmox tool-enforced list', 'proxmox-axi', { hostWrites: off }, { writes: { operations: toolWriteCatalogues['proxmox-axi']!.slice(0, 3) } }],
+    ['Technitium tool-enforced list', 'technitium-axi', { hostWrites: off }, { writes: { allowWrites: true, operations: toolWriteCatalogues['technitium-axi']!.slice(0, 3) } }],
+    ['Azure subscription', 'az-axi', { allowWrites: false }, { subscriptions: ['lab'] }],
+    ['Check Point event action', 'checkpoint-axi', { writes: { allowWrites: false, operations: ['event.action.alpha'] } }, { writes: { allowWrites: false, operations: ['event.action.beta'] } }],
+  ])('the %s setting opens and closes nothing while changes are off', (_name, tool, master, second) => {
+    expect(edited(tool, master, { ...master, ...second })).toEqual([]); expect(edited(tool, { ...master, ...second }, master)).toEqual([])
+  })
+
+  test('a Microsoft Graph pack opens no change while changes are off', () => {
+    const effects = edited('mg-axi', { writes: { allowWrites: false, operations: ['mail.rule.create'] }, enabledPacks: ['entra'] }, { writes: { allowWrites: false, operations: ['mail.rule.create'] }, enabledPacks: ['entra', 'mail'] })
+    expect(effects.flatMap(e => e.holders.map(h => h.level))).not.toContain('write')
+  })
+
+  test('the AWX delete switch opens exactly the deletes and bulk host creation that need no other switch', () => {
+    const [all] = edited('awx-axi', { allowWrites: true }, { allowWrites: true, allowDeletes: true, allowSecurityAdministration: true }), [effect] = edited('awx-axi', { allowWrites: true }, { allowWrites: true, allowDeletes: true })
+    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(effect!.opened).toContain('inventory delete')
+    expect(effect!.opened.filter(c => !deletes.test(c))).toEqual([]); expect(all!.opened).toEqual(expect.arrayContaining(effect!.opened)); expect(all!.opened.length).toBeGreaterThan(effect!.opened.length)
+  })
+
+  test('turning changes on leaves out the commands whose own switch is still off', () => {
+    const [awx] = edited('awx-axi', { allowWrites: false }, { allowWrites: true }), [kubernetes] = edited('kubernetes-axi', { allowWrites: false }, { allowWrites: true })
+    expect(awx!.opened).toContain('job launch'); expect(awx!.opened.filter(c => deletes.test(c) || c === 'user create')).toEqual([])
+    expect(kubernetes!.opened).toContain('apply'); expect(kubernetes!.opened).not.toContain('create token')
+  })
+
+  test('the same Check Point event actions in another order change nothing, and an edit naming them in another order has the same effect', () => {
+    const [a, b, c] = ['event.action.alpha', 'event.action.beta', 'event.action.gamma'] as const
+    expect(edited('checkpoint-axi', writes(a, b), writes(b, a))).toEqual([]); expect(edited('checkpoint-axi', writes(a), writes(c, b))).toEqual(edited('checkpoint-axi', writes(a), writes(b, c)))
+  })
+
+  test('a measurement reads the tool\'s row once before and once after, however many commands the tool has', () => {
+    settings('proxmox-axi', { hostWrites: { allowWrites: true, operations: toolWriteCatalogues['proxmox-axi']!.slice(0, 2) } })
+    let reads = 0
+    const counted = { prepare: (sql: string) => ({ get: (...args: unknown[]) => { reads++; return db.prepare(sql).get(...args) } }) } as unknown as Database.Database
+    const compare = settingsMeasure(t => adapters.find(a => a.name === t), stored)(counted, 'proxmox-axi')
+    settings('proxmox-axi', { hostWrites: { allowWrites: true, operations: toolWriteCatalogues['proxmox-axi']!.slice(0, 1) } })
+    expect(compare()!.lists.closes).toHaveLength(1); expect(reads).toBe(2)
   })
 
   test.each<[string, ToolName, unknown, unknown]>([

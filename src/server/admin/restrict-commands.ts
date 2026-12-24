@@ -71,7 +71,7 @@ function decide(adapter: Adapter<unknown>, command: string, settings: ToolSettin
 const onOff = (on: boolean) => on ? 'on' : 'off'
 /** The Check Point event actions the settings allow. Each is named in the allow-list and no catalogue lists them. */
 export const allowedEventActions = (tool: ToolName, settings: ToolSettings): string[] =>
-  tool === 'checkpoint-axi' && toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)) : []
+  tool === 'checkpoint-axi' && toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)).sort() : []
 
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:

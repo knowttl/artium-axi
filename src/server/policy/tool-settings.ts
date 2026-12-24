@@ -61,6 +61,11 @@ export const keepsStoredSettings = (tool: ToolName, command: string): boolean =>
  */
 export const commandSettings = (tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): ToolSettings =>
   brand(unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c)) ? vendorDecided(tool, stored) : stored)
+/** What `toolSettings` applies to each call of the tool, from one read of its row, for a preview that asks about every command. */
+export function toolSettingsSnapshot(db: Database.Database, tool: ToolName): (commands: readonly string[]) => ToolSettings {
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, unrestricted = r?.restrict_commands === 0
+  return commands => commandSettings(tool, stored, unrestricted, commands)
+}
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
 const inventoryCommands = new Map<ToolName, Set<string>>()

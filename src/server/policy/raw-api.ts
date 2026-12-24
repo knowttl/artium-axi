@@ -137,6 +137,8 @@ export function rawApiRouteCovered(list: readonly string[], write: boolean, rout
   for (let depth = path.length; depth <= deepest; depth++) if (!matchRawApiRoute(list, write, { method: method ?? 'GET', path: [...path, ...Array<string>(depth - path.length).fill(unnamed)].join('/') })) return false
   return true
 }
+/** Whether the list lets every request through whose path Artium can match. */
+export const rawApiEveryRouteCovered = (list: readonly string[], write: boolean): boolean => (write ? writeMethods.map(m => `${m} **`) : ['**']).every(route => rawApiRouteCovered(list, write, route))
 export function haRawResult(stdout: string): { status: number | null; uncertain: boolean } {
   try {
     const { request, status, error, help } = decode(stdout) as { request?: unknown; status?: unknown; error?: { code?: unknown }; help?: unknown }
