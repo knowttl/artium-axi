@@ -126,9 +126,13 @@ It runs these stages in order and stops at the first failure:
 
 The browser suite drives local sign-in, token policy, synthetic tool calls, shared controls and the role access model.
 `test:browser` runs every `test/browser/*.ts` file, so a new journey file joins the set without a script change.
-Install the browser driver used by `test/browser/harness.mjs` and a local `chrome-devtools-mcp` before running the suite.
-The driver otherwise fetches `chrome-devtools-mcp` from the registry at run time, which egress isolation blocks.
-Install it globally with npm, put it on `PATH` or set `CHROME_DEVTOOLS_AXI_MCP_PATH` to its executable script.
+Install `chrome-devtools-axi`, the browser driver used by `test/browser/harness.mjs`, and Google Chrome or Chromium before running the suite.
+`pnpm install` supplies `chrome-devtools-mcp`, the helper that the driver starts, as a pinned development dependency.
+The harness uses Google Chrome when it is installed and otherwise a Chromium found on `PATH`.
+A snap Chromium does not start inside the network isolation, so use a Chromium that is not a snap.
+If no browser is found, or the chosen one does not start, the suite fails at once and names the problem.
+Set `CHROME_DEVTOOLS_AXI_EXECUTABLE_PATH` to use another browser, or `CHROME_DEVTOOLS_AXI_MCP_PATH` to use another helper script.
+A value you set wins over the one the harness would choose.
 
 The container smoke boots the compiled server in the pinned Node image without external network access and checks readiness against a new SQLite database.
 It runs with `--pull=never`, so pull the pinned image first and repeat the pull whenever the Dockerfile pin changes:
