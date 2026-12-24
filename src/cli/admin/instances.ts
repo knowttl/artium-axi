@@ -157,7 +157,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    const input = checkOfflineCredentialInput(tool, parsed)
+    const input = checkOfflineCredentialInput(tool, parsed, { clears: false })
     const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
@@ -268,8 +268,8 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    const input = checkOfflineCredentialInput(tool, parsed)
     const replace = parsed.booleans.has('--replace')
+    const input = checkOfflineCredentialInput(tool, parsed, { clears: !replace })
     const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()
     const [schema, current] = await Promise.all([

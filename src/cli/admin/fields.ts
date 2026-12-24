@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
+import { z } from 'zod'
 import type { ToolSchemaField, ToolSchemaResponse, ToolSchemaSecretField } from '../../server/admin/parity-api.js'
-import { credentialFields } from '../../shared/credential-fields.js'
+import { credentialFields, type StructuredField, structuredCredentialFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { createRestInstanceConfigSchema } from '../../shared/rest-axi.js'
 import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources, shownSecretKey } from '../secrets.js'
@@ -116,27 +117,53 @@ const addressFields = ['origin', 'tokenOrigin', 'url', 'host', 'org', 'tlsServer
 
 // The server decides whether http is allowed, so only what every server refuses is refused here.
 const restFields = createRestInstanceConfigSchema({ allowInsecureHttp: true }).shape
-const restFieldTypes = { baseUrl: 'string', defaultHeaders: 'object', docsUrls: 'array', openApiUrl: 'string' } as const
+const restFieldTypes = { baseUrl: 'string', defaultHeaders: 'object', allowPatterns: 'array', denyPatterns: 'array', docsUrls: 'array', openApiUrl: 'string', skill: 'string', timeoutMs: 'integer', maxResponseBytes: 'integer' } as const
 const holdsLogin = (url: string) => { const { username, password } = new URL(url); return username !== '' || password !== '' }
 
-function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown, flagText: boolean): void {
+const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
+const trimmed = (value: unknown): unknown => typeof value === 'string' ? value.trim() : Array.isArray(value) ? value.map(trimmed) : isObject(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trimmed(v)])) : value
+// A save fills in the members a certificate setting leaves out and removes one set to null, so neither is refused here.
+const tlsFields = ['tls', 'certificatePin']
+
+function checkStructured(tool: string, key: string, schema: StructuredField, value: unknown, clears: boolean): void {
+  const tls = tlsFields.includes(key)
+  if (tls && value === null) return
+  const given = tls && clears && isObject(value) ? Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null)) : value
+  // zod reads maxItems only next to items.
+  const rule = z.fromJSONSchema({ ...schema, ...(schema.type === 'array' ? { items: schema.items ?? {} } : {}), ...(tls ? { required: [] } : {}) } as Parameters<typeof z.fromJSONSchema>[0])
+  // The reasons of the schema can repeat a key of the value, so they are left out.
+  if (!rule.safeParse(trimmed(given)).success) throw refuseValue(key, `It must match the field's description in artium-axi admin tools schema ${tool} --json.`)
+}
+
+const refuseNull = (key: string) => refuseValue(key, 'It must not be null, because this save has no saved value to clear.')
+
+function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown, flagText: boolean, clears: boolean): void {
+  if (value === null && !clears) throw refuseNull(key)
   if (addressFields.includes(key) && value !== null) {
     if (typeof value !== 'string') throw refuseValue(key, 'It must be text.')
     return checkAddress(key, value)
   }
-  if (tool !== 'rest-axi' || !Object.hasOwn(restFieldTypes, key)) return
+  const structured = (structuredCredentialFields as Record<string, Record<string, StructuredField>>)[tool]?.[key]
+  if (structured) return checkStructured(tool, key, structured, flagText ? coerceFieldValue({ type: structured.type }, key, value as string) : value, clears)
+  if (tool !== 'rest-axi') {
+    if (value !== null && typeof value === 'object') throw refuseValue(key, 'It must be a single value, not an object or a list.')
+    return
+  }
   const name = key as keyof typeof restFieldTypes, typed = flagText ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value as string) : value
-  if (typed === null && name !== 'baseUrl') return
+  if (typed === null && name !== 'baseUrl') {
+    if (!clears) throw refuseNull(key)
+    return
+  }
   const checked = restFields[name].safeParse(typed)
   if (!checked.success) throw refuseValue(key, checked.error.issues.map(i => i.message).join(' '))
   if ((name === 'docsUrls' || name === 'openApiUrl') && [checked.data].flat().some(url => holdsLogin(url as string))) throw refuseValue(key, 'URL must not contain embedded credentials.')
 }
 
-/** Checks the non-secret flags of an instance credential before any request, because a dry run shows them and sends none of them for the server to check. */
-export function checkOfflineCredentialInput(tool: keyof typeof credentialFields, parsed: ParsedCommandArgs): NonSecretInput {
+/** Checks the non-secret flags of an instance credential before any request, because a dry run shows them and sends none of them for the server to check. Only a save that `clears` saved fields takes a null. */
+export function checkOfflineCredentialInput(tool: keyof typeof credentialFields, parsed: ParsedCommandArgs, { clears }: { clears: boolean }): NonSecretInput {
   const input = parseOfflineNonSecretInput(parsed, credentialFields[tool])
-  for (const [key, value] of input.rawFields) checkValue(tool, key, value, true)
-  for (const [key, value] of Object.entries(input.configObject)) checkValue(tool, key, value, false)
+  for (const [key, value] of input.rawFields) checkValue(tool, key, value, true, clears)
+  for (const [key, value] of Object.entries(input.configObject)) checkValue(tool, key, value, false, clears)
   return input
 }
 
