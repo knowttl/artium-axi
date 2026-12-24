@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/knowttl/artium-axi/compare/v0.1.0...v0.1.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **release:** explain why hosts refuse a manually published image ([#797](https://github.com/knowttl/artium-axi/issues/797)) ([d81204f](https://github.com/knowttl/artium-axi/commit/d81204f02f4676d2b06c16e3604a5d34045e893c))
+
 ## [0.1.0](https://github.com/knowttl/artium-axi/compare/v0.0.73...v0.1.0) (2026-12-24)
 
 
