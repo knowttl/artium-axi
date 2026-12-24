@@ -321,14 +321,14 @@ The Tools list, the Overview page and the tool header then say **Restrict comman
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
 The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.
 For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
-A new install starts with **Restrict commands** off, so the vendor's own permissions decide which commands a Read/write role can run, and Artium still enforces roles, levels, instance locks and the commands that handle credentials.
+See [Restrict commands](safety.md#restrict-commands) for the defaults on new and upgraded stores.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
 Use the limits on the tab to change writes without replacing other native settings.
-Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
 Review the current grant, actions enabled by the setting and actions that always stay blocked.
-For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default; raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access). Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
+With **Restrict commands** on for AWX, use **Allow writes**, **Allow destructive deletes** and **Allow security administration** for named writes.
+See the [AWX write gates](safety.md#write-gates-by-tool) for scope, preview requirements and the separate Raw API gates.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection, and Save says so next to the operations before any confirmation.
 Once the picker is interactive, search and view changes apply live and open matching groups while a filter is active.
 If **Apply** is still visible, it reloads the page with the search and view you entered.
@@ -510,7 +510,6 @@ Denial, expiry or revocation prevents ticket issuance; approval codes are single
 
 ### Needs review and restore review
 
-The move to the role-based access model finished on release 0.0.70 or earlier, and this release enforces only the role model.
 A server that finished the move can still have roles the move built for people whose old access matched no existing role.
 `/admin/access-migration/needs-review` lists each built role with the roles it was built from and its people, until its people are moved to an existing role.
 `/admin/access-restore` opens the [restore review](runbook.md#backup-restore-and-upgrade-rollback).
@@ -533,12 +532,13 @@ Raw API routes count only the people whose role allows raw API calls.
 A Shodan session, scan, write or export is named with every operation it needs, such as `alert domain (OP-040, OP-013, OP-019)`, and is listed once a run would allow all of them.
 `peopleAffected` counts the people in both, and the fingerprint covers who they are, so it goes stale when one person replaces another.
 It also covers where the operations reach, so it goes stale when a role gains an instance, or when an instance it reaches is turned on or unlocked.
-People, roles, instances and SSH hosts are compared by id, so one that is deleted and made again under the same name makes the preview stale.
+The fingerprint compares people, roles, instances and SSH hosts by ID.
+An SSH host's ID is its name.
 Review those effects and include the returned `fingerprint` as `accessFingerprint` in the original mutation body.
 The listed routes require this fingerprint, except for routes allowing a save that changes none of the inputs to effective access.
 If the mutation returns `ACCESS_PREVIEW_STALE`, review the new `accessEffect` before resubmitting with its fingerprint.
 Set a role's access and a person's role with the routes defined in the [shared API contract](../src/shared/api.ts).
-The admin CLI follows the same contract: an access-changing command with `--dry-run` prints who it affects and its `accessFingerprint`, and saves only when run again with `--access-fingerprint <fp>`; see [admin commands](commands.md#administration-and-account-sessions).
+See [admin commands](commands.md#administration-and-account-sessions) for the CLI workflow.
 
 ### Check a call
 
@@ -746,7 +746,8 @@ It fails when code outside a listed reader calls `storedToolSettings` or `withSt
 The listed readers are the screens and migrations that describe the stored settings and the health checks and connection tests that Artium starts itself.
 The check does not see a column name built from parts, a name read through a computed key, or code that reaches the settings without naming them.
 At run time, adapter code that reads the settings of a tool with "Restrict commands" off outside a call fails with `INTERNAL_ERROR` instead of using the stored settings.
-Each owner is listed with a reason, and the retired access tables have no owner, so any code that names one fails the check.
+Each owner is listed with a reason.
+Only the schema migrations may name retired access tables in SQL.
 The check also refuses shared-submission form builders outside `actionForm`, which derives preview URLs from the [access change routes](../src/shared/access-change-routes.ts).
 
 Credentials are encrypted with AES-256-GCM and retrieved only after authorization and audited admission.

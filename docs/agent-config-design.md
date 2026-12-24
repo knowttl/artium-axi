@@ -1,6 +1,7 @@
 # Agent-Driven, CLI-Complete Configuration
 
-The access sections of this design are superseded by the final role model, described in the [administrator guide](admin-guide.md#browser-administration).
+This design records the original CLI plan.
+For current access setup and supported commands, see the [administrator guide](admin-guide.md#browser-administration) and the [command reference](commands.md#administration-and-account-sessions).
 
 Status: Approved
 Target: artium-axi
