@@ -53,6 +53,28 @@ const commands = [route(home, false), ...reads.flatMap(command => [
 const writeCommands = mutations.map(command => ({ command: command.path, effect: 'write',
   flags: Object.fromEntries(command.flags.filter(flag => ['argument', 'presentation', 'stream', 'clusterWrite'].includes(flag.effect))
     .map(flag => [flag.name, flag.type === 'bool' ? 'boolean' : 'value'])) }))
+// Commands and flags that reach more than a role allows stay out of the inventory. A change of either set needs a decision here before the build passes.
+const reviewed = {
+  flags: `connection: network network-name unix-socket
+credentials: flatten
+execution: attach edit enable-alpha-plugins enable-helm exec-arg exec-command exec-env helm-command interactive kustomize leave-stdin-open privileged stdin tty
+fileRead: cert filename from-env-file from-file mount patch-file template www
+identity: as-current-user auth-provider auth-provider-arg certificate-authority client-certificate cluster context kubeconfig proxy-url server user username
+impersonation: as as-group as-uid
+localWrite: cache-dir local output-directory profile profile-output
+rawTransport: raw subresource
+secret: client-key docker-password key password token
+tls: insecure-skip-tls-verify insecure-skip-tls-verify-backend tls-server-name`,
+  commands: 'alpha, apply edit-last-applied, attach, auth, completion, config, config current-context, config delete-cluster, config delete-context, config delete-user, config get-clusters, config get-contexts, config get-users, config rename-context, config set, config set-cluster, config set-context, config set-credentials, config unset, config use-context, config view, cp, diff, edit, events, exec, help, kustomize, options, plugin, plugin list, port-forward, proxy, top, wait',
+}
+const withheldFlags = metadata.commands.flatMap(command => command.flags).filter(flag => !['argument', 'presentation', 'stream', 'clusterWrite'].includes(flag.effect))
+const withheld = {
+  flags: [...new Set(withheldFlags.map(flag => flag.effect))].sort().map(effect => `${effect}: ${[...new Set(withheldFlags.filter(flag => flag.effect === effect).map(flag => flag.name))].sort().join(' ')}`).join('\n'),
+  commands: metadata.commands.map(command => command.path).filter(path => path && ![...commands, ...writeCommands].some(route => route.command.replace(/^native -- /, '') === path)).sort().join(', '),
+}
+for (const kind of ['flags', 'commands'] as const) if (withheld[kind] !== reviewed[kind]) throw new Error(`Kubernetes ${kind} kept out of the inventory changed:\n${withheld[kind]}`)
+const admittedFlags = [...commands, ...writeCommands].flatMap(route => Object.keys(route.flags).map(name => `${route.command} --${name}`)).filter(flag => / --(?:as|as-group|as-uid|subresource)$/.test(flag))
+if (admittedFlags.length) throw new Error(`Kubernetes flags for another identity or a subresource are in the inventory: ${admittedFlags.join(', ')}`)
 const unsafeOverrides = [...new Set(['config', 'profile', 'native-config', 'trust-exec', 'credential-fd',
   ...metadata.commands.flatMap(command => command.flags.filter(flag => ['identity', 'secret', 'tls', 'impersonation', 'fileRead', 'localWrite', 'execution'].includes(flag.effect))
     .map(flag => flag.name)).filter(name => ![...commands, ...writeCommands].some(route => Object.hasOwn(route.flags, name)))])].sort()
