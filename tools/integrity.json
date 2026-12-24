@@ -32,8 +32,8 @@
     "integrity": "sha512-hwsNnF+heZnqrsJdp9Y0M+zsjElqnhoRameyZGBoNmc2njKK/a+SNMynED49S+Ywyw88dJxIXifIxeRMEmRR2A=="
   },
   "@knowttl/shodan-axi": {
-    "version": "0.2.1",
-    "integrity": "sha512-qSuurzbXAvxVZzq5VQ0wSbeZASKZhJOfOPkMOtcqxHnA00jTyYoOZjB37wFUiZL/s6TLVaV1tUVsbYvSzGWtlQ=="
+    "version": "0.2.2",
+    "integrity": "sha512-HhS1zXczFAPIspiho6775V4a/0o11hffpoKyULyzPGV4vh7CQPojbYtJy6pcR5cf41aWMRvXk0PmpJ9BsYOEjQ=="
   },
   "axi-sdk-js": {
     "version": "0.1.14",

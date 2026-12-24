@@ -2,12 +2,12 @@
   "generatedBy": "scripts/shodan-inventory.ts",
   "tool": "shodan-axi",
   "package": "@knowttl/shodan-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-qSuurzbXAvxVZzq5VQ0wSbeZASKZhJOfOPkMOtcqxHnA00jTyYoOZjB37wFUiZL/s6TLVaV1tUVsbYvSzGWtlQ==",
+  "version": "0.2.2",
+  "integrity": "sha512-HhS1zXczFAPIspiho6775V4a/0o11hffpoKyULyzPGV4vh7CQPojbYtJy6pcR5cf41aWMRvXk0PmpJ9BsYOEjQ==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "527a0bd2bd8a4932e92639dea4d1cfb605ebf62c118d6fd29cacbfc0632e725d"
+      "sha256": "a9c4a69c783941b33926d0236e3bef0b59df1ddba659f52b4b026cbe1c7d6c30"
     },
     {
       "path": "command-inventory.json",
@@ -47,7 +47,7 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "230679b4e26a688afde9800c3f1365a30e030dc41911e6c0050c4261cfe569a8"
+      "sha256": "ba9df554936c703ef14bc3992c7f7e45a7bbaa858260ca850b6f42f5f3eab772"
     },
     {
       "path": "dist/contracts.js",
@@ -55,7 +55,7 @@
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "782884d7465b7abf0d2c18acf21365d09fb765bd6e65efeb31b27f0af13799f7"
+      "sha256": "17bff8ce2ab30f3f02626e3e22f538cd0d560e1b37db4b5e191d653232f3fcb5"
     },
     {
       "path": "dist/discovery.js",
@@ -75,11 +75,15 @@
     },
     {
       "path": "dist/hosted-worker.js",
-      "sha256": "53351ed06f63ae736f7cef7477316e4391fc050ceb07d61932638fa207c533b7"
+      "sha256": "e41a323b963ae986bd3723085f8415fa4de2f10ae9d4f477b0ee5da654aa0e81"
     },
     {
       "path": "dist/hosted-writes.js",
-      "sha256": "d1c8c2ce8dfba72063feca012e904e7606155198b300340abcfdb22aad5298b4"
+      "sha256": "08f46f9a84295c58dcdb61da547a2779476718e71847e90f01e71c51ede65206"
+    },
+    {
+      "path": "dist/hosted.js",
+      "sha256": "e747fb6963279af6832f2068d2eda6e72af3dae404a9e3033f3562e005bb28e4"
     },
     {
       "path": "dist/investigation.js",
@@ -91,7 +95,7 @@
     },
     {
       "path": "dist/mutations.js",
-      "sha256": "4e672f72233d8c894173918f90835b00b97d207753e169c98224121764a367a4"
+      "sha256": "6dc618bdea05cd783be8ce26937c61436f6abbb48f5de0bea43882d91ca7875f"
     },
     {
       "path": "dist/private-file.js",
@@ -103,7 +107,7 @@
     },
     {
       "path": "dist/redact.js",
-      "sha256": "e3668b4f48c3751e734c6e7b28a9fc2014ca0a7107e0c72f03f90bdb8cec3ecd"
+      "sha256": "69246472a33d17f5a77a45d6452969dfb12685ed615eb16e8a36d539413f4063"
     },
     {
       "path": "dist/scan-collect.js",
@@ -123,15 +127,15 @@
     },
     {
       "path": "dist/stream.js",
-      "sha256": "a6f625b309edb530030295757827464530b9d3d2cccf8679a58f8f930c3a2f5a"
+      "sha256": "e650d82ca336b6f426577119b88ae454bd5ea0124f5568171eab9c83da6b83cd"
     },
     {
       "path": "dist/vendor.js",
-      "sha256": "c84815f6de482d3dc1f84cd4f12a5751952f52c4d71c82c4ba6fb1637d246311"
+      "sha256": "a55508be660866096d51d4869500ca536b15263c295bfdad62c68a873d45d53f"
     },
     {
       "path": "dist/version.js",
-      "sha256": "3fbca3a711f0827fb8f785299d5f9710d2c2a7f4b0232f670a1ec26bdb898b4e"
+      "sha256": "7fdf860ee567f06df99f88d18bccdb030b5803a2e8c30d4be2b02b1a0060ed75"
     },
     {
       "path": "dist/windows-acl.js",
