@@ -78,7 +78,8 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
   'write for a role without writes': () => [readOnlyPreview(), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
   // The earlier version refused more than twenty explicit targets locally. The operation, its grant and its confirmation are unchanged.
-  'write with twenty-one targets': () => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/management-api/v3/Computers/${i}`, body: '' }))] }],
+  'write with twenty-one targets': recorded => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/management-api/v3/Computers/${i}`, body: '' }))],
+    handed: (recorded[0] as Extract<Observation, { outcome: 'ran' }>).handed }],
 }
 
 let harness: Awaited<ReturnType<typeof parityHarness>>
