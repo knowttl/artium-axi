@@ -535,3 +535,13 @@ test('the fields of a sheet and of a connection form keep their distance', () =>
     check(!failures.length, failures.join('. '));
   `)
 })
+
+for (const theme of ['light', 'dark'] as const) test(`the ${theme} theme button shows that it is chosen`, () => {
+  browser(`
+    await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
+    await page.wait('html[data-theme="${theme}"]');
+    const [chosen, ...others] = await page.eval(() => [...document.querySelectorAll('.frame-controls-header form[action="/theme"] button')].sort((a, b) => b.ariaPressed.localeCompare(a.ariaPressed)).map(b => { const s = getComputedStyle(b); return s.borderTopWidth + ' ' + s.borderTopColor; }));
+    const text = await page.eval(() => getComputedStyle(document.body).color);
+    check(chosen === '1px ' + text && others.every(o => o !== chosen), 'The chosen button has the outline ' + chosen + ', the others ' + others.join(' and '));
+  `)
+})
