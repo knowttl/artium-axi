@@ -244,11 +244,11 @@ const expectedDifferences: Record<string, (recorded: Audited[]) => Audited[]> = 
   // 0.1 ignored an empty --method beside a positional method and sent the write. 0.2 refuses the call.
   'raw method forms': recorded => recorded.map((o, i) => i !== 4 || o.outcome !== 'ran' ? o
     : { ...o, exitCode: 2, requests: [], stdout: 'error:\n  code: USAGE\n  operation: api\n  reason: Choose -X or a positional method once\nhelp: artium-axi gitea-axi api --help\n', audit: ['raw-api-result failure', 'run-terminal completed USAGE'] }),
-  // 0.1 reported a refused secret write as HTTP_ERROR. Gitea's text stays out of both.
-  ...Object.fromEntries([401, 403].map(status => [`Actions secret refused with ${status}`, ended({ 1: [`run-terminal completed ${code(status)}`], 3: ['raw-api-result failure', `run-terminal completed ${code(status)}`] }, recorded => replaced({
-    1: [[uncertain, `code: ${code(status)}`], [`reason: Write may have applied; steps=dispatched; ${reconcileHint}`, `reason: "Gitea refused the write, so nothing changed: HTTP ${status}"`]], 2: [['states[1]: dispatched', 'states[1]: refused']], 3: [['code: HTTP_ERROR', `code: ${code(status)}`]] })(recorded).map((o, i) => i === 3 ? nothingChanged(o) : o))])),
+  // A refused secret write changes like every other refused write. Gitea's text stays out of both.
+  ...Object.fromEntries([401, 403].map(status => [`Actions secret refused with ${status}`, ended({ 1: [`run-terminal completed ${code(status)}`] }, recorded => replaced({
+    1: [[uncertain, `code: ${code(status)}`], [`reason: Write may have applied; steps=dispatched; ${reconcileHint}`, `reason: "Gitea refused the write, so nothing changed: HTTP ${status}"`]], 2: [['states[1]: dispatched', 'states[1]: refused']] })(recorded).map((o, i) => i === 3 ? nothingChanged(o) : o))])),
   // 0.1 hid returned values by a few field names only. 0.2 also hides a value the caller sent under a secret name, wherever Gitea returns it.
-  'raw write with a value under a secret name': replaced({ 0: [['plain-value-77', '[REDACTED]']] }),
+  'raw write with a value under a secret name': replaced({ 0: [['plain-value-77', '"[REDACTED]"']] }),
   // The own token in base64. The case is compared with the one where Gitea sends the text already hidden.
   ...Object.fromEntries(Object.keys(echoes).flatMap(form => [form, `${form}_masked`]).map(key => [`own token repeated as ${key}`, (recorded: Audited[]) => recorded.map((o, i) => i === 7 ? nothingChanged(o) : o)])),
 }
@@ -257,8 +257,8 @@ const comparedWith = (name: string): string => name.startsWith('own token repeat
 
 // 0.2 allows every write a profile leaves out, and it applies the profile setting and the host list to raw writes too.
 // So Artium now always hands over a write setting: the stored one, the administrator's grants, nothing for a download, and exactly the admitted operation for a raw write.
-const rawOperation = (method: string, path: string) => Object.entries({ [`POST ${base}/issues`]: 'issueCreateIssue', [`PUT ${base}/actions/secrets/X`]: 'updateRepoSecret',
-  ...Object.fromEntries(rawWrites.map(([m, p, operation]) => [`${m} /api/v1/${p.replace(/^\/(?:api\/v1\/)?/, '')}`, operation])) }).find(([route]) => route === `${method} ${path.split('?')[0]}`)?.[1]
+const rawOperation = (method: string, path: string) => Object.entries({ [`POST ${base}/issues`]: 'issueCreateIssue', [`PUT ${base}/actions/secrets/X`]: 'updateRepoSecret', [`POST ${base}/issues/43/comments`]: 'issueCreateComment',
+  ...Object.fromEntries(rawWrites.map(([m, p, operation]) => [`${m} /api/v1/${p.replace(/^\/(?:api\/v1\/)?/, '')}`, operation])) }).find(([route]) => route === `${method} ${path.split('?')[0]!.replace(/example\/echo-\w+/, repo).replace(/REFUSED_\d+$/, 'X')}`)?.[1]
 const withWrites = (o: Audited, access: Access, step: Step): Audited => {
   if (o.outcome !== 'ran') return o
   const settings = access.settings.writes as { allowWrites?: boolean, operations?: string[] } | undefined, sent = o.requests.find(r => r.method !== 'GET')
