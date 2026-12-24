@@ -136,6 +136,11 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   const created = await run(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test', '--json'])
   const providerId = JSON.parse(created.stdout).provider.id as string
 
+  for (const [name, value] of [['clientSecrt', 'CANARY-mistyped'], ['CANARY-mistyped', 'x']]) for (const mode of [['--dry-run'], []]) {
+    const refused = await runAdmin(['sso', 'providers', 'credential', 'Acme OIDC', '--field', `${name}=${value}`, ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', next: expect.stringContaining('clientId') }); expect(`${refused.message} ${refused.next}`).not.toMatch(/CANARY-mistyped|clientSecrt/)
+  }
+
   const dryCred = await run(['sso', 'providers', 'credential', 'Acme OIDC', '--field', 'auth=secret', '--field', 'clientId=acme-client', '--secret-file', `clientSecret=${secretFile}`, '--dry-run'])
   expect(dryCred.stdout).toContain('status: dry-run')
   expect(dryCred.stdout).toContain('[provided]')
@@ -232,6 +237,15 @@ describe('invitation claim URL destinations without a terminal', () => {
       expect(dry, name).toMatchObject({ status: 'dry-run', accessFingerprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
     }
     expect(readFileSync(existing, 'utf8')).toBe('taken'); expect(invitations()).toEqual(before)
+  })
+
+  test.each(commands)('the next step of a dry run of %s names a destination, which it adds when none was given', async (_name, args) => {
+    const file = join(directory, 'claim.txt'), next = async (...destination: string[]) => { const { next, accessFingerprint } = JSON.parse((await runAdmin([...args, ...destination, '--dry-run', '--json'])).stdout) as { next: string; accessFingerprint: string }; return { next, accessFingerprint } }
+    const bare = await next()
+    expect(bare.next.endsWith(` --json --claim-url-file '<path>' --access-fingerprint ${bare.accessFingerprint}`), bare.next).toBe(true)
+    for (const given of [['--claim-url-file', file], ['--claim-url-fd', '3'], ['--print-claim-url']]) expect((await next(...given)).next.match(/--(claim-url|print-claim)\S*/g)).toEqual([given[0]])
+    await runAdmin([...args, '--json', '--claim-url-file', file, '--access-fingerprint', bare.accessFingerprint])
+    expect(readFileSync(file, 'utf8')).toContain('invitation=')
   })
 
   test.each(commands)('a dry run of %s still refuses claim URL flags that are wrong in themselves', async (_name, args) => {

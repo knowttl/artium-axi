@@ -206,7 +206,7 @@ async function findInvitationById(client: Client, ticket: string, id: string): P
   throw new ArtiumError('NOT_FOUND', `Invitation ${JSON.stringify(id)} was not found.`, 'Run artium-axi admin sso invitations list to see available invitations.')
 }
 
-/** Checks the claim URL flags, and for a save also that the claim URL can be delivered. A dry run delivers none, so it does not look at the destination. */
+/** Checks the claim URL flags, and for a save also that the claim URL can be delivered. A dry run delivers none, so it does not look at the destination, but its next step names one when the save needs it. */
 function validateClaimUrlPreflight(
   parsed: ReturnType<typeof parseCommandArgs>,
   stdoutIsTty: boolean,
@@ -220,8 +220,12 @@ function validateClaimUrlPreflight(
   if (claimUrlFile !== undefined && claimUrlFd !== undefined) {
     throw new ArtiumError('INVALID_INPUT', '--claim-url-file and --claim-url-fd cannot be combined.', 'Choose one claim URL destination.')
   }
-  if (access.previewing) return { claimUrlFile, claimUrlFd, printClaimUrl }
-  if (!stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl) {
+  const noDestination = !stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl
+  if (access.previewing) {
+    if (noDestination) access.saveNeeds('--claim-url-file', '<path>')
+    return { claimUrlFile, claimUrlFd, printClaimUrl }
+  }
+  if (noDestination) {
     throw new ArtiumError(
       'INVALID_INPUT',
       'Non-interactive invitation creation requires a claim URL destination.',
@@ -503,6 +507,7 @@ async function handleProviders(
 
     const schemaRes = await client.authenticated('/v1/admin/sso/providers/schema', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as SsoProvidersSchemaResponse
     const kindSchema = schemaRes.providers[provider.kind]
+    parseOfflineNonSecretInput(parsed, kindSchema.fields.map(field => field.name))
     const assembled = await assembleCredentialInput(kindSchema, parsed, guard, {
       mode: 'patch',
       configured: currentCred.configured,

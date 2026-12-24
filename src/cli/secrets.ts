@@ -100,6 +100,9 @@ export function isSecretKeyName(key: string, extraSecretKeys?: readonly string[]
   return secretKeyPattern.test(key)
 }
 
+/** The name of a refused secret field as a message shows it. Only a well-known name is shown, because a secret can be typed as the name. */
+export const shownSecretKey = (key: string): string => staticSecretKeys.has(normalizeKey(key)) ? ` ${JSON.stringify(key)}` : ''
+
 export function rejectArgvSecrets(args: readonly string[], extraSecretKeys?: readonly string[]): void {
   for (let index = 0; index < args.length; index++) {
     const token = args[index]
@@ -114,7 +117,7 @@ export function rejectArgvSecrets(args: readonly string[], extraSecretKeys?: rea
         if (key && isSecretKeyName(key, extraSecretKeys)) {
           throw new ArtiumError(
             'INVALID_INPUT',
-            `Inline secret value for --field ${JSON.stringify(key)} is refused.`,
+            `Inline secret value for --field${shownSecretKey(key)} is refused.`,
             'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
           )
         }

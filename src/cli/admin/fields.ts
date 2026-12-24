@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { ToolSchemaField, ToolSchemaResponse, ToolSchemaSecretField } from '../../server/admin/parity-api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources } from '../secrets.js'
+import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources, shownSecretKey } from '../secrets.js'
 import type { FlagKind, ParsedCommandArgs, SecretMarker } from './plan.js'
 
 export const credentialInputFlags: Readonly<Record<string, FlagKind>> = {
@@ -32,10 +32,14 @@ function parseFieldAssignment(entry: string): [string, string] {
   return [entry.slice(0, sep), entry.slice(sep + 1)]
 }
 
-export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs): {
+/** Reads the non-secret flags without a request. A name outside `known` is refused without repeating it or its value, because a secret can be typed as either. */
+export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs, known?: readonly string[]): {
   rawFields: [string, string][]
   configObject: Record<string, unknown>
 } {
+  const checkKnown = (key: string, flag: string) => {
+    if (known && !known.includes(key)) throw new ArtiumError('INVALID_INPUT', `${flag} names a field that is unknown here or holds a secret. Nothing was sent.`, `Valid fields: ${known.join(', ') || 'none'}. Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.`)
+  }
   const rawFields: [string, string][] = []
   const seen = new Set<string>()
   for (const entry of parsed.repeatables.get('--field') ?? []) {
@@ -43,12 +47,13 @@ export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs): {
     if (isSecretKeyName(key)) {
       throw new ArtiumError(
         'INVALID_INPUT',
-        `Inline secret value for --field ${JSON.stringify(key)} is refused.`,
+        `Inline secret value for --field${shownSecretKey(key)} is refused.`,
         'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
       )
     }
+    checkKnown(key, '--field')
     if (seen.has(key)) {
-      throw new ArtiumError('INVALID_INPUT', `Duplicate --field ${JSON.stringify(key)}.`, 'Supply each field once.')
+      throw new ArtiumError('INVALID_INPUT', 'Duplicate --field.', 'Supply each field once.')
     }
     seen.add(key)
     rawFields.push([key, value])
@@ -79,10 +84,11 @@ export function parseOfflineNonSecretInput(parsed: ParsedCommandArgs): {
       if (isSecretKeyName(key)) {
         throw new ArtiumError(
           'INVALID_INPUT',
-          `Secret field ${JSON.stringify(key)} is not allowed in --config-json.`,
+          `Secret field${shownSecretKey(key)} is not allowed in --config-json.`,
           'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
         )
       }
+      checkKnown(key, configFile !== undefined ? '--config-json-file' : '--config-json')
     }
     configObject = decoded as Record<string, unknown>
   }
