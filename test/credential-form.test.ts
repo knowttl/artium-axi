@@ -8,7 +8,7 @@ import { credentialEditor, editorProfile } from '../src/server/admin/credential-
 import { toolCredentialSchemaPaths } from '../src/server/config.js'
 import { credentialTlsSettings, tlsCredentialRoots } from '../src/server/credential-tls-settings.js'
 import { toolSchema } from '../src/shared/api.js'
-import { credentialFields, credentialObjectFields } from '../src/shared/credential-fields.js'
+import { credentialFields, structuredCredentialFields } from '../src/shared/credential-fields.js'
 import type { ToolName } from '../src/server/store/credential-store.js'
 
 const inventories = new URL('../tools/inventories/', import.meta.url)
@@ -62,9 +62,12 @@ test.each(toolSchema.options)('the CLI knows the credential fields of %s that ho
   expect([...credentialFields[tool]].sort()).toEqual([...new Set([...open, ...tlsCredentialRoots(tool)])].sort())
 })
 
-test.each(toolSchema.options)('the CLI knows what each JSON object among the credential fields of %s accepts', tool => {
-  const objects = [schemaRegistry[tool].configured, schemaRegistry[tool].editor].flatMap(p => p?.fields() ?? []).filter(f => f.schema.type === 'object' && credentialFields[tool].includes(f.name) && f.name !== 'defaultHeaders')
-  expect(credentialObjectFields[tool] ?? {}).toEqual(Object.fromEntries(objects.map(({ name, schema }) => [name, schema.additionalProperties === false ? { names: Object.keys(schema.properties) } : { values: schema.additionalProperties.enum }])))
+// REST instances are checked against their own schema in rest-axi.ts, which the server uses too.
+test.each(toolSchema.options.filter(tool => tool !== 'rest-axi'))('the CLI checks the structured fields of %s against the schemas of the server', tool => {
+  const rules = (value: unknown): unknown => Array.isArray(value) ? value.map(rules) : value !== null && typeof value === 'object'
+    ? Object.fromEntries(Object.entries(value).filter(([k, v]) => k !== 'default' && !(['title', 'description'].includes(k) && typeof v === 'string')).map(([k, v]) => [k, rules(v)])) : value
+  const structured = schemaRegistry[tool].editor.fields().filter(f => credentialFields[tool].includes(f.name) && ['object', 'array'].includes(f.schema.type as string))
+  expect((structuredCredentialFields as Partial<Record<ToolName, object>>)[tool] ?? {}).toEqual(Object.fromEntries(structured.map(f => [f.name, rules(f.schema)])))
 })
 
 test.each(toolSchema.options)('%s explains supported certificate identity settings', tool => {
