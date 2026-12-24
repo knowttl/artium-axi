@@ -43,7 +43,7 @@ export function createAuthorizeAdmin(shell: BrowserShell): AuthorizeAdmin {
 
 export const browserViewer = (reply: FastifyReply, current: BrowserSession): Viewer => ({
   name: current.display_name, method: current.source === 'sso' ? 'SSO' : current.break_glass ? 'Break-glass' : 'Password',
-  administrator: Boolean(current.administrator), mustChange: Boolean(current.must_change), sso: current.source === 'sso', local: current.source === 'local', csrf: reply.generateCsrf(), accessModel: current.access_model, accessMigrationPending: current.access_migration_pending === 1,
+  administrator: Boolean(current.administrator), mustChange: Boolean(current.must_change), sso: current.source === 'sso', local: current.source === 'local', csrf: reply.generateCsrf(), needsReview: current.needs_review_pending === 1, restoreReviewOpen: current.restore_review_open === 1,
 })
 export function browserDocument(reply: FastifyReply, title: string, body: string, current?: BrowserSession, head = '') {
   const mode = readThemeMode(reply.request)
@@ -96,7 +96,7 @@ export function registerBrowser(shell: BrowserShell, db: Database.Database, audi
   app.get('/account', async (req, reply) => {
     const cur = session(req); if (cur.must_change) return reply.redirect('/password')
     const roles = accountRoles(db, cur)
-    return renderPage(reply, 'Your account', 'account', await accountProps(db, cur, reply, `${req.protocol}://${req.host}`, accessCheck), cur,
+    return renderPage(reply, 'Your account', 'account', accountProps(db, cur, reply, `${req.protocol}://${req.host}`, accessCheck), cur,
       `${cur.display_name} (${cur.username}) · ${cur.source === 'sso' ? 'SSO sign-in' : 'Local password sign-in'} · ${roles.length === 1 ? 'Role' : 'Roles'}: ${roles.join(', ') || 'None'}`,
       cur.source === 'local' ? [{ label: 'Change password', href: '/password', variant: 'secondary', icon: 'key' }] : undefined, undefined, undefined, 'Account')
   })

@@ -5,10 +5,9 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { Duplex } from 'node:stream'
 import { z } from 'zod'
-import inventory from '../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import { ArtiumError } from '../shared/errors.js'
 import { shodanScanInput, shodanStreamBounds, shodanStreamPolicy, shodanStreamStart, shodanWorkerBounds, type shodanWriteInput } from '../shared/shodan-stream.js'
-import { shodanBulkWriteCommands, shodanBulkWriteDeadlineMs, shodanWriteEffect } from '../shared/shodan-write.js'
+import { shodanBulkWriteCommands, shodanBulkWriteDeadlineMs, shodanWriteEffect, shodanWriteGrants } from '../shared/shodan-write.js'
 import { verifyShodanPackage } from './adapters/shodan-package.js'
 import type { Adapter, PreparedCall } from './adapters/types.js'
 import { runtimePath, toolPaths } from './config.js'
@@ -245,11 +244,9 @@ const writeFailure = z.object({ error: z.string() }).passthrough(), writeOutcome
 
 export function shodanWriteOperation(input: WriteInput) {
   if ((input.command !== 'alert import' && (input.importBody !== undefined || input.allowOperations !== undefined)) || (input.command !== 'alert domain' && input.triggers !== undefined)) throw new ArtiumError('INVALID_INPUT')
-  if (input.command === 'alert import') { const g = input.allowOperations; if (!input.importBody || input.body || !g?.includes('OP-013') || new Set(g).size !== g.length || input.arguments.length) throw new ArtiumError('INVALID_INPUT'); return g.join(',') }
-  if (input.command === 'alert domain') return 'OP-040,OP-013,OP-019'
-  if (input.command === 'alert clear') return 'OP-015'
-  if (input.command === 'alert ignore' && input.vulns) return 'OP-070'
-  const op = inventory.confirmedWrites.find(e => e.kind === 'write' && e.command === input.command)?.grants[0]; if (!op) throw new ArtiumError('INVALID_INPUT'); return op
+  const { needs } = shodanWriteGrants(input.command, !!input.vulns)
+  if (input.command === 'alert import') { const g: readonly string[] = input.allowOperations ?? []; if (!input.importBody || input.body || !needs.every(o => g.includes(o)) || new Set(g).size !== g.length || input.arguments.length) throw new ArtiumError('INVALID_INPUT'); return g.join(',') }
+  return needs.join(',')
 }
 
 async function invokeShodanWrite(directory: string, adapter: Adapter<unknown>, credential: CredentialReference, input: WriteInput, operation: string, confirmation: string | undefined, signal: AbortSignal, authorize: () => void, beforeSpawn: (() => void) | undefined, configuredCaPem?: string) {

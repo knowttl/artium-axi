@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { accessMigrationAdapters } from '../../../test/fixtures/access-migration.js'
+import { accessAdapters } from '../../../test/fixtures/access-records.js'
 import { kubernetesHostedRoutes } from '../../shared/kubernetes.js'
 import { proxmoxHostedRoutes } from '../../shared/proxmox-commands.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
@@ -9,7 +9,7 @@ import { classifiedDifferently, reviewedEffectSets, unresolvedCommandEffects, ty
 import { createSshAdapter } from './ssh.js'
 
 const source = { getCredential: async () => ({}) } as never
-const adapters = [...await accessMigrationAdapters(), createRestAdapter({} as never, {} as never, {}, source), createSshAdapter({} as never, '/tmp/unused.log')]
+const adapters = [...await accessAdapters(), createRestAdapter({} as never, {} as never, {}, source), createSshAdapter({} as never, '/tmp/unused.log')]
 const manifests: Record<string, EffectManifest> = { ...toolManifests, 'proxmox-axi': { ...toolManifests['proxmox-axi'], hostedRoutes: proxmoxHostedRoutes }, 'kubernetes-axi': { ...toolManifests['kubernetes-axi'], hostedRoutes: kubernetesHostedRoutes } }
 /** A fake adapter that classifies each listed command with the given effect and everything else as an unknown write. */
 const fake = (name: string, effects: Record<string, 'read' | 'write'>, extra: Partial<EffectAdapter> = {}): EffectAdapter => ({

@@ -41,17 +41,6 @@ export async function backupStore(file: string, output: string, provider: KeyPro
   finally { if (db?.open) db.close(); if (tmp) rmSync(tmp, { recursive: true, force: true }) }
 }
 
-/** Opens a written backup read-only and checks it as a restore would: schema, integrity, foreign keys, the master key and every encrypted row. Returns the key id and the access model it holds. */
-export function verifyBackup(file: string, provider: KeyProvider): { key_id: string; access_model: string } {
-  let db: Database.Database | undefined
-  try {
-    db = new Database(file, { readonly: true, fileMustExist: true }); const keyId = validateBackup(db, provider)
-    const { access_model } = stmt(db, 'SELECT access_model FROM access_settings WHERE id = 1').get() as { access_model: string }
-    return { key_id: keyId, access_model }
-  } catch (error) { throw error instanceof ArtiumError ? error : new ArtiumError('BACKUP_FAILED') }
-  finally { if (db?.open) db.close() }
-}
-
 /** Restores a backup into an empty volume. `prepare` runs in the transaction that ends every session, before the store is published, so the restore review opens with it. */
 export function restoreStore(input: string, file: string, provider: KeyProvider, prepare?: (db: Database.Database) => void) {
   const destination = resolve(file); let release: (() => void) | undefined, tmp: string | undefined, db: Database.Database | undefined

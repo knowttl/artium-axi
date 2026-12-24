@@ -10,6 +10,7 @@ import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { instanceNameSchema } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
+import { shodanCollectionStream } from '../shared/shodan-operations.js'
 import { shodanExportInput, shodanScanInput, shodanStreamConfirm, shodanStreamExtendPreview, shodanStreamRead, shodanStreamStart, shodanWriteInput } from '../shared/shodan-stream.js'
 import { verifyShodanPackage } from './adapters/shodan-package.js'
 import { inspectShodanStream } from './adapters/shodan-stream.js'
@@ -211,12 +212,12 @@ export function registerShodanCollections(app: PluginApp, db: Database.Database,
   const scanPrev = shodanScanInput.extend({ instance: instanceNameSchema.optional() }), scanStart = shodanScanInput.extend({ confirm: z.uuid(), instance: instanceNameSchema.optional() })
   denials.registerPrefix(prefix, plans, collections); const initialized = initScratchDir(app, root, 'scan-')
   const authorize = (p: Pick<Plan, 'owner' | 'credential' | 'binding' | 'operations' | 'streamOperation'>) => { if (shodanScanBinding(db, p.owner, p.credential, p.operations, p.streamOperation).hash !== p.binding) throw new ArtiumError('REVISION_CONFLICT') }
-  const streamInput = (i: ScanInput): StreamInput => ({ operation: 'OP-046', selector: {}, bounds: { limit: i.limit, maxBytes: i.maxBytes, timeout: i.waitSeconds * 1000, idleTimeout: i.idleTimeout }, limits: { events: i.limit, bytes: i.maxBytes, leaseSeconds: i.waitSeconds }, acceptUnknownCost: true })
+  const streamInput = (i: ScanInput): StreamInput => ({ operation: shodanCollectionStream, selector: {}, bounds: { limit: i.limit, maxBytes: i.maxBytes, timeout: i.waitSeconds * 1000, idleTimeout: i.idleTimeout }, limits: { events: i.limit, bytes: i.maxBytes, leaseSeconds: i.waitSeconds }, acceptUnknownCost: true })
 
   app.post(prefix + '/preview', async req => {
     const owner = shodanOwner(db, req), { instance, ...input } = parseInput(scanPrev, req.body), inspection = await inspectShodanScan(input), collecting = input.waitSeconds > 0
     if (collecting && !input.acceptUnknownCost) throw new ArtiumError('INVALID_INPUT')
-    const operations = [inspection.operation], streamOperation = collecting ? 'OP-046' : undefined
+    const operations = [inspection.operation], streamOperation = collecting ? shodanCollectionStream : undefined
     const credential = await resolver.resolve(owner.user, 'shodan-axi', instance); denials.markCredential(req, credential)
     const binding = shodanScanBinding(db, owner, credential, operations, streamOperation)
     if (input.scanCreditBudget > binding.settings.maxScanCredits || input.maxRequests > binding.settings.maxRequests) throw new ArtiumError('INVALID_INPUT')
@@ -224,7 +225,7 @@ export function registerShodanCollections(app: PluginApp, db: Database.Database,
     await initialized
     const id = randomUUID(), plan: Plan = { id, owner, credential, instance: binding.instance, input, inspection, binding: binding.hash, operations, streamOperation, expiresAt: Date.now() + 900_000, timer: defer(() => plans.delete(id), 900_000) }
     plans.set(id, plan); reconciler.touch()
-    return { confirm: id, instance: plan.instance, operations: collecting ? ['OP-046', inspection.operation] : operations, scope: input.scope, bounds: { waitSeconds: input.waitSeconds, limit: input.limit, maxBytes: input.maxBytes, idleTimeout: input.idleTimeout }, scanCreditBudget: input.scanCreditBudget, maxRequests: input.maxRequests, cost: 'unknown', expiresAt: plan.expiresAt }
+    return { confirm: id, instance: plan.instance, operations: collecting ? [shodanCollectionStream, inspection.operation] : operations, scope: input.scope, bounds: { waitSeconds: input.waitSeconds, limit: input.limit, maxBytes: input.maxBytes, idleTimeout: input.idleTimeout }, scanCreditBudget: input.scanCreditBudget, maxRequests: input.maxRequests, cost: 'unknown', expiresAt: plan.expiresAt }
   })
   app.post(prefix + '/start', async req => {
     const owner = shodanOwner(db, req), body = parseInput(scanStart, req.body), plan = plans.get(body.confirm)
