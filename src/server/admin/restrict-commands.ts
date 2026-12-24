@@ -97,11 +97,18 @@ const onOff = (on: boolean) => on ? 'on' : 'off'
 export const allowedEventActions = (tool: ToolName, settings: ToolSettings): string[] =>
   tool === 'checkpoint-axi' && toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)).sort() : []
 
+// A raw api write is limited by neither the list nor the write switch.
+const azureNamedWrites = new Set(manifestRows('az-axi').filter(r => r.effect !== 'read' && r.command !== 'api').map(r => r.command))
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
- * the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
+ * the stored Azure subscriptions, the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
  */
 function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
+  if (tool === 'az-axi' && azureNamedWrites.has(command)) {
+    const { subscriptions: list } = settings
+    return { label: 'Stored subscriptions', value: list === undefined ? 'none, so it is refused with Restrict commands on, and Azure decides which scopes it may change with it off'
+      : Array.isArray(list) && list.length ? `${list.length}, and it may change only ${list.length === 1 ? 'that one' : 'those'}` : 'an empty list, so it may change nothing' }
+  }
   if (tool === 'mg-axi') {
     const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[command]
     return pack ? { label: `Needs the ${pack} pack`, value: onOff(Array.isArray(settings.enabledPacks) && settings.enabledPacks.includes(pack)) } : undefined

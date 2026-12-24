@@ -248,6 +248,20 @@ describe('the cases the hand-written preview got wrong', () => {
     expect(listOf(preview('checkpoint-axi', {}), 'event action')).toEqual(['refused'])
   })
 
+  test('the Azure preview says for every named write whether a stored list or Azure decides its scope', () => {
+    const named = ['tag update', 'security alert update', 'defender alerts update', 'sentinel incident update', 'sentinel incident comment create', 'network nsg rule create']
+    const none = 'Stored subscriptions: none, so it is refused with Restrict commands on, and Azure decides which scopes it may change with it off.'
+    const notes = (stored: Record<string, unknown>) => { const p = preview('az-axi', stored); return Object.values(p.lists).flat().filter(e => e.note?.includes('Stored subscriptions')) }
+    for (const [stored, text] of [[{}, none], [{ subscriptions: ['a'] }, 'Stored subscriptions: 1, and it may change only that one.'], [{ subscriptions: ['a', 'b'] }, 'Stored subscriptions: 2, and it may change only those.'], [{ subscriptions: [] }, 'Stored subscriptions: an empty list, so it may change nothing.']] as const) {
+      expect(notes(stored).map(e => e.command).sort()).toEqual([...named].sort())
+      for (const e of notes(stored)) expect(e.note, e.command).toContain(text)
+    }
+    const kept = (stored: Record<string, unknown>) => limitsThatStillApply(adapter('az-axi'), 'az-axi', stored).storedSettings.map(e => e.command).sort()
+    expect(kept({})).toEqual([])
+    expect(kept({ allowWrites: true })).toEqual([])
+    expect(kept({ subscriptions: ['a'] })).toEqual([...named].sort())
+  })
+
   test.each([false, true])('Tenable raw write is an open passthrough, and the retired raw-write selection changes and explains nothing with writes %s', allowWrites => {
     const stored = { writes: { allowWrites, operations: ['raw-write'] } }, p = preview('tenable-axi', stored)
     expect(listOf(p, 'raw write')).toEqual(['unchanged'])

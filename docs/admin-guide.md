@@ -316,8 +316,9 @@ The **Safety limits** tab on a tool page starts with the **Restrict commands** s
 **Read only** and **Read/write** on each role are the recommended way to control what agents can run, and the limits below the switch are an optional extra that narrows them.
 With the switch off, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
 The tab then shows only what still applies, under **Limits that still apply**: the commands that handle credentials, the commands that read a stored setting, the commands still refused and the ones whose answer depends on the request.
-The write settings stay editable there when the tool has commands that handle credentials or read a stored setting, and the Raw API settings stay editable too.
+The write settings stay editable there when the tool has commands that handle credentials or an operations list a command still reads, and the Raw API settings stay editable too.
 The limits that no longer decide anything are hidden but kept.
+For Azure, a stored `subscriptions` list still limits named writes and is edited in the **Advanced** tab, and with no list Azure decides which scopes they may change.
 The Tools list, the Overview page and the tool header then say **Restrict commands off** in place of the write state, for a tool the switch changes something for.
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
 The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.

@@ -12,7 +12,7 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { ACCESS_FINAL_SQL, ACCESS_FINAL_VERSION, ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, OLD_ACCESS_MODEL_SQL, OLD_ACCESS_SETTINGS_SQL, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
-import { callToolSettings, processToolSettings } from '../policy/tool-settings.js'
+import { callToolSettings, callVendorDecidesScope, processToolSettings } from '../policy/tool-settings.js'
 
 export type ToolName = z.infer<typeof toolSchema>
 export const isAwxOriginOnly = (tool: ToolName, value: unknown): boolean => tool === 'awx-axi' && value !== null && typeof value === 'object' && 'origin' in value && !('token' in value)
@@ -88,11 +88,12 @@ export function acquireMaintenanceLock(file: string): () => void {
   return () => { if (lock.open) lock.close() }
 }
 
-export interface SecretSource { getCredential(reference: CredentialReference): Promise<unknown>; getSettings?(reference: CredentialReference): Record<string, unknown>; getTrust?(reference: CredentialReference): readonly CredentialTrust[] }
+export interface SecretSource { getCredential(reference: CredentialReference): Promise<unknown>; getSettings?(reference: CredentialReference): Record<string, unknown>; vendorDecidesScope?(reference: CredentialReference): boolean; getTrust?(reference: CredentialReference): readonly CredentialTrust[] }
 export class EmbeddedSecretSource implements SecretSource {
   constructor(private readonly store: Pick<CredentialStore, 'readCredential' | 'readToolSettings' | 'readCredentialTrust'>, private readonly keyVaults?: Pick<KeyVaultSecrets, 'resolve'>) {}
   getTrust = (ref: CredentialReference): readonly CredentialTrust[] => this.store.readCredentialTrust?.(ref) ?? []
   getSettings = (ref: CredentialReference): Record<string, unknown> => this.store.readToolSettings?.(ref.tool) ?? {}
+  vendorDecidesScope = (ref: CredentialReference): boolean => callVendorDecidesScope(ref.tool)
   async getCredential(ref: CredentialReference): Promise<unknown> {
     // The credential carries the tool's settings, so it is read under the same rule as the settings themselves.
     this.store.readToolSettings?.(ref.tool)

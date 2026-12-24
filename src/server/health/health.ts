@@ -18,7 +18,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { diagnosticError, safeDiagnostic, toolFailure } from './diagnostic.js'
 import { preflight } from './preflight.js'
-import { toolSettings, withStoredSettings } from '../policy/tool-settings.js'
+import { toolSettings, toolUnrestricted, withCallSettings, withStoredSettings } from '../policy/tool-settings.js'
 export { azureAdvice, certificateErrorCodePattern, diagnosticError, retestCodes, retestFields, safeDiagnostic, toolFailure, toolFailureCode } from './diagnostic.js'
 export { inspectEndpoint, preflight, preflightEndpoint } from './preflight.js'
 
@@ -133,6 +133,10 @@ export class ToolHealth {
         const credentialTrust = readCredentialTrust(db, reference)
         if (!background) await preflight(tool, credential, credentialTrust)
         const prepared = await adapter.prepare(args, reference); secrets.push(...prepared.secrets)
+        // A stored scope that names nothing refuses every call while "Restrict commands" is off, which the stored settings this check runs with do not show.
+        if (tool === 'az-axi' && toolUnrestricted(db, tool)) await withCallSettings(tool, toolSettings(db, tool), () => adapter.prepare(args, reference!)).catch((e: unknown) => {
+          throw e instanceof ArtiumError && e.code === 'CREDENTIAL_INVALID' ? diagnosticError(e.code, { stage: 'configuration', message: 'The stored Azure settings allow changes to no subscription, so every call is refused. Name at least one in subscriptions, or remove the setting to let Azure decide.' }) : e
+        })
         journal = await prepareRunJournal(prepared.environment, tool, prepared.effect)
         const beforeSpawn = () => { prepared.beforeSpawn?.(); authorize?.(); if (background && !this.isRequired(tool, reference) && !(stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(tool) as { enabled: number }).enabled) throw new ArtiumError('TOOL_DISABLED'); if (!this.isCurrent(tool, reference)) throw new ArtiumError('REVISION_CONFLICT') }
         const invoke = (limits: Partial<RunnerLimits> = {}) => runner.run(tool, background ? `${actor}:${tool}` : actor, prepared.executable, prepared.args, journal!.environment, prepared.secrets, { ...prepared.limits, publicContent: prepared.publicContent, credentialTrust, ...limits }, {}, prepared.files, beforeSpawn, prepared.pathPrefix)
