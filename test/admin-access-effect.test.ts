@@ -69,7 +69,7 @@ const reached = (role: string, ...names: string[]) => ({ roleId: expect.any(Stri
 const revision = (table: 'users' | 'tools', key: string) => (db.prepare(`SELECT revision FROM ${table} WHERE ${table === 'tools' ? 'name' : 'id'} = ?`).get(key) as { revision: number }).revision
 const words = (effect: AccessEffect) => confirmationEffectHtml(effect, { 'falcon-axi': 'CrowdStrike Falcon' }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
-type Tool = 'falcon-axi' | 'gh-axi' | 'unifi-axi' | 'mg-axi'
+type Tool = 'falcon-axi' | 'gh-axi' | 'unifi-axi' | 'mg-axi' | 'az-axi'
 function instance(tool: Tool, name = 'lab', value: Record<string, unknown> = falconValue): string {
   const { id } = store.createInstance(tool, { name, description: '' }, value, admin, 0)
   db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(id); return id
@@ -446,6 +446,14 @@ describe('named settings', () => {
     ['Check Point event action', 'checkpoint-axi', { writes: { allowWrites: false, operations: ['event.action.alpha'] } }, { writes: { allowWrites: false, operations: ['event.action.beta'] } }],
   ])('the %s setting opens and closes nothing while changes are off', (_name, tool, master, second) => {
     expect(edited(tool, master, { ...master, ...second })).toEqual([]); expect(edited(tool, { ...master, ...second }, master)).toEqual([])
+  })
+
+  test('an empty Azure subscription list closes every call while Restrict commands is off, reads and Raw API calls included, and removing it opens them again', () => {
+    responders('az-axi', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'az-axi'").run()
+    const [closes] = edited('az-axi', {}, { subscriptions: [] }), [opens] = edited('az-axi', { subscriptions: [] }, {})
+    expect(closes!.closed).toEqual(expect.arrayContaining(['account list', 'api', 'tag update'])); expect(closes).toMatchObject({ opened: [], depends: [] })
+    expect(opens!.opened).toEqual(closes!.closed); expect(opens).toMatchObject({ closed: [], depends: [] })
   })
 
   test.each([['off', [], []], ['read', ['beta GET paths'], [['read', 2]]], ['read-writes', ['beta GET paths', 'beta write paths'], [['read', 2], ['write', 1]]]] as const)('Microsoft Graph beta paths with Raw API %s are routes held by the people who can call Raw API', (mode, routes, holders) => {

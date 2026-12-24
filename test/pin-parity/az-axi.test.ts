@@ -6,6 +6,7 @@ import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
+import { writeGrantsApply } from '../../src/shared/write-grants.js'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldKeys, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields, type Chunk } from './hidden-fields.js'
@@ -347,5 +348,8 @@ test('re-pinned az-axi serves agents the skill text of the recorded earlier vers
   const version = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version as string
   const served = loadToolSkill('az-axi', join(pkg, 'skills/az-axi/SKILL.md')).replaceAll(`/blob/v${version}/`, '/blob/v<version>/'), recorded = join(process.cwd(), 'test/pin-parity/az-axi.skill.md')
   if (process.env.ARTIUM_PARITY_RECORD_PACKAGE) { writeFileSync(recorded, served); return }
-  expect(served).toBe(readFileSync(recorded, 'utf8'))
+  // The recorded text says named writes are off by default, which no longer holds with Restrict commands off.
+  const [before, after] = ['Named write leaves are disabled by default and read-only commands never change Azure state.', `Named write leaves need administrator \`allowWrites\` ${writeGrantsApply}. Read commands never change Azure state.`], earlier = readFileSync(recorded, 'utf8')
+  expect(earlier).toContain(before)
+  expect(served).toBe(earlier.replace(before, after))
 })

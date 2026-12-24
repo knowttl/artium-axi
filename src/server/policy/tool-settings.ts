@@ -33,12 +33,13 @@ type ToolRow = { native_settings: string; raw_api_mode: string; raw_api_routes: 
 const brand = (settings: Record<string, unknown>) => settings as ToolSettings
 /** No settings, for a tool with no row. */
 export const noToolSettings: ToolSettings = brand({})
-const readable = (stored: string): Record<string, unknown> | undefined => { const v: unknown = JSON.parse(stored); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined }
-const parsed = (stored: string): Record<string, unknown> => readable(stored) ?? {}
+/** The stored settings, or undefined when they are JSON but not an object. */
+export const readableSettings = (stored: string): Record<string, unknown> | undefined => { const v: unknown = JSON.parse(stored); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined }
+const parsed = (stored: string): Record<string, unknown> => readableSettings(stored) ?? {}
 // A store from before migration 47 has no restrict_commands column. Every tool there is restricted.
 const row = (db: Database.Database, tool: ToolName) => stmt(db, 'SELECT * FROM tools WHERE name = ?').get(tool) as ToolRow | undefined
 const applied = (r: ToolRow | undefined, native: Record<string, unknown>, vendorDecides: boolean): AppliedToolSettings =>
-  ({ native: brand(native), rawApiMode: r?.raw_api_mode ?? 'off', rawApiRoutes: r?.raw_api_routes ?? null, vendorDecides, vendorDecidesScope: vendorDecides && r !== undefined && readable(r.native_settings) !== undefined, nativeText: vendorDecides ? JSON.stringify(native) : r?.native_settings ?? '{}' })
+  ({ native: brand(native), rawApiMode: r?.raw_api_mode ?? 'off', rawApiRoutes: r?.raw_api_routes ?? null, vendorDecides, vendorDecidesScope: vendorDecides && r !== undefined && readableSettings(r.native_settings) !== undefined, nativeText: vendorDecides ? JSON.stringify(native) : r?.native_settings ?? '{}' })
 
 /** Today's stored settings, for the administrator's screens, the access export and the writers. Enforcement uses `toolSettings`. */
 export function storedToolSettings(db: Database.Database, tool: ToolName): AppliedToolSettings {
@@ -67,17 +68,25 @@ export function toolSettings(db: Database.Database, tool: ToolName, commands?: r
 }
 /** Whether a call that runs the command keeps today's stored settings whatever "Restrict commands" says: a protected command, or one no inventory names. */
 export const keepsStoredSettings = (tool: ToolName, command: string): boolean => protectedCommand(tool, command) || !inventoried(tool, command)
+/** What a call is answered with: the tool's settings and whether the vendor decides them. */
+export type CallAnswerSettings = Pick<AppliedToolSettings, 'native' | 'vendorDecides'>
 /**
  * The settings `toolSettings` applies to one call of the commands from `stored`, with "Restrict commands" in effect and off (`unrestricted`) or not.
  * For the "Restrict commands" preview, which asks the run's own steps with the settings before and after the switch.
  */
-export const commandSettings = (tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): ToolSettings =>
-  brand(unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c)) ? vendorDecided(tool, stored) : stored)
-/** What `toolSettings` applies to each call of the tool, from one read of its row, for a preview that asks about every command. */
-export function toolSettingsSnapshot(db: Database.Database, tool: ToolName): (commands: readonly string[]) => ToolSettings {
-  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, unrestricted = r?.restrict_commands === 0
-  return commands => commandSettings(tool, stored, unrestricted, commands)
+export function commandAnswerSettings(tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): CallAnswerSettings {
+  const vendorDecides = unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c))
+  return { native: brand(vendorDecides ? vendorDecided(tool, stored) : stored), vendorDecides }
 }
+/** The tool's settings of `commandAnswerSettings`. */
+export const commandSettings = (...a: Parameters<typeof commandAnswerSettings>): ToolSettings => commandAnswerSettings(...a).native
+/** What `toolSettings` applies to each call of the tool, from one read of its row, for a preview that asks about every command. */
+export function answerSettingsSnapshot(db: Database.Database, tool: ToolName): (commands: readonly string[]) => CallAnswerSettings {
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, unrestricted = r?.restrict_commands === 0
+  return commands => commandAnswerSettings(tool, stored, unrestricted, commands)
+}
+/** The tool's settings of `answerSettingsSnapshot`. */
+export const toolSettingsSnapshot = (db: Database.Database, tool: ToolName): (commands: readonly string[]) => ToolSettings => { const answer = answerSettingsSnapshot(db, tool); return commands => answer(commands).native }
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
 type InventoryRow = { command: string; canonicalCommand?: string; operation?: string; operationId?: string }

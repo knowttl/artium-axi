@@ -189,16 +189,40 @@ describe('Azure', () => {
     db.exec("UPDATE credentials SET read_only = 1 WHERE tool = 'az-axi'"); await readsOnly('FLAG_BLOCKED')
   })
 
+  const healthOf = async () => {
+    vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
+    try { return { status: (await new ToolHealth(db, audit, runner, [adapters.get('az-axi')!], store).check('az-axi', healthDefaults.actor, 'nothing-stored-health', null)).status, stage: undefined } }
+    catch (e) { const { code, diagnostic } = e as { code?: string, diagnostic?: { stage: string } }; return { status: code, stage: diagnostic?.stage } }
+  }
   test.each([
     ['nothing stored', false, '{}', 'ok'], ['a stored list', false, JSON.stringify({ subscriptions: [id] }), 'ok'], ['an empty list', false, '{"subscriptions":[]}', 'configuration'], ['unreadable settings', false, 'null', 'configuration'],
     ['an empty list and Restrict commands on', true, '{"subscriptions":[]}', 'ok'], ['writes on, no list and Restrict commands on', true, '{"allowWrites":true}', 'refused'],
   ])('a health check, which the connection test shares, answers as calls do with %s', async (_name, restrict, stored, expected) => {
     install('az-axi'); storeSettings(restrict, stored)
-    vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
-    const health = await new ToolHealth(db, audit, runner, [adapters.get('az-axi')!], store).check('az-axi', healthDefaults.actor, 'nothing-stored-health', null).then(h => ({ status: h.status, stage: undefined as string | undefined }), (e: { code?: string, diagnostic?: { stage: string } }) => ({ status: e.code, stage: e.diagnostic?.stage }))
+    const health = await healthOf()
     expect(health.status).toBe(expected === 'ok' ? 'ok' : 'CREDENTIAL_INVALID')
     if (expected === 'configuration') expect(health.stage).toBe('configuration')
     expect(await call('az-axi', samples['az-axi']!.read)).toBe(expected === 'ok' ? 'allowed' : 'denied:CREDENTIAL_INVALID')
+  })
+
+  const undamaged = ['{}', '{"allowWrites":false}', '{"allowWrites":true}', '{"allowWrites":true,"managementGroup":"mg-synthetic"}', '{"managementGroup":"mg-synthetic"}', '{"description":"synthetic"}',
+    `{"subscriptions":["${id}"]}`, `{"allowWrites":true,"subscriptions":["${id}"]}`, `{"allowWrites":false,"subscriptions":["${id}"]}`]
+  test.each([true, false].flatMap(restrict => [...undamaged, ...damaged].map(stored => [restrict ? 'on' : 'off', stored, restrict] as const)))('a health check with Restrict commands %s and %s stored works exactly when a call does', async (_switch, stored, restrict) => {
+    install('az-axi'); storeSettings(restrict, stored)
+    const answer = await call('az-axi', samples['az-axi']!.read)
+    expect((await healthOf()).status === 'ok', answer).toBe(answer === 'allowed')
+  })
+  test('a health check names the settings as the reason for an empty list saved with the instance itself', async () => {
+    install('az-axi', { subscriptions: [] }); storeSettings(false, '{}')
+    expect(await healthOf()).toEqual({ status: 'CREDENTIAL_INVALID', stage: 'configuration' })
+  })
+
+  test.each(damaged.filter(s => !s.startsWith('{"')))('an old setting still saved with the instance does not turn %s into settings that name no limit', async stored => {
+    install('az-axi', { allowWrites: false }); storeSettings(false, stored)
+    createCredentialStore(db, provider)
+    expect(db.prepare("SELECT native_settings FROM tools WHERE name = 'az-axi'").pluck().get()).toBe(stored)
+    for (const answer of await both()) expect(answer).toMatch(/^denied:(?:CREDENTIAL_INVALID|undefined)$/)
+    expect(started).toBeUndefined()
   })
 
   test('another tool\'s call never says that Azure decides the scope, and neither does code outside a call', () => {
