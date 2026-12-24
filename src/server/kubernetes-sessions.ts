@@ -1,4 +1,5 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawnTool } from './tool-process.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { constants, mkdirSync } from 'node:fs'
@@ -268,7 +269,7 @@ export function registerKubernetesSessions(app: PluginApp, db: Database.Database
           })
         }
         access(s); if (signal.aborted) throw new ArtiumError('CANCELLED')
-        const child = spawn(process.execPath, [join(dirname(adapter.executable), '../dist/hosted-session.js')], {
+        const child = spawnTool('kubernetes-axi', process.execPath, [join(dirname(adapter.executable), '../dist/hosted-session.js')], {
           detached: true, cwd: dirs.HOME, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
           env: { ...prepared.environment, ...dirs, TMPDIR: s.directory, PATH: runtimePath, NODE_OPTIONS: '--max-old-space-size=256',
             KUBERNETES_AXI_READ_ONLY: String(['logs', 'watch'].includes(s.kind)), KUBERNETES_AXI_COLLECTION_DELETE: String(binding.settings.collectionDelete === true) },

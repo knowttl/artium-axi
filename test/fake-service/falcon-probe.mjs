@@ -32,7 +32,7 @@ await withFakeService(async ({ directory: certificates, send }) => {
     const untrusted = await Runner.create(join(directory, 'untrusted'))
     try {
       const call = await prepareFalcon(['detection', 'list', '--limit', '1'], configuration)
-      const result = await untrusted.run('synthetic-user', call.executable, call.args, call.environment, call.secrets, call.limits, undefined, call.files)
+      const result = await untrusted.run('falcon-axi', 'synthetic-user', call.executable, call.args, call.environment, call.secrets, call.limits, undefined, call.files)
       assert.notEqual(result.exitCode, 0, 'Pinned Falcon must refuse the untrusted private CA')
     } finally { await untrusted.shutdown() }
     const { parse } = await import(new URL('./parser.js', 'file://' + toolPaths['falcon-axi']))
@@ -47,7 +47,7 @@ await withFakeService(async ({ directory: certificates, send }) => {
       const prepared = await prepareFalcon(args, settings)
       assert.equal(prepared.environment.FALCON_AXI_READ_ONLY, 'true')
       assert.equal(prepared.environment.FALCON_AXI_CLIENT_SECRET, undefined)
-      return runner.run('synthetic-user', prepared.executable, prepared.args,
+      return runner.run('falcon-axi', 'synthetic-user', prepared.executable, prepared.args,
         prepared.environment, prepared.secrets, prepared.limits, undefined, prepared.files)
     }
     const evidence = async () => JSON.parse(await send('/__evidence'))

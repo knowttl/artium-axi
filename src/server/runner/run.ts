@@ -254,7 +254,7 @@ export async function runTool<Credential>(
           const stdout = encode({ preview: prepared.preview, help: ['No operation was sent. Review the exact request, then repeat it with --confirm <confirm> using the value above.', 'Confirmation applies only to this request, input, credential revision and write policy. Never retry an unknown outcome without checking current state.'] }) + '\n'
           return { stdout, stderr: '', exitCode: 0, durationMs: Date.now() - started, outputBytes: { stdout: Buffer.byteLength(stdout), stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
         }
-        const invoke = (overrides: Partial<RunnerLimits> = {}) => withCallSettings(adapter.name, callSettings, () => runner.run(identity.userId, prepared.executable, prepared.args, preparedJournal.environment, prepared.secrets,
+        const invoke = (overrides: Partial<RunnerLimits> = {}) => withCallSettings(adapter.name, callSettings, () => runner.run(adapter.name, identity.userId, prepared.executable, prepared.args, preparedJournal.environment, prepared.secrets,
           { ...prepared.limits, delegated: !!delegationId, publicContent: prepared.publicContent, kubernetesRequests, mutationReceipt: prepared.mutationReceipt, unifiScope: adapter.name === 'unifi-axi' ? nativeScope : undefined, trustedIpc: prepared.trustedIpc, signal: context.signal, credentialTrust: reference ? readCredentialTrust(db, reference) : [],
             protectedResult: protectedResult?.source === 'file' ? { ...protectedResult, receive: b => { privateBytes = b } } : undefined,
             protectedPipe: protectedResult?.source === 'pipe' ? { ...protectedResult, receive: b => { privateBytes = Buffer.from(b) } } : undefined, ...overrides },

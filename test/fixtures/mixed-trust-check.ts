@@ -58,7 +58,7 @@ for (const family of ['node', 'python', 'token', 'preflight', 'inspection', 'rel
     requests = 0
     const trust = savedTrust(scenario.mode)
     if (family === 'node' || family === 'python') {
-      const result = await runner.run('synthetic-user', family === 'node' ? process.execPath : '/usr/bin/python3',
+      const result = await runner.run('hybrid-axi', 'synthetic-user', family === 'node' ? process.execPath : '/usr/bin/python3',
         family === 'node' ? ['-e', `fetch(${JSON.stringify(endpoint)}).then(r => r.text()).then(console.log).catch(e => { console.error(e.cause?.message || e.message); process.exitCode = 1 })`]
           : ['-c', `import requests; print(requests.get(${JSON.stringify(endpoint)}, timeout=3).text)`],
         {}, [], { credentialTrust: trust, timeoutMs: 15_000, ...(family === 'python' ? { runtime: 'python' as const } : {}) })
@@ -103,7 +103,7 @@ test('Proxmox replaceHostname accepts only its exact pin under a different name 
   for (const certificate of ['mismatch', 'server']) {
     server.setSecureContext({ key: readFileSync(join(directory, 'server.key')), cert: pem(certificate) })
     requests = 0
-    const result = await runner.run('synthetic-user', call.executable,
+    const result = await runner.run('hybrid-axi', 'synthetic-user', call.executable,
       [join(process.cwd(), 'tools/node_modules/@knowttl/proxmox-axi/bin/proxmox-axi.mjs'), ...call.args.slice(1)],
       call.environment, call.secrets, { ...call.limits, credentialTrust: trust, timeoutMs: 15_000 }, {}, call.files)
     assert.equal(result.exitCode === 0, certificate === 'mismatch', result.stderr)

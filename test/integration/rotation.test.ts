@@ -44,13 +44,13 @@ test('all three adapters run with persisted credentials after offline rotation',
       grantToolAccess(db, 'synthetic-user')
       const resolver = new SharedIdentityResolver(store, db)
       const falcon = await createFalconAdapter(source).prepare(['detection', 'list'], await resolver.resolve('synthetic-user', 'falcon-axi'))
-      const falconResult = await runner.run('synthetic-user', process.execPath,
+      const falconResult = await runner.run('falcon-axi', 'synthetic-user', process.execPath,
         ['-e', 'console.log(process.env.ARTIUM_SECRET_0 === "CANARY-falcon-secret")'],
         falcon.environment, falcon.secrets)
       expect(falconResult).toMatchObject({ stdout: 'true\n', exitCode: 0 })
       const vectra = await createVectraAdapter(source, join(directory, 'tool-logs', 'vectra-axi', 'writes.log'))
         .prepare(['detection', 'list'], await resolver.resolve('synthetic-user', 'vectra-axi'))
-      const vectraResult = await runner.run('synthetic-user', process.execPath,
+      const vectraResult = await runner.run('hybrid-axi', 'synthetic-user', process.execPath,
         [join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/bin/vectra-axi.js'), ...vectra.args],
         vectra.environment, vectra.secrets, vectra.limits, {}, vectra.files)
       expect(vectraResult.exitCode).toBe(0)
@@ -61,7 +61,7 @@ test('all three adapters run with persisted credentials after offline rotation',
         .prepare(['sub', 'list'], await resolver.resolve('synthetic-user', 'az-axi'))
       expect(transport.requests[0].form.get('client_secret')).toBe(credentials['az-axi'].clientSecret)
       expect(az.environment.ARTIUM_SECRET_0).toBe(azureTestToken)
-      const azResult = await runner.run('synthetic-user', process.execPath, ['-e', `
+      const azResult = await runner.run('hybrid-axi', 'synthetic-user', process.execPath, ['-e', `
         const fs = require('node:fs');
         const profile = JSON.parse(fs.readFileSync(process.env.AZ_AXI_CONFIG)).profiles.artium;
         console.log(process.env[profile.armToken.env] === 'CANARY-AZURE-ACCESS-TOKEN' && profile.tenantId === '${azureTestTenant}');

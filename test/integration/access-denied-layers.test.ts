@@ -98,7 +98,7 @@ afterAll(async () => { vi.restoreAllMocks(); await app.close(); db.close(); Obje
 function syntheticTools() {
   vi.restoreAllMocks()
   const commands: string[] = []
-  vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, executable, args, , , limits, , , beforeSpawn]) => {
+  vi.spyOn(Runner.prototype, 'run').mockImplementation(async (...[, , executable, args, , , limits, , , beforeSpawn]) => {
     beforeSpawn?.()
     let result: Record<string, unknown> = { synthetic: true }
     // Only a download names an output file. Other Check Point commands, such as the connection check's doctor, write nothing.

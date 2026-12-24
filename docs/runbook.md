@@ -1020,6 +1020,9 @@ Never copy only a live `artium.db` file: committed changes can still be in its W
 The master key is never bundled with the backup.
 Save the printed full SHA-256 key ID, backup timestamp and the source image digest in a protected recovery inventory.
 
+For supported migration histories, backup, backup verification and restore accept schema formatting differences that preserve definition tokens, including comments, spacing, ASCII case of names and keywords, and equivalent identifier quoting.
+Missing required schema objects or differing definition tokens, including changed string literals, cause `STORE_SCHEMA_INVALID`.
+
 For a container backup, use the matching image and runtime UID, mount the source volume at `/data`, the protected backup directory at `/backups`, and the matching raw 32-byte key read-only at `/run/secrets/artium_master_key`.
 Set `ARTIUM_AXI_MASTER_KEY_FILE=/run/secrets/artium_master_key` and run `artium-axi-server backup --out /backups/pre-upgrade.db` in a one-shot container with `--network none --read-only --tmpfs /tmp`.
 The source-volume directory must be writable by the runtime UID because SQLite may need its WAL shared-memory file.
