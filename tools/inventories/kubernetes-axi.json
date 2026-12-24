@@ -2,12 +2,12 @@
   "generatedBy": "scripts/kubernetes-inventory.ts",
   "tool": "kubernetes-axi",
   "package": "@knowttl/kubernetes-axi",
-  "version": "0.2.0",
-  "integrity": "sha512-AeSu8RZ1yF//PHVEdaKR2BML+GSps2eBvkHWmGC4Grt/58Ef9VB8daj7Cmt4RGDHW0MeuY1cX9yxTseNtJ1PnQ==",
+  "version": "0.2.1",
+  "integrity": "sha512-WVtYtQDBCaEYwuMmvNzNdKm1+ny6A4QjUT9nDuOGWs39sxxROiyoLgL4Xmp1M+C9HWVooNEPH0xSWJZAIojcEw==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "4518978e6f196801c184621e80a67d31a3475661593026c092654c95c768255f"
+      "sha256": "07310c19de40fa4fe30df92b5e8a3959ce938840eebeccd36642f828f8a56a73"
     },
     {
       "path": "axi-credential.schema.json",
@@ -47,7 +47,7 @@
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "e138b078d88d42b227bd3120370c7b110ca29a206ab9c88a31c6ff97230e021b"
+      "sha256": "b35d4a4d44e0ec2138d46c727ed0bda9fb91c646c66eaf75d72e5625ccde14a1"
     },
     {
       "path": "dist/errors.d.ts",
@@ -71,7 +71,7 @@
     },
     {
       "path": "dist/grammar.js",
-      "sha256": "e6614390d404c645de770b0a86e8d2d18b411e4784d0dfb234486cc269c59acf"
+      "sha256": "5cdb2f53993aad8cead9d03b01cbe65fb971ec99c0e8a11f4d03ce21fa51bb86"
     },
     {
       "path": "dist/hosted-run.d.ts",
@@ -99,11 +99,11 @@
     },
     {
       "path": "dist/metadata-pin.d.ts",
-      "sha256": "b4816aaa23f2a9ae755d43e085c03e168f3a6126adbaf359b5c8f7b3337163e9"
+      "sha256": "213be83e5134ae6b3e3b5fd17dd6e71b778aabc837f0ff83f9d7cf25f86a2900"
     },
     {
       "path": "dist/metadata-pin.js",
-      "sha256": "5b9d4a19474e8aef54e834f90f2b79c53be7b087cfbcfc7a48c1a4987d6ccd32"
+      "sha256": "fe44de75a0629aa4f73263682635897c7eb48731add38d9e339951650ce08a6a"
     },
     {
       "path": "dist/mutations.d.ts",
@@ -111,7 +111,7 @@
     },
     {
       "path": "dist/mutations.js",
-      "sha256": "59e234164bc837b54fe6ab887d56cd3cb501085f1cbcd7b8fb24a10bc4fa0007"
+      "sha256": "06c3ad09e963678f36d3ad194adc2673c55d4952d122e8f65cd0f166f11396a5"
     },
     {
       "path": "dist/native.d.ts",
@@ -147,11 +147,11 @@
     },
     {
       "path": "dist/redaction.d.ts",
-      "sha256": "2ec70c4aa1bb9e9b699076df693a6675b69b84b697e75d0e47b87ce6ebaf5675"
+      "sha256": "f3a3d6ca31501dff171b0aed3159fecc93a67e107e8c02c52fc76cfc728d233a"
     },
     {
       "path": "dist/redaction.js",
-      "sha256": "8242804cf2352250c1384bbcdcec09c9af6168bcfac55f5b01cab20e8ba2fcb6"
+      "sha256": "88457b65dda4243ef837c774361d3f3a0f21fa30e08fffb74f649da427d85ad4"
     },
     {
       "path": "dist/remote-session.d.ts",
@@ -163,11 +163,11 @@
     },
     {
       "path": "dist/route-policy.d.ts",
-      "sha256": "0b82c9cd825845e65aca29829dd17df8a52c72afc4ce29033f9752b7e07f25f7"
+      "sha256": "126990bd60f4271ccb13b5e67deb702dfb5dad6de6e577c0466f8a745f12b105"
     },
     {
       "path": "dist/route-policy.js",
-      "sha256": "9c93b38a22d3f8ce1d2c207179e087789aba5341e6f7faf64b229fe5df49890c"
+      "sha256": "c449fefe5b8ea478ebef498636c6e1846eda20e5d7c30ecc7ffec218e9e69f0a"
     },
     {
       "path": "dist/runner.d.ts",
