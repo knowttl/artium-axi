@@ -138,12 +138,13 @@ Outside delegated sessions, the first prints local Artium help without signing i
 The second forwards `--help` through the authenticated upstream adapter, except that SSH top-level, execution and connection help are handled locally by the bundled client.
 Delegated sessions authenticate both forms to obtain filtered command discovery; bare tool calls also return discovery instead of live dashboard data.
 See [delegated capability boundaries](safety.md#delegated-sessions) for filtering and leaf help behavior.
-For full sessions, bare tool calls retain their native behavior:
+For full sessions, bare tool calls retain their native behavior, except for Home Assistant:
 A bare `artium-axi falcon-axi` reads recent detections; use `artium-axi falcon-axi --help` for its command list.
 A bare `artium-axi vectra-axi` reads bounded live detection context; use `artium-axi vectra-axi --help` for its command list.
 `artium-axi az-axi` and `artium-axi az-axi home` run the Azure dashboard with ARM authentication.
 For GitHub's dashboard limitation and repository selection, see the [supported boundary](safety.md); `artium-axi gh-axi --help` lists the reviewed commands and write gates.
 A bare `artium-axi ldap-axi` shows directory discovery with managed-credential guidance.
+A bare `artium-axi ha-axi` prints the same command list as `artium-axi ha-axi --help` and contacts no Home Assistant instance.
 Arguments after a tool name belong to upstream, subject to adapter restrictions on credential, configuration and file paths.
 The ADO, AWX, Azure, Check Point, Falcon, GitHub, Graph, Hybrid Analysis, LDAP and Tenable adapters distinguish unknown or incomplete commands (`INVALID_INPUT`, with command guidance) from managed policy restrictions (`FLAG_BLOCKED`).
 Unknown flags in these adapters return `INVALID_INPUT` with the flag name and hosted help guidance; Azure diagnostics also list valid flags.
