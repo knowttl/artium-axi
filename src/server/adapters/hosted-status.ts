@@ -1,4 +1,5 @@
 import { decode, encode } from '@toon-format/toon'
+import { discoveryHelp } from '../../shared/discovery-help.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { RunnerResult } from '../runner/runner.js'
 import type { PreparedCall } from './types.js'
@@ -21,13 +22,13 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
     if (result.truncated.stdout || result.truncated.stderr) throw new ArtiumError('INVALID_RESPONSE')
     try {
       const { json, doc } = parseDoc(result.stdout), cmd = `artium-axi shodan-axi${invocation.command === 'home' ? '' : ' ' + invocation.command}`
-      if (invocation.help) return { ...result, stdout: serialize(json, { command: cmd, flags: shodan.commands.find(r => (r.command || 'home') === invocation.command)?.flags, commands: invocation.command === 'home' ? shodan.discovery.commands : [], help: [shodan.discovery.help] }) }
+      if (invocation.help) return { ...result, stdout: serialize(json, { command: cmd, flags: shodan.commands.find(r => (r.command || 'home') === invocation.command)?.flags, commands: invocation.command === 'home' ? shodan.discovery.commands : [], help: [discoveryHelp('shodan-axi')] }) }
       doc.bin = cmd; doc.help = ['Run `artium-axi shodan-axi info` or `artium-axi shodan-axi account profile` to inspect account information.']; return { ...result, stdout: serialize(json, doc) }
     } catch { throw new ArtiumError('INVALID_RESPONSE') }
   }
   if (tool === 'proxmox-axi' && invocation?.help && result.exitCode === 0) {
     const route = proxmox.commands.find(r => r.command === invocation.command)
-    return { ...result, stdout: serialize(result.stdout.trimStart().startsWith('{'), { command: `artium-axi proxmox-axi${invocation.command === 'home' ? '' : ' ' + invocation.command}`, flags: route?.flags ?? { help: 'boolean', format: 'value' }, commands: invocation.command === 'home' ? proxmox.discovery.commands : proxmox.commands.filter(r => r.command.startsWith(invocation.command + ' ')).map(r => r.command), help: [proxmox.discovery.help] }) }
+    return { ...result, stdout: serialize(result.stdout.trimStart().startsWith('{'), { command: `artium-axi proxmox-axi${invocation.command === 'home' ? '' : ' ' + invocation.command}`, flags: route?.flags ?? { help: 'boolean', format: 'value' }, commands: invocation.command === 'home' ? proxmox.discovery.commands : proxmox.commands.filter(r => r.command.startsWith(invocation.command + ' ')).map(r => r.command), help: [discoveryHelp('proxmox-axi')] }) }
   }
   if (tool === 'proxmox-axi' && invocation && invocation.command !== 'version' && result.stdout) {
     if (result.truncated.stdout) throw new ArtiumError('INVALID_RESPONSE')
@@ -44,7 +45,7 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
     if (invocation.help && ssh.managedCommands.some(r => r.command === invocation.command)) return result
     try {
       const { json, doc } = parseDoc(result.stdout)
-      if (invocation.help) { const r = ssh.commands.find(x => x.command === invocation.command)!; return { ...result, stdout: serialize(json, { command: `artium-axi ssh-axi${r.command === 'home' ? '' : ' ' + r.command}`, flags: r.flags, commands: r.command === 'home' ? ssh.discovery.commands : [], help: [ssh.discovery.help] }) } }
+      if (invocation.help) { const r = ssh.commands.find(x => x.command === invocation.command)!; return { ...result, stdout: serialize(json, { command: `artium-axi ssh-axi${r.command === 'home' ? '' : ' ' + r.command}`, flags: r.flags, commands: r.command === 'home' ? ssh.discovery.commands : [], help: [discoveryHelp('ssh-axi')] }) } }
       if (Array.isArray(doc.help)) doc.help = ['artium-axi ssh-axi host show <host>', 'artium-axi ssh-axi doctor <host>']
       return { ...result, stdout: serialize(json, doc) }
     } catch { if (/^\d+\.\d+\.\d+\s*$/.test(result.stdout)) return result; throw new ArtiumError('INVALID_RESPONSE') }
@@ -57,7 +58,7 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
     const wf = /^(?:prepare|server-dry-run) -- (.+)$/.exec(invocation.command), route = kubernetes.commands.find(r => r.command === invocation.command) ?? (wf ? kubernetes.writeCommands.find(r => r.command === wf[1]) : undefined) ?? kubernetes.workflows.find(w => w.command === invocation.command)
     if (!route) throw new ArtiumError('INVALID_RESPONSE')
     const cmd = `artium-axi kubernetes-axi${invocation.command === 'home' ? '' : ' ' + invocation.command}`, usage = 'usage' in route ? 'artium-axi kubernetes-axi ' + route.usage : cmd + ' [flags]'
-    const rw = (d: Record<string, unknown>) => Array.isArray(d.flags) && (typeof d.command === 'string' || Array.isArray(d.commands)) ? { command: cmd, usage, effect: route.effect, flags: route.flags, commands: route.command === 'home' ? kubernetes.discovery.commands : [], examples: [cmd + ' --help'], help: [kubernetes.discovery.help] } : undefined
+    const rw = (d: Record<string, unknown>) => Array.isArray(d.flags) && (typeof d.command === 'string' || Array.isArray(d.commands)) ? { command: cmd, usage, effect: route.effect, flags: route.flags, commands: route.command === 'home' ? kubernetes.discovery.commands : [], examples: [cmd + ' --help'], help: [discoveryHelp('kubernetes-axi')] } : undefined
     return { ...result, stdout: rewriteOpt(result.stdout, result.truncated.stdout, rw), stderr: rewriteOpt(result.stderr, result.truncated.stderr, rw) }
   }
   if (tool === 'gh-axi') { const out = hostedGhOutput(invocation, result); return { ...out, stdout: rewriteGhSuggestions(out.stdout, invocation, out.truncated.stdout), stderr: rewriteGhSuggestions(out.stderr, invocation, out.truncated.stderr) } }
@@ -67,12 +68,12 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
   try {
     const { json, doc } = parseDoc(result.stdout)
     if (tool === 'falcon-axi') {
-      const posture = 'Reads are available. Writes require administrator enablement of exact operations, and RTR execution also requires native profile rtr.enabled and obeys command restrictions, ' + writeGrantsApply + '. RTR execution always requires --execute with exact --confirm device:command. Fixed Identity Protection queries require the vendor-labelled Identity Protection GraphQL:write scope.'
+      const posture = 'Reads are available. Search start/stop, host usb, identity activity, identity rule create and delete, identity traffic-exclusion remove, malquery search and rtr run require exact administrator grants, and rtr run also requires native profile rtr.enabled and obeys command restrictions, ' + writeGrantsApply + '. RTR execution always requires --execute with exact --confirm device:command. Raw write and identity graphql mutations need no administrator grant. Identity Protection GraphQL queries and mutations require the vendor-labelled Identity Protection GraphQL:write scope.'
       if (invocation.command === 'scopes') {
         if (!Array.isArray(doc.scopes)) throw new Error('Invalid scope matrix')
         doc.scopes = doc.scopes.flatMap((row: Record<string, unknown>) => { if (typeof row.commands !== 'string') throw new Error('Invalid scope commands'); const cmds = row.commands.split(', ').filter(c => falconAdmitted.has(c)); return cmds.length ? [{ ...row, commands: cmds.join(', ') }] : [] })
         doc.posture = posture; doc.member_cid_token_scope = 'Additional Flight Control permissions may be required for the saved member CID; verify with your tenant administrator.'
-        doc.help = ['Grant the listed scopes in the Falcon console under Support and resources > API clients and keys.', 'Identity Protection GraphQL:write permits only the fixed read queries exposed here.', 'Some read scopes require the corresponding Falcon product licence.']
+        doc.help = ['Grant the listed scopes in the Falcon console under Support and resources > API clients and keys.', 'Identity Protection GraphQL:write is needed even to read identity data, and also permits identity graphql mutations.', 'Some read scopes require the corresponding Falcon product licence.']
       } else if (Object.hasOwn(doc, 'scopes')) doc.scopes = posture
     }
     const refs = new Map<string, string>(), rep = (v: unknown, k: string) => { if (typeof v === 'string' && v.length > k.length) refs.set(v, k); return k }

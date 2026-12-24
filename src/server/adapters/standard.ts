@@ -24,6 +24,7 @@ import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferCommand, transferOperations, transferTool, transferWarning } from '../../shared/api.js'
+import { discoveryHelp } from '../../shared/discovery-help.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, normalizeGiteaFileArguments } from '../../shared/file-input.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
@@ -291,7 +292,7 @@ const parseHa = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
 })
 export const haHostedHelp = (stdout: string, commands: readonly string[] = haInv.discovery.commands): string => {
   const doc = decode(stdout) as { description: string, commands: { name: string, effect: string, summary: string }[] }
-  return encode({ ...doc, tool: 'artium-axi ha-axi', commands: doc.commands.filter(({ name }) => haInv.discovery.commands.includes(name) && commands.includes(name)), help: [haInv.discovery.help] }) + '\n'
+  return encode({ ...doc, tool: 'artium-axi ha-axi', commands: doc.commands.filter(({ name }) => haInv.discovery.commands.includes(name) && commands.includes(name)), help: [discoveryHelp('ha-axi')] }) + '\n'
 }
 export function createHaAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({

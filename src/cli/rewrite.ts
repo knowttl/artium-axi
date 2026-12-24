@@ -1,6 +1,7 @@
 import { decode, encode } from '@toon-format/toon'
 import { toolManifests as inv } from '../shared/tool-manifests.js'
 import awxParity from '../../tools/inventories/awx-axi-parity.json' with { type: 'json' }
+import { discoveryHelp } from '../shared/discovery-help.js'
 import { rewriteGhSuggestions } from '../shared/gh-suggestions.js'
 import { writeGrantsApply } from '../shared/write-grants.js'
 
@@ -27,8 +28,8 @@ const structuredCatalog: Record<string, { cmdFlags?: { exampleDrop: RegExp, requ
   'hybrid-axi': { cmdFlags: { exampleDrop: /--(?:config|profile|origin|output)\b/, requireKnown: true }, home: { description: 'Investigate Hybrid Analysis with a managed API key.' } }, 'tenable-axi': { home: { description: 'Investigate Tenable One with managed API keys.' } },
 }
 const lineFilters: Record<string, { drop: RegExp, fallback?: () => string, guidance?: string, requireCommands?: boolean }> = {
-  'beyondtrust-axi': { drop: /BEYONDTRUST_AXI_|SecretRef|beyondtrust-axi (?:config|profile)|Valid commands:/, fallback: () => inv['beyondtrust-axi'].discovery.help },
-  'checkpoint-axi': { drop: /CHECKPOINT_AXI_|SecretRef|checkpoint-axi (?:config|profile)|Valid commands:/, fallback: () => inv['checkpoint-axi'].discovery.help },
+  'beyondtrust-axi': { drop: /BEYONDTRUST_AXI_|SecretRef|beyondtrust-axi (?:config|profile)|Valid commands:/, fallback: () => discoveryHelp('beyondtrust-axi') },
+  'checkpoint-axi': { drop: /CHECKPOINT_AXI_|SecretRef|checkpoint-axi (?:config|profile)|Valid commands:/, fallback: () => discoveryHelp('checkpoint-axi') },
   'hybrid-axi': { drop: /HYBRID_AXI_|SecretRefs|hybrid-axi (?:setup|config|profile)|--(?:config|profile|origin|output)\b/, requireCommands: true, guidance: 'Artium manages the API key and fixed origin. Submissions, YARA mutations, consuming matches and four reviewed archive downloads require native preview, execute, exact confirmation and journal, and independently selected administrator-enabled operations ' + writeGrantsApply + '. Quick scans transmit the supplied sample or URL. Use artium-axi download --help for authenticated one-shot CLI verified saving and live-malware warnings.' },
   'tenable-axi': { drop: /TENABLE_AXI_|SecretRefs|tenable-axi (?:setup|config|profile|hook)|export (?:attack|inventory) download/, requireCommands: true, guidance: 'Artium manages both API keys and the fixed origin. Named writes require native preview, execute, exact confirmation and a journal, and administrator enablement ' + writeGrantsApply + '. Raw write sends once under Raw API read-writes mode and a role raw grant. Downloads are unavailable.' },
   'gh-axi': { drop: /\bgh auth\b|\bGH_[A-Z_]+\b|gh-axi (?:update|setup|stack)|--(?:hostname|watch|attach|input|field|raw-field|header|body-file|notes-file)\b/, guidance: 'Artium manages the GitHub host and credential. Ask an Artium administrator to reconnect the GitHub credential. Use -R OWNER/NAME for repository commands. Preview each write, then repeat the exact request with its --confirm value. Writes require an administrator-enabled exact operation ' + writeGrantsApply + '. api accepts GET and relative paths only.' },
@@ -62,8 +63,8 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
     const { json, doc } = parseDoc(output), code = doc.error && typeof doc.error === 'object' ? (doc.error as { code?: unknown }).code : undefined
     if (typeof code === 'string' && authErrors[tool].codes.includes(code)) return (json ? JSON.stringify : encode)({ ...doc, help: [authErrors[tool].help] }) + '\n'
     if (tool === 'technitium-axi') {
-      if (typeof doc.command === 'string' && Array.isArray(doc.flags)) { const r = inv['technitium-axi'].commands.find(e => e.command === doc.command); if (r) return (json ? JSON.stringify : encode)({ ...doc, command: `artium-axi technitium-axi ${r.command}`, flags: Object.keys(r.flags).map(n => `--${n}`), examples: [`artium-axi technitium-axi ${r.command} --help`], help: [inv['technitium-axi'].discovery.help] }) + '\n' }
-      if (Array.isArray(doc.commands)) return (json ? JSON.stringify : encode)({ description: 'Read Technitium DNS data with managed credentials.', commands: inv['technitium-axi'].discovery.commands, help: [inv['technitium-axi'].discovery.help] }) + '\n'
+      if (typeof doc.command === 'string' && Array.isArray(doc.flags)) { const r = inv['technitium-axi'].commands.find(e => e.command === doc.command); if (r) return (json ? JSON.stringify : encode)({ ...doc, command: `artium-axi technitium-axi ${r.command}`, flags: Object.keys(r.flags).map(n => `--${n}`), examples: [`artium-axi technitium-axi ${r.command} --help`], help: [discoveryHelp('technitium-axi')] }) + '\n' }
+      if (Array.isArray(doc.commands)) return (json ? JSON.stringify : encode)({ description: 'Read Technitium DNS data with managed credentials.', commands: inv['technitium-axi'].discovery.commands, help: [discoveryHelp('technitium-axi')] }) + '\n'
     }
   } catch {}
   if ((tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') && (hasFlags || hasCommands)) try {
@@ -76,7 +77,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
       doc.flags = !group ? (route?.flags ?? list.find(r => !r.command || r.command === 'home')!.flags) : tool === 'unifi-axi' ? { help: 'boolean' } : tool === 'proxmox-axi' ? { help: 'boolean', format: 'value' } : doc.flags
       if (tool === 'gitea-axi' && route?.command === 'pr checks') doc.flags = { ...route.flags, timeout: `value (1-${inv['gitea-axi'].adapterBoundary.checksWatchTimeoutSeconds} seconds; requires --watch)` }
       if (doc.commands) { const cmds = m.discovery.commands.filter(c => !group || c.startsWith(group + ' ')); doc.commands = cmds; if (Object.hasOwn(doc, 'count')) doc.count = cmds.length }
-      if (doc.bin) doc.bin = `artium-axi ${tool}`; doc.help = [rewriteDiscoveryHelp(m.discovery.help, tool)]
+      if (doc.bin) doc.bin = `artium-axi ${tool}`; doc.help = [rewriteDiscoveryHelp(discoveryHelp(tool), tool)]
       return (json ? JSON.stringify(doc) : encode(doc)) + (output.endsWith('\n') ? '\n' : '')
     }
   } catch {}
@@ -86,7 +87,7 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
   } catch {}
   const catalog = structuredCatalog[tool]
   if (catalog && (hasFlags || hasCommands || (catalog.home.matchBin && output.includes('bin')))) try {
-    const { doc } = parseDoc(output) as { doc: { command?: string, flags?: Record<string, unknown>, examples?: string[], bin?: string, commands?: unknown } }, m = inv[tool as 'beyondtrust-axi' | 'checkpoint-axi' | 'hybrid-axi' | 'tenable-axi'], hosted = [m.discovery.help.replaceAll(`${tool} `, `artium-axi ${tool} `)]
+    const { doc } = parseDoc(output) as { doc: { command?: string, flags?: Record<string, unknown>, examples?: string[], bin?: string, commands?: unknown } }, name = tool as 'beyondtrust-axi' | 'checkpoint-axi' | 'hybrid-axi' | 'tenable-axi', m = inv[name], hosted = [discoveryHelp(name).replaceAll(`${tool} `, `artium-axi ${tool} `)]
     if (catalog.cmdFlags && doc.command && doc.flags && (!catalog.cmdFlags.requireKnown || m.commands.some(r => r.command === doc.command))) return encode({ ...doc, command: doc.command.startsWith('artium-axi ') ? doc.command : `artium-axi ${tool} ${doc.command}`, flags: Object.fromEntries(Object.entries(doc.flags).filter(([n]) => !m.adapterBoundary.unsafeOverrides.includes(n.replace(/^--/, '')))), examples: (doc.examples ?? []).filter(ex => !catalog.cmdFlags!.exampleDrop.test(ex)).map(ex => ex.replace(new RegExp(`^${tool}\\b`), `artium-axi ${tool}`)), help: hosted }) + '\n'
     if (doc.commands || (catalog.home.matchBin && doc.bin)) return encode({ ...(catalog.home.bin ? { bin: `artium-axi ${tool}` } : {}), ...(catalog.home.description ? { description: catalog.home.description } : {}), commands: m.commands.filter(r => r.effect !== 'blocked').map(r => r.command), help: hosted }) + '\n'
   } catch {}
@@ -94,10 +95,10 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
     const diag = /^(awx: [^;\n]+); Run `awx-axi auth (login|status)` (?:to configure credentials|to check configuration and access)\n$/.exec(output)
     if (diag) return `${diag[1]}; ${diag[2] === 'login' ? 'Ask an administrator to update the managed credential' : 'Run `artium-axi awx-axi auth status` to check configuration and access'}\n`
     if (/^(?:job_stdout|ad_hoc_stdout):\n/.test(output)) { const f = /\nhelp\[2\]: [^\n]*(?:\n)?$/.exec(output); return f ? output.slice(0, f.index + 1) + rewriteSuggestions(output.slice(f.index + 1), tool) : output }
-    if (output.startsWith('bin: awx-axi\n')) return encode({ bin: 'artium-axi awx-axi', description: 'Inspect AWX automation with managed credentials.', usage: 'artium-axi awx-axi <command> [args] [flags]', commands: inv['awx-axi'].discovery.commands, help: [inv['awx-axi'].discovery.help] }) + '\n'
+    if (output.startsWith('bin: awx-axi\n')) return encode({ bin: 'artium-axi awx-axi', description: 'Inspect AWX automation with managed credentials.', usage: 'artium-axi awx-axi <command> [args] [flags]', commands: inv['awx-axi'].discovery.commands, help: [discoveryHelp('awx-axi')] }) + '\n'
     if (/^(?:auth: authenticate against the controller\nusage: awx-axi auth |usage: awx-axi doctor(?: |\n))/.test(output)) return hostedHelp(`awx-axi ${output.startsWith('auth:') ? 'auth status' : 'doctor'}\n`, tool, flags, true)
     const grp = /^([a-z-]+): [^\n]+\n\nSubcommands:\n/.exec(output)?.[1]
-    if (grp && inv['awx-axi'].discovery.commands.includes(grp)) return encode({ command: `artium-axi awx-axi ${grp}`, commands: inv['awx-axi'].commands.filter(r => !['blocked', 'secure-input'].includes(r.effect) && r.command.startsWith(grp + ' ')).map(r => `artium-axi awx-axi ${r.command}${r.positionals.names.map(n => ` ${n}`).join('')}`), help: ['Run a command with --help for its flags.', inv['awx-axi'].discovery.help] }) + '\n'
+    if (grp && inv['awx-axi'].discovery.commands.includes(grp)) return encode({ command: `artium-axi awx-axi ${grp}`, commands: inv['awx-axi'].commands.filter(r => !['blocked', 'secure-input'].includes(r.effect) && r.command.startsWith(grp + ' ')).map(r => `artium-axi awx-axi ${r.command}${r.positionals.names.map(n => ` ${n}`).join('')}`), help: ['Run a command with --help for its flags.', discoveryHelp('awx-axi')] }) + '\n'
   }
   if (rx.executable.test(output.replace(/^[ \t]*(?:(?:Command|Native operation|Examples|Usage): )?/, '')) || (tool === 'ado-axi' && output.startsWith('Dedicated write commands require ADO_AXI_WRITES=1 ')) || (tool === 'ldap-axi' && ldapHelp.test(output))) return hostedHelp(output, tool, flags, true, invocation?.instance)
   if (!hasHelp) return output
@@ -180,7 +181,7 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
       if (route.securityAdministration) help = help.trimEnd() + '\nThis command additionally requires administrator Allow security administration (allowSecurityAdministration) ' + writeGrantsApply + '. A successful matching --dry-run is required before each --confirm.\n'
     }
     for (const [cmds, note] of AWX_NOTES) if (cmds.includes(cmd ?? '')) help = help.trimEnd() + '\n' + note + '\n'
-    const g = inv['awx-axi'].discovery.help.split('\n')[1] + ' These administrator settings decide ' + writeGrantsApply + '. Ask an administrator to update the managed credential.'
+    const g = discoveryHelp('awx-axi').split('\n')[1] + ' Ask an administrator to update the managed credential.'
     help = help.split('\n').filter(l => !/(?:\bAWX_AXI_[A-Z_]+\b|\bawx-axi (?:auth (?:login|logout)|setup|config|profile|update)\b|--(?:origin|profile|config|verify-ssl|allow-http)\b)/.test(l)).map(l => l.replace(/\[--download <path>\]/, '[--download <name>]').replace(/(--download )\.\//, '$1').replace(/--timeout (?:600|3600)/g, '--timeout 50')).join('\n')
     help = !help.trim() ? g : commands ? addLine(help, g) : help
   }

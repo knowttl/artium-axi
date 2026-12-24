@@ -46,7 +46,7 @@ export function renderSignOutEverywhere({ csrf, path, sessions, inMenu = false }
 
 export function renderSessions({ csrf, path, sessions }: SessionsProps): RawHtml {
   return panel({
-    title: 'Sessions', description: 'Browser sessions and CLI sign-ins. Revoking one ends it now; they can sign in again while their account is enabled.',
+    title: 'Sessions', description: 'Browser sessions and CLI sign-ins. Revoking one ends it now and does not block a new sign-in.',
     actions: sessions.length ? renderSignOutEverywhere({ csrf, path, sessions }) : undefined,
     children: sessions.length ? html`<div class="table-wrap session-list"><table class="tbl session-table" aria-label="${sessions.length} active sessions">
       <thead><tr><th scope="col">Session</th><th scope="col">Signed in</th><th scope="col">Last browser activity</th><th scope="col">Expires</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
@@ -59,11 +59,13 @@ export function renderSessions({ csrf, path, sessions }: SessionsProps): RawHtml
   })
 }
 
+/** Why a password can be refused: `localAuthenticationMethod` takes only break-glass administrators while any provider is enabled. */
+const passwordNeedsBreakGlass = 'While an SSO provider is enabled, this password signs them in only after they become a break-glass admin.'
 export const temporaryPasswordHint = 'At most 512 UTF-8 bytes. Share it securely; they must replace it at first sign-in.'
 export interface PeopleProps {
   filters: { q: string, limit: number, selects: { name: string, label: string, value: string, options: [string, string][] }[], clear: boolean, count: string }
   people: { href: string, name: string, initials: string, username: string, you: boolean, signIn: Status, administrator: boolean, roles: { href: string, label: string }[], status: Status, enabled: boolean }[]
-  empty: string, pager: { summary: string, first: string | null, next: string | null }, addUser: { open: boolean, closeHref: string, csrf: string, roles: RoleOption[] }
+  empty: string, pager: { summary: string, first: string | null, next: string | null }, addUser: { open: boolean, closeHref: string, csrf: string, roles: RoleOption[], ssoEnabled: boolean }
 }
 
 export function renderPeople({ filters, people, empty, pager, addUser }: PeopleProps): RawHtml {
@@ -80,9 +82,9 @@ export function renderPeople({ filters, people, empty, pager, addUser }: PeopleP
     </tr>`), 'link-rows people-list')}${pagerFooter(pager.summary, { href: pager.first, label: 'First page' }, { href: pager.next, label: 'Next' })}</div>`
       : emptyCard({ title: 'No matching people', description: empty, headingLevel: 2 })}
     ${sheet({
-      name: 'add-user', open: addUser.open, closeHref: addUser.closeHref, title: 'Add a local user', description: 'For people without SSO, or a break-glass admin.',
+      name: 'add-user', open: addUser.open, closeHref: addUser.closeHref, title: 'Add a local user', description: addUser.ssoEnabled ? 'For a break-glass admin. Invite anyone else with SSO.' : 'For people without SSO, or a break-glass admin.',
       submit: 'Add user', action: '/v1/admin/users', csrf: addUser.csrf,
-      confirmation: { title: 'Add this local user?', action: 'Add user', consequence: 'They can sign in with the temporary password and must replace it first. Tool access comes from the selected role.' },
+      confirmation: { title: 'Add this local user?', action: 'Add user', consequence: `${addUser.ssoEnabled ? passwordNeedsBreakGlass : 'They can sign in with the temporary password and must replace it first.'} Tool access comes from the selected role.` },
       children: html`${textInput({ label: 'Display name', name: 'displayName', required: true })}
         ${textInput({ label: 'Username', name: 'username', description: 'No spaces. It can’t be renamed later.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true })}
         ${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}
@@ -100,7 +102,7 @@ export interface PersonProps {
   active: {
     csrf: string, path: string, revision: number, displayName: string, administrator: boolean, enabled: boolean, linkToSso: string | null
     menu: { auditHref: string, breakGlass: { designated: boolean } | null }, sessions: SessionsProps
-    facts: { method: string, failedAttempts: number, lockedUntil: string | null, password: string | null }, reset: { open: boolean, closeHref: string } | null
+    facts: { method: string, failedAttempts: number, lockedUntil: string | null, password: string | null }, passwordRefused: boolean, reset: { open: boolean, closeHref: string } | null
     access: PersonAccessProps
   } | null
 }
@@ -118,7 +120,7 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
           action: active.path, method: 'PATCH', csrf: active.csrf,
           confirmation: active.menu.breakGlass.designated
             ? { consequence: 'All their sessions are revoked. While SSO is enabled, their local password no longer signs them in.', title: `Remove ${username}’s break-glass designation?`, action: 'Remove designation' }
-            : { consequence: 'Their local password also works while SSO is enabled. Reserve this for emergency access. Every use is flagged in the audit log.', title: `Designate ${username} as a break-glass admin?`, action: 'Designate' },
+            : { consequence: 'Their local password also works while SSO is enabled. Every use is flagged in the audit log.', title: `Designate ${username} as a break-glass admin?`, action: 'Designate' },
           children: html`${revisionInput(active.revision)}${hid('breakGlass', String(!active.menu.breakGlass.designated), 'boolean')}${btn({ type: 'submit', label: active.menu.breakGlass.designated ? 'Remove break-glass designation…' : 'Make break-glass admin…', variant: 'ghost', icon: 'shield' })}`,
         }) : ''}<hr />${btn({ href: active.menu.auditHref, label: 'View in audit log', variant: 'ghost', icon: 'list' })}
       `)}</div>` : ''}
@@ -129,9 +131,9 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
         ${renderRoleCard(active.access.roleCard)}${renderAccessTable(active.access.table)}
         ${renderSessions(active.sessions)}
         ${panel({ title: 'Danger zone', children: html`<div class="stack gap-3">
-          ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Lets them sign in again. Revoked sessions stay signed out.',
+          ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Stops blocking their sign-in. Revoked sessions stay signed out.',
             actionForm({ action: active.path, method: 'PATCH', csrf: active.csrf,
-              confirmation: active.enabled ? { consequence: 'Sign-in is blocked and all their browser and CLI sessions are revoked immediately.', title: `Disable ${username}?`, action: 'Disable' } : { consequence: 'They can sign in again. Revoked sessions stay signed out.', title: `Enable ${username}?`, action: 'Enable' },
+              confirmation: active.enabled ? { consequence: 'Sign-in is blocked and all their browser and CLI sessions are revoked immediately.', title: `Disable ${username}?`, action: 'Disable' } : { consequence: `Their sign-in is no longer blocked. ${active.passwordRefused ? passwordNeedsBreakGlass + ' ' : ''}Revoked sessions stay signed out.`, title: `Enable ${username}?`, action: 'Enable' },
               children: html`${revisionInput(active.revision)}${hid('enabled', String(!active.enabled), 'boolean')}${btn({ type: 'submit', label: active.enabled ? 'Disable…' : 'Enable…', variant: active.enabled ? 'destructive' : 'secondary', size: 'sm' })}` }))}
           ${dangerRow('Archive person', 'Permanent. Hides them from People, blocks sign-in and revokes all sessions. History and role membership are kept.',
             actionForm({ action: active.path + '/archive', method: 'POST', csrf: active.csrf, successUrl: '/admin/users',
@@ -146,6 +148,7 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
             confirmation: { consequence: 'A changed display name or administrator setting applies immediately.', title: `Save ${username}’s profile?`, action: 'Save profile' },
             children: html`<div class="stack gap-3">${revisionInput(active.revision)}${textInput({ label: 'Display name', name: 'displayName', value: active.displayName, required: true })}${chk('administrator', 'Administrator', { desc: 'Manage people, roles, tools and sign-in. Changes immediately.', checked: active.administrator, bool: true })}</div>` }) })}
           ${panel({ title: 'Sign-in', children: html`<div class="stack gap-3"><dl class="kv"><dt>Method</dt><dd>${active.facts.method}</dd><dt>Failed sign-ins</dt><dd>${active.facts.failedAttempts}</dd><dt>Locked</dt><dd>${active.facts.lockedUntil === null ? 'No' : html`Until ${timeEl(active.facts.lockedUntil)}`}</dd>${active.facts.password !== null ? html`<dt>Password</dt><dd>${active.facts.password}</dd>` : ''}</dl>
+            ${active.menu.breakGlass && !active.menu.breakGlass.designated ? html`<p class="supporting">Make break-glass admin, under More actions, keeps this password working while SSO is enabled. Reserve it for emergency access.</p>` : ''}
             ${active.facts.lockedUntil !== null ? actionForm({ action: active.path + '/unlock', method: 'POST', csrf: active.csrf, confirmation: { consequence: 'Their failed sign-in attempts and lockout are cleared. Their password and sessions stay unchanged.', title: `Unlock ${username}?`, action: 'Unlock' }, children: btn({ type: 'submit', label: 'Unlock', variant: 'secondary', size: 'sm', icon: 'unlock' }) }) : ''}</div>` })}
         ` : ''}${lastChange(changed.actor, changed.at)}
       </div>
@@ -154,8 +157,8 @@ export function renderPerson({ identity, changed, archived, active }: PersonProp
     ${active?.reset ? sheet({
       name: 'reset-password', open: active.reset.open, closeHref: active.reset.closeHref, title: 'Reset password', description: `Set a new temporary password for ${username}.`,
       submit: 'Reset password', action: active.path + '/password-reset', csrf: active.csrf,
-      confirmation: { title: `Reset ${username}’s password?`, action: 'Reset password', consequence: `All their sessions are revoked and they must change the temporary password on next sign-in.` },
-      children: html`${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}${banner({ status: 'warning', title: 'All their sessions end', description: 'They are signed out everywhere and must change the temporary password at their next sign-in.' })}`,
+      confirmation: { title: `Reset ${username}’s password?`, action: 'Reset password', consequence: active.passwordRefused ? `All their sessions are revoked. ${passwordNeedsBreakGlass}` : 'All their sessions are revoked and they must change the temporary password on next sign-in.' },
+      children: html`${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}${banner({ status: 'warning', title: 'All their sessions end', description: active.passwordRefused ? `They are signed out everywhere. ${passwordNeedsBreakGlass}` : 'They are signed out everywhere and must change the temporary password at their next sign-in.' })}`,
     }) : ''}
   </div>`
 }
@@ -205,13 +208,13 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
     ${create ? sheet({
       name: 'new-invitation', open: create.open, closeHref: create.closeHref, title: create.title, description: create.description,
       submit: 'Create invitation', action: path, csrf, claimLink: true,
-      confirmation: { title: 'Create a one-time invitation link?', action: 'Create link', consequence: 'It is shown once. Copy it before closing the result and send it securely yourself.' },
+      confirmation: { title: 'Create a one-time invitation link?', action: 'Create link', consequence: 'It is shown once.' },
       children: html`${fieldWrap({ label: 'Provider', inputId: 'invite-provider', children: html`<select class="select" id="invite-provider" name="providerId" required>${create.providers.map(p => html`<option value="${p.id}">${p.name}${p.enabled ? '' : ' (not enabled yet)'}</option>`)}</select>` })}
         ${create.userId ? hid('userId', create.userId) : ''}${textInput({ label: 'Display name', name: 'displayName', value: create.displayName, required: true, maxLength: 256 })}
         ${textInput({ label: 'Expected username', name: 'expectedUsername', description: 'The exact preferred_username claim the provider sends: the Entra ID sign-in name, or the OpenID Connect username. It must match when the link is claimed. Accounts are never linked by email.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true, maxLength: 256 })}
         ${ssoRoleMappingNotice()}${roleOptions('Role to save for later', create.roles)}${lifetime()}`,
     }) : ''}
-    ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'The old link stops working immediately. The new link is shown once. Send it securely yourself.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
+    ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'The old link stops working immediately. The new link is shown once.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
     ${claimLinkDialog()}
   </div>`
 }

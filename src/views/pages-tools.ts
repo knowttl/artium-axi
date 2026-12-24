@@ -153,7 +153,7 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
     }))}
     ${rows.map(({ host: h, accounts, accountsOpen }) => sheet({
       name: `accounts-${h.id}`, open: accountsOpen, closeHref: page, title: `Accounts for ${h.id}`, description: 'Ordinary and sudo accounts must use different usernames and credentials.',
-      submit: 'Save account', action: '/v1/admin/ssh/binding', method: 'POST', csrf, confirmation: { title: `Save this account on ${h.id}?`, action: 'Save account', consequence: 'Ordinary and sudo accounts and credentials must differ.' },
+      submit: 'Save account', action: '/v1/admin/ssh/binding', method: 'POST', csrf, confirmation: { title: `Save this account on ${h.id}?`, action: 'Save account', consequence: `It replaces any account of the same kind saved on ${h.id}.` },
       children: html`<div class="stack gap-3">${sshProof}${revisionInput(h.revision)}${hid('host', h.id)}
         ${metaList([['Ordinary account', describeAccount(accounts.ordinary)], ['Sudo account', describeAccount(accounts.sudo)]])}
         ${chk('sudo', 'Sudo account', { bool: true, desc: 'Save the separate sudo account instead of the ordinary one.' })}
@@ -162,8 +162,8 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
       </div>`,
     }))}
     ${sheet({
-      name: 'add-host', open: add.open, closeHref: page, title: 'Add host', description: 'Register an SSH server under its own name, with keys you verified independently.',
-      submit: 'Add host', action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: { title: 'Add this SSH host?', action: 'Add host', consequence: 'It has no accounts yet. Add them next, under More, Accounts.' },
+      name: 'add-host', open: add.open, closeHref: page, title: 'Add host', description: 'Register an SSH server under its own name, with keys you verified independently. Add its accounts next, under More, Accounts.',
+      submit: 'Add host', action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: { title: 'Add this SSH host?', action: 'Add host', consequence: 'It has no accounts yet.' },
       children: html`<div class="stack gap-3">${sshProof}${revisionInput(0)}
         ${textInput({ label: 'Name', id: 'new-host-id', name: 'id', required: true, autoComplete: 'off', spellCheck: false, controlClassName: 'mono', description: 'Agents type this name, and it never changes.' })}
         ${chk('enabled', 'Host turned on', { bool: true, desc: 'Leave off until its accounts are set.' })}${hostLockBox('new-host', true)}

@@ -103,14 +103,17 @@ async function confirmations(path: string) {
   }))
 }
 
+/** The sentences that tell the administrator to do something. A consequence only says what happens, so advice belongs in the page or the sheet. */
+const advice = (consequence: string) => consequence.split(/(?<=\.)\s+/).filter(s => /^(?:then |next,? )?(?:add|ask|assign|check|choose|confirm|copy|create|designate|enable|ensure|give|grant|keep|make sure|open|remember|reserve|review|run|save|select|send|set|share|test|turn|update|use|verify)\b|\b(?:must|should)\b(?! change the temporary password)|\byourself\b/i.test(s))
+
 // Each row is a real page, the question its dialog asks, the text it showed before this rule, and the text that says only what happens.
 const rewritten: [page: string, title: string, before: string, after: string][] = [
   ['/admin/users?sheet=add-user', 'Add this local user?', 'Create this local account? They can sign in with the temporary password and must replace it first. Tool access comes from the selected role.',
-    'They can sign in with the temporary password and must replace it first. Tool access comes from the selected role.'],
+    'While an SSO provider is enabled, this password signs them in only after they become a break-glass admin. Tool access comes from the selected role.'],
   ['/admin/users/lee', 'Remove lee.tanaka’s break-glass designation?', 'Remove lee.tanaka’s break-glass designation and revoke all their sessions?',
     'All their sessions are revoked. While SSO is enabled, their local password no longer signs them in.'],
   ['/admin/users/noor', 'Designate noor.haddad as a break-glass admin?', 'Designate noor.haddad for emergency local password access when SSO is enabled? Reserve this for emergency access; every use is flagged in the audit log.',
-    'Their local password also works while SSO is enabled. Reserve this for emergency access. Every use is flagged in the audit log.'],
+    'Their local password also works while SSO is enabled. Every use is flagged in the audit log.'],
   ['/admin/users/maya', 'Save maya.okafor’s profile?', 'Update maya.okafor’s profile and administrator capability? Administrator access changes immediately.',
     'A changed display name or administrator setting applies immediately.'],
   ['/admin/users/maya', 'Unlock maya.okafor?', 'Clear maya.okafor’s failed sign-in attempts and lockout? Their password and sessions stay unchanged.',
@@ -118,18 +121,18 @@ const rewritten: [page: string, title: string, before: string, after: string][] 
   ['/admin/users/maya?sheet=change-role&role=responder', "Change Maya Okafor's role?", "Change Maya Okafor's role from Analyst to Responder? What they can use stays the same, and it applies on their next call.",
     'What they can use stays the same. Their role goes from Analyst to Responder.'],
   ['/admin/invitations', 'Resend this invitation?', 'Replace this invitation link? The old link immediately stops working. Send the new link securely yourself.',
-    'The old link stops working immediately. The new link is shown once. Send it securely yourself.'],
+    'The old link stops working immediately. The new link is shown once.'],
   ['/admin/settings/sign-in/on', 'Disable sign-in with Provider on?', 'Disable this provider? Sign-in and confirmation for it stop. Existing Artium sessions remain active. Local passwords become available to ordinary local accounts only if every provider is disabled.',
     'Identity confirmation with it stops too. Existing Artium sessions remain active. Local passwords become available to ordinary local accounts only if every provider is disabled.'],
   ['/admin/settings/sign-in/off', 'Enable sign-in with Provider off?', 'Enable SSO sign-in and restrict all local password use to designated break-glass administrators? Test the invitation claim and sign-in using a separate browser, keeping break-glass access available.',
-    'Local passwords then work only for designated break-glass administrators. Test the invitation claim and sign-in using a separate browser, keeping break-glass access available.'],
+    'Local passwords then work only for designated break-glass administrators.'],
   ['/admin/tools/hybrid-axi', 'Save lab?', 'Save the description and lock of lab? Agents see the new description on their next listing.',
     'Agents see a changed description on their next listing. A changed lock applies to everyone on their next call.'],
   ['/admin/tools/hybrid-axi?tab=limits', 'Save write permissions for Hybrid Analysis?', 'Save write access and the selected operations for this tool? This setting controls the selected operations. Passthrough writes follow their own access rules. This change is audited.',
     'This setting controls the selected operations. Passthrough writes follow their own access rules. This change is audited.'],
   ['/admin/tools/checkpoint-axi?tab=limits', 'Save write permissions for Check Point Email?', 'Save write access and the selected operations for this tool? Other native settings stay unchanged. Turning writes on allows the actions described on this page; turning writes off blocks them. This change is audited.',
     'Turning writes on allows the actions described on this page. Turning writes off blocks them. Other native settings stay unchanged. This change is audited.'],
-  ['/admin/tools/ssh-axi', 'Add this SSH host?', 'Add its accounts next, under More, Accounts.', 'It has no accounts yet. Add them next, under More, Accounts.'],
+  ['/admin/tools/ssh-axi', 'Add this SSH host?', 'Add its accounts next, under More, Accounts.', 'It has no accounts yet.'],
 ]
 
 test.each(rewritten)('%s: "%s" says only what happens, and its old text is refused', async (page, title, before, after) => {
@@ -208,12 +211,28 @@ test('every page and state that holds a confirmation renders it, and together th
   for (const [page, titles, prepare] of states) {
     prepare?.()
     const shown = await confirmations(page)
+    for (const { confirmation: c } of shown) expect.soft(advice(c.consequence), `${page}: ${c.title}`).toEqual([])
     expect.soft(shown.map(f => f.confirmation.title), page).toEqual(expect.arrayContaining(titles))
     for (const f of shown) used.add(routes.find(r => r.method === f.method && r.path.test(f.path))!.route)
     if (prepare) reset()
   }
   expect(Object.keys(confirmationRoutes).filter(r => !used.has(r)).sort()).toEqual([...routesNoFormSends].sort())
 }, 180_000)
+
+// The advice each dialog used to give, and the page that gives it now.
+test.each([
+  ['/admin/tools/ssh-axi?sheet=add-host', 'Add its accounts next, under More, Accounts.'],
+  ['/admin/tools/ssh-axi', 'Ordinary and sudo accounts must use different usernames and credentials.'],
+  ['/admin/invitations', 'This link is shown once. Send it to the person over a channel you trust.'],
+  ['/admin/users/noor', 'Reserve it for emergency access.'],
+  ['/admin/settings/sign-in/off', 'Enable, then test in a separate browser'],
+  ['/admin/settings/sign-in/off', 'Claim an invitation, sign in and approve a CLI sign-in while the break-glass session stays open.'],
+  ['/admin/settings/sign-in/off?tab=credential', 'Review its configuration, then enable it again.'],
+  ['/admin/settings/sign-in/on?tab=settings', 'Review its configuration, then enable it again.'],
+])('%s still shows "%s" in the page', async (page, sentence) => {
+  const text = (node: DefaultTreeAdapterMap['node']): string => 'value' in node && node.nodeName === '#text' ? node.value : 'childNodes' in node ? node.childNodes.map(text).join('') : ''
+  expect(text(parse((await app.inject({ url: page, headers })).body)).replace(/\s+/g, ' ')).toContain(sentence)
+})
 
 test('a GitHub instance offers Connect, and Reconnect once a device sign-in made its credential', async () => {
   const button = async (instance: string) => (await confirmations(`/admin/tools/gh-axi/instances/${instance}`)).find(f => f.confirmation.title === 'Connect a GitHub account to this instance?')!.confirmation.action

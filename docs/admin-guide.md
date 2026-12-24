@@ -153,6 +153,7 @@ Choose **New role**, enter a name and select **Create role** to open the new rol
 The roles list marks disabled tools with a grey dot.
 The identity schema supports SSO users, providers, rules and invitations; see [Sign-in settings](admin-guide.md#sign-in-settings) for the available provider editor and current SSO limits.
 SSO accounts cannot be given a local password.
+While an SSO provider is enabled, a local password signs in only a designated break-glass administrator, and Add user, Reset password and Enable say so.
 Enter temporary passwords manually in Add user and Reset password; the fields keep them masked.
 Archived user detail is read-only and displays the retained role and change history.
 Remove or retarget a role's SSO rules in **Sign-in & SSO** before deleting the role.

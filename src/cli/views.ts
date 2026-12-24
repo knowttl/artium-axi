@@ -1,6 +1,7 @@
 import { toolManifests as manifests } from '../shared/tool-manifests.js'
 import type { z } from 'zod'
 import { commandEffectsResponseSchema, meResponseSchema, toolsResponseSchema } from '../shared/cli-api.js'
+import { discoveryHelp } from '../shared/discovery-help.js'
 import { ArtiumError } from '../shared/errors.js'
 import { takesInstanceFlag } from '../shared/instance-flag.js'
 import { rewriteDiscoveryHelp } from './rewrite.js'
@@ -36,5 +37,5 @@ export function toolView(tool: Tools[number]): string {
   if (tool.version !== m.version) throw new ArtiumError('INVALID_RESPONSE', 'The server tool version differs from the bundled manifest.', 'Download the current CLI from /cli/artium-axi.mjs.')
   const sel = takesInstanceFlag(tool.name) ? '--instance <name> ' : '', head = `tool: ${tool.name}\nversion: ${JSON.stringify(tool.version)}\nstatus: ${tool.status}\nreadOnly: ${tool.readOnly ?? true}\n${instancesView(tool)}`
   if (tool.commands) return `${head}commands[${tool.commands.length}]: ${tool.commands.map(c => JSON.stringify(c)).join(',')}\nexample: artium-axi ${sel}${tool.name} ...\n`
-  return `${head}commands[${m.discovery.commands.length}]: ${m.discovery.commands.join(',')}\nexample: artium-axi ${sel}${tool.name} ${m.discovery.example.join(' ')}\nupstreamHelp: ${JSON.stringify(rewriteDiscoveryHelp(m.discovery.help, tool.name))}\n`
+  return `${head}commands[${m.discovery.commands.length}]: ${m.discovery.commands.join(',')}\nexample: artium-axi ${sel}${tool.name} ${m.discovery.example.join(' ')}\nupstreamHelp: ${JSON.stringify(rewriteDiscoveryHelp(discoveryHelp(tool.name), tool.name))}\n`
 }

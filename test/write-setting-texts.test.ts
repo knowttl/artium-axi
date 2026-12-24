@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest'
 import { commandHelp } from '../src/cli/help.js'
 import { awxWritePolicy, createAwxAdapter } from '../src/server/adapters/awx.js'
+import { createFalconAdapter } from '../src/server/adapters/falcon.js'
+import { hostedStatus } from '../src/server/adapters/hosted-status.js'
 import { namedWriteAllowed } from '../src/server/policy/policy.js'
 import { commandSettings } from '../src/server/policy/tool-settings.js'
 
@@ -34,4 +36,24 @@ test('the download help asks for administrator enablement only while Restrict co
   const allowed = (restricted: boolean, operations: string[]) => namedWriteAllowed('hybrid-axi', 'report-download-bin', commandSettings('hybrid-axi', { writes: { allowWrites: true, operations } }, !restricted, ['report-download-bin']))
   expect([allowed(true, ['submitUrl']), allowed(true, ['report-download-bin']), allowed(false, ['submitUrl'])]).toEqual([false, true, true])
   expect(commandHelp('download')).toContain("Each operation requires administrator enablement while the tool's Restrict commands setting is on, and always for commands that handle credentials.")
+})
+
+test('the Falcon status names a grant only for the commands a grant controls', async () => {
+  const device = 'a'.repeat(32)
+  const falcon = (command: string, args: string[], restricted: boolean, stdin?: string) => {
+    const settings = commandSettings('falcon-axi', { writes: { allowWrites: false, operations: [] } }, !restricted, [command])
+    return createFalconAdapter({ getSettings: () => settings, getCredential: async () => ({ clientId: 'CANARY-client', clientSecret: 'CANARY-secret', region: 'us-2' }) })
+      .prepare(args, { id: 'synthetic-falcon', tool: 'falcon-axi', revision: 1 }, stdin === undefined ? undefined : { stdin }).then(() => 'runs', (e: { code: string }) => e.code)
+  }
+  const granted: [string, string[]][] = [['search start', ['search', 'start', '--query', 'synthetic']], ['malquery search', ['malquery', 'search', '--string', 'synthetic']], ['rtr run', ['rtr', 'run', device, '--command', 'ps', '--execute', '--confirm', `${device}:ps`]]]
+  const free: [string, string[], string?][] = [['raw write', ['raw', 'write', '--method', 'POST', '--path', '/synthetic/v1', '--body-file', '-'], '{}'], ['identity graphql', ['identity', 'graphql', '--query', 'mutation { synthetic }']]]
+  for (const [command, args] of granted) expect.soft(await falcon(command, args, true), command).toBe('FLAG_BLOCKED')
+  for (const [command, args, stdin] of free) expect.soft(await falcon(command, args, true, stdin), command).toBe('runs')
+
+  const result = { stdout: 'scopes: native\n', stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: 0, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
+  const sentences = hostedStatus('falcon-axi', { command: 'auth status', help: false }, result).stdout.split(/(?<=\.)\s+/)
+  const needsGrant = sentences.filter(s => s.includes('require exact administrator grants')).join(' ')
+  for (const name of ['Search start/stop', 'malquery search', 'rtr run']) expect.soft(needsGrant).toContain(name)
+  expect(needsGrant).not.toMatch(/raw|graphql|all writes|^writes/i)
+  expect(sentences).toContain('Raw write and identity graphql mutations need no administrator grant.')
 })
