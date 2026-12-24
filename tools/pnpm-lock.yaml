@@ -42,8 +42,8 @@ importers:
         specifier: 0.3.4
         version: 0.3.4
       '@knowttl/mg-axi':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.1
+        version: 0.2.1
       '@knowttl/proxmox-axi':
         specifier: 0.1.4
         version: 0.1.4
@@ -154,8 +154,8 @@ packages:
     engines: {node: '>=24.11.0'}
     hasBin: true
 
-  '@knowttl/mg-axi@0.2.0':
-    resolution: {integrity: sha512-jvnlaE3Ulr619RNe792C/ZP6l7PEKBMZ8QJLILSK/UqPpv/PbpD6pO/Bpw0UmvbCQVhhUy4gvr8Y32ddWa8xtw==}
+  '@knowttl/mg-axi@0.2.1':
+    resolution: {integrity: sha512-TrXJCDErdASuxZGhGSDfoyMC6I1YE94fMac6SX7HInirkiPBkL9M+izeLQPaj60V89m0FoKkbCjyNjzAG5lc4w==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1322,7 +1322,7 @@ snapshots:
       node-addon-api: 8.9.2
       node-gyp: 12.4.0
 
-  '@knowttl/mg-axi@0.2.0':
+  '@knowttl/mg-axi@0.2.1':
     dependencies:
       '@azure/msal-node': 7.0.1
       '@kusto/language-service-next': 12.4.1
