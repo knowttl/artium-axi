@@ -2034,6 +2034,418 @@
         ]
       }
     ],
+    "traffic exclusion still being added": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 206\n  body_sha256: <hex>\n  journal: <dir>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.18\nhelp[2]: \"Add --execute --confirm '<confirm>' to send this request once; it is never replayed automatically\",\"Execution reads the exclusion list before and after the removal and reports the requested addresses\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 206\n  body_sha256: <hex>\n  journal: <dir>/writes.log.runs/run-<id>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.18\nrun: <hex>\nstatus: 200\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nbefore[1]{ip,status,protocol,port}:\n  192.0.2.18,ACTIVE,null,null\nafter[1]{ip,status,protocol,port}:\n  192.0.2.18,PENDING_ADD,null,null\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "client_id=CANARY-falcon-client&client_secret=CANARY-falcon-secret"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\",\"variables\":{\"input\":{\"ipList\":[\"192.0.2.18\"]}}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed",
+        "journal": [
+          "{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"intent\",\"outcome\":\"not_sent\",\"timestamp\":\"<time>\"}\n{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"outcome\",\"outcome\":\"responded\",\"status\":200,\"timestamp\":\"<time>\"}\n"
+        ]
+      }
+    ],
+    "traffic exclusion answered with another 2xx status": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 207\n  body_sha256: <hex>\n  journal: <dir>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.201\nhelp[2]: \"Add --execute --confirm '<confirm>' to send this request once; it is never replayed automatically\",\"Execution reads the exclusion list before and after the removal and reports the requested addresses\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 207\n  body_sha256: <hex>\n  journal: <dir>/writes.log.runs/run-<id>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.201\nrun: <hex>\nstatus: 201\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nbefore[1]{ip,status,protocol,port}:\n  192.0.2.201,ACTIVE,null,null\nafter: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "client_id=CANARY-falcon-client&client_secret=CANARY-falcon-secret"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\",\"variables\":{\"input\":{\"ipList\":[\"192.0.2.201\"]}}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed",
+        "journal": [
+          "{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"intent\",\"outcome\":\"not_sent\",\"timestamp\":\"<time>\"}\n{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"outcome\",\"outcome\":\"responded\",\"status\":201,\"timestamp\":\"<time>\"}\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 207\n  body_sha256: <hex>\n  journal: <dir>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.202\nhelp[2]: \"Add --execute --confirm '<confirm>' to send this request once; it is never replayed automatically\",\"Execution reads the exclusion list before and after the removal and reports the requested addresses\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 207\n  body_sha256: <hex>\n  journal: <dir>/writes.log.runs/run-<id>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.202\nrun: <hex>\nstatus: 202\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nbefore[1]{ip,status,protocol,port}:\n  192.0.2.202,ACTIVE,null,null\nafter: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "client_id=CANARY-falcon-client&client_secret=CANARY-falcon-secret"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\",\"variables\":{\"input\":{\"ipList\":[\"192.0.2.202\"]}}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed",
+        "journal": [
+          "{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"intent\",\"outcome\":\"not_sent\",\"timestamp\":\"<time>\"}\n{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"outcome\",\"outcome\":\"responded\",\"status\":202,\"timestamp\":\"<time>\"}\n"
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 207\n  body_sha256: <hex>\n  journal: <dir>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.206\nhelp[2]: \"Add --execute --confirm '<confirm>' to send this request once; it is never replayed automatically\",\"Execution reads the exclusion list before and after the removal and reports the requested addresses\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  profile: artium\n  origin: \"https://api.us-2.crowdstrike.com\"\n  method: POST\n  path: /identity-protection/combined/graphql/v1\n  query_sha256: <hex>\n  body_bytes: 207\n  body_sha256: <hex>\n  journal: <dir>/writes.log.runs/run-<id>/writes.log\n  confirm: \"artium:POST sha256:<hex> credential:<hex>\"\n  body:\n    query: \"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\"\n    variables:\n      input:\n        ipList[1]: 192.0.2.206\nrun: <hex>\nstatus: 206\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nbefore[1]{ip,status,protocol,port}:\n  192.0.2.206,ACTIVE,null,null\nafter: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/oauth2/token",
+            "body": "client_id=CANARY-falcon-client&client_secret=CANARY-falcon-secret"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"mutation RemoveTrafficInspectionExclusions($input: IpList!) {\\n  removeFromTrafficInspectionExclusionList(input: $input) {\\n    __typename\\n  }\\n}\",\"variables\":{\"input\":{\"ipList\":[\"192.0.2.206\"]}}}"
+          },
+          {
+            "method": "POST",
+            "path": "/identity-protection/combined/graphql/v1",
+            "body": "{\"query\":\"query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }\",\"variables\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "identity-traffic-exclusion-remove"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed",
+        "journal": [
+          "{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"intent\",\"outcome\":\"not_sent\",\"timestamp\":\"<time>\"}\n{\"run\":\"<hex>\",\"profile\":\"artium\",\"method\":\"POST\",\"path\":\"/identity-protection/combined/graphql/v1\",\"body_sha256\":\"<hex>\",\"phase\":\"outcome\",\"outcome\":\"responded\",\"status\":206,\"timestamp\":\"<time>\"}\n"
+        ]
+      }
+    ],
     "traffic exclusion answered with a list": [
       {
         "outcome": "ran",
@@ -27723,6 +28135,150 @@
       },
       {
         "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: RTR command is outside the effective read-only command set\ncode: READ_ONLY_VIOLATION\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "rtr": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: RTR command is outside the effective read-only command set\ncode: READ_ONLY_VIOLATION\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "rtr": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: RTR requires one command without shell syntax or control characters\ncode: VALIDATION_ERROR\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "rtr": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed VALIDATION_ERROR"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: RTR requires one command without shell syntax or control characters\ncode: VALIDATION_ERROR\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "rtr": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed VALIDATION_ERROR"
+      },
+      {
+        "outcome": "ran",
         "exitCode": 2,
         "stdout": "error: RTR command has unmatched quotes\ncode: VALIDATION_ERROR\n",
         "stderr": "",
@@ -27761,6 +28317,78 @@
         "outcome": "ran",
         "exitCode": 2,
         "stdout": "error: RTR command has unmatched quotes\ncode: VALIDATION_ERROR\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "false",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "rtr": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed VALIDATION_ERROR"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: RTR requires one command without shell syntax or control characters\ncode: VALIDATION_ERROR\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "FALCON_AXI_CREDENTIAL_REVISION": "<uuid>:<revision>",
+              "FALCON_AXI_HOSTED": "1",
+              "FALCON_AXI_READ_ONLY": "true",
+              "FALCON_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "falcon-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "clientId": "CANARY-falcon-client",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "region": "us-2",
+                    "rtr": {
+                      "enabled": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "audited": "completed VALIDATION_ERROR"
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: RTR requires one command without shell syntax or control characters\ncode: VALIDATION_ERROR\n",
         "stderr": "",
         "requests": [],
         "handed": [

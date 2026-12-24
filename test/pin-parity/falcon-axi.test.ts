@@ -37,7 +37,7 @@ const statusOf = (text: string) => { const status = /status-(\d{3})/.exec(text)?
 const chunkOf = (text: string) => { const name = /(?:fields|texts)-\d+/.exec(text)?.[0]; return name ? generated[name] : undefined }
 
 // The answers of a traffic exclusion removal, by address, and the mutation whose result the next status read shows.
-const exclusions = ['192.0.2.10', '192.0.2.11', '192.0.2.12', '192.0.2.13', '192.0.2.15', '192.0.2.16', '192.0.2.17', ...[50, 52, 53, 54].map(n => `198.51.100.${n}`)]
+const exclusions = ['192.0.2.10', '192.0.2.11', '192.0.2.12', '192.0.2.13', '192.0.2.15', '192.0.2.16', '192.0.2.17', '192.0.2.18', '192.0.2.201', '192.0.2.202', '192.0.2.206', ...[50, 52, 53, 54].map(n => `198.51.100.${n}`)]
 
 const answer = (res: ServerResponse, status: number, body: unknown) => { res.statusCode = status; res.end(typeof body === 'string' ? body : JSON.stringify(body)) }
 const refusal = (res: ServerResponse, path: string): boolean => {
@@ -51,7 +51,7 @@ const vendorFake = (): Vendor => {
     const url = new URL(path, 'https://vendor.invalid'), p = url.pathname
     if (p === '/oauth2/token') {
       // Every tool process signs in once, so nothing carries over to the next one.
-      removedNow = undefined; listUnavailable = false
+      removedNow = undefined; listUnavailable = false; rtrCommand = ''
       const id = new URLSearchParams(body).get('client_id') ?? '', refused = /^synthetic-refused-(401|403)$/.exec(id)
       if (refused) { answer(res, Number(refused[1]), refusalBodies.falcon!.body); return }
       answer(res, 201, { access_token: 'CANARY-falcon-token', token_type: 'bearer', expires_in: 1799 }); return
@@ -100,14 +100,15 @@ const vendorFake = (): Vendor => {
         if (failed) { answer(res, 450 + Number(failed[1]), { errors: [{ message: 'Synthetic outage' }] }); return }
         if (removedNow.includes('192.0.2.15') || removedNow.includes('192.0.2.16')) { answer(res, 200, { data: { removeFromTrafficInspectionExclusionList: [] } }); return }
         if (removedNow.includes('192.0.2.17')) { removedNow = undefined; answer(res, 200, { errors: [{ message: 'Synthetic failure' }], data: null }); return }
-        answer(res, removedNow.includes('192.0.2.14') ? 403 : 200, removedNow.includes('192.0.2.14') ? refusalBodies.falcon!.body : { data: { removeFromTrafficInspectionExclusionList: removedNow.includes('192.0.2.13') ? [typed] : typed } }); return
+        const accepted = /^192\.0\.2\.(20[126])$/.exec(removedNow[0] ?? '')
+        answer(res, accepted ? Number(accepted[1]) : removedNow.includes('192.0.2.14') ? 403 : 200, removedNow.includes('192.0.2.14') ? refusalBodies.falcon!.body : { data: { removeFromTrafficInspectionExclusionList: removedNow.includes('192.0.2.13') ? [typed] : typed } }); return
       }
       if (/trafficInspectionExclusionListStatus/.test(query)) {
         const after = removedNow; removedNow = undefined
         listUnavailable ||= after?.includes('192.0.2.16') === true
         if (listUnavailable) { answer(res, 503, { errors: [{ message: 'Synthetic outage' }] }); return }
-        const rows = exclusions.filter(ip => !after?.includes(ip) || ip === '192.0.2.11' || ip === '192.0.2.12')
-        answer(res, 200, { data: { trafficInspectionExclusionListStatus: rows.map(ip => ({ ip, status: after?.includes(ip) && ip === '192.0.2.11' ? 'PENDING_REMOVE' : 'ACTIVE', protocol: null, port: null })) } }); return
+        const rows = exclusions.filter(ip => !after?.includes(ip) || ['192.0.2.11', '192.0.2.12', '192.0.2.18'].includes(ip)), leaving = after?.includes('192.0.2.18') ? 'PENDING_ADD' : 'PENDING_REMOVE'
+        answer(res, 200, { data: { trafficInspectionExclusionListStatus: rows.map(ip => ({ ip, status: after?.includes(ip) && ip !== '192.0.2.12' ? leaving : 'ACTIVE', protocol: null, port: null })) } }); return
       }
       if (/unavailable/.test(query)) { answer(res, 503, { errors: [{ message: 'Synthetic outage' }] }); return }
       answer(res, 200, { data: { synthetic: { ok: true, password: 'CANARY-vendor-password' } } }); return
@@ -158,7 +159,7 @@ const writeCommands = ['eventlog backup', 'eventlog export', 'cp', 'encrypt', 'g
 // Spellings close to an allowed command: letter case, quotes, spaces, look-alike letters, joined or missing words, a second command, and console-only commands.
 const lookAlikes = ['PS', 'Ls C:\\', 'RM C:\\x', ' ls', 'ls ', '  rm C:\\x', '"ls"', '"rm" C:\\x', "'rm' C:\\x", 'ls"" C:\\', 'psx', 'ps.exe', './ps', 'ls/rm', 'l\u0455 C:\\', 'rm\u00a0C:\\x', 'ls\u00a0C:\\', 'ls\u200b', '\uff52\uff4d x', 'user', 'mountx', 'env=1', 'filehash=x',
   'reg', 'reg  query HKLM', 'REG QUERY HKLM', 'reg QUERY HKLM', 'regquery HKLM', 'reg "query" HKLM', 'reg-query HKLM', 'reg set query', 'reg query', 'eventlog', 'eventlog  view System', 'eventlog VIEW System', 'eventlog "view" System', 'eventlog clear System', 'eventlog  backup System C:\\x', 'eventlog view backup', 'Eventlog view System', 'update', 'update view',
-  'ls\trm', 'ls\nrm C:\\x', 'ls\r\nrm C:\\x', 'ls\u0085rm', 'ls\u2028rm C:\\x', 'ls; rm C:\\x', 'ls && rm C:\\x', 'ls | rm', 'ls > C:\\x', 'ls `rm`', 'ls $(rm x)', 'ls (rm)', 'ls "(rm)"', "ps 'x", 'cat "C:\\Program Files (x86)\\x"', '', ' ', 'help', 'history', 'clear', 'put-and-run ls', 'runscript -Raw=ls', 'runscript ls']
+  'ls\trm', 'ls\nrm C:\\x', 'ls\r\nrm C:\\x', 'ls\u0085rm', 'ls\u2028rm C:\\x', 'ls; rm C:\\x', 'ls && rm C:\\x', 'ls | rm', 'ls > C:\\x', 'ls `rm`', 'ls $(rm x)', 'ls (rm)', 'ls "(rm)"', '"(x86)" rm', '"$x" rm', "ps 'x", "ls 'rm $x", 'cat "C:\\Program Files (x86)\\x"', '', ' ', 'help', 'history', 'clear', 'put-and-run ls', 'runscript -Raw=ls', 'runscript ls']
 const rtrArguments: Record<string, string> = { cat: ' C:\\x', cd: ' C:\\', csrutil: ' status', eventlog: ' view System', filehash: ' C:\\x', mount: ' x: C:\\x', 'reg query': ' HKLM' }
 // Every command 2.0 knows and every look-alike, previewed and executed with RTR on. The other kinds of access get one command of each kind.
 const rtrKinds: Record<string, Step[]> = { 'read commands': readCommands.flatMap(c => [...rtrRun(c), ...rtrRun(c + (rtrArguments[c] ?? ' x'))]), 'write commands': writeCommands.flatMap(c => rtrRun(`${c} C:\\synthetic x`)), 'look-alikes': lookAlikes.flatMap(rtrRun) }
@@ -218,6 +219,8 @@ const cases: ParityCase[] = [
   { name: 'dedicated writes on a credential with rtr only', access: { settings: listed, credential: { rtr: { enabled: true } } }, steps: dedicated },
   { name: 'traffic exclusion outcomes', access: { settings: listed }, steps: removeExclusion('192.0.2.11') },
   { name: 'traffic exclusion still active', access: { settings: listed }, steps: removeExclusion('192.0.2.12') },
+  { name: 'traffic exclusion still being added', access: { settings: listed }, steps: removeExclusion('192.0.2.18') },
+  { name: 'traffic exclusion answered with another 2xx status', access: { settings: listed }, steps: ['192.0.2.201', '192.0.2.202', '192.0.2.206'].flatMap(removeExclusion) },
   { name: 'traffic exclusion answered with a list', access: { settings: listed }, steps: removeExclusion('192.0.2.13') },
   { name: 'traffic exclusion answered with an empty list', access: { settings: listed }, steps: [...removeExclusion('192.0.2.15'), ...removeExclusion('192.0.2.16')] },
   { name: 'traffic exclusion failed by Falcon', access: { settings: listed }, steps: removeExclusion('192.0.2.17') },
@@ -307,12 +310,14 @@ const explicitSettings: Change = o => ({ ...o, handed: o.handed.map(h => ({ ...h
 // An RTR preview also names what the command does and the Falcon permission it needs, and the journal names the effect.
 const rtrLabels: Change = o => ({ ...o, stdout: o.stdout.replace(/^( {2}enabled: (?:true|false)\n)(?= {2}allowed_commands)/m, '$1  effect: read\n  tier: read\n  required_scope: "Real time response:read"\n'),
   ...o.journal ? { journal: o.journal.map(j => j.replace(/("target":"<hex>","command":"(?:[^"\\]|\\.)*",)/g, '$1"effect":"read",')) } : {} })
-// Three refusals of an RTR command changed their words. The code and the exit code stay.
+// Four refusals of an RTR command changed their words. The code and the exit code stay, except for an unknown first word that is quoted and holds a parenthesis.
 const notAccepted = `error: RTR command is outside the commands Falcon's command API accepts\ncode: READ_ONLY_VIOLATION\nhelp[1]: "Run \`artium-axi falcon-axi rtr run --help\` for the accepted commands and their subcommands"\n`
 const known = (command: string) => { const [first = '', second = ''] = command.split(' ').filter(Boolean); return first === 'eventlog' ? ['view', 'list', 'backup', 'export'].includes(second) : [...readCommands, ...writeCommands].includes(['reg', 'update'].includes(first) ? `${first} ${second}` : first) }
 const rtrRefusals = (recorded: Observation[], steps: Step[]) => recorded.map((o, i) => {
   const args = steps[i]!.args, command = Array.isArray(args) && args[0] === 'rtr' && args[1] === 'run' ? args[4] : undefined
   if (o.outcome !== 'ran' || command === undefined) return o
+  if (command === '"(x86)" rm') return { ...o, exitCode: 2, audited: 'completed VALIDATION_ERROR', stdout: 'error: RTR requires one command without shell syntax or control characters\ncode: VALIDATION_ERROR\n' }
+  if (command === "ls 'rm $x") return { ...o, stdout: o.stdout.replace('RTR requires one command without shell syntax or control characters', 'RTR command has unmatched quotes') }
   if (/^error: (?:eventlog permits only view and list|RTR command is outside the effective read-only command set)/.test(o.stdout)) return { ...o, stdout: known(command) ? o.stdout.replace('eventlog permits only view and list', 'RTR command is outside the effective read-only command set') : notAccepted }
   return !command || /[\x00-\x1f\x7f\u0085\u2028\u2029]/.test(command) ? { ...o, stdout: o.stdout.replace('RTR requires one command without shell syntax or control characters', 'RTR requires one command without control characters') } : o
 })
@@ -326,6 +331,10 @@ const removalAnswer = (stdout: string) => stdout.slice(stdout.indexOf('run: <hex
 const listedBefore = (ip: string) => `before[1]{ip,status,protocol,port}:\n  ${ip},ACTIVE,null,null\n`
 const checkedRemoval = (ip: string, answered: string): Change => o => ({ ...o, exitCode: 0, audited: 'completed', requests: [...o.requests, o.requests[1]!],
   stdout: `${o.stdout.slice(0, o.stdout.indexOf('error: '))}run: <hex>\nstatus: 200\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList${answered}\n${removal([ip], [], [])}${listedBefore(ip)}after: []\n` })
+const failedRemoval = (o: Ran, message: string, fields: string, status: number, help: string[]): Ran => ({ ...o, exitCode: 1, audited: 'completed UPSTREAM_ERROR',
+  stdout: `${o.stdout.slice(0, -removalAnswer(o.stdout).length)}error: ${message}\ncode: UPSTREAM_ERROR\n${fields}upstream_status: ${status}\nupstream_body:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nhelp[${help.length + 2}]: ${[...help, 'Reconcile the exclusion list before retrying', "Re-read the list with \`artium-axi falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'\`"].map(line => `"${line}"`).join(',')}\n` })
+const stillListed = (ip: string, message: string): Change => o => failedRemoval(o, message, `${removal([], [], [ip])}${o.stdout.slice(o.stdout.indexOf('before[1]')).trimEnd()}\n`, 200, [`Still on the exclusion list after the removal: ${ip}`])
+const unconfirmedRemoval = (ip: string, status: number): Change => o => ({ ...failedRemoval(o, 'Falcon rejected or returned an invalid traffic inspection exclusion removal response', listedBefore(ip), status, []), requests: o.requests.slice(0, -1) })
 // A sign-in refused before a write reached Falcon now says so.
 const notSent = (message: string) => swap(`error: ${message}\n`, `error: ${message}. The write was not sent\n`)
 const refusedCommand = (tail: string) => all(swap('error: this API client is not permitted to read RTR lifecycle', 'error: Falcon refused this RTR command for this API client'),
@@ -361,11 +370,11 @@ const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
   'dedicated writes listed': at({ 5: removalResult(['192.0.2.10'], [], []) }),
   'dedicated writes on a credential with rtr only': at({ 5: removalResult(['192.0.2.10'], [], []) }),
   'traffic exclusion outcomes': at({ 1: removalResult([], ['192.0.2.11'], []) }),
-  // New failure: an address still on the list after the removal. 1.4.0 reported success and left the caller to read `after`.
-  'traffic exclusion still active': at({ 1: o => {
-    const lists = o.stdout.slice(o.stdout.indexOf('before[1]')), answered = removalAnswer(o.stdout)
-    return { ...o, exitCode: 1, audited: 'completed UPSTREAM_ERROR', stdout: `${o.stdout.slice(0, -answered.length)}error: Falcon did not confirm the traffic inspection exclusion removal\ncode: UPSTREAM_ERROR\n${removal([], [], ['192.0.2.12'])}${lists.trimEnd()}\nupstream_status: 200\nupstream_body:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nhelp[3]: "Still on the exclusion list after the removal: 192.0.2.12","Reconcile the exclusion list before retrying","Re-read the list with \`artium-axi falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'\`"\n` }
-  } }),
+  // New failure: an address still on the list after the removal, unless it is PENDING_REMOVE. 1.4.0 reported success and left the caller to read `after`.
+  'traffic exclusion still active': at({ 1: stillListed('192.0.2.12', 'Falcon did not confirm the traffic inspection exclusion removal') }),
+  'traffic exclusion still being added': at({ 1: stillListed('192.0.2.18', 'Falcon did not remove all requested traffic inspection exclusions') }),
+  // New failure: a removal answered with another 2xx status than 200. The list is not read again.
+  'traffic exclusion answered with another 2xx status': at(Object.fromEntries([201, 202, 206].map((status, i) => [2 * i + 1, unconfirmedRemoval(`192.0.2.${status}`, status)]))),
   // An acknowledgement in list form is accepted now, so the removal is checked with the same read as any other.
   'traffic exclusion answered with a list': at({ 1: checkedRemoval('192.0.2.13', '[1]{__typename}:\n      SyntheticPayload') }),
   // An empty list confirms nothing, so only that read can. Without it the command fails as before and says why.
