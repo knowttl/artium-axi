@@ -135,8 +135,8 @@ describe('Shodan', () => {
 })
 
 test('a delegated call is checked with the settings of the whole call, so a nested protected command keeps the stored settings for all of it', async () => {
-  const execute = ['create', '/nodes/{node}/execute', '--api-node', 'n1', '--api-commands', JSON.stringify([{ path: 'qemu/100/status/start', method: 'POST' }, { path: 'certificates/custom', method: 'POST' }]), '--preview']
-  configure('proxmox-axi', { origin: 'https://127.0.0.1:1', auth: 'api-token', tokenId: 'synthetic@pve!stream', token: 'CANARY-proxmox-token' }, { hostWrites: { allowWrites: true, operations: ['OP-POST-cc95340692', 'OP-POST-f879c7c9f8'] } })
+  const execute = ['create', '/nodes/{node}/execute', '--api-node', 'n1', '--api-commands', JSON.stringify([{ path: 'qemu/100/status/start', method: 'POST' }, { path: 'qemu/100/vncproxy', method: 'POST' }]), '--preview']
+  configure('proxmox-axi', { origin: 'https://127.0.0.1:1', auth: 'api-token', tokenId: 'synthetic@pve!stream', token: 'CANARY-proxmox-token' }, { hostWrites: { allowWrites: true, operations: ['OP-POST-7b3d9d8def', 'OP-POST-f879c7c9f8'] } })
   const adapter = createProxmoxAdapter(source, join(directory, 'writes.log')), delegation = { scopeJson: JSON.stringify({ tools: [{ tool: 'proxmox-axi' }] }), readOnly: false }
   const delegated = () => denial(() => authorizeDelegatedCall(db, user, delegation, adapter, execute, undefined, undefined, instanceId('proxmox-axi')))
   expect(await delegated()).toBe('denied:FLAG_BLOCKED')

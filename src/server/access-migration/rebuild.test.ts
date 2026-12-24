@@ -295,6 +295,13 @@ describe('per-operation cards', () => {
       expect(revision()).toBe(before)
     }
   })
+
+  test('writing the chosen Shodan lists keeps a stored "Show secrets" choice, which only its switch changes', () => {
+    setOperationDecision(db, 'shodan-axi', 'scans:OP-009', 'on', 'admin', 1, 'scans:OP-009')
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = 'shodan-axi'").run()
+    expect(writeChosenOperationLists(db, 'admin', 5)).toEqual(['shodan-axi'])
+    expect(JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'shodan-axi'").get() as { s: string }).s)).toEqual({ showSecrets: true, allowedOperations: { scans: ['OP-009'] } })
+  })
 })
 
 describe('when the rebuild runs', () => {

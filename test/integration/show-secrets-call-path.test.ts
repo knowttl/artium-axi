@@ -127,15 +127,17 @@ describe('Technitium', () => {
   beforeEach(() => configure('technitium-axi', { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }))
 
   test('the commands on the account Artium signs in with answer as today whatever both switches say', async () => {
-    const own = [['user', 'create-token', '--user', 'synthetic', '--token-name', 'synthetic'], ['user', 'change-password'], ['user', '2fa', 'init'], ['admin', 'user', 'set', '--user', 'synthetic'], ['user', 'session', 'get']]
+    const input = { files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: {} })).toString('base64') }] }
+    const own = [...[['user', 'create-token'], ['user', 'change-password'], ['user', '2fa', 'init'], ['admin', 'user', 'set']].map(c => [...c, '--input-file', 'input.json']), ['user', 'session', 'get']]
+    const answersNow = async () => { const answers: string[] = []; for (const args of own) answers.push(await realCall(adapter(), args, [], input)); return answers }
     switches('technitium-axi', true, undefined)
-    const today = await Promise.all(own.map(args => realCall(adapter(), args)))
+    const today = await answersNow()
+    expect(today.slice(0, 4)).toEqual(Array(4).fill('denied:FLAG_BLOCKED'))
     for (const [restrict, show] of combinations) {
       switches('technitium-axi', restrict, show)
-      const answers: string[] = []
-      for (const args of own) answers.push(await realCall(adapter(), args))
-      expect(answers, `${restrict} ${show}`).toEqual(today)
+      expect(await answersNow(), `${restrict} ${show}`).toEqual(today)
     }
+    expect(await realCall(adapter(), ['admin', 'user', 'create', '--input-file', 'input.json'], [], input), 'a command that only sets a password opens').toBe('allowed')
   })
 })
 

@@ -267,6 +267,7 @@ describe('Restrict commands', () => {
     const after = await toolPage('/admin/tools/hybrid-axi?tab=limits'), text = words(after.all.find(e => e.tagName === 'main')!)
     expect(writeForm(after)).toBeUndefined()
     expect(text).toContain('Off. Hybrid Analysis\'s own permissions decide, and commands that handle credentials stay limited.')
+    expect(text).toContain('A command that only sets a password or key, such as creating a user with a password, is allowed for Read/write and follows the vendor\'s permissions.')
     expect(text).not.toContain('Limits apply to everyone')
     expect(headerBadges(after.all)).toContain('Restrict commands off')
     expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('hybrid-axi'))![4]).toBe('Restrict commands off')
@@ -708,6 +709,19 @@ describe('Show secrets', () => {
     const saved = await post(limits.form(vectra, 'Save settings') ?? limits.all.find(e => e.tagName === 'form' && attribute(e, 'action') === vectra && attribute(e, 'data-method') === 'PATCH')!, limits.headers, { nativeSettings: '{}' })
     expect(saved.statusCode, saved.body).toBe(200)
     expect(stored()).toEqual({ showSecrets: true })
+  })
+
+  test('for commands whose answer depends on the request, it names only those whose settings it changes, on the page and in the held step', async () => {
+    const id = store.createInstance('technitium-axi', { name: 'dns', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }, admin, 1000).id
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(id)
+    db.prepare("UPDATE tools SET enabled = 1, restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
+    replaceRoleAccess(db, 'analyst', { tools: { 'technitium-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: 'write' } } }, sshHosts: {} }, null, 1000)
+    const changed = ['admin cluster primary join', 'admin cluster primary update-secondary', 'admin session create-token', 'settings set', 'app config set', 'admin ldap test']
+    const p = await toolPage('/admin/tools/technitium-axi?tab=limits'), text = words(p.all.find(e => e.tagName === 'main')!)
+    expect(text).toContain(`Opens with Restrict commands off (${changed.length}) ${changed.join(' ')}`)
+    const r = await post(p.form('/v1/admin/tools/technitium-axi/show-secrets', 'Show secrets')!, p.headers)
+    expect(r.statusCode, r.body).toBe(200)
+    expect(previewed!.operations).toEqual([expect.objectContaining({ tool: 'technitium-axi', opened: [], closed: [], depends: changed })])
   })
 
   test('a tool it changes nothing for gets no switch, and its route refuses', async () => {
