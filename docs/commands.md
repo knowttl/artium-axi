@@ -511,8 +511,10 @@ Set a role's access in the role editor and a person's role on their page.
 A command that changes access saves only with the fingerprint of its preview, as the [access change contract](admin-guide.md#access-change-previews) requires.
 These are `users create`, `update` and `archive`, `roles delete`, `tools enable`, `disable`, `settings`, `write-access`, `raw-api` and `raw-api-routes`, `instances create`, `update`, `credential`, `delete`, `awx-origin` and `gh-connect`, `sso rules create`, `update` and `delete`, `sso invitations create` and `resend`, `ssh hosts save` and `delete`, `ssh credentials delete`, and `ssh bindings save`.
 Run the command with `--dry-run` first.
-It sends the same request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people and targets, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
-A dry run sends the same input as the save, including secrets read from `--secret-file`, and runs the same checks, so a delete's dry run also needs its `--confirm` value.
+It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people and targets, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
+A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
+Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
+A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
 If who the change affects has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` and commands run with `--browser-secret-intake` need no fingerprint, because the browser page shows the preview before it saves.

@@ -5,6 +5,7 @@ import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
 import { computeChanges, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
+import { type AccessRun, confirmed, savingRun } from './access-change.js'
 
 type AdminRole = z.infer<typeof adminRoleRoutes.get.response>
 
@@ -50,6 +51,7 @@ export async function adminRolesCommand(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment = process.env,
+  access: AccessRun = savingRun,
 ): Promise<void> {
   if (handleGroupHelp(args, {
     helpText: rolesHelpText,
@@ -203,33 +205,22 @@ export async function adminRolesCommand(
 
   if (action === 'delete') {
     const parsed = parseCommandArgs(rest, {
-      flags: { '--confirm': 'string', '--dry-run': 'boolean' },
+      flags: { '--confirm': 'string' },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin roles delete <role> --confirm <name> [--dry-run] [--json]',
+      usage: 'artium-axi admin roles delete <role> (--dry-run | --confirm <name> --access-fingerprint <fp>) [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin roles delete <role> --confirm <name> [--dry-run] [--json]\n'); return }
-    const dryRun = parsed.booleans.has('--dry-run')
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin roles delete <role> (--dry-run | --confirm <name> --access-fingerprint <fp>) [--json]\n'); return }
     const confirm = parsed.strings.get('--confirm')
-    if (!dryRun && !confirm) {
+    if (!access.previewing && !confirm) {
       throw new ArtiumError('INVALID_INPUT', 'Deleting a role requires --confirm <name>.', `Re-run with --confirm ${parsed.positionals[0]} after confirming with the user.`)
     }
     const { client, ticket, headers } = authed()
     const current = await resolveRole(client, ticket, parsed.positionals[0]!)
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'delete-role',
-        target: current.name,
-        changes: [{ field: 'role', before: current.name, after: null }],
-        next: `artium-axi admin roles delete ${current.name} --confirm ${current.name}`,
-        json: parsed.json,
-      })
-      return
-    }
     const result = adminRoleRoutes.delete.response.parse(
       await client.authenticated(`/v1/admin/roles/${encodeURIComponent(current.id)}`, 'DELETE', {
         expectedRevision: current.revision,
-      }, undefined, { ...headers, 'x-artium-confirm-name': confirm! }),
+      }, undefined, confirmed(headers, access, current.name, confirm)),
     )
     emitStructured(guard, { status: 'deleted', ...result }, parsed.json)
     return

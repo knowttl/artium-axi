@@ -227,3 +227,43 @@ test('instances subcommands reject unknown flags and inline secret fields offlin
   }
   expect(seenRequests.every(r => !r.body.includes('CANARY-never-sent'))).toBe(true)
 })
+
+test('a create dry run reads no secret and sends no credential value, and its fingerprint saves the real value', async () => {
+  const secret = 'CANARY-falcon-dry-run-secret-33333', secretFile = join(directory, 's3.txt'), missing = join(directory, 'never-written.txt')
+  writeFileSync(secretFile, `${secret}\n`, { mode: 0o600 })
+  const count = () => (db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n
+  const previews = () => seenRequests.filter(r => r.url.includes('/preview/')).map(r => JSON.parse(r.body) as Record<string, unknown>)
+  const dryRun = async (args: string[]) => JSON.parse((await runAdmin([...args, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
+
+  const create = await dryRun(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${missing}`])
+  expect(create.status).toBe('dry-run')
+  expect(previews()).toEqual([expect.objectContaining({ name: 'prod', value: {} })])
+  expect(count()).toBe(0)
+  await runAdmin(['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`, '--access-fingerprint', create.accessFingerprint])
+  expect(count()).toBe(1)
+})
+
+test('a credential dry run reads no secret and sends no credential value, and its fingerprint saves the real value', async () => {
+  const secret = 'CANARY-falcon-dry-run-secret-55555', secretFile = join(directory, 's5.txt'), missing = join(directory, 'never-written.txt')
+  writeFileSync(secretFile, `${secret}\n`, { mode: 0o600 })
+  await previewThenSave(runAdmin, ['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`])
+  const previews = () => seenRequests.filter(r => r.url.includes('/preview/')).map(r => JSON.parse(r.body) as Record<string, unknown>)
+  const dryRun = async (args: string[]) => JSON.parse((await runAdmin([...args, '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
+  seenRequests.length = 0
+  const replace = ['instances', 'credential', 'falcon-axi', 'prod', '--replace', '--field', 'clientId=cid-2', '--field', 'region=us-2']
+  const credential = await dryRun([...replace, '--secret-file', `clientSecret=${missing}`])
+  expect(previews()).toEqual([expect.objectContaining({ value: {} })])
+  expect(JSON.stringify(seenRequests)).not.toContain(secret)
+  expect(JSON.parse((await runAdmin([...replace, '--secret-file', `clientSecret=${secretFile}`, '--access-fingerprint', credential.accessFingerprint, '--json'])).stdout)).toMatchObject({ status: 'replaced' })
+})
+
+test('a delete dry run needs no --confirm and saves nothing, and its next step names the confirmation and deletes', async () => {
+  const secretFile = join(directory, 's4.txt'); writeFileSync(secretFile, 'CANARY-falcon-delete-secret-44444\n', { mode: 0o600 })
+  await previewThenSave(runAdmin, ['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`])
+  const count = () => (db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n
+  const del = JSON.parse((await runAdmin(['instances', 'delete', 'falcon-axi', 'prod', '--dry-run', '--json'])).stdout) as { accessFingerprint: string, next: string }
+  expect(del.next).toBe(`artium-axi admin instances delete falcon-axi prod --json --confirm prod --access-fingerprint ${del.accessFingerprint}`)
+  expect(count()).toBe(1)
+  expect(JSON.parse((await runAdmin(del.next.split(' ').slice(2))).stdout)).toMatchObject({ status: 'deleted' })
+  expect(count()).toBe(0)
+})

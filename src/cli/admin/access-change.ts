@@ -13,14 +13,30 @@ export const accessChangingCommands = [
   'ssh hosts save', 'ssh hosts delete', 'ssh credentials delete', 'ssh bindings save',
 ] as const
 
-export type AccessChangeMode = { command: string; preview: true; next: string } | { command: string; preview: false; fingerprint: string | undefined; again: string }
+export type AccessChangeMode = { command: string; preview: true; args: string[]; confirm?: string } | { command: string; preview: false; fingerprint: string | undefined; again: string }
 export interface AccessCommand { args: string[]; mode?: AccessChangeMode; help?: boolean }
+
+/**
+ * How a handler runs: a dry run changes nothing, so it needs no confirmation and must not read, prompt for or send a secret.
+ * A delete's dry run passes its confirmation name, so the printed next step can save.
+ */
+export interface AccessRun { readonly previewing: boolean; confirmWith(name: string): void }
+export const savingRun: AccessRun = { previewing: false, confirmWith: () => {} }
+export const accessRun = (mode: AccessChangeMode | undefined): AccessRun => mode?.preview ? { previewing: true, confirmWith: name => { mode.confirm = name } } : savingRun
+/** The headers of a delete. A save sends its typed confirmation. A dry run needs none and passes the target's name to its next step. */
+export function confirmed(headers: Record<string, string>, access: AccessRun, name: string, confirm: string | undefined): Record<string, string> {
+  if (access.previewing) { access.confirmWith(name); return headers }
+  return { ...headers, 'x-artium-confirm-name': confirm! }
+}
 
 const fingerprintPattern = /^[A-Za-z0-9_-]{43}$/
 const fingerprintFlag = '--access-fingerprint'
 export const accessChangeHelp = `access: This command changes access. Run it with --dry-run to see who it affects and its fingerprint, then run it again with ${fingerprintFlag} <fp>.\n`
 
 // A secret entered in the browser is saved there, after the browser shows its preview. Cancelling a device sign-in changes nothing.
+const shellWord = (word: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`
+const commandLine = (args: readonly string[]) => ['artium-axi', 'admin', ...args].map(shellWord).join(' ')
+
 const savesElsewhere = (command: string, args: readonly string[]) => args.includes('--browser-secret-intake') || (command === 'instances gh-connect' && args.includes('--cancel'))
 
 /** Finds the access-changing command in the arguments and takes `--access-fingerprint` and `--dry-run` off them. */
@@ -39,9 +55,9 @@ export function accessCommand(args: readonly string[]): AccessCommand {
       fingerprint = value
     } else rest.push(arg)
   }
-  const again = `artium-axi admin ${rest.join(' ')} --dry-run`
+  const again = commandLine([...rest, '--dry-run'])
   if (dryRun && fingerprint !== undefined) throw new ArtiumError('INVALID_INPUT', `--dry-run and ${fingerprintFlag} cannot be used together.`, `Run ${again} to preview, then run the command with ${fingerprintFlag} <fp> to save.`)
-  if (dryRun) return { args: rest, mode: { command, preview: true, next: `artium-axi admin ${rest.join(' ')} ${fingerprintFlag}` } }
+  if (dryRun) return { args: rest, mode: { command, preview: true, args: rest } }
   return { args: rest, mode: { command, preview: false, fingerprint, again } }
 }
 
@@ -73,6 +89,6 @@ export class AccessChangeClient extends Client {
 export function emitAccessPreview(guard: AdminOutputGuard, mode: Extract<AccessChangeMode, { preview: true }>, { effect }: AccessPreviewed, json: boolean): void {
   emitStructured(guard, {
     status: 'dry-run', command: mode.command, peopleAffected: effect.peopleAffected, groups: effect.groups, laterInstances: effect.laterInstances,
-    accessFingerprint: effect.fingerprint, next: `${mode.next} ${effect.fingerprint}`,
+    accessFingerprint: effect.fingerprint, next: commandLine([...mode.args, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
   }, json)
 }

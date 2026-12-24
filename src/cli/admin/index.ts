@@ -3,7 +3,7 @@ import { Client } from '../http.js'
 import type { ManagedSession } from '../managed-session.js'
 import { adminReauthCommand, requireCachedReauthTicket } from '../reauth.js'
 import { createAdminOutputGuard, rejectArgvSecrets } from '../secrets.js'
-import { AccessChangeClient, AccessPreviewed, accessChangeHelp, accessCommand, emitAccessPreview } from './access-change.js'
+import { AccessChangeClient, AccessPreviewed, accessChangeHelp, accessCommand, accessRun, emitAccessPreview } from './access-change.js'
 import { adminAuditCommand } from './audit.js'
 import { adminCertsCommand } from './certs.js'
 import { adminInstancesCommand } from './instances.js'
@@ -81,6 +81,7 @@ async function runAdminCommand(
   const guard = createAdminOutputGuard([], rawOutput)
   const access = accessCommand(args)
   args = access.args
+  const run = accessRun(access.mode)
   const first = args[0]
 
   if (handleGroupHelp(args, {
@@ -135,22 +136,22 @@ async function runAdminCommand(
     }
 
     if (first === 'users') {
-      await adminUsersCommand(args.slice(1), createClient, guard, environment)
+      await adminUsersCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
     if (first === 'roles') {
-      await adminRolesCommand(args.slice(1), createClient, guard, environment)
+      await adminRolesCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
     if (first === 'tools') {
-      await adminToolsCommand(args.slice(1), createClient, guard, environment)
+      await adminToolsCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
     if (first === 'instances') {
-      await adminInstancesCommand(args.slice(1), createClient, guard, environment)
+      await adminInstancesCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
@@ -160,7 +161,7 @@ async function runAdminCommand(
     }
 
     if (first === 'sso') {
-      await adminSsoCommand(args.slice(1), createClient, guard, environment)
+      await adminSsoCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
@@ -170,7 +171,7 @@ async function runAdminCommand(
     }
 
     if (first === 'ssh') {
-      await adminSshCommand(args.slice(1), createClient, guard, environment)
+      await adminSshCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 

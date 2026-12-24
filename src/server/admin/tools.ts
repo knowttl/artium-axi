@@ -213,6 +213,14 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     if (tool === 'ssh-axi') throw new ArtiumError('INVALID_INPUT', 'SSH uses dedicated host bindings and credentials.')
     const saving = route === adminToolRoutes.save || route === adminInstanceRoutes.save || route === adminInstanceRoutes.create, name = route === adminInstanceRoutes.create ? input.name : instanceName(req), expectedRevision = input.expectedRevision ?? 0, profile = credentialProfiles[tool]
     let value = parse(z.record(z.string(), z.unknown()), input.value)
+    // Only creating the instance and the tool-level settings can change access, so the preview writes those without contacting the controller.
+    const preview = () => save.change(toolReach(tool), [], () => {
+      const actor = authorize(req), current = readTool(tool); requireExpectedRevision(current.revision, input.expectedToolRevision); const ref = find(tool, name); if (saving) requireExpectedRevision(ref?.revision ?? 0, expectedRevision); expectIdentity(name, ref, input.expectedId)
+      if (!ref) writeCredential(tool, name, {}, input.expectedId, expectedRevision, actor, Date.now(), input.description)
+      if (name === undefined && !saving) stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(splitSettings(tool, value).settings), tool)
+    })
+    // An instance's credential value never changes who can reach it, so its preview reads none and a dry run can send none.
+    if (save.previewing && name !== undefined) return preview()
     if (tool === 'gh-axi' && (value.auth === 'device' || ['accessToken', 'accessTokenExpiresAt', 'login'].some(k => Object.hasOwn(value, k)))) throw new ArtiumError('INVALID_INPUT', 'Device credentials are managed by Connect with GitHub.', 'Use Connect with GitHub to connect or rotate this credential.')
     if (saving && Object.hasOwn(value, 'certificatePem')) {
       try { if (value.auth !== 'certificate' || (tool !== 'az-axi' && tool !== 'mg-axi') || typeof value.certificatePem !== 'string') throw new Error(); const { certificatePem: _, ...fields } = value; value = { ...fields, ...certificateFields(value.certificatePem, tool === 'az-axi' || Boolean(profile?.fields().some(f => f.name === 'thumbprintSha256'))) } }
@@ -222,12 +230,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     await options.keyVaults?.assertReferences(value)
     const awx = tool === 'awx-axi', norm = profile ? (saving || awx ? profile.normalizeInput(value) : profile.parseInput(value)) : undefined, normalizations = [...(norm?.normalizations ?? [])]
     if (norm) value = norm.value; else if (!saving) value = parse(schemaFor(tool), value, tool === 'rest-axi') as Record<string, unknown>
-    // Only creating the instance and the tool-level settings can change access, so the preview writes those without contacting the controller.
-    if (save.previewing) return save.change(toolReach(tool), [], () => {
-      const actor = authorize(req), current = readTool(tool); requireExpectedRevision(current.revision, input.expectedToolRevision); const ref = find(tool, name); if (saving) requireExpectedRevision(ref?.revision ?? 0, expectedRevision); expectIdentity(name, ref, input.expectedId)
-      if (!ref) writeCredential(tool, name, {}, input.expectedId, expectedRevision, actor, Date.now(), input.description)
-      if (name === undefined && !saving) stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(splitSettings(tool, value).settings), tool)
-    })
+    if (save.previewing) return preview()
     if (awx) {
       const ref = find(tool, name)
       if (awxPasswordRequested(value)) { requireExpectedRevision(readTool(tool).revision, input.expectedToolRevision); requireExpectedRevision(ref?.revision ?? 0, expectedRevision); expectIdentity(name, ref, input.expectedId); if (options.keyVaults) value = await options.keyVaults.resolve(value) as Record<string, unknown> }

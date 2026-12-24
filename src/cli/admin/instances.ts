@@ -9,6 +9,7 @@ import type { AdminOutputGuard } from '../secrets.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput } from './fields.js'
 import { computeChanges, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
+import { type AccessRun, confirmed, savingRun } from './access-change.js'
 
 type ToolName = z.infer<typeof toolSchema>
 type AdminTool = z.infer<typeof adminToolRoutes.get.response>
@@ -79,6 +80,7 @@ export async function adminInstancesCommand(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment = process.env,
+  access: AccessRun = savingRun,
 ): Promise<void> {
   if (handleGroupHelp(args, {
     helpText: instancesHelpText,
@@ -147,46 +149,29 @@ export async function adminInstancesCommand(
         ...credentialInputFlags,
         ...browserIntakeFlag,
         '--description': 'string',
-        '--dry-run': 'boolean',
       },
       minPositionals: 2,
       maxPositionals: 2,
-      usage: 'artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]',
+      usage: 'artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
     parseOfflineNonSecretInput(parsed)
-    const dryRun = parsed.booleans.has('--dry-run')
     const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
     const schema = await readToolSchema(client, headers, tool)
-    const assembled = await assembleCredentialInput(schema, parsed, guard, { mode: 'create', dryRun })
-    if (dryRun) {
-      const afterFields: Record<string, unknown> = {
-        name,
-        ...(description ? { description } : {}),
-        ...assembled.nonSecretFields,
-      }
-      const changes = computeChanges({}, afterFields, assembled.secretMarkers)
-      emitDryRun(guard, {
-        action: 'instances.create',
-        target: `${tool}/${name}`,
-        changes,
-        next: `artium-axi admin instances create ${tool} ${name}${browser ? ' --browser-secret-intake' : ''}`,
-        json: parsed.json,
-      })
-      return
-    }
+    // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
+    const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
     const created = adminInstanceRoutes.create.response.parse(
       browser
-        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'tool-instance-create', tool, name }, nonSecretFields: assembled.nonSecretFields, description, expectedToolRevision: adminTool.revision })
+        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'tool-instance-create', tool, name }, nonSecretFields: assembled!.nonSecretFields, description, expectedToolRevision: adminTool.revision })
         : await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances`, 'POST', {
           name,
           description,
-          value: assembled.payload,
+          value: assembled?.payload ?? {},
           expectedToolRevision: adminTool.revision,
         }, undefined, headers),
     )
@@ -210,13 +195,12 @@ export async function adminInstancesCommand(
         '--read-only': 'boolean',
         '--writable': 'boolean',
         '--description': 'string',
-        '--dry-run': 'boolean',
       },
       minPositionals: 2,
       maxPositionals: 2,
-      usage: 'artium-axi admin instances update <tool> <name> [--enable|--disable] [--read-only|--writable] [--description <text>] [--dry-run] [--json]',
+      usage: 'artium-axi admin instances update <tool> <name> [--enable|--disable] [--read-only|--writable] [--description <text>] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances update <tool> <name> [--enable|--disable] [--read-only|--writable] [--description <text>] [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances update <tool> <name> [--enable|--disable] [--read-only|--writable] [--description <text>] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     if (parsed.booleans.has('--enable') && parsed.booleans.has('--disable')) {
       throw new ArtiumError('INVALID_INPUT', '--enable and --disable cannot be combined.', 'Choose one flag.')
     }
@@ -242,16 +226,6 @@ export async function adminInstancesCommand(
     const changes = computeChanges(beforeState, afterState)
     if (!changes.length) {
       emitNoOp(guard, { action: 'instances.update', target: `${tool}/${name}`, message: 'Instance flags already match.', json: parsed.json })
-      return
-    }
-    if (parsed.booleans.has('--dry-run')) {
-      emitDryRun(guard, {
-        action: 'instances.update',
-        target: `${tool}/${name}`,
-        changes,
-        next: `artium-axi admin instances update ${tool} ${name}`,
-        json: parsed.json,
-      })
       return
     }
     const payload: Record<string, unknown> = {
@@ -282,48 +256,31 @@ export async function adminInstancesCommand(
         ...credentialInputFlags,
         ...browserIntakeFlag,
         '--replace': 'boolean',
-        '--dry-run': 'boolean',
       },
       minPositionals: 2,
       maxPositionals: 2,
-      usage: 'artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]',
+      usage: 'artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--config-json <json>|--config-json-file <path>] [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
     parseOfflineNonSecretInput(parsed)
     const replace = parsed.booleans.has('--replace')
-    const dryRun = parsed.booleans.has('--dry-run')
     const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()
     const [schema, current] = await Promise.all([
       readToolSchema(client, headers, tool),
       readInstance(client, headers, tool, name),
     ])
-    const assembled = await assembleCredentialInput(schema, parsed, guard, {
-      mode: replace ? 'replace' : 'patch',
-      configured: current.configured,
-      dryRun,
-    })
+    // A dry run reads no secret and sends no credential value. Saving a credential changes access the same way whatever its value.
+    const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: replace ? 'replace' : 'patch', configured: current.configured })
     const nonSecretKeys = new Set(schema.fields.map(field => field.name))
     const preservedNonSecrets = replace
       ? {}
       : Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
-    const mergedNonSecrets = { ...preservedNonSecrets, ...assembled.nonSecretFields }
-    const payloadValue = { ...mergedNonSecrets, ...assembled.secretFields }
+    const mergedNonSecrets = { ...preservedNonSecrets, ...assembled?.nonSecretFields }
+    const payloadValue = assembled ? { ...mergedNonSecrets, ...assembled.secretFields } : {}
 
-    if (dryRun) {
-      const beforeMeta = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
-      const changes = computeChanges(beforeMeta, mergedNonSecrets, assembled.secretMarkers)
-      emitDryRun(guard, {
-        action: replace ? 'instances.credential.replace' : 'instances.credential.save',
-        target: `${tool}/${name}`,
-        changes,
-        next: `artium-axi admin instances credential ${tool} ${name}${replace ? ' --replace' : ''}${browser ? ' --browser-secret-intake' : ''}`,
-        json: parsed.json,
-      })
-      return
-    }
     const adminTool = await readTool(client, headers, tool)
     const method = replace ? 'PUT' : 'PATCH'
     const updated = adminInstanceRoutes.save.response.parse(
@@ -349,37 +306,26 @@ export async function adminInstancesCommand(
 
   if (action === 'delete') {
     const parsed = parseCommandArgs(rest, {
-      flags: { '--confirm': 'string', '--dry-run': 'boolean' },
+      flags: { '--confirm': 'string' },
       minPositionals: 2,
       maxPositionals: 2,
-      usage: 'artium-axi admin instances delete <tool> <name> --confirm <name> [--dry-run] [--json]',
+      usage: 'artium-axi admin instances delete <tool> <name> (--dry-run | --confirm <name> --access-fingerprint <fp>) [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances delete <tool> <name> --confirm <name> [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances delete <tool> <name> (--dry-run | --confirm <name> --access-fingerprint <fp>) [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    const dryRun = parsed.booleans.has('--dry-run')
     const confirm = parsed.strings.get('--confirm')
-    if (!dryRun && !confirm) {
+    if (!access.previewing && !confirm) {
       throw new ArtiumError('INVALID_INPUT', 'Deleting an instance requires --confirm <name>.', `Re-run with --confirm ${name}.`)
     }
     const { client, headers } = authed()
     const current = await readInstance(client, headers, tool, name)
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'instances.delete',
-        target: `${tool}/${name}`,
-        changes: computeChanges({ exists: true, id: current.id }, { exists: false }),
-        next: `artium-axi admin instances delete ${tool} ${name} --confirm ${name}`,
-        json: parsed.json,
-      })
-      return
-    }
     await client.authenticated(
       `/v1/admin/tools/${encodeURIComponent(tool)}/instances/${encodeURIComponent(name)}`,
       'DELETE',
       { expectedId: current.id, expectedRevision: current.revision },
       undefined,
-      { ...headers, 'x-artium-confirm-name': confirm! },
+      confirmed(headers, access, name, confirm),
     )
     emitStructured(guard, { status: 'deleted', tool, name }, parsed.json)
     return
@@ -409,12 +355,12 @@ export async function adminInstancesCommand(
 
   if (action === 'awx-origin') {
     const parsed = parseCommandArgs(rest, {
-      flags: { '--origin': 'string', '--dry-run': 'boolean' },
+      flags: { '--origin': 'string' },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin instances awx-origin <name> --origin <https-origin> [--dry-run] [--json]',
+      usage: 'artium-axi admin instances awx-origin <name> --origin <https-origin> [--dry-run | --access-fingerprint <fp>] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances awx-origin <name> --origin <https-origin> [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances awx-origin <name> --origin <https-origin> [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const name = parseInstanceName(parsed.positionals[0]!)
     const origin = parsed.strings.get('--origin')
     if (!origin) {
@@ -426,16 +372,6 @@ export async function adminInstancesCommand(
       findInstance(client, headers, 'awx-axi', name),
     ])
     const currentOrigin = typeof existing?.metadata.origin === 'string' ? existing.metadata.origin : null
-    if (parsed.booleans.has('--dry-run')) {
-      emitDryRun(guard, {
-        action: 'instances.awx-origin',
-        target: `awx-axi/${name}`,
-        changes: computeChanges({ origin: currentOrigin }, { origin }),
-        next: `artium-axi admin instances awx-origin ${name} --origin ${origin}`,
-        json: parsed.json,
-      })
-      return
-    }
     const saved = adminToolRoutes.saveOrigin.response.parse(
       await client.authenticated('/v1/admin/tools/awx-axi/origin', 'PUT', {
         origin,
@@ -465,9 +401,9 @@ export async function adminInstancesCommand(
       },
       minPositionals: 0,
       maxPositionals: 1,
-      usage: 'artium-axi admin instances gh-connect [name] [--origin <https-origin>] [--cancel <connection-id>] [--dry-run] [--json]',
+      usage: 'artium-axi admin instances gh-connect [name] [--origin <https-origin>] [--dry-run | --access-fingerprint <fp>] [--json] | artium-axi admin instances gh-connect --cancel <connection-id> [--dry-run] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances gh-connect [name] [--origin <https-origin>] [--cancel <connection-id>] [--dry-run] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances gh-connect [name] [--origin <https-origin>] [--dry-run | --access-fingerprint <fp>] [--json] | artium-axi admin instances gh-connect --cancel <connection-id> [--dry-run] [--json]\n'); return }
     const cancelId = parsed.strings.get('--cancel')
     if (cancelId) {
       if (parsed.booleans.has('--dry-run')) {
@@ -494,16 +430,6 @@ export async function adminInstancesCommand(
       readTool(client, headers, 'gh-axi'),
       name ? findInstance(client, headers, 'gh-axi', name) : Promise.resolve(undefined),
     ])
-    if (parsed.booleans.has('--dry-run')) {
-      emitDryRun(guard, {
-        action: 'instances.gh-connect',
-        target: name ? `gh-axi/${name}` : 'gh-axi',
-        changes: computeChanges({ origin: existing?.metadata.origin ?? null }, { origin, auth: 'device' }),
-        next: `artium-axi admin instances gh-connect${name ? ` ${name}` : ''} --origin ${origin}`,
-        json: parsed.json,
-      })
-      return
-    }
     const started = githubDeviceRoutes.start.response.parse(
       await client.authenticated('/v1/admin/tools/gh-axi/device', 'POST', {
         origin,
