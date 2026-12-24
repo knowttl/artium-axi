@@ -11,15 +11,11 @@ const pins = JSON.parse(readFileSync(new URL('integrity.json', root), 'utf8')) a
 if (pins[pkg.name].version !== pkg.version) throw new Error('SSH installed version differs from its pin')
 const metadata = JSON.parse(read('artium-invocations.json')) as { revision: number,
   commands: { command: string, arguments: number, flags: Record<string, string>, effect: string }[] }
-// The commands, effect labels and flags the pinned tool declares, as reviewed. A tool that adds or relabels one stops here until it is reviewed.
-const reviewedCommands: Record<string, string> = { home: 'read', 'host list': 'read', 'host show': 'read', doctor: 'read', 'auth status': 'read', 'profile list': 'read', 'config path': 'read',
-  exec: 'write command confirm connection detach output-limit request-key sudo timeout', 'connection open': 'write idle-timeout sudo', 'connection list': 'read', 'connection show': 'read',
-  'connection set': 'write idle-timeout', 'connection close': 'write confirm', 'execution list': 'read', 'execution show': 'read full request-key', 'execution cancel': 'write confirm' }
-for (const command of new Set([...Object.keys(reviewedCommands), ...metadata.commands.map(entry => entry.command)])) {
-  const entry = metadata.commands.find(e => e.command === command)
-  const declared = entry && [entry.effect, ...Object.keys(entry.flags).filter(flag => !['help', 'json'].includes(flag)).sort()].join(' ')
-  if (declared !== reviewedCommands[command]) throw new Error(`Review ssh-axi ${command}: it declares ${JSON.stringify(declared)}, reviewed as ${JSON.stringify(reviewedCommands[command])}`)
-}
+// The two files that declare the tool's commands, arguments, flags, effect labels and credential rules, as reviewed. Any change in them stops here until it is reviewed.
+const digest = (path: string) => createHash('sha256').update(readFileSync(new URL(path, base))).digest('hex')
+const reviewed = { 'artium-invocations.json': '40f2dcb485bdcf0fc36748640e60e7d0c623f0f038981b83ec3c2e87a67d81a4',
+  'axi-credential.schema.json': '9d769f2e367a59d577acfe210603f218548f9201adbcecbf82afb39bc4465c8b' }
+for (const [path, sha256] of Object.entries(reviewed)) if (digest(path) !== sha256) throw new Error(`Review the changes in ssh-axi ${path}, then update its digest here: ${digest(path)}`)
 // The tool labels these as writes. Artium keeps them reads: a token that may write is offered them while Allow writes is off, a locked host still accepts them, and a read-only token is refused them by sshReadOnlyRefused.
 const keptReads = ['connection open', 'connection set']
 for (const entry of metadata.commands) if (keptReads.includes(entry.command)) entry.effect = 'read'
@@ -27,15 +23,12 @@ const credentialSchema = JSON.parse(read('axi-credential.schema.json')) as { pro
 // maxTimeoutSeconds would raise the 600 second ceiling, so it stays an unknown field. The effect labels are Artium's own, above.
 delete credentialSchema.properties.maxTimeoutSeconds
 for (const entry of Object.values(credentialSchema['x-commands'])) delete entry.effect
-const reviewedSettings = ['address', 'port', 'username', 'approvedHostKeys', 'allowedAddresses', 'privateKey', 'passphrase', 'password'], settings = Object.keys(credentialSchema.properties)
-if (settings.join() !== reviewedSettings.join()) throw new Error(`Review the ssh-axi credential settings: ${settings.join(', ')}`)
 const commands = metadata.commands.filter(command => ['home', 'host list', 'host show', 'doctor'].includes(command.command))
 const managedCommands = metadata.commands.filter(command => command.command === 'exec'
   || command.command.startsWith('execution ') || command.command.startsWith('connection '))
 const sources = ['package.json', 'axi-credential.schema.json', 'artium-invocations.json', 'README.md',
   ...readdirSync(new URL('dist/', base), { recursive: true, withFileTypes: true }).filter(entry => entry.isFile())
-    .map(entry => relative(fileURLToPath(base), join(entry.parentPath, entry.name))).sort()].map(path => ({ path,
-  sha256: createHash('sha256').update(readFileSync(new URL(path, base))).digest('hex') }))
+    .map(entry => relative(fileURLToPath(base), join(entry.parentPath, entry.name))).sort()].map(path => ({ path, sha256: digest(path) }))
 const data = { generatedBy: 'scripts/ssh-inventory.ts', tool: 'ssh-axi', package: pkg.name, ...pins[pkg.name], sources,
   credentialSchema, commands, managedCommands,
   adapterBoundary: { credentials: 'Dedicated encrypted SSH credentials and caller-filtered ordinary host bindings only.',
