@@ -514,7 +514,9 @@ Run the command with `--dry-run` first.
 It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people, targets and account changes in `groups`, the commands or Raw API routes it opens and closes, who can use them and on which instances or SSH hosts in `operations`, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
 A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
 The dry runs of `instances create` and `credential` and `users create` also print `changes`, the non-secret fields they would save, checked against the tool's schema, and a marker for each secret from the flags alone.
-An instance field with an address that holds a login, or a REST default header that carries authentication, is refused before anything is printed or sent.
+The `changes` of `instances credential` include saved certificate trust that the save would change or remove, for example because the address changes.
+An instance field with an address that holds a login, or a REST default header with a fixed authentication name such as `Authorization` or `Cookie`, is refused before anything is printed or sent.
+A default header with the same name as the instance's own API key header is refused only when the save reaches the server.
 An object or list field that does not match the tool's credential schema, such as GitHub App `permissions` with an unknown level, is refused the same way, and the message never repeats the value.
 So is a `null` on `instances create` or `instances credential --replace`, because neither has a saved value to clear.
 Default headers are shown by name only, so type their values again in the `next` command.

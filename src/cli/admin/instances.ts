@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { adminInstanceRoutes, adminToolRoutes, githubDeviceRoutes, instanceNameSchema, toolSchema } from '../../shared/api.js'
+import { credentialFields } from '../../shared/credential-fields.js'
+import { retainCredentialTls } from '../../shared/credential-tls-settings.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
@@ -165,7 +167,7 @@ export async function adminInstancesCommand(
     // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
     if (access.previewing) {
       const planned = previewCredentialInput(schema, input, parsed, { mode: 'create' })
-      access.showChanges(hideSecretValues(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers)))
+      access.showChanges(hideSecretValues(computeChanges({}, { name, ...(description ? { description } : {}), ...retainCredentialTls(tool, {}, planned.nonSecretFields) }, planned.secretMarkers)))
     }
     const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, input, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
@@ -285,8 +287,10 @@ export async function adminInstancesCommand(
     const mergedNonSecrets = { ...preservedNonSecrets, ...assembled?.nonSecretFields }
     if (access.previewing) {
       const planned = previewCredentialInput(schema, input, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
-      const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
-      access.showChanges(hideSecretValues(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers)))
+      // The schema leaves out the certificate settings, which a save keeps only while the address stays the same.
+      const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => credentialFields[tool].includes(k)))
+      const after = replace ? planned.nonSecretFields : retainCredentialTls(tool, before, { ...preservedNonSecrets, ...planned.nonSecretFields })
+      access.showChanges(hideSecretValues(computeChanges(before, after, planned.secretMarkers)))
     }
     const payloadValue = assembled ? { ...mergedNonSecrets, ...assembled.secretFields } : {}
 

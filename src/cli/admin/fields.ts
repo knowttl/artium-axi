@@ -146,6 +146,8 @@ function checkStructured(tool: string, key: string, schema: StructuredField, val
 
 export function checkSingleValue(key: string, value: unknown): void {
   if (value !== null && typeof value === 'object') throw refuseValue(key, 'It must be a single value, not an object or a list.')
+  // JSON such as 1e999 parses to Infinity, which is sent as null.
+  if (typeof value === 'number' && !Number.isFinite(value)) throw refuseValue(key, 'The number is out of range.')
 }
 const refuseNull = (key: string) => refuseValue(key, 'It must not be null, because this save has no saved value to clear.')
 

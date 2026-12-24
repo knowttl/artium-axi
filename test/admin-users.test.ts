@@ -252,7 +252,7 @@ test.each([
   writeFileSync(file, 'CANARY-temporary\n', { mode: 0o600 }); writeFileSync(json, '{"password":"CANARY-temporary"}', { mode: 0o600 })
   const refusal = { code: 'INVALID_INPUT', message: 'Supply only one of temporaryPassword or password.' }, run = (...flags: string[]) => runAdmin([...command.split(' '), ...args, ...flags])
   for (const first of [['--secret-file', `temporaryPassword=${file}`], ['--prompt-secrets']]) for (const mode of [['--dry-run'], []]) await expect(run(...first, '--secret-file', `password=${file}`, ...mode)).rejects.toMatchObject(refusal)
-  await expect(run('--secret-file', `temporaryPassword=${file}`, '--secrets-json-file', json)).rejects.toMatchObject(refusal)
+  for (const first of [['--secret-file', `temporaryPassword=${file}`], ['--prompt-secrets']]) await expect(run(...first, '--secrets-json-file', json)).rejects.toMatchObject(refusal)
   expect(seenRequests).toEqual([])
 })
 

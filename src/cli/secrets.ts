@@ -478,16 +478,9 @@ export async function readSecrets(spec: readonly SecretFieldSpec[], options: Sec
     assign(options.secretStdin, content)
   }
 
-  if (options.promptSecrets) {
-    for (const field of spec) {
-      if (Object.hasOwn(values, field.name)) continue
-      if (field.required === false) continue
-      const content = await promptSecret(field.label ?? field.name, { stdin: options.stdin, stderr: options.stderr })
-      assign(field.name, content)
-    }
-  }
-
-  refuseAliases(spec, new Set(Object.keys(values)))
+  const prompted = options.promptSecrets ? spec.filter(field => field.required !== false && !Object.hasOwn(values, field.name)) : []
+  refuseAliases(spec, new Set([...Object.keys(values), ...prompted.map(field => field.name)]))
+  for (const field of prompted) assign(field.name, await promptSecret(field.label ?? field.name, { stdin: options.stdin, stderr: options.stderr }))
   return { values, rawSecrets }
 }
 
