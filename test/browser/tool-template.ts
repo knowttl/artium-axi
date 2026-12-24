@@ -483,3 +483,28 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) test(`before s
     `)
   } finally { resize(1280, 800) }
 })
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+  test(`the custom range fields of the audit log are as tall as the search field at ${width}px`, () => {
+    resize(width, height)
+    try {
+      browser(`
+        await page.open(base + '/admin/audit?range=custom');
+        await page.wait('#audit-from');
+        const heights = await page.eval(() => ['[name=requestId]', '#audit-from', '#audit-to'].map(s => Math.round(document.querySelector('.audit-toolbar ' + s).closest('.astryx-text-input').getBoundingClientRect().height)));
+        check(heights[0] > 0 && heights.every(h => h === heights[0]), 'Wrong field heights (search, from, to): ' + heights);
+      `)
+    } finally { resize(1280, 800) }
+  })
+
+  test(`the settings of an Entra provider fit the screen at ${width}px`, () => {
+    resize(width, height)
+    try {
+      browser(`${helpers}
+        await page.open(base + '/admin/settings/sign-in/idp-entra?tab=settings');
+        await page.wait('[name=tenantId]');
+        check(await fitsWidth(), 'The page is ' + await page.eval(() => document.documentElement.scrollWidth) + 'px wide');
+      `)
+    } finally { resize(1280, 800) }
+  })
+}
