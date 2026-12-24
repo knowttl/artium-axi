@@ -128,9 +128,9 @@ If either entry fails, nothing is published to npm or GHCR, although the GitHub 
 Re-run the failed jobs when the failure came from the runner.
 Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
 Otherwise fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
-The [host updater](#automatic-host-updates) cannot deploy an image from a manual run.
+The [host updater](#automatic-host-updates) refuses an image from a manual run that started after `main` moved past the tag.
 Its attestation names the `main` commit that started the run, and the updater requires the release tag's commit.
-When hosts update themselves, release a new version instead of using a manual run, and mark the unpublished or manually published release as a pre-release so that it does not hold back the new one.
+When hosts update themselves, release a new version instead, and mark the old release as a pre-release so that it does not hold back the new one.
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.
 Use that digest for deployments and rollback records; version tags can move on a rerun.
@@ -1233,11 +1233,11 @@ The upgraded volume is kept; dispose of it, and of older restored volumes, once 
 A first deploy from a locally built image keeps that image under an `artium-axi-previous:` tag.
 An interrupted run is finished or rolled back by the next run before anything else happens.
 A release that failed after the new image started is listed in `failed-release` in the state directory and passed over; remove its line to retry it.
-A release without an image record holds back newer ones until the record appears.
-A release whose image fails verification, such as one published by a [manual run](#npm-client-releases), holds back newer ones too and is retried on every run.
-To pass over either, mark it as a pre-release on GitHub, or add its tag to `failed-release` on the host.
-Releases from `v0.1.0` refuse a store that has not finished the move to the role-based access model.
-Finish it on the Access migration page before such a release is due, or the updater rolls back and lists the release in `failed-release`, as [upgrade rollback](#backup-restore-and-upgrade-rollback) explains.
+A release without an image record holds back newer ones until the record appears; add its tag to `failed-release` to pass over it.
+A release whose image fails verification, such as one from a [late manual run](#npm-client-releases), also holds back newer ones and is retried on every run.
+Mark it as a pre-release on GitHub, and every host passes over it.
+Releases from `v0.1.0` refuse a store that has not finished the move to the role-based access model, so the updater rolls back and lists the release in `failed-release`.
+Finish the move first, through the releases that [Backup, restore and upgrade rollback](#backup-restore-and-upgrade-rollback) names for an unfinished store.
 Releases older than the first one with an image record cannot be deployed and are passed over.
 
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.
