@@ -173,7 +173,7 @@ describe('the People tab', () => {
     expect(rows.map(r => text($(r, 'strong')))).toEqual(['Lee Tanaka', 'Maya Okafor', 'Tessa Brandt'])
     const lee = $(rows[0]!, 'button')!
     expect(has(lee, 'disabled')).toBe(true)
-    expect(text(byId(doc, attr(lee, 'aria-describedby')!))).toBe('An SSO rule sets this role')
+    expect(text(byId(doc, attr(lee, 'aria-describedby')!))).toBe('An SSO rule set this role')
     expect($(rows[1]!, 'button[data-remove-member=maya]')).toBeDefined()
     expect($$(await page('/admin/roles/soc?tab=people&q=tes'), 'tbody tr strong').map(text)).toEqual(['Tessa Brandt'])
     const search = $(doc, 'form[data-filter-form]')!
