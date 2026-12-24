@@ -335,6 +335,12 @@ The confirmation previews whose access changes, the commands that become allowed
 For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
 In shadow and in a paused trial the switch has no effect yet, and the tab says why.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
+With the switch off, a command that only sets a password or key, such as creating a user with a password, is allowed for Read/write and follows the vendor's permissions.
+A tool whose commands can return or show a secret also has a **Show secrets** switch, as [Show secrets](safety.md#show-secrets) describes.
+It opens those commands only while Restrict commands is off, and the tab says so next to it while Restrict commands is on.
+The tab names the commands it opens and says whether the installed tool version can show the values it otherwise hides.
+Turning it on or off asks for confirmation, previews the commands that open and the roles that hold them, and records an `admin-change` audit event.
+The Advanced settings editor refuses `showSecrets`, and every other settings save keeps it.
 Use the limits on the tab to change writes without replacing other native settings.
 Write permissions governed by **Allow writes** default to off.
 Fixed read-only tools show the reason in place of the setting.

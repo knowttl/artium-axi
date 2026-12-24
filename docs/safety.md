@@ -67,7 +67,8 @@ The stored limits are kept and apply again when the setting is turned back on.
 In shadow and in a paused trial the old access model decides, so the stored limits apply whatever the setting says.
 These keep their stored settings with the setting off:
 
-- Commands that create, return, rotate or set a credential, listed with their reasons in the [credential command list](../src/server/policy/credential-commands.ts), by name and inside nested calls.
+- Commands that create, return or rotate a credential, listed with their reasons in the [credential command list](../src/server/policy/credential-commands.ts), by name and inside nested calls, unless [Show secrets](#show-secrets) opens them.
+- Commands on the account Artium signs in with, whatever Show secrets says.
 - The confidential Technitium reads: user session get, zone export, zone record get and settings get.
 - Commands that no reviewed inventory names, such as a command typed in another case.
 - Raw API mode, route patterns and each role's Raw API checkbox, because a raw call can reach credential routes.
@@ -77,6 +78,10 @@ These keep their stored settings with the setting off:
 - The Shodan notifier grants that set the provider's secrets.
 - Every Kubernetes limit, because its manifest writes can create a Secret that a command name cannot show.
 
+A command that only sets a password or key and never returns one follows the vendor's permissions with the setting off, so Read/write may run it and Read only may not, because it is a write.
+These are listed in `setOnlyCommands` in the credential command list.
+A command that both sets and returns a secret, or whose effect is not known, counts as returning one and keeps its stored settings.
+
 Turning the setting off or on previews, for every command the tool offers, how Artium answers it before and after, from the same classify, limit and prepare steps a call runs.
 Each command is in exactly one list: opens, closes, unchanged, still refused, or depends on the request.
 A command whose answer needs the request's arguments, such as one whose effect or checked operation the arguments decide, or one decided while the call is prepared, is listed as depending on the request and is never counted as decided.
@@ -85,6 +90,35 @@ When the tool is not installed on the server, the preview says it cannot work ou
 Preview, confirmation and dry-run steps, instance locks, disabled tools and instances, host, URL and header protections, secret redaction and delegated token scopes do not change.
 A delegated token never gets more than its scope or more than the person who created it.
 An upgraded store keeps the setting on for every tool it already has, and a tool first added by a later release starts with it off.
+
+## Show secrets
+
+Each tool whose commands can return or show a secret has a **Show secrets** switch on its Safety limits tab, next to Restrict commands.
+It is off for every tool until an administrator turns it on, and off gives exactly the access and output of the release before it.
+With Restrict commands on, the switch has no effect, because the stored limits decide these commands and the tool is not told to show secrets.
+With Restrict commands off and Show secrets on, the commands that return or show a secret follow the vendor's permissions for the levels that may run them, a read for Read only and a write for Read/write.
+A delegated token gets such a command only when its scope picked that exact command.
+A tool whose installed version has its own setting to show secret values is told to show them only on that path.
+Today that is BeyondTrust, which otherwise hides the passwords it returns.
+The list of such tools is read from each pinned tool's published credential schema, so a later version that adds the setting is included when it is adopted.
+A tool without that setting keeps hiding what it hides, such as the UniFi voucher codes, and the switch decides only which commands may run.
+
+These stay blocked whatever both switches say, because they can change or read the account Artium signs in with:
+
+- Technitium: user change-password, the user 2fa commands, user session get, user create-token, user create-single-use-token, admin user set, admin cluster init-join and settings restore.
+- Proxmox: set /access/password, the /access/tfa commands, set /access/users/{userid}/token/{tokenid}, and the terminal, VNC, SPICE and migration tunnel commands, which return a ticket for the account.
+- AWX: user edit.
+
+Each has its reason in `ownCredentialCommands` in the [credential command list](../src/server/policy/credential-commands.ts).
+Some commands that Show secrets opens name their target user in an argument, such as the Proxmox token create, the Technitium admin session create-token and the AWX user token-create.
+They are opened for any user the vendor allows, including Artium's own account, and Artium does not yet compare the argument with that account.
+
+The value Artium itself uses to sign in, its sessions and its tokens are never shown, because the output scanner refuses them in every form whatever the switch says.
+A caller's secret input, in an argument, an input file or stdin, never reaches the audit log, a preview, an error or the run history.
+Show secrets is changed only with its switch.
+The Advanced settings editor, instance saves and the API refuse it in native settings, and every other settings write keeps it.
+Turning it on or off asks for the same preview and confirmation as Restrict commands, names the commands that open and the roles that hold them, and records an `admin-change` audit event.
+Turning it on counts as more access.
 
 ## Agent session context
 
