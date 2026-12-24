@@ -96,7 +96,7 @@ const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' 
 const attribute = (element: Element, name: string) => element.attrs.find(a => a.name === name)?.value
 async function confirmations(path: string) {
   const r = await app.inject({ url: path, headers })
-  expect(r.statusCode, `${path}: ${r.body}`).toBe(200)
+  expect.soft(r.statusCode, `${path}: ${r.body}`).toBe(200)
   return nodes(parse(r.body)).filter(e => e.tagName === 'form' && attribute(e, 'data-confirm-title')).map(e => ({
     path: attribute(e, 'action')!, method: attribute(e, 'data-method') as Method,
     confirmation: { title: attribute(e, 'data-confirm-title') as Confirmation['title'], action: attribute(e, 'data-confirm-action')!, consequence: attribute(e, 'data-confirm')!, typedName: attribute(e, 'data-confirm-name') },
@@ -208,7 +208,7 @@ test('every page and state that holds a confirmation renders it, and together th
   for (const [page, titles, prepare] of states) {
     prepare?.()
     const shown = await confirmations(page)
-    expect(shown.map(f => f.confirmation.title), page).toEqual(expect.arrayContaining(titles))
+    expect.soft(shown.map(f => f.confirmation.title), page).toEqual(expect.arrayContaining(titles))
     for (const f of shown) used.add(routes.find(r => r.method === f.method && r.path.test(f.path))!.route)
     if (prepare) reset()
   }
