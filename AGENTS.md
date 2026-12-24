@@ -1,6 +1,6 @@
 # AGENTS.md
 
-- Local validation runs through `pnpm test:gate` as the single required local check per PR head; `pnpm test:full` adds the acceptance smoke checks. There is no hosted PR CI.
+- `pnpm test:full` is the required check: every pull request must pass it once before its merge, after a frozen install as shown in [CONTRIBUTING.md](CONTRIBUTING.md#local-validation-and-delivery). `pnpm test:gate` is the quick check during work. Both run locally, and there is no hosted PR CI.
 - Development runs only against fakes, synthetic identities and canary credentials. Never contact a real tenant, appliance or service.
 - Keep code, docs and tests generic: no real employer hostnames, tenant names, secret names or credentials.
 - Follow the bstack Non-negotiables in /bstack-mode.
