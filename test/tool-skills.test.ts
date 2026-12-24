@@ -33,7 +33,7 @@ test.each(toolSchema.options)('%s overlay preserves tool guidance with managed c
   if (tool === 'gitea-axi') {
     expect(skill).toContain('issue view 42 --repo OWNER/NAME --help')
     expect(skill).toContain('api GET repos/OWNER/NAME')
-    expect(skill).toContain('Named writes require administrator Allow writes plus exact native operation IDs while the tool\'s Restrict commands setting is on.')
+    expect(skill).toContain('Named writes require administrator Allow writes plus exact native operation IDs while the tool\'s Restrict commands setting is on, and always for commands that handle credentials.')
     expect(skill).toContain('API POST, PUT, PATCH and DELETE send once without --allow-write, --preview or --confirm')
     expect(skill).toContain('Secret set requires protected --input; variables are non-secret and retain native value readback.')
     expect(skill).toContain('Upload opaque attachments with --file or --attach, never stdin')

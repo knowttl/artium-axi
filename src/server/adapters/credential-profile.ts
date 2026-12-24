@@ -14,6 +14,7 @@ import { nativeSettingsSchemas, toolAllowsWrites, falconWriteOperations, proxmox
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
+import { writeGrantsApply } from '../../shared/write-grants.js'
 import { shodanAllowedOperations, shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from '../../shared/shodan-stream.js'
 export { isCanonicalHttpsOrigin } from './credential-input.js'
 
@@ -71,7 +72,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   'gh-axi': { patch: s => { s.properties.token.not = { pattern: '^(gho_|ghu_|ghs_|ghr_)' } } },
   'beyondtrust-axi': { extraEnv: { BEYONDTRUST_AXI_CONFIG: '/proc/self/cwd/beyondtrust-axi/config.json' }, patch: s => {
     s.required = ['host', 'clientId', 'clientSecret']; s.properties.clientSecret.description = 'Enter the API account client secret itself. Leave blank to keep a stored secret for the same identity.'
-    s.properties.downloads.description = dlDesc; s.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. These settings decide while Restrict commands is on.'
+    s.properties.downloads.description = dlDesc; s.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. These settings decide ' + writeGrantsApply + '.'
     s.properties.downloads.default = { allow: false }; s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.default = { allowWrites: false, operations: [], allowDeletes: false }
     s.properties.writes.properties.allowDeletes.default = false; delete s.properties.showSecrets
   } },
@@ -100,7 +101,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
       password: { type: 'string', minLength: 1, pattern: '\\S', 'x-secret': true, 'x-ephemeral': true, title: 'Password', description: 'Controller password. Used once to mint a token, then discarded. It is not stored or logged.' },
       allowWrites: { type: 'boolean', title: 'Allow AWX writes' },
       allowDeletes: { type: 'boolean', title: 'Allow destructive deletes', description: 'Decides while Restrict commands is on. Deletes and bulk host operations also require Allow writes, --dry-run preview and --confirm.' },
-      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Decides while Restrict commands is on. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' },
+      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Decides ' + writeGrantsApply + '. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' },
       allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. Only administrator allowWrites grants mutation access.' },
     })
     delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.if; delete s.else

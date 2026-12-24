@@ -4,6 +4,7 @@ import type { RunnerResult } from '../runner/runner.js'
 import type { PreparedCall } from './types.js'
 import { hostedGhOutput } from './gh-output.js'
 import { rewriteGhSuggestions } from '../../shared/gh-suggestions.js'
+import { writeGrantsApply } from '../../shared/write-grants.js'
 import falcon from '../../../tools/inventories/falcon-axi.json' with { type: 'json' }
 import kubernetes from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import ssh from '../../../tools/inventories/ssh-axi.json' with { type: 'json' }
@@ -66,7 +67,7 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
   try {
     const { json, doc } = parseDoc(result.stdout)
     if (tool === 'falcon-axi') {
-      const posture = 'Reads are available. Writes require administrator enablement of exact operations while the tool\'s Restrict commands setting is on, and RTR execution then also requires native profile rtr.enabled and obeys command restrictions. RTR execution always requires --execute with exact --confirm device:command. Fixed Identity Protection queries require the vendor-labelled Identity Protection GraphQL:write scope.'
+      const posture = 'Reads are available. Writes require administrator enablement of exact operations, and RTR execution also requires native profile rtr.enabled and obeys command restrictions, ' + writeGrantsApply + '. RTR execution always requires --execute with exact --confirm device:command. Fixed Identity Protection queries require the vendor-labelled Identity Protection GraphQL:write scope.'
       if (invocation.command === 'scopes') {
         if (!Array.isArray(doc.scopes)) throw new Error('Invalid scope matrix')
         doc.scopes = doc.scopes.flatMap((row: Record<string, unknown>) => { if (typeof row.commands !== 'string') throw new Error('Invalid scope commands'); const cmds = row.commands.split(', ').filter(c => falconAdmitted.has(c)); return cmds.length ? [{ ...row, commands: cmds.join(', ') }] : [] })

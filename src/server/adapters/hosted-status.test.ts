@@ -37,7 +37,7 @@ test('sanitizes secret references, paths, and setup hints across tools while pre
     expect(out.exitCode).toBe(c.exitCode ?? 0)
   }
   const falcon = hostedStatus('falcon-axi', { command: 'scopes', help: false }, { ...result, stdout: encode({ scopes: [] }) })
-  expect((decode(falcon.stdout) as { posture: string }).posture).toContain('Writes require administrator enablement of exact operations while the tool\'s Restrict commands setting is on')
+  expect((decode(falcon.stdout) as { posture: string }).posture).toContain('Writes require administrator enablement of exact operations, and RTR execution also requires native profile rtr.enabled and obeys command restrictions, while the tool\'s Restrict commands setting is on, and always for commands that handle credentials.')
   const original = { ...result, stdout: encode({ bin: '/synthetic/data', config: '/synthetic/data' }) }
   expect(hostedStatus('hybrid-axi', { command: 'hash show', help: false }, original)).toBe(original)
 })
