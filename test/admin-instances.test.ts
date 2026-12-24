@@ -291,6 +291,7 @@ const refusedInput: [string, string, string, unknown][] = [
   ['an extra Proxmox certificate member', 'proxmox-axi', 'certificatePin', { sha256: 'a'.repeat(64), token: 'CANARY-certificate' }],
   ['a sensitive Graph area', 'mg-axi', 'sensitiveAreas', ['CANARY-area']],
   ['a REST pattern that is not text', 'rest-axi', 'allowPatterns', [{ token: 'CANARY-pattern' }]],
+  ['text for a certificate setting', 'unifi-axi', 'tls', 'CANARY-key'],
   ['a login in an LDAP URL', 'ldap-axi', 'url', 'ldaps://CANARY-user:CANARY-password@directory.example.test'],
 ]
 const inputForms: [string, (field: string, value: unknown) => string[]][] = [
@@ -309,8 +310,13 @@ test.each(refusedInput.flatMap(([what, ...rest]) => inputForms.map(([form, flags
   expect(seenRequests).toEqual([])
 })
 
-test('a dry run never shows the login of an address an earlier release saved', async () => {
-  createCredentialStore(db, key).createInstance('rest-axi', { name: 'legacy', description: '' }, { baseUrl: 'https://api.example.test', auth: { type: 'none' }, docsUrls: ['https://docs.example.test/a', 'https://CANARY-user:CANARY-pass@docs.example.test/b'], openApiUrl: 'https://CANARY-user@api.example.test/openapi.json' }, 'synthetic-development-user', 1000)
+// The server parses an address as a browser does, so these all hold a login.
+test.each([
+  ['written plainly', 'https://CANARY-user:CANARY-pass@docs.example.test/b', 'https://CANARY-user@api.example.test/openapi.json'],
+  ['after a space or with one slash', ' https://CANARY-user:CANARY-pass@docs.example.test/b', 'https:/CANARY-user@api.example.test/openapi.json'],
+  ['with backslashes or a tab in it', 'https:\\\\CANARY-user:CANARY-pass@docs.example.test\\b', 'ht\ttps://CANARY-user@api.example.test/openapi.json'],
+])('a dry run never shows the login of an address an earlier release saved, %s', async (_how, docs, openApiUrl) => {
+  createCredentialStore(db, key).createInstance('rest-axi', { name: 'legacy', description: '' }, { baseUrl: 'https://api.example.test', auth: { type: 'none' }, docsUrls: ['https://docs.example.test/a', docs], openApiUrl }, 'synthetic-development-user', 1000)
   const output = (await runAdmin(['instances', 'credential', 'rest-axi', 'legacy', '--config-json', JSON.stringify({ docsUrls: ['https://docs.example.test/a'], openApiUrl: null }), '--dry-run', '--json'])).stdout
   expect(output).not.toContain('CANARY')
   expect((JSON.parse(output) as { changes: object[] }).changes).toEqual(expect.arrayContaining([

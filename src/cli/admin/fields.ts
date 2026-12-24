@@ -168,7 +168,12 @@ export function checkOfflineCredentialInput(tool: keyof typeof credentialFields,
 }
 
 // A server still accepts a login in a REST documentation address, so a stored one can hold it.
-const withoutLogins = (value: unknown): unknown => typeof value === 'string' ? value.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, '$1[redacted]@') : Array.isArray(value) ? value.map(withoutLogins) : value
+function withoutLogins(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutLogins)
+  if (typeof value !== 'string' || !URL.canParse(value) || !holdsLogin(value)) return value
+  const { protocol, host, pathname, search, hash } = new URL(value)
+  return `${protocol}//[redacted]@${host}${pathname}${search}${hash}`
+}
 /** The changes as a dry run shows them: default headers by name without their values, and addresses without a login. */
 export const hideSecretValues = (changes: readonly PlannedChange[]): PlannedChange[] => {
   const names = (headers: unknown) => headers !== null && typeof headers === 'object' ? Object.keys(headers) : headers

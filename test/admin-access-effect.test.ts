@@ -327,6 +327,12 @@ describe('named settings', () => {
     expect(effect!.depends).toContain(batchRead); expect(effect!.notes[batchRead]).toBe(`Opens only inside ${executeCommand}, with the other operations the request names.`); expect([...effect!.opened, ...effect!.depends]).not.toContain(execute)
   })
 
+  test.each([[0, 'refuses it before and allows it after.'], [1, 'allows it before and refuses it after.']])('every Home Assistant command that runs only the changed operation says so, with Restrict commands going to %i', (off, says) => {
+    const [effect] = switchedOff('ha-axi', allowing('ha-axi', ['states.set']), off)
+    for (const c of ['registries entities update', 'registries devices update', 'registries areas create', 'registries areas update', 'registries floors create', 'registries floors update', 'registries labels create', 'registries labels update', 'dashboards create', 'scenes update']) expect(effect!.notes[c], c).toContain(says)
+    expect(effect!.notes['states set']).not.toContain(says)
+  })
+
   test('saving Restrict commands as it is affects nobody, also where a command always depends on its request', () => {
     for (const tool of ['mg-axi', 'vectra-axi', 'proxmox-axi', 'gitea-axi'] as const) for (const restrict of [0, 1]) {
       settings(tool, {}); db.prepare('UPDATE tools SET restrict_commands = ? WHERE name = ?').run(restrict, tool)
