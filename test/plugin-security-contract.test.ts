@@ -29,8 +29,8 @@ beforeAll(async () => {
   db.exec(`INSERT INTO users (id, username, display_name, password_hash, administrator, must_change) VALUES
     ('admin-1', 'admin', 'Admin', 'hash', 1, 0), ('user-1', 'operator', 'Operator', 'hash', 0, 0);
     INSERT INTO roles (id, name) VALUES ('role-1', 'ops');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('admin-1', 'role-1'), ('user-1', 'role-1');
-    INSERT INTO role_tools (role_id, tool) VALUES ('role-1', 'falcon-axi');
+    UPDATE users SET role_id = 'role-1';
+    INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('role-1', 'falcon-axi', 'write');
     UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'`)
   const store = new FakeCredentialStore([]).seed(db)
   resolver = new SharedIdentityResolver(store, db)

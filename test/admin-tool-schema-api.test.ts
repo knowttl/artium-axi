@@ -74,7 +74,7 @@ afterEach(async () => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-test('GET /v1/admin/tools/:tool/schema returns fields, secretFields, certificatePem, rest-axi auth object, writePolicy, and userGrantPolicies', async () => {
+test('GET /v1/admin/tools/:tool/schema returns fields, secretFields, certificatePem, rest-axi auth object, writePolicy, and no per-person grants', async () => {
   const headers = { authorization: `Bearer ${adminToken}`, 'x-artium-reauth-ticket': adminTicket }
 
   const falconRes = await app.inject({ method: 'GET', url: '/v1/admin/tools/falcon-axi/schema', headers })
@@ -111,7 +111,8 @@ test('GET /v1/admin/tools/:tool/schema returns fields, secretFields, certificate
   const shodanRes = await app.inject({ method: 'GET', url: '/v1/admin/tools/shodan-axi/schema', headers })
   expect(shodanRes.statusCode).toBe(200)
   const shodan = shodanRes.json()
-  expect(Object.keys(shodan.userGrantPolicies)).toEqual(expect.arrayContaining(['sessions', 'scans', 'writes', 'exports']))
+  expect(shodan.tool).toBe('shodan-axi')
+  expect(shodan).not.toHaveProperty('userGrantPolicies')
 })
 
 test('GET /v1/admin/tools/:tool/schema enforces authorizeAdmin before param parsing', async () => {
