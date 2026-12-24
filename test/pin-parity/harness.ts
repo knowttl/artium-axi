@@ -33,11 +33,13 @@ export type VendorRequest = { method: string, path: string, body: string }
 export type Vendor = (request: VendorRequest, response: ServerResponse) => void
 export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean, rawApi?: 'off' | 'read' | 'read-writes', rawRoutes?: { get: string[], write: string[] }, roleRawApi?: boolean, delegated?: { readOnly: boolean, tool: Record<string, unknown> } }
 export type Step = { args: string[] | ((previousStdout: string[]) => string[]), files?: Record<string, string>, artifact?: { operation: string, selector: string } }
-export type ParityCase = { name: string, access: Access, steps: Step[] }
+/** `audit` also observes what the last audit row says about how each call ended. */
+export type ParityCase = { name: string, access: Access, steps: Step[], audit?: boolean }
+export type AuditEnd = { event: string, outcome: string, error_code: string | null, exit_code: number | null }
 /** `handed` holds, per tool process, the tool's environment variables and the settings files Artium wrote for the call. */
 export type Handover = { environment: Record<string, string>, files: Record<string, unknown> }
 /** `results` holds the protected results the call stored for the caller to collect, when it stored any. */
-export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[], handed: Handover[], results?: string[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
+export type Observation = ({ outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[], handed: Handover[], results?: string[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }) & { audit?: AuditEnd }
 export type Recording = { tool: string, version: string, credentialSchema: Record<string, unknown>, cases: Record<string, Observation[]> }
 
 const fixedEnvironment = (tool: ToolName) => `ARTIUM_TEST_${tool.replace(/-axi$/, '').toUpperCase()}_ORIGIN`
@@ -154,6 +156,7 @@ export async function parityHarness(options: {
     const row = db.prepare('SELECT id, revision FROM credentials WHERE tool = ?').get(options.tool) as { id: string, revision: number }
     return { id: row.id, tool: options.tool, revision: row.revision }
   }
+  const auditEnd = () => db.prepare('SELECT event, outcome, error_code, exit_code FROM audit ORDER BY id DESC LIMIT 1').get() as AuditEnd
   const artifact = async (args: string[], selection: { operation: string, selector: string }) => {
     const ref = reference()
     const scope = { transferId: `synthetic-transfer-${sequence}`, credentialRevision: ref.revision, selection } as unknown as TransferScope
@@ -184,7 +187,7 @@ export async function parityHarness(options: {
       for (const c of cases) {
         configure(c.access)
         const steps: Observation[] = [], stdout: string[] = []
-        for (const s of c.steps) { const [observation, raw] = await step(s, stdout); steps.push(observation); stdout.push(raw) }
+        for (const s of c.steps) { const [observation, raw] = await step(s, stdout); steps.push(c.audit ? { ...observation, audit: auditEnd() } : observation); stdout.push(raw) }
         observed[c.name] = steps
       }
       return observed

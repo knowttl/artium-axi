@@ -4001,6 +4001,234 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "ad_hoc_command:\n  id: 91\n  inventory: 5\n  module_name: ping\n  status: pending\nhelp[1]: Run `artium-axi awx-axi ad-hoc stdout 91` for command stdout\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands/",
+            "body": "{\"inventory\":5,\"module_name\":\"ping\",\"module_args\":\"\",\"verbosity\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "ad_hoc_command:\n  id: 91\n  inventory: 5\n  module_name: ping\n  status: pending\nhelp[1]: Run `artium-axi awx-axi ad-hoc stdout 91` for command stdout\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands/",
+            "body": "{\"inventory\":5,\"module_name\":\"ping\",\"module_args\":\"\",\"verbosity\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "ad_hoc_command:\n  id: 91\n  inventory: 5\n  module_name: ping\n  status: pending\nhelp[1]: Run `artium-axi awx-axi ad-hoc stdout 91` for command stdout\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands/",
+            "body": "{\"inventory\":5,\"module_name\":\"ping\",\"module_args\":\"\",\"verbosity\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "ad_hoc_command:\n  id: 91\n  inventory: 5\n  module_name: ping\n  status: pending\nhelp[1]: Run `artium-axi awx-axi ad-hoc stdout 91` for command stdout\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands/",
+            "body": "{\"inventory\":5,\"module_name\":\"ping\",\"module_args\":\"\",\"verbosity\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "ad_hoc_command:\n  id: 91\n  inventory: 5\n  module_name: ping\n  status: pending\nhelp[1]: Run `artium-axi awx-axi ad-hoc stdout 91` for command stdout\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands/",
+            "body": "{\"inventory\":5,\"module_name\":\"ping\",\"module_args\":\"\",\"verbosity\":1}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "ad_hoc_command:\n  id: 91\n  inventory: 5\n  module_name: ping\n  status: pending\nhelp[1]: Run `artium-axi awx-axi ad-hoc stdout 91` for command stdout\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands/",
+            "body": "{\"inventory\":5,\"module_name\":\"ping\",\"module_args\":\"\",\"verbosity\":0}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "ad hoc flags held back": [
@@ -5870,6 +6098,142 @@
         ]
       },
       {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: bulk/job_launch.\n  status: 201\n  body:\n    id: 77\n    job: 77\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 38 bytes]\"\n  payload: \"[structured input redacted, 38 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/bulk/job_launch.",
+            "body": "{\"jobs\":[{\"unified_job_template\":11}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 38 bytes]",
+                    "payload": "[structured input redacted, 38 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"jobs\":\\[\\{\"unified_job_template\":11\\}\\]\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJqb2JzIjpbeyJ1bmlmaWVkX2pvYl90ZW1wbGF0ZSI6MTF9XX0=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJqb2JzIjpbeyJ1bmlmaWVkX2pvYl90ZW1wbGF0ZSI6MTF9XX0(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22jobs%22%3A%5B%7B%22unified_job_template%22%3A11%7D%5D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"jobs\\\\\":\\[\\{\\\\\"unified_job_template\\\\\":11\\}\\]\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: bulk/job_launch%20\n  status: 201\n  body:\n    id: 77\n    job: 77\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 38 bytes]\"\n  payload: \"[structured input redacted, 38 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/bulk/job_launch%20",
+            "body": "{\"jobs\":[{\"unified_job_template\":11}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 38 bytes]",
+                    "payload": "[structured input redacted, 38 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"jobs\":\\[\\{\"unified_job_template\":11\\}\\]\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJqb2JzIjpbeyJ1bmlmaWVkX2pvYl90ZW1wbGF0ZSI6MTF9XX0=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJqb2JzIjpbeyJ1bmlmaWVkX2pvYl90ZW1wbGF0ZSI6MTF9XX0(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22jobs%22%3A%5B%7B%22unified_job_template%22%3A11%7D%5D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"jobs\\\\\":\\[\\{\\\\\"unified_job_template\\\\\":11\\}\\]\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 38 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
         "outcome": "refused",
         "code": "RAW_API_DENIED",
         "requests": []
@@ -6429,6 +6793,403 @@
         "stdout": "error: \"`api post` path \\\"job_templates/12/launch,/\\\" must be plain path segments\"\ncode: VALIDATION_ERROR\nhelp[1]: Pass query parameters with --query and never use dot segments or encoded dots\ninput:\n  raw_body: \"[structured input redacted, 61 bytes]\"\n  payload: \"[structured input redacted, 61 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
         "stderr": "",
         "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 61 bytes]",
+                    "payload": "[structured input redacted, 61 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"credential_passwords\":\\{\"ssh_password\":\"CANARY-caller-ssh\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ==(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22credential_passwords%22%3A%7B%22ssh_password%22%3A%22CANARY-caller-ssh%22%7D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"credential_passwords\\\\\":\\{\\\\\"ssh_password\\\\\":\\\\\"CANARY-caller-ssh\\\\\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])CANARY-caller-ssh(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "raw launch passwords on other launch routes with writes off": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: jobs/42/relaunch.json\n  status: 201\n  body:\n    credential_passwords: ***\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 61 bytes]\"\n  payload: \"[structured input redacted, 61 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/jobs/42/relaunch.json",
+            "body": "{\"credential_passwords\":{\"ssh_password\":\"CANARY-caller-ssh\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 61 bytes]",
+                    "payload": "[structured input redacted, 61 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"credential_passwords\":\\{\"ssh_password\":\"CANARY-caller-ssh\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ==(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22credential_passwords%22%3A%7B%22ssh_password%22%3A%22CANARY-caller-ssh%22%7D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"credential_passwords\\\\\":\\{\\\\\"ssh_password\\\\\":\\\\\"CANARY-caller-ssh\\\\\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])CANARY-caller-ssh(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: ad_hoc_commands.json\n  status: 201\n  body:\n    credential_passwords: ***\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 61 bytes]\"\n  payload: \"[structured input redacted, 61 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/ad_hoc_commands.json",
+            "body": "{\"credential_passwords\":{\"ssh_password\":\"CANARY-caller-ssh\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 61 bytes]",
+                    "payload": "[structured input redacted, 61 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"credential_passwords\":\\{\"ssh_password\":\"CANARY-caller-ssh\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ==(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22credential_passwords%22%3A%7B%22ssh_password%22%3A%22CANARY-caller-ssh%22%7D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"credential_passwords\\\\\":\\{\\\\\"ssh_password\\\\\":\\\\\"CANARY-caller-ssh\\\\\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])CANARY-caller-ssh(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: job_templates/12/launch.\n  status: 201\n  body:\n    credential_passwords: ***\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 61 bytes]\"\n  payload: \"[structured input redacted, 61 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/job_templates/12/launch.",
+            "body": "{\"credential_passwords\":{\"ssh_password\":\"CANARY-caller-ssh\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 61 bytes]",
+                    "payload": "[structured input redacted, 61 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"credential_passwords\":\\{\"ssh_password\":\"CANARY-caller-ssh\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ==(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22credential_passwords%22%3A%7B%22ssh_password%22%3A%22CANARY-caller-ssh%22%7D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"credential_passwords\\\\\":\\{\\\\\"ssh_password\\\\\":\\\\\"CANARY-caller-ssh\\\\\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])CANARY-caller-ssh(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: job_templates/12/launch%20\n  status: 201\n  body:\n    credential_passwords: ***\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 61 bytes]\"\n  payload: \"[structured input redacted, 61 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/job_templates/12/launch%20",
+            "body": "{\"credential_passwords\":{\"ssh_password\":\"CANARY-caller-ssh\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [],
+                "output": {
+                  "fields": {
+                    "raw_body": "[structured input redacted, 61 bytes]",
+                    "payload": "[structured input redacted, 61 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"credential_passwords\":\\{\"ssh_password\":\"CANARY-caller-ssh\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ==(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJjcmVkZW50aWFsX3Bhc3N3b3JkcyI6eyJzc2hfcGFzc3dvcmQiOiJDQU5BUlktY2FsbGVyLXNzaCJ9fQ(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22credential_passwords%22%3A%7B%22ssh_password%22%3A%22CANARY-caller-ssh%22%7D%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"credential_passwords\\\\\":\\{\\\\\"ssh_password\\\\\":\\\\\"CANARY-caller-ssh\\\\\"\\}\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])CANARY-caller-ssh(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])Q0FOQVJZLWNhbGxlci1zc2g(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 61 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api_response:\n  method: POST\n  path: labels/a%3Bb/\n  status: 201\n  body:\n    credential_passwords: ***\n    id: 91\n    status: pending\ninput:\n  raw_body: \"[structured input redacted, 61 bytes]\"\n  payload: \"[structured input redacted, 61 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/labels/a%3Bb/",
+            "body": "{\"credential_passwords\":{\"ssh_password\":\"CANARY-caller-ssh\"}}"
+          }
+        ],
         "handed": [
           {
             "environment": {
@@ -7486,6 +8247,1088 @@
             "method": "PATCH",
             "path": "/api/v2/inventories/400/",
             "body": "{\"name\":\"Renamed\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "vendor refuses a schedule with extra vars": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-401: the controller rejected the credential\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-401\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\",\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    5,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-401: the controller rejected the credential\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-401\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\",\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    5,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-401: the controller rejected the credential\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\ninput:\n  extra_data: \"[structured input redacted, 2 bytes]\"\n  payload: \"[structured input redacted, 2 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-401\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\",\"extra_data\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    5,
+                    "{}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 2 bytes]",
+                    "payload": "[structured input redacted, 2 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-401: Refused CANARY-stored-value 48213377 q7Z CANARY-SENT\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-401\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-403: this account is not permitted to do that\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-403\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\",\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    5,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-403: this account is not permitted to do that\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-403\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\",\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    5,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-403: this account is not permitted to do that\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\ninput:\n  extra_data: \"[structured input redacted, 2 bytes]\"\n  payload: \"[structured input redacted, 2 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-403\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\",\"extra_data\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    5,
+                    "{}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 2 bytes]",
+                    "payload": "[structured input redacted, 2 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule schedule-403: Refused CANARY-stored-value 48213377 q7Z CANARY-SENT\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/schedules/",
+            "body": "{\"name\":\"schedule-403\",\"unified_job_template\":11,\"rrule\":\"DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 31: the controller rejected the credential\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/31/",
+            "body": "{\"unified_job_template\":11,\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    4,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 31: the controller rejected the credential\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/31/",
+            "body": "{\"unified_job_template\":11,\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    4,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 31: the controller rejected the credential\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\ninput:\n  extra_data: \"[structured input redacted, 2 bytes]\"\n  payload: \"[structured input redacted, 2 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/31/",
+            "body": "{\"unified_job_template\":11,\"extra_data\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    4,
+                    "{}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 2 bytes]",
+                    "payload": "[structured input redacted, 2 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 31: Refused CANARY-stored-value 48213377 q7Z CANARY-SENT\"\ncode: AUTH_REQUIRED\nhelp[1]: \"Artium manages the controller origin, verified TLS and token. Every named write, including configuration, deletes, removals and security administration, requires administrator allowWrites and --confirm. Administrator allowWrites defaults off and gates previews and execution. Allow destructive deletes (allowDeletes) separately defaults off and additionally gates named deletes and bulk host operations. Allow security administration (allowSecurityAdministration) separately defaults off and additionally gates organization create/edit/delete, membership and administrator changes, user/team/role administration and token creation/revocation. Existing installs with writes enabled lose security-administration access until an administrator enables allowSecurityAdministration. Preview with --dry-run, then repeat with --confirm. Existing installs with writes enabled lose delete and bulk access until an administrator enables allowDeletes. Raw api post, put, patch and delete send immediately without allowWrites, preview or --confirm; they need raw API read-writes mode and a role raw API grant, refuse bulk/job_launch, and send launch credential passwords only while allowWrites is on. Artium blocks raw token issuance. Use user token-create for protected token delivery. Reads and help remain available. AWX permissions still apply. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. Use protected local files for sensitive URLs. Credential inputs-file and password-file accept stdin (-). Server file paths and unsafe overrides remain blocked. Waits (job watch and --wait) last at most 50 seconds, the default; larger --timeout values are refused. Resume with job watch. job stdout --download <name> returns a protected result reference to the bounded redacted log, consumed once like a token. Token creation returns a protected result reference, never token bytes. Save its path using an authenticated GET within five minutes; it is consumed once and requires the same caller, current access and managed credential revision. Managed logout uses user token-revoke <numeric-token-id> with preview and confirmation; account removal does not revoke a PAT. Ask an administrator to update the managed credential.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/31/",
+            "body": "{\"unified_job_template\":11}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 32: this account is not permitted to do that\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/32/",
+            "body": "{\"unified_job_template\":11,\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    4,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 32: this account is not permitted to do that\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\ninput:\n  extra_data: \"[structured input redacted, 60 bytes]\"\n  payload: \"[structured input redacted, 60 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/32/",
+            "body": "{\"unified_job_template\":11,\"extra_data\":{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    4,
+                    "{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 60 bytes]",
+                    "payload": "[structured input redacted, 60 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\"db_password\":\"CANARY-SENT-9f\",\"pin\":48213377,\"code\":\"q7Z\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])eyJkYl9wYXNzd29yZCI6IkNBTkFSWS1TRU5ULTlmIiwicGluIjo0ODIxMzM3NywiY29kZSI6InE3WiJ9(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%22db_password%22%3A%22CANARY-SENT-9f%22%2C%22pin%22%3A48213377%2C%22code%22%3A%22q7Z%22%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\\\\"db_password\\\\\":\\\\\"CANARY-SENT-9f\\\\\",\\\\\"pin\\\\\":48213377,\\\\\"code\\\\\":\\\\\"q7Z\\\\\"\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 60 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 32: this account is not permitted to do that\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\ninput:\n  extra_data: \"[structured input redacted, 2 bytes]\"\n  payload: \"[structured input redacted, 2 bytes]\"\n  scm_url: \"[SCM URL redacted]\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/job_templates/11/",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/32/",
+            "body": "{\"unified_job_template\":11,\"extra_data\":{}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "AWX_AXI_ALLOW_CONFIG_WRITES": "1",
+              "AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS": "1",
+              "AWX_AXI_ALLOW_DELETES": "1",
+              "AWX_AXI_ALLOW_SECURITY_WRITES": "1",
+              "AWX_AXI_HOSTED": "1",
+              "AWX_AXI_READ_ONLY": "false"
+            },
+            "files": {
+              "awx-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "origin": "https://controller.example.test",
+                    "token": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              },
+              "awx-input.json": {
+                "values": [
+                  [
+                    4,
+                    "{}"
+                  ]
+                ],
+                "output": {
+                  "fields": {
+                    "extra_data": "[structured input redacted, 2 bytes]",
+                    "payload": "[structured input redacted, 2 bytes]",
+                    "scm_url": "[SCM URL redacted]"
+                  },
+                  "patterns": [
+                    [
+                      "(?<![\\p{L}\\p{N}_])\\{\\}(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30=(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])e30(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ],
+                    [
+                      "(?<![\\p{L}\\p{N}_])%7B%7D(?![\\p{L}\\p{N}_])",
+                      "[structured input redacted, 2 bytes]"
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"schedule 32: Refused CANARY-stored-value 48213377 q7Z CANARY-SENT\"\ncode: FORBIDDEN\nhelp[1]: Run `artium-axi awx-axi auth status` to see which account is in use\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/schedules/32/",
+            "body": "{\"unified_job_template\":11}"
           }
         ],
         "handed": [
@@ -10152,7 +11995,13 @@
             "path": "/api/v2/labels/71/",
             "body": ""
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "SECRET_IN_OUTPUT",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10163,7 +12012,13 @@
             "path": "/api/v2/inventories/71/",
             "body": ""
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "SECRET_IN_OUTPUT",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10179,7 +12034,13 @@
             "path": "/api/v2/jobs/71/stdout/?format=json",
             "body": ""
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "SECRET_IN_OUTPUT",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "ran",
@@ -10231,7 +12092,13 @@
         ],
         "results": [
           "proxy saw Q0FOQVJZLWF3eC10b2tlbg== here\nPLAY [all]\ncloning https://***@scm.example.test/repo\n***\nok: [web1]\nPLAY RECAP\n"
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "completed",
+          "error_code": null,
+          "exit_code": 0
+        }
       },
       {
         "outcome": "refused",
@@ -10242,7 +12109,13 @@
             "path": "/api/v2/inventories/972/",
             "body": ""
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "SECRET_IN_OUTPUT",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10253,7 +12126,13 @@
             "path": "/api/v2/labels/972/",
             "body": ""
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "SECRET_IN_OUTPUT",
+          "error_code": null,
+          "exit_code": null
+        }
       }
     ],
     "vendor repeats the stored token in base64 on writes": [
@@ -10266,7 +12145,13 @@
             "path": "/api/v2/labels/71/",
             "body": "{\"name\":\"Renamed\"}"
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10277,7 +12162,13 @@
             "path": "/api/v2/inventories/71/",
             "body": "{\"name\":\"Renamed\"}"
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10288,7 +12179,13 @@
             "path": "/api/v2/labels/72/",
             "body": "{\"name\":\"Renamed\"}"
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10299,7 +12196,13 @@
             "path": "/api/v2/inventories/72/",
             "body": "{\"name\":\"Renamed\"}"
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10310,7 +12213,13 @@
             "path": "/api/v2/labels/73/",
             "body": "{\"name\":\"Renamed\"}"
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
       },
       {
         "outcome": "refused",
@@ -10321,7 +12230,47 @@
             "path": "/api/v2/inventories/73/",
             "body": "{\"name\":\"Renamed\"}"
           }
-        ]
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/labels/74/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/api/v2/inventories/74/",
+            "body": "{\"name\":\"Renamed\"}"
+          }
+        ],
+        "audit": {
+          "event": "run-terminal",
+          "outcome": "UNKNOWN_OUTCOME",
+          "error_code": null,
+          "exit_code": null
+        }
       }
     ],
     "stored trailing space": [

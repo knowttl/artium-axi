@@ -45,10 +45,13 @@ const refusals: Record<string, [number, unknown]> = {
   'error': [500, { detail: 'Synthetic failure' }],
   'busy': [503, { detail: 'Synthetic outage' }],
   'unsupported': [501, { detail: 'Synthetic gap' }],
-  'echo-forbidden': [403, { detail: echoText }], 'echo-invalid': [400, { name: [echoText] }],
+  'echo-forbidden': [403, { detail: echoText }], 'echo-invalid': [400, { name: [echoText] }], 'echo-busy': [503, { detail: echoText }],
 }
+// AWX may repeat a value it stores, a sent number, a short sent value or a part of a sent secret, none of which the CLI can recognise in its reason.
+const scheduleVars = '{"db_password":"CANARY-SENT-9f","pin":48213377,"code":"q7Z"}', scheduleReason = 'Refused CANARY-stored-value 48213377 q7Z CANARY-SENT'
+for (const status of [401, 403]) refusals[`schedule-${status}`] = [status, { detail: scheduleReason }]
 // Object ids whose reads work and whose writes get the refusal, so a write is refused after its lookups.
-const refusedIds: Record<string, string> = { 401: 'unauthorized', 403: 'forbidden', 413: 'proxy', 423: 'html', 400: 'invalid', 500: 'error', 503: 'busy', 501: 'unsupported', 72: 'echo-forbidden', 73: 'echo-invalid' }
+const refusedIds: Record<string, string> = { 401: 'unauthorized', 403: 'forbidden', 413: 'proxy', 423: 'html', 400: 'invalid', 500: 'error', 503: 'busy', 501: 'unsupported', 72: 'echo-forbidden', 73: 'echo-invalid', 74: 'echo-busy', 31: 'schedule-401', 32: 'schedule-403' }
 // Refusals that are not AWX's own JSON: a proxy or a broken answer in front of the controller. None of this text may be printed.
 const unusualBodies = ['Refused CANARY-refusal-text', '<html><body>Refused CANARY-refusal-html</body></html>', '"Refused CANARY-refusal-string"', '{"detail": "Refused CANARY-refusal-cut', '[{"detail": "Refused CANARY-refusal-list"}]', '{"detail": {"reason": "Refused CANARY-refusal-nested"}}', '{"message": "Refused CANARY-refusal-message"}', '']
 const unusualIds = unusualBodies.flatMap((body, i) => [[401, 430 + i, body], [403, 460 + i, body]] as const)
@@ -109,6 +112,8 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   }
   const written = method === 'POST' ? 201 : 200, id = /\/(\d+)\//.exec(p)?.[1] ?? '', refused = refusals[preflightIds[id] ?? (method === 'GET' ? '' : refusedIds[id]) ?? '']
   if (refused) { answer(...refused); return }
+  const newSchedule = method === 'POST' && p === '/api/v2/schedules/' ? refusals[(JSON.parse(body) as { name: string }).name] : undefined
+  if (newSchedule) { answer(...newSchedule); return }
   if (method === 'GET') {
     if (/\/stdout\/$/.test(p)) {
       const content = id === '71' ? `${echoText}\n${log}` : log
@@ -143,7 +148,7 @@ const rawOn: Pick<Access, 'rawApi'> = { rawApi: 'read-writes' }
 const bulkBody = { jobs: [{ unified_job_template: 11 }] }
 const bulkPaths = ['bulk/job_launch/', 'bulk/job_launch', 'Bulk/Job_Launch/', 'bulk%2Fjob_launch/', 'bulk/job_launc%68/', '/api/v2/bulk/job_launch/']
 // 0.2.0 sent these spellings, and the fake accepts them, so they stay as they were.
-const bulkSpellings = ['bulk/job_launch.json', 'bulk/job_launch//', 'bulk/job_launch/./']
+const bulkSpellings = ['bulk/job_launch.json', 'bulk/job_launch.', 'bulk/job_launch%20', 'bulk/job_launch//', 'bulk/job_launch/./']
 const launchSpellings = ['job_templates/12/launch.json', 'job_templates/12/launch%00/', 'job_templates/12/launch,/']
 
 const cases: ParityCase[] = [
@@ -168,7 +173,7 @@ const cases: ParityCase[] = [
     ...['--dry-run', '--confirm'].map((mode): Step => ({ args: ['user', 'edit', '9', '--password-file', 'pw.txt', mode], files: { 'pw.txt': 'CANARY-caller-user' } })),
     ...both('user', 'token-create', '9', '--scope', 'read'), ...both('user', 'token-create', '403', '--scope', 'read'), ...both('user', 'token-create', '401', '--scope', 'read'), ...both('user', 'token-create', '500', '--scope', 'read')] },
   { name: 'ad hoc commands', access: { settings: writes }, steps: [...both('ad-hoc', 'launch', '5', '--module-name', 'ping'), ...both('ad-hoc', 'launch', '5', '--module-name', 'command', '--module-args', 'uptime', '--credential', '4', '--limit', 'web', '--verbosity', '1', '--extra-vars', '{"region":"north"}')] },
-  { name: 'ad hoc input 0.2.0 passed on unchecked', access: { settings: writes }, steps: steps(...[['--verbosity', '9'], ['--verbosity', 'loud'], ['--extra-vars', 'plain text'], ['--extra-vars', '[1]'], ['--credential', '903']].map(extra => ['ad-hoc', 'launch', '5', '--module-name', 'ping', ...extra, '--confirm'])) },
+  { name: 'ad hoc input 0.2.0 passed on unchecked', access: { settings: writes }, steps: steps(...[['--verbosity', '9'], ['--verbosity', 'loud'], ['--extra-vars', 'plain text'], ['--extra-vars', '[1]'], ['--credential', '903'], ...['01', '1.0', '1e0', '0x1', ' 1', ''].map(level => ['--verbosity', level])].map(extra => ['ad-hoc', 'launch', '5', '--module-name', 'ping', ...extra, '--confirm'])) },
   { name: 'ad hoc flags held back', access: { settings: writes }, steps: steps(['ad-hoc', 'launch', '5', '--become', '--dry-run'], ['ad-hoc', 'launch', '5', '--forks', '2', '--dry-run']) },
   { name: 'raw calls with raw API off', access: { settings: all }, steps: [{ args: ['api', 'get', 'labels/7/'] }, ...rawKinds] },
   { name: 'raw calls with raw API read', access: { settings: all, rawApi: 'read' }, steps: [{ args: ['api', 'get', 'labels/7/'] }, ...rawKinds] },
@@ -184,6 +189,7 @@ const cases: ParityCase[] = [
   { name: 'raw launch passwords with writes on', access: { settings: writes, ...rawOn }, steps: ['job_templates/12/launch/', ...launchSpellings].map(p => raw(p, passwords)) },
   { name: 'raw launch passwords with writes off', access: { settings: {}, ...rawOn }, steps: [raw('job_templates/12/launch/', passwords), raw('jobs/42/relaunch/', passwords), raw('ad_hoc_commands/', { ...passwords, inventory: 5 })] },
   { name: 'raw launch passwords under other spellings with writes off', access: { settings: {}, ...rawOn }, steps: launchSpellings.map(p => raw(p, passwords)) },
+  { name: 'raw launch passwords on other launch routes with writes off', access: { settings: {}, ...rawOn }, steps: ['jobs/42/relaunch.json', 'ad_hoc_commands.json', 'job_templates/12/launch.', 'job_templates/12/launch%20', 'labels/a%3Bb/'].map(p => raw(p, passwords)) },
   { name: 'raw bulk job launch spelling with passwords and writes off', access: { settings: {}, ...rawOn }, steps: [raw('bulk/job_launch.json', { jobs: [{ unified_job_template: 12, ...passwords }] })] },
   { name: 'raw token issuance', access: { settings: all, ...rawOn }, steps: [raw('tokens/'), raw('users/9/personal_tokens/')] },
   { name: 'delegated read-only token', access: { settings: all, ...rawOn, delegated: { readOnly: true, tool: {} } }, steps: [{ args: ['job', 'list'] }, { args: ['job', 'cancel', '43', '--dry-run'] }, { args: ['job', 'cancel', '43', '--confirm'] }, { args: ['api', 'get', 'labels/7/'] }, raw('labels/')] },
@@ -191,11 +197,13 @@ const cases: ParityCase[] = [
   { name: 'delegated token with a read grant on raw calls', access: { settings: all, ...rawOn, delegated: { readOnly: false, tool: { commands: ['api get', 'api post'] } } }, steps: [{ args: ['api', 'get', 'labels/7/'] }, raw('labels/')] },
   { name: 'vendor refuses a preflight', access: { settings: all }, steps: steps(...['901', '903', '953'].map(id => ['template', 'launch', id, '--confirm']), ['inventory', 'show', '903'], ['job', 'stdout', '903'], ['job', 'stdout', '903', '--download', 'job.log']) },
   { name: 'vendor refuses a sent write', access: { settings: all }, steps: steps(...['401', '403', '413', '423', '400'].flatMap(id => [['job', 'cancel', id, '--confirm'], ['inventory', 'edit', id, '--name', 'Renamed', '--confirm']])) },
+  { name: 'vendor refuses a schedule with extra vars', access: { settings: all }, steps: [...['401', '403'].map(status => ['create', `schedule-${status}`]), ['edit', '31'], ['edit', '32']].flatMap(command => [['--extra-vars', scheduleVars], ['--extra-vars', '@vars.json'], ['--extra-vars', '{}'], []].map((extra): Step =>
+    ({ args: ['schedule', ...command, '--template', '11', ...command[0] === 'create' ? ['--rrule', 'DTSTART:20260101T000000Z RRULE:FREQ=DAILY;INTERVAL=1'] : [], ...extra.map(a => a.replace('@', '')), '--confirm'], ...extra[1]?.startsWith('@') ? { files: { 'vars.json': scheduleVars } } : {} }))) },
   { name: 'vendor 5xx on a sent write', access: { settings: all }, steps: [...steps(...['500', '503', '501'].flatMap(id => [['job', 'cancel', id, '--confirm'], ['inventory', 'edit', id, '--name', 'Renamed', '--confirm']])), ...both('inventory', 'delete', '503')] },
   { name: 'vendor refuses or fails a raw write', access: { settings: all, ...rawOn }, steps: ['401', '403', '413', '423', '400', '500', '503', '501'].map(id => raw(`labels/${id}/`, { name: 'Renamed' }, 'patch')) },
   { name: 'vendor refuses a write with an unusual body', access: { settings: all, ...rawOn }, steps: unusualIds.flatMap(([, id]) => [{ args: ['inventory', 'edit', String(id), '--name', 'Renamed', '--confirm'] }, raw(`labels/${id}/`, { name: 'Renamed' }, 'patch')]) },
-  { name: 'vendor repeats the stored token in base64 on reads', access: { settings: {}, ...rawOn }, steps: steps(['api', 'get', 'labels/71/'], ['inventory', 'show', '71'], ['job', 'stdout', '71'], ['job', 'stdout', '71', '--download', 'job.log'], ['inventory', 'show', '972'], ['api', 'get', 'labels/972/']) },
-  { name: 'vendor repeats the stored token in base64 on writes', access: { settings: all, ...rawOn }, steps: [raw('labels/71/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '71', '--name', 'Renamed', '--confirm']), raw('labels/72/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '72', '--name', 'Renamed', '--confirm']), raw('labels/73/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '73', '--name', 'Renamed', '--confirm'])] },
+  { name: 'vendor repeats the stored token in base64 on reads', audit: true, access: { settings: {}, ...rawOn }, steps: steps(['api', 'get', 'labels/71/'], ['inventory', 'show', '71'], ['job', 'stdout', '71'], ['job', 'stdout', '71', '--download', 'job.log'], ['inventory', 'show', '972'], ['api', 'get', 'labels/972/']) },
+  { name: 'vendor repeats the stored token in base64 on writes', audit: true, access: { settings: all, ...rawOn }, steps: [raw('labels/71/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '71', '--name', 'Renamed', '--confirm']), raw('labels/72/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '72', '--name', 'Renamed', '--confirm']), raw('labels/73/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '73', '--name', 'Renamed', '--confirm']), raw('labels/74/', { name: 'Renamed' }, 'patch'), ...steps(['inventory', 'edit', '74', '--name', 'Renamed', '--confirm'])] },
   // A stored address must be exactly canonical, so these are refused before the tool starts, today and after.
   ...[['trailing space', { origin: 'https://controller.example.test ' }], ['inner tab', { origin: 'https://controller.exam\tple.test' }], ['inner newline', { origin: 'https://controller.example\n.test' }], ['empty user part', { origin: 'https://@controller.example.test' }], ['trailing slash', { origin: 'https://controller.example.test/' }],
     ['default port', { origin: 'https://controller.example.test:443' }], ['upper case', { origin: 'https://Controller.example.test' }], ['token with spaces around it', { token: ' CANARY-awx-token ' }], ['token with a newline', { token: 'CANARY-awx-token\n' }], ['token with an inner space', { token: 'CANARY awx token' }], ['short token', { token: 'ab' }], ['token beyond ASCII', { token: 'CANARY-tökén' }],
@@ -242,7 +250,8 @@ const credentialRead: Ran['requests'][number] = { method: 'GET', path: '/api/v2/
 const writeHelp = reworded('Writes send immediately without a preview, --confirm, configuration, deletion or security gates, or a journal entry.', "Writes send immediately without a preview, --confirm or a journal entry, and the controller's permissions decide them.")
 
 // The recording holds no output for a call that ended with SECRET_IN_OUTPUT or UNKNOWN_OUTCOME, so only the text around the hidden token is compared.
-const shown = (text: string, exitCode = 0) => (o: Observation): Observation => ({ outcome: 'ran', exitCode, stdout: expect.stringContaining(text) as string, stderr: '', requests: o.requests, handed: expect.any(Array) as Ran['handed'] })
+const ended = (outcome: string, exit_code: number, error_code: string | null = null) => ({ event: 'run-terminal', outcome, error_code, exit_code })
+const shown = (text: string, exitCode = 0) => (o: Observation): Observation => ({ outcome: 'ran', exitCode, stdout: expect.stringContaining(text) as string, stderr: '', requests: o.requests, handed: expect.any(Array) as Ran['handed'], audit: ended('completed', exitCode, /^code: (.*)$/m.exec(text)?.[1]) })
 const hiddenEcho = 'proxy saw ***g== here', echoRefused = (request: string) => shown(`error: "the controller refused ${request} with HTTP 403 and nothing was changed: ${hiddenEcho}"\ncode: FORBIDDEN\n`, 1)
 const hiddenNotes = `  body:\n    id: 71\n    name: Synthetic echo\n    note_0: ${hiddenEcho}\n    note_1: proxy saw ***g here\n    note_2: proxy saw QmVhcmVyIE***4= here\n    note_3: proxy saw QmVhcmVyIE***4 here\n    note_4: proxy saw dTp*** here\n    note_5: proxy saw dTp*** here\n`
 
@@ -257,18 +266,22 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     3: o => ({ ...o, requests: [credentialRead, { ...o.requests[0]!, body: '{"inventory":5,"module_name":"command","module_args":"uptime","credential":4,"limit":"web","extra_vars":"{\\"region\\":\\"north\\"}","verbosity":1}' }] }),
   }),
   // Values 0.2.0 passed on unchecked are refused before anything is sent, and so is a credential the account cannot read.
-  'ad hoc input 0.2.0 passed on unchecked': at({ 0: adHocRefused(verbosity), 1: adHocRefused(verbosity), 2: adHocRefused(mapping), 3: adHocRefused(mapping),
+  'ad hoc input 0.2.0 passed on unchecked': at({ 0: adHocRefused(verbosity), 1: adHocRefused(verbosity), 2: adHocRefused(mapping), 3: adHocRefused(mapping), ...Object.fromEntries([5, 6, 7, 8, 9, 10].map(i => [i, adHocRefused(verbosity)])),
     4: o => ({ ...o, exitCode: 1, requests: [{ method: 'GET', path: '/api/v2/credentials/903/', body: '' }], stdout: o.stdout.replace(/^ad_hoc_command:\n[^]*?\nhelp\[1\][^\n]*\n/, () => `error: "credential 903: ${forbidden}"\ncode: FORBIDDEN\nhelp[1]: Run \`artium-axi awx-axi auth status\` to see which account is in use\n`) }) }),
   'raw bulk job launch': at(Object.fromEntries([0, 1, 2, 4, 5, 6, 7, 8].map(i => [i, bulkRefused]))),
   'raw bulk job launch with writes off': at({ 0: bulkRefused }),
-  // This spelling was sent before and still is. The answer now carries a warning.
-  'raw bulk job launch spellings 0.2.0 sent': at({ 0: reworded('input:\n', 'warning: "POST bulk/job_launch/ starts every listed job at once inside one workflow job, which users without admin rights may not see in the AWX job list."\ninput:\n') }),
+  // These spellings were sent before and still are. The answer now carries a warning.
+  'raw bulk job launch spellings 0.2.0 sent': at(Object.fromEntries([0, 1, 2].map(i => [i, reworded('input:\n', 'warning: "POST bulk/job_launch/ starts every listed job at once inside one workflow job, which users without admin rights may not see in the AWX job list."\ninput:\n')]))),
   'raw launch passwords with writes off': at(Object.fromEntries([0, 1, 2].map(i => [i, reworded('error: credential passwords require a private body file and AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS=1\ncode: LAUNCH_INPUT_REQUIRED\n', passwordsOff)]))),
   // 0.2.0 missed launch passwords under these spellings and sent them although writes are off.
   'raw launch passwords under other spellings with writes off': at({ 0: passwordsRefusedNow }),
+  'raw launch passwords on other launch routes with writes off': at(Object.fromEntries([0, 1, 2, 3, 4].map(i => [i, passwordsRefusedNow]))),
   'raw bulk job launch spelling with passwords and writes off': at({ 0: passwordsRefusedNow }),
   'vendor refuses a sent write': at({ 0: refusedWrite('job 401', 'POST jobs/401/cancel/', 401, unauthorized), 1: refusedWrite('inventory 401', 'PATCH inventories/401/', 401, unauthorized),
     2: refusedWrite('job 403', 'POST jobs/403/cancel/', 403, forbidden), 3: refusedWrite('inventory 403', 'PATCH inventories/403/', 403, forbidden) }),
+  // With extra vars the reason stays dropped as before, because Artium's bridge drops it. Without them it was and is printed.
+  'vendor refuses a schedule with extra vars': at({ 3: refusedWrite('schedule schedule-401', 'POST schedules/', 401, scheduleReason), 7: refusedWrite('schedule schedule-403', 'POST schedules/', 403, scheduleReason),
+    11: refusedWrite('schedule 31', 'PATCH schedules/31/', 401, scheduleReason), 15: refusedWrite('schedule 32', 'PATCH schedules/32/', 403, scheduleReason) }),
   // Every 5xx except 500 now counts as busy, so an unusual one such as 501 becomes UNKNOWN_OUTCOME like a 503 already did.
   'vendor 5xx on a sent write': at({ 0: unknownWrite('job 500', 'POST jobs/500/cancel/', 'Synthetic failure'), 1: unknownWrite('inventory 500', 'PATCH inventories/500/', 'Synthetic failure'), 4: refused('UNKNOWN_OUTCOME'), 5: refused('UNKNOWN_OUTCOME') }),
   'vendor refuses or fails a raw write': at({ 0: refusedWrite('PATCH labels/401/', 'PATCH labels/401/', 401, unauthorized), 1: refusedWrite('PATCH labels/403/', 'PATCH labels/403/', 403, forbidden),
@@ -279,7 +292,9 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     (o: Observation) => { const now = swapText(o as Ran, base64Echo[0]!, '***g=='); return { ...now, stdout: now.stdout.replaceAll('bytes: 119', 'bytes: 101') } },
     shown(`error: "inventory 972: ${hiddenEcho}"\ncode: FORBIDDEN\n`, 1), shown(`error: "GET labels/972/: ${hiddenEcho}"\ncode: FORBIDDEN\n`, 1)].map((change, i) => change(r[i]!)),
   'vendor repeats the stored token in base64 on writes': r => [shown(hiddenNotes), shown(`\n  name: ${hiddenEcho}\n`), echoRefused('PATCH labels/72/'), echoRefused('PATCH inventories/72/'),
-    shown(`error: "PATCH labels/73/: name: ${hiddenEcho}"\ncode: VALIDATION_ERROR\n`, 2), shown(`error: "inventory 73: name: ${hiddenEcho}"\ncode: VALIDATION_ERROR\n`, 2)].map((change, i) => change(r[i]!)),
+    shown(`error: "PATCH labels/73/: name: ${hiddenEcho}"\ncode: VALIDATION_ERROR\n`, 2), shown(`error: "inventory 73: name: ${hiddenEcho}"\ncode: VALIDATION_ERROR\n`, 2),
+    // A 503 answer leaves the outcome of a write unknown as before. The audit row now also holds the exit code and AWX's error code.
+    ...[6, 7].map(() => (o: Observation): Observation => ({ ...o, audit: ended('UNKNOWN_OUTCOME', 1, 'SERVER_BUSY') }))].map((change, i) => change(r[i]!)),
   // The ad hoc help lists flags that worked before but were not named. The held-back --become and --forks are not shown.
   'agent-visible help': at({ 7: reworded('[<inventory>] [--module-name <m>] [--module-args <a>] [--confirm]', "[<inventory>] [--inventory <id|name>] [--credential <id|name>] [--module-name <m>] [--module-args <a>] [--limit <h>] [--extra-vars '<json|yaml>'] [--verbosity <0-5>] [--wait] [--timeout <s>] [--confirm]"),
     12: writeHelp, 13: writeHelp, 14: writeHelp, 15: writeHelp }),
@@ -307,6 +322,8 @@ test('re-pinned awx-axi gives every case the access, requests and visible fields
   if (record('awx-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(JSON.stringify(observed)).not.toContain(base64Echo[0]!.slice(0, 12))
+  // The steps without extra vars show the reason, so the check cannot pass on an answer that never held it.
+  expect(observed['vendor refuses a schedule with extra vars']!.map(o => o.outcome === 'ran' && o.stdout.includes('Refused'))).toEqual([401, 403, 31, 32].flatMap(() => [false, false, false, true]))
   expect(Object.keys(expectedDifferences).filter(name => !cases.some(c => c.name === name))).toEqual([])
   expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(explicit))])))
 }, 600_000)
