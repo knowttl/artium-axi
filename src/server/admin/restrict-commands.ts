@@ -99,7 +99,7 @@ export const allowedEventActions = (tool: ToolName, settings: ToolSettings): str
 
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
- * the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
+ * the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, the Check Point event actions, and the downloads one Hybrid Analysis command runs.
  */
 function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
   if (tool === 'mg-axi') {
@@ -114,6 +114,11 @@ function noteFor(tool: ToolName, command: string, settings: ToolSettings): Setti
   if (tool === 'checkpoint-axi' && command === 'event action') {
     const actions = allowedEventActions(tool, settings)
     return { label: 'Allowed event actions', value: actions.length ? actions.join(', ') : 'none' }
+  }
+  const downloads = transferOperations.filter(o => transferTool(o) === tool && transferCommand(o) === command)
+  if (downloads.length > 1) {
+    const listed = toolAllowsWrites(tool, settings) ? toolWriteAllowList(tool, settings) ?? [] : []
+    return { label: 'Allowed downloads', value: downloads.filter(o => listed.includes(o)).join(', ') || 'none' }
   }
   return undefined
 }

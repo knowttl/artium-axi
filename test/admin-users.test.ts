@@ -254,10 +254,19 @@ test('users create takes one role and refuses a second before any request', asyn
 test('an archive dry run needs no --confirm and saves nothing, and its next step names the confirmation and archives', async () => {
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, updated_at, updated_by) VALUES ('00000000-0000-4000-8000-000000000030', 'alice', 'Alice', 'x', 0, 'synthetic-development-user')").run()
   const archive = JSON.parse((await runAdmin(['users', 'archive', 'alice', '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }
-  expect(archive.next).toBe(`artium-axi admin users archive alice --json --confirm alice --access-fingerprint ${archive.accessFingerprint}`)
+  expect(archive.next).toBe(`artium-axi admin users archive alice --json --confirm=alice --access-fingerprint ${archive.accessFingerprint}`)
   expect(seenRequests.some(r => r.url.endsWith('/archive'))).toBe(false)
   expect((db.prepare("SELECT archived_at FROM users WHERE username = 'alice'").get() as { archived_at: number | null }).archived_at).toBeNull()
   expect(JSON.parse((await runAdmin(nextStepArgs(archive.next))).stdout)).toMatchObject({ status: 'archived' })
+})
+
+test('the next step of a dry run confirms a name that starts with a dash or holds a quote', async () => {
+  for (const [n, name] of ['-alice', "al'ice"].entries()) {
+    const id = `00000000-0000-4000-8000-00000000004${n}`
+    db.prepare("INSERT INTO users (id, username, display_name, password_hash, updated_at, updated_by) VALUES (?, ?, 'Alice', 'x', 0, 'synthetic-development-user')").run(id, name)
+    const { next } = JSON.parse((await runAdmin(['users', 'archive', id, '--dry-run', '--json'])).stdout) as { next: string }
+    expect(JSON.parse((await runAdmin(nextStepArgs(next))).stdout), name).toMatchObject({ status: 'archived' })
+  }
 })
 
 // The person has no role, so the account itself is all that changes (proposal section 6.3).

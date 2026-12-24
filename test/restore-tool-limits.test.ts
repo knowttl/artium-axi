@@ -86,6 +86,12 @@ test('the same limits have no line, whatever their key order, list order or an e
   expect(reviewed('beyondtrust-axi', { routes: null }, { routes: { get: [], write: [] } })).toEqual([])
 })
 
+test('settings in the export that Artium never writes still give a review with the line, and never stop it', () => {
+  const nested = [[{ toString: null, valueOf: null }], [{ toString: 1 }]]
+  save('gh-axi', {}); const exported = buildAccessExport(db, {}), foreign = JSON.parse(JSON.stringify({ ...exported, tools: exported.tools.map(t => t.name === 'gh-axi' ? { ...t, limits: { ...t.limits, nativeSettings: { writes: nested } } } : t) })) as AccessExport
+  openRestoreReview(db, foreign); expect(lines()).toMatchObject([{ kind: 'tool-limits', tool: 'gh-axi', changes: [{ setting: 'writes', before: nested }] }])
+})
+
 describe('a gain that the calls a person can make do not show', () => {
   const writes = (operations: string[], extra = {}) => ({ writes: { allowWrites: true, operations, ...extra } })
   const deletes = ['computer.deactivate', 'policy.app.remove', 'policy.discard-draft']

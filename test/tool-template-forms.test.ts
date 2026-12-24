@@ -228,7 +228,7 @@ describe('Restrict commands', () => {
   const sorted = (o: { opened: string[], closed: string[] }) => ({ ...o, opened: [...o.opened].sort(), closed: [...o.closed].sort() })
   const mayaPerson = { id: maya, username: 'maya.okafor', displayName: 'Maya Okafor' }, reached = { count: 1, people: [mayaPerson] }, nobody = { count: 0, people: [] }
   const reaching = (role: string, ...names: string[]) => ({ roleId: expect.any(String) as string, role, reaches: names.map(name => ({ id: expect.any(String) as string, name })) })
-  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], targets: [reaching('Analyst', 'production'), reaching('Responder', 'lab', 'production')], later: [{ roleId: 'analyst', role: 'Analyst' }], ...reached }] }]
+  const opening = (opened: string[]) => [{ tool: 'hybrid-axi', opened, closed: [], depends: [], settingChanges: [], notes: { 'report file': 'Allowed downloads: none before, report-download-bin, report-download-dropped-files, report-download-memory after.' }, holders: [{ level: 'write', roles: ['Analyst', 'Responder'], targets: [reaching('Analyst', 'production'), reaching('Responder', 'lab', 'production')], later: [{ roleId: 'analyst', role: 'Analyst' }], ...reached }] }]
   const restricted = () => db.prepare("SELECT restrict_commands AS restrict, native_settings AS settings FROM tools WHERE name = 'hybrid-axi'").get() as { restrict: number, settings: string }
   const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form('/v1/admin/tools/hybrid-axi/restrict-commands', 'Restrict commands')
   const writeForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/write-access')
@@ -262,7 +262,7 @@ describe('Restrict commands', () => {
     const back = switchForm(after)!
     expect(attribute(back, 'data-confirm-title')).toBe('Turn on Restrict commands for Hybrid Analysis?')
     expect((await post(back, after.headers)).statusCode).toBe(200)
-    expect(previewed!.operations!.map(sorted)).toEqual([{ ...opening([])[0], closed: hybridWrites }])
+    expect(previewed!.operations!.map(sorted)).toEqual([{ ...opening([])[0], closed: hybridWrites, notes: { 'report file': 'Allowed downloads: report-download-bin, report-download-dropped-files, report-download-memory before, none after.' } }])
     expect(restricted()).toEqual({ restrict: 1, settings: stored })
     expect(writeForm(await toolPage('/admin/tools/hybrid-axi?tab=limits'))).toBeDefined()
     expect(headerBadges((await toolPage('/admin/tools/hybrid-axi')).all)).not.toContain('Restrict commands off')

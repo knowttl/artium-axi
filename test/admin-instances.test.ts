@@ -262,7 +262,7 @@ test('a delete dry run needs no --confirm and saves nothing, and its next step n
   await previewThenSave(runAdmin, ['instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=cid-1', '--field', 'region=us-1', '--secret-file', `clientSecret=${secretFile}`])
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM credentials WHERE tool = 'falcon-axi' AND name = 'prod'").get() as { n: number }).n
   const del = JSON.parse((await runAdmin(['instances', 'delete', 'falcon-axi', 'prod', '--dry-run', '--json'])).stdout) as { accessFingerprint: string, next: string }
-  expect(del.next).toBe(`artium-axi admin instances delete falcon-axi prod --json --confirm prod --access-fingerprint ${del.accessFingerprint}`)
+  expect(del.next).toBe(`artium-axi admin instances delete falcon-axi prod --json --confirm=prod --access-fingerprint ${del.accessFingerprint}`)
   expect(count()).toBe(1)
   expect(JSON.parse((await runAdmin(del.next.split(' ').slice(2))).stdout)).toMatchObject({ status: 'deleted' })
   expect(count()).toBe(0)

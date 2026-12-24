@@ -352,8 +352,8 @@ The editor shows whether the saved settings are a valid JSON object when the pag
 The server validates the tool's native settings on save, including when replacing its single credential.
 The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).
 Review these lists on **Safety limits** and edit them on **Advanced**.
-Each save records an `admin-change` audit event; changes to these lists and to Kubernetes session or Shodan scan, stream, write and export settings include a field-level list shown as **Settings changes** in the audit record details; see [the audit screen](#audit-screen-and-api).
-Omitting a policy in **Advanced** turns it off, with the removal recorded in **Settings changes**.
+Each save records an `admin-change` audit event, which names the tool but not the settings that changed; see [the audit screen](#audit-screen-and-api).
+Omitting a policy in **Advanced** turns it off.
 See the runbook's [background health schedule](runbook.md#roles-credentials-and-health) for automatic checks after configuration changes, pending status, recovery retries and concurrency limits.
 Use **Test connection** on an instance, or **Test** in its row, for a current fixed read before enabling a configured tool; it asks for no confirmation dialog but still needs recent identity confirmation.
 **Test connection** updates the result and any failure details in place.

@@ -318,7 +318,8 @@ test('the Add user sheet creates a local user, and its confirmation says plainly
     check(!(await page.eval(() => document.body.innerText.includes('(ACCESS_PREVIEW_REQUIRED)'))), 'The sheet saved without a preview and was refused with ACCESS_PREVIEW_REQUIRED');
     await page.open(base + '/admin/users?q=tessa.brandt');
     check(await page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Tessa Brandt')), 'The new local user is not listed');
-    check(await page.eval(() => !document.querySelector('a.row-link').closest('tr').innerText.includes('SOC Analyst')), 'A user added with No role has a role');
+    const added = await page.eval(async () => { const [user] = (await (await fetch('/v1/admin/users')).json()).users.filter(u => u.username === 'tessa.brandt'); return user?.roleIds; });
+    check(JSON.stringify(added) === '[]', 'A user added with No role has a role: ' + JSON.stringify(added));
   `)
   browser(`${helpers}
     await page.open(base + '/admin/users?sheet=add-user');

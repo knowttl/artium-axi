@@ -105,6 +105,6 @@ export function emitAccessPreview(guard: AdminOutputGuard, mode: Extract<AccessC
   const shown = mapInlineInput(mode.args, shownInput)
   emitStructured(guard, {
     status: 'dry-run', command: mode.command, ...mode.changes && { changes: mode.changes }, peopleAffected: effect.peopleAffected, groups: effect.groups, operations: effect.operations, laterInstances: effect.laterInstances,
-    accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? shown : [...shown, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
+    accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? shown : [...shown, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : [`--confirm=${mode.confirm}`], fingerprintFlag, effect.fingerprint]),
   }, json)
 }

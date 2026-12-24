@@ -41,7 +41,7 @@ export function storedToolSettings(db: Database.Database, tool: ToolName): Appli
 
 /** The tool's "Restrict commands" setting as stored, whether or not it has an effect. */
 export const restrictCommandsStored = (db: Database.Database, tool: ToolName): boolean => row(db, tool)?.restrict_commands !== 0
-const sortedSettings = (v: unknown): unknown => Array.isArray(v) ? [...new Set(v)].sort() : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, e]) => [k, sortedSettings(e)])) : v
+const sortedSettings = (v: unknown): unknown => Array.isArray(v) ? [...new Set(v.map(e => JSON.stringify(sortedSettings(e))))].sort().map(e => JSON.parse(e) as unknown) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, e]) => [k, sortedSettings(e)])) : v
 /** Settings as canonical text. Every list in them is a set, so another key or list order is the same settings. */
 export const canonicalSettings = (value: unknown): string | undefined => JSON.stringify(sortedSettings(value))
 /** Whether the tool's "Restrict commands" setting is off and has an effect: the tool does not keep its settings. */
