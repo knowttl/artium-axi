@@ -18,8 +18,8 @@ importers:
         specifier: 0.1.18
         version: 0.1.18
       '@knowttl/beyondtrust-axi':
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.2.2
+        version: 0.2.2
       '@knowttl/checkpoint-axi':
         specifier: 0.2.1
         version: 0.2.1
@@ -114,8 +114,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/beyondtrust-axi@0.2.1':
-    resolution: {integrity: sha512-4jPfPTlDq9LENEfqikdcWHu/RlqGwYRg3cvJLC/vVlVWPsZYHSXOI3/8bYB1hEy8DK4wnWBWi+bEy3hyDYZ+Ag==}
+  '@knowttl/beyondtrust-axi@0.2.2':
+    resolution: {integrity: sha512-CHR1Y5/9PvXxoAwkEkJqmdd8XlfPM13ifbWniXhJybhVZD9pxjflpMHvipjUmtWJsxNQUVoAmyFuvZQeJ3s1LA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1265,7 +1265,7 @@ snapshots:
       axi-sdk-js: 0.1.14
       cross-spawn: 7.0.6
 
-  '@knowttl/beyondtrust-axi@0.2.1':
+  '@knowttl/beyondtrust-axi@0.2.2':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13
