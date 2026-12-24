@@ -17,6 +17,7 @@ import { writeReauthTicket } from '../src/cli/reauth.js'
 import { SessionStore } from '../src/cli/session.js'
 import { createAppShell } from '../src/server/app.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
+import { createLdapAdapter } from '../src/server/adapters/ldap.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { issueLoginTokens, issueRecentAuthTicket } from '../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
@@ -59,17 +60,16 @@ beforeEach(async () => {
     UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';
   `)
   const store = createCredentialStore(db, key)
-  const falcon = createFalconAdapter(new EmbeddedSecretSource(store))
-  const falconPrepare = falcon.prepare.bind(falcon)
-  falcon.prepare = async (args, ref, input) => {
-    const call = await falconPrepare(args, ref, input)
-    return { ...call, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'healthy'], limits: { timeoutMs: 5_000 } }
+  const source = new EmbeddedSecretSource(store), adapters = [createFalconAdapter(source), createLdapAdapter(source)]
+  for (const adapter of adapters) {
+    const prepare = adapter.prepare.bind(adapter)
+    adapter.prepare = async (args, ref, input) => ({ ...await prepare(args, ref, input), executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'healthy'], limits: { timeoutMs: 5_000 } })
   }
   const shell = createAppShell({
     db,
     runner: await Runner.create(join(directory, 'calls')),
     audit: new Audit(db),
-    adapters: [falcon],
+    adapters,
     credentialStore: store,
     resolver: new SharedIdentityResolver(store, db),
     environment: {},
