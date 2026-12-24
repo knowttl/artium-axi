@@ -121,14 +121,16 @@ Tags before `v0.0.29` have no `test:gate` script, so the `verify` job fails and 
 A manual run builds and publishes from the tag, and takes only the container acceptance tooling from the workflow's own ref, `main`.
 After checking out the tag, the container acceptance entry of the `verify` job replaces `scripts/container-checks.mjs`, the image, headless and runner check scripts, `scripts/host-limits.mjs` and `test/runner/probe.mjs` with their `main` versions.
 This applies the Docker resource caps to acceptance for tags that predate them.
-For `v0.1.0` it also replaces `test/fake-tool/mg-adapter.mjs`, `test/walking-skeleton/setup.mjs` and `test/fake-service/azure-probe.mjs`, because that tag's versions expect saved limits to apply on a new store without turning **Restrict commands** on, and a new instance to start unlocked.
 The npm publish and image jobs build the tag's commit unchanged.
 Both entries of the `verify` job must pass before publication.
 It runs the quick check, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
 Re-run the failed jobs when the failure came from the runner.
-Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
-Otherwise fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+If the release is for manual deployment, run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
+If the failure came from the tag's source, fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+The [host updater](#automatic-host-updates) refuses an image from a manual run that started after `main` moved past the tag.
+Its attestation names the `main` commit that started the run, and the updater requires the release tag's commit.
+For hosts using automatic updates, publish a new version through the release PR and follow the [updater recovery steps](#automatic-host-updates) for the old release.
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.
 Use that digest for deployments and rollback records; version tags can move on a rerun.
@@ -1232,6 +1234,10 @@ A first deploy from a locally built image keeps that image under an `artium-axi-
 An interrupted run is finished or rolled back by the next run before anything else happens.
 A release that failed after the new image started is listed in `failed-release` in the state directory and passed over; remove its line to retry it.
 A release without an image record holds back newer ones until the record appears; add its tag to `failed-release` to pass over it.
+A release whose image fails verification, such as one from a [late manual run](#npm-client-releases), also holds back newer ones and is retried on every run.
+Mark it as a pre-release on GitHub, and every host passes over it.
+Releases from `v0.1.0` refuse a store that has not finished the move to the role-based access model, so the updater rolls back and lists the release in `failed-release`.
+Finish the move first, through the releases that [Backup, restore and upgrade rollback](#backup-restore-and-upgrade-rollback) names for an unfinished store.
 Releases older than the first one with an image record cannot be deployed and are passed over.
 
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.
