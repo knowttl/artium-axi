@@ -416,6 +416,7 @@ It strips both markers and redirects the privileged command's stdin from `/dev/n
 Passwordless or cached authorization never delivers the password to the command, and a successful elevation preserves the command's exit result.
 Failed sudo authentication returns `SUDO_DENIED`; the ordinary binding's credential is never used for sudo.
 Passwords have no minimum length: short passwords can cause command refusals and withheld output whenever their text occurs in commands, output or protocol text.
+Output that holds the password as base64, also inside longer base64 text such as an encoded `name:password`, is withheld and that execution reports `failed`.
 Artium reports `INVALID_INPUT` when command admission detects protected material; `SECRET_IN_COMMAND` is the underlying ssh-axi code.
 Both execution paths retain full protocol-envelope scanning.
 A short or common-word password, such as one character or a word appearing in protocol text, can make every execution on that binding fail; use a longer password.
