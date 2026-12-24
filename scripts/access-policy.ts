@@ -159,13 +159,12 @@ function truthinessOnly(node: ts.Node): boolean {
 // Setting dataset.api marks a form as the data-api attribute does.
 const datasetMark = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'api' && ownerName(node) === 'dataset'
 const authorizeRead = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'authorizeOperation' && (ts.isBindingElement(node) || !truthinessOnly(node))
+// Under verbatimModuleSyntax only `import type` and `export type` are erased. `import { type X }` still loads the module.
 function runtimeImports(source: ts.SourceFile, name: string): string[] {
   const found: string[] = []
   for (const node of source.statements) {
     const from = ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly ? node.moduleSpecifier : ts.isExportDeclaration(node) && !node.isTypeOnly ? node.moduleSpecifier : undefined
     if (!from || !ts.isStringLiteral(from) || !from.text.startsWith('.')) continue
-    const bindings = ts.isImportDeclaration(node) ? node.importClause?.namedBindings : undefined
-    if (ts.isImportDeclaration(node) && !node.importClause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length && bindings.elements.every(e => e.isTypeOnly)) continue
     found.push(join(dirname(name), from.text).split(sep).join('/').replace(/\.js$/, '.ts'))
   }
   return found

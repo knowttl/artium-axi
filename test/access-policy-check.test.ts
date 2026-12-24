@@ -70,6 +70,8 @@ test.each([
 
 test.each([
   ['a direct import', { 'server/policy/call-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
+  ['type-only names in a runtime import', { 'server/policy/call-settings.ts': "import { type AnsweringModel } from './policy.js'" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
+  ['type-only names in a runtime re-export', { 'server/policy/call-settings.ts': "export { type AnsweringModel } from './policy.js'" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
   ['a re-export', { 'server/store/statements.ts': "export { decideAccess } from '../policy/policy.js'" }, 'server/store/statements.ts: loads the access policy through server/store/statements.ts -> server/policy/policy.ts'],
   ['an import through another module', { 'server/store/db.ts': "import { toolSettings } from '../policy/tool-settings.js'\nvoid toolSettings", 'server/policy/tool-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, 'server/store/db.ts: loads the access policy through server/store/db.ts -> server/policy/tool-settings.ts -> server/policy/policy.ts'],
 ])('it fails when a call settings module loads the access policy by %s', (_label, files, failure) => {
@@ -80,7 +82,7 @@ test.each([
 
 test.each([
   ['a type-only import', "import type { AnsweringModel } from './policy.js'"],
-  ['type-only named imports', "import { type AnsweringModel } from './policy.js'"],
+  ['a type-only re-export', "export type { AnsweringModel } from './policy.js'"],
 ])('it passes when a call settings module takes %s from the access policy', (_label, source) => {
   expect(tree({ 'server/policy/call-settings.ts': source })).toMatchObject({ status: 0 })
 })
