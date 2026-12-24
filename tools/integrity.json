@@ -64,8 +64,8 @@
     "integrity": "sha512-vyztN/dLayFULTPMTZZ50N68BLfVEyKZLvaCq7kQde89jU8wwrU3nZeWwFxtiIYCEJ3qKTU7YUpJ/uTxQdhaxQ=="
   },
   "@knowttl/ado-axi": {
-    "version": "0.5.4",
-    "integrity": "sha512-wZ4+8CWdKID/B3UxfoUX5SPSTYFhHhvXJuXkYXboZXE4qLd6BfHa9quoFH5pfm6x7UmgzVhu7AdZ5YTwviGQHA=="
+    "version": "0.6.0",
+    "integrity": "sha512-ULxB4RuBON6sbUeJ0Sx2Kk/QmauaIYbVjNM20DPBIhQHRtmePihpXh9ykLy7jDXbyphFfUvJMfA8/zdRfVL6bQ=="
   },
   "@knowttl/az-axi": {
     "version": "0.1.18",
