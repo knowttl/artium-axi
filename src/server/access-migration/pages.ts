@@ -10,7 +10,7 @@ import { renderPage } from '../admin/render-page.js'
 import type { BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/db.js'
 import { setPersonRole } from '../store/role-access.js'
-import type { AccessCall } from './access-calls.js'
+import { changeSwitches, type AccessCall } from './access-calls.js'
 import { readGeneratedRoles } from './needs-review.js'
 import { restoreReview, type RestoreLine } from './restore-review.js'
 import { effectLines } from '../../views/role-access-changes.js'
@@ -23,13 +23,14 @@ const product = (tool: ToolName) => toolProducts[tool].name
 const toolNames: Record<string, string> = Object.fromEntries(Object.entries(toolProducts).map(([tool, p]) => [tool, p.name]))
 
 const callWords: Record<AccessCall, (detail: string) => string> = {
-  'has-tool': () => 'use of the tool', see: () => 'seeing the instance', read: () => 'read', change: d => d === '*' ? 'changes' : `the change ${d}`,
+  'has-tool': () => 'use of the tool', see: () => 'seeing the instance', read: () => 'read', change: d => d === '*' ? 'changes' : Object.hasOwn(changeSwitches, d) ? changeSwitches[d as keyof typeof changeSwitches] : `the change ${d}`,
   'raw-read': d => `raw API reads ${d}`, 'raw-change': d => `raw API changes ${d}`, 'kubernetes-session': d => `${d} sessions`,
   'shodan-stream': d => `stream ${d}`, 'shodan-scan': d => `scan ${d}`, 'shodan-scan-with-stream': d => `scan with stream ${d}`, 'shodan-write': d => `change ${d}`, 'shodan-export': d => `export ${d}`,
   'ssh-list': () => 'listing the host', 'ssh-connect': d => d === 'sudo' ? 'sudo connections' : 'connections', 'ssh-command': d => d === 'sudo' ? 'sudo commands' : 'commands',
 }
 
-const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) => string): Omit<RestoreLineView, 'key' | 'confirmName' | 'members'> => {
+/** The words the restore review page shows for one line. */
+export const restoreText = (l: RestoreLine, targetName: (tool: ToolName, id: string) => string): Omit<RestoreLineView, 'key' | 'confirmName' | 'members'> => {
   const where = l.tool ? `${product(l.tool)}${l.target ? ` ${targetName(l.tool, l.target)}` : ''}` : ''
   switch (l.kind) {
     case 'tool-on': return { title: `${where} is on`, detail: 'The tool was off in the replaced store.', reduction: 'Turn off the tool', accept: 'accept' }

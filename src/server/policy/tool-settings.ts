@@ -80,8 +80,6 @@ function inventoried(tool: ToolName, command: string): boolean {
   return known.has(command)
 }
 
-/** The commands of the tool that keep today's stored settings because they handle a credential or confidential data. */
-export const protectedCommandsOf = (tool: ToolName): string[] => [...new Set(inventoryRows(tool).map(r => r.command).filter(c => protectedCommand(tool, c)))]
 /** The write operations a protected command runs, for the tools whose inventory does not name them. A test keeps every tool's equal to its adapter's own check. */
 const operationsOf: Partial<Record<ToolName, (command: string) => readonly string[]>> = {
   'gitea-axi': c => c === 'secret set' ? ['updateRepoSecret', 'updateOrgSecret'] : [],
@@ -99,7 +97,8 @@ export function protectedCommandsRunning(tool: ToolName, operation: string): rea
   return known.get(operation) ?? []
 }
 
-const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
+/** Every command the Falcon RTR list can name. */
+export const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
 const shodanCatalogue = (category: keyof typeof shodanOperationCatalogues) => shodanOperationCatalogues[category].map(o => o.id)
 /** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
 export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)

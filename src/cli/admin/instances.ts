@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import { adminInstanceRoutes, adminToolRoutes, githubDeviceRoutes, instanceNameSchema, toolSchema } from '../../shared/api.js'
+import { credentialFields } from '../../shared/credential-fields.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
@@ -157,7 +158,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances create <tool> <name> [--description <text>] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    parseOfflineNonSecretInput(parsed)
+    parseOfflineNonSecretInput(parsed, credentialFields[tool])
     const browser = usesBrowserIntake(parsed)
     const description = parsed.strings.get('--description') ?? ''
     const { client, headers } = authed()
@@ -268,7 +269,7 @@ export async function adminInstancesCommand(
     if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin instances credential <tool> <name> [--replace] [--field <k>=<v>]... [--secret-file <k>=<path>]... [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const tool = parseToolName(parsed.positionals[0]!)
     const name = parseInstanceName(parsed.positionals[1]!)
-    parseOfflineNonSecretInput(parsed)
+    parseOfflineNonSecretInput(parsed, credentialFields[tool])
     const replace = parsed.booleans.has('--replace')
     const browser = usesBrowserIntake(parsed)
     const { client, headers } = authed()

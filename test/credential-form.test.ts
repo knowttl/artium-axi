@@ -6,8 +6,9 @@ import { CredentialProfile, loadCredentialProfile } from '../src/server/adapters
 import { CredentialEditor } from '../src/views/credential-editor.js'
 import { credentialEditor, editorProfile } from '../src/server/admin/credential-form.js'
 import { toolCredentialSchemaPaths } from '../src/server/config.js'
-import { credentialTlsSettings } from '../src/server/credential-tls-settings.js'
+import { credentialTlsSettings, tlsCredentialRoots } from '../src/server/credential-tls-settings.js'
 import { toolSchema } from '../src/shared/api.js'
+import { credentialFields } from '../src/shared/credential-fields.js'
 import type { ToolName } from '../src/server/store/credential-store.js'
 
 const inventories = new URL('../tools/inventories/', import.meta.url)
@@ -53,6 +54,12 @@ test('the schema guard rejects a seeded unregistered TLS field in a configured p
   schema.properties.caFile = structuredClone(schemaRegistry['ldap-axi'].editor.inputSchema.properties.caFile)
   const seeded = { ...schemaRegistry, 'unifi-axi': { ...schemaRegistry['unifi-axi'], configured: new CredentialProfile(schema, 'unifi-axi') } }
   expect(() => assertTlsFieldsRegistered(seeded)).toThrow('unifi-axi.caFile')
+})
+
+test.each(toolSchema.options)('the CLI knows the credential fields of %s that hold no secret, and no others', tool => {
+  const editors = [schemaRegistry[tool].editor, editorProfile(tool)].map(profile => credentialEditor(tool, profile, {}, false))
+  const open = editors.flatMap(e => e.controls).filter(c => !c.secret).map(c => c.name)
+  expect([...credentialFields[tool]].sort()).toEqual([...new Set([...open, ...tlsCredentialRoots(tool)])].sort())
 })
 
 test.each(toolSchema.options)('%s explains supported certificate identity settings', tool => {

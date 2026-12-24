@@ -307,10 +307,23 @@ describe('settings the tool does not have', () => {
     expect(requestCount).toBe(0)
   })
 
-  test.each([['--config-json', JSON.stringify({ clientSecrt: mistyped })], ['--field', `clientSecrt=${mistyped}`]])('a refused credential save does not repeat its inline %s', async (flag, value) => {
+  test.each([['--config-json', JSON.stringify({ clientId: mistyped })], ['--field', `clientId=${mistyped}`]])('a refused credential save does not repeat its inline %s', async (flag, value) => {
     for (const input of [[flag, value], [`${flag}=${value}`]]) {
       const refused = await refusedText(['instances', 'credential', 'falcon-axi', 'default', ...input])
       expect(refused.code).toBe('ACCESS_PREVIEW_REQUIRED'); expect(refused.text).toContain('artium-axi admin instances credential falcon-axi default'); expect(refused.text).not.toContain(mistyped)
     }
+  })
+
+  const commands = [['create', ['instances', 'create', 'falcon-axi', 'extra']], ['credential', ['instances', 'credential', 'falcon-axi', 'default']], ['credential --replace', ['instances', 'credential', 'falcon-axi', 'default', '--replace']]] as const
+  const names = [['a mistyped secret field', 'clientSecrt', mistyped], ['a field of another tool', 'baseUrl', mistyped], ['the secret typed as the name', 'CANARY-mistyped-name', 'x'], ['a secret typed as the name that ends like a secret field', 'CANARY-mistyped-password', 'x']] as const
+  test.each(commands.flatMap(([command, args]) => names.map(([kind, name, value]) => [command, kind, args, name, value] as const)))('instances %s refuses %s before any request and never repeats it', async (_command, _kind, args, name, value) => {
+    const config = JSON.stringify({ region: 'us-1', [name]: value }), file = join(directory, 'credential.json'); writeFileSync(file, config)
+    requestCount = 0
+    for (const input of [['--field', `${name}=${value}`], [`--field=${name}=${value}`], ['--field', `${name}=${value}`, '--field', `${name}=${value}`], ['--config-json', config], [`--config-json=${config}`], ['--config-json-file', file]]) for (const mode of [['--dry-run'], [], ['--access-fingerprint', fingerprint]]) {
+      const refused = await refusedText([...args, ...input, ...mode])
+      expect(refused.code).toBe('INVALID_INPUT'); expect(refused.text).not.toMatch(/CANARY-mistyped|clientSecrt|baseUrl/)
+      if (!name.endsWith('password')) expect(refused.text).toContain('Valid fields: clientId, region, memberCid.')
+    }
+    expect(requestCount).toBe(0)
   })
 })
