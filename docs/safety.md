@@ -146,7 +146,7 @@ The pinned Tenable tool still refuses security administration payloads and acces
 See [audit action classification](admin-guide.md#audit-screen-and-api) for passthrough writes.
 AWX `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, Allow destructive deletes, Allow security administration, a preview, `--confirm` or a native journal; AWX permissions still decide what the token may do.
 For these writes, Artium sets `AWX_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
-The pinned AWX CLI still refuses `bulk/job_launch/` before sending a request, and Artium enables credential passwords in launch, ad hoc command and relaunch bodies only while administrator Allow writes is on.
+Artium refuses `bulk/job_launch/` with `FLAG_BLOCKED` before the pinned AWX CLI starts, and enables credential passwords in launch, ad hoc command and relaunch bodies only while administrator Allow writes is on.
 Artium blocks raw token issuance before sending a request.
 Use the named `user token-create` command for security approval and protected token delivery.
 For AWX named security administration and deletes, including bulk host deletes, a successful `--dry-run` is required for the same caller, sign-in family, delegation, tool instance, settings and request before `--confirm`; each preview can be used once and is lost when the server restarts.

@@ -103,7 +103,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
       allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Off by default. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' },
       allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. Only administrator allowWrites grants mutation access.' },
     })
-    delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.if; delete s.else
+    delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.properties.showSecrets; delete s.if; delete s.else
     s.allOf = [...s.allOf ?? [], { if: { required: ['signIn'], properties: { signIn: { const: 'password' } } }, then: { required: ['username', 'password'], not: { anyOf: [{ required: ['token'] }] } }, else: { required: ['token'], not: { anyOf: [{ required: ['username'] }, { required: ['password'] }] } } }]
   } },
   'falcon-axi': { strip: ['allowWrites', 'writes'], patch: s => {

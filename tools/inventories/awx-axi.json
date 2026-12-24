@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/awx-inventory.mjs",
   "tool": "awx-axi",
-  "version": "0.2.0",
-  "integrity": "sha512-vyztN/dLayFULTPMTZZ50N68BLfVEyKZLvaCq7kQde89jU8wwrU3nZeWwFxtiIYCEJ3qKTU7YUpJ/uTxQdhaxQ==",
+  "version": "0.3.0",
+  "integrity": "sha512-ssiy9/wb/L06GqM2iCZ1EvYYWTzQSuU4jvPELdByDg+6xJ5++evbEw/MnMAs86W8qXzm+ThESVKJ8qlDj6TKMw==",
   "parserEvidence": "Published domain registry, reviewed plan effects and transport safety gates",
   "sources": [
     {
@@ -11,11 +11,11 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "aa02a89f61b7077e88d44c0b654b1c13ac5577e6c0a5beddafb63eb9490f87ff"
+      "sha256": "71f2aa4a1bb93ba7ebff63894162f23036fc653f6ab5cf9d22f7bf6804e40046"
     },
     {
       "path": "dist/commands/auth.js",
-      "sha256": "7719d65a7fd2b0b9a2020343d9415d5a38aa89e01be24ab639f6c331eb1178bc"
+      "sha256": "41ff8250fcf59487a33eab84bc56fe65eecf7064246ae640cf54eafbe91328c7"
     },
     {
       "path": "dist/commands/home.js",
@@ -23,7 +23,7 @@
     },
     {
       "path": "dist/commands/setup.js",
-      "sha256": "19b02ffd65a8b66cb0f33d03294a7a896a38d5a0f4e4ae4396bb9b58956bce5a"
+      "sha256": "2f2cf5be3d2dfa23cee104d6558b42468d8c20c1ad85a8e4c92c2602b234a0d2"
     },
     {
       "path": "dist/core/auth.js",
@@ -31,23 +31,31 @@
     },
     {
       "path": "dist/core/controller-discovery.js",
-      "sha256": "8a2ec9f13b91ca32f6c3068bda4059b9236e23bfde1425a35f6cfa0384a5b236"
+      "sha256": "26eadc1968216b338b1dc7c95a04bb8f5998e9b1a0ef9fcb59268b1e9e4b1e09"
     },
     {
       "path": "dist/core/errors.js",
-      "sha256": "9cc9892d29b3b35b2bd0bfa01f8ad861e9736fa05340a00e6c3b0106fbbcad5b"
+      "sha256": "1f31d0bbad74c07864382281a64f14e8b40676996a606466ab08e931994a99e2"
     },
     {
       "path": "dist/core/flags.js",
       "sha256": "60d5c58ab68c3cc61e57c249b93db544d619469c6fbd1e3082ee573ed1b50498"
     },
     {
+      "path": "dist/core/hook-install.js",
+      "sha256": "bf6721b4e4f7c46473adbe438d8225158d03a38f1af1772ba02ed823f84b040d"
+    },
+    {
+      "path": "dist/core/launch-input.js",
+      "sha256": "8fcc01ad3279b6c305d8becb4d289962401dd266ce8b154f10c6a49f390c1228"
+    },
+    {
       "path": "dist/core/mutations.js",
-      "sha256": "52489be750ac5d37bf23b41f519c038b529805d3d48c508c719a750894415b22"
+      "sha256": "6cce33d4d4d3c65bb1f1e1913289d68f8b003474de820c31c7161b0deb055a5b"
     },
     {
       "path": "dist/core/output.js",
-      "sha256": "262274e7997ea1d7f294d1e5e5202cc6165f9bf14cc097184c02a546c50e08ef"
+      "sha256": "5e9906419157d9b8f6fd0d09a8db90cc9f9fee669c9ea3747078e9de2f6d389c"
     },
     {
       "path": "dist/core/paginate.js",
@@ -59,19 +67,19 @@
     },
     {
       "path": "dist/core/private-file.js",
-      "sha256": "30f44672d91f74b232ae6f7884b7daee6bd12ce6702ca57b3213a8a5da4bf992"
+      "sha256": "64f88fd44772c36222ba8e8a83f2adfb4e26674837204ecdc3a29b2fc86367e1"
     },
     {
       "path": "dist/core/profiles.js",
-      "sha256": "c3ac1d2a531115d253ed83020d88e3763108249a4a03ca710da40833db05bc7d"
+      "sha256": "05107a1e1d3226bcf207df6c758ac8119d44b8b7fda2ed831d352a1c4e4443f0"
     },
     {
       "path": "dist/core/redact.js",
-      "sha256": "2967fe27d396da8fbb3f1e9bb72fe440f04900a2a864c7f76e8a45baf78d9f4f"
+      "sha256": "d1e883865f8acac4d4360a29ff5e6ebb078ea56616f32873efcbf58616038859"
     },
     {
       "path": "dist/core/registry.js",
-      "sha256": "bb881ee8606e172397291f9ef558f7e58f7a4456d8702a8ed7afdf814361ff3c"
+      "sha256": "1588b76a9ddce11b84c41e7fe8a629ff962ca64623e9e7300b1eadb9c1bd0478"
     },
     {
       "path": "dist/core/resolve.js",
@@ -79,7 +87,7 @@
     },
     {
       "path": "dist/core/stdout.js",
-      "sha256": "728d45f1b77afa5308d15e02a044791dde81ad44abb06a70e5c7ca499abbab7f"
+      "sha256": "a04740d29e2833e019afed462cb69bb81c010cbd3ba593f754393205621f3bba"
     },
     {
       "path": "dist/core/tls-fetch.js",
@@ -87,7 +95,7 @@
     },
     {
       "path": "dist/core/transport.js",
-      "sha256": "3296569d36498b38ac365560918b024fb9d116a1965d274645c89a65a7dce760"
+      "sha256": "eaad0d20ae2da5ac5e362f7497e4f98ca9a34b246940be2044a645d3b7daf228"
     },
     {
       "path": "dist/domains/activity-stream/index.js",
@@ -95,11 +103,11 @@
     },
     {
       "path": "dist/domains/ad-hoc/index.js",
-      "sha256": "b9d0536ea5e517006506d38f39ff5392f29fc958d5347f1b454f926bba88e3c0"
+      "sha256": "c6e637103823b6b061986f3027a9a85f2088a0e509de2a057abe8701e3f7e5ae"
     },
     {
       "path": "dist/domains/api/index.js",
-      "sha256": "f56a802d062586d182e6bd20da214b155e500a617ab4bcbd230455e82c2f70ce"
+      "sha256": "b26c68165bd77c3226d2e1a395c9af728a478320fa38b27400f00eca3833082a"
     },
     {
       "path": "dist/domains/approval/index.js",
@@ -131,7 +139,7 @@
     },
     {
       "path": "dist/domains/job/index.js",
-      "sha256": "175c152e0bc21aab396f2f4cb2f082a582fab247651e173412a230b8e70758bb"
+      "sha256": "722553d2fc0d8521097effa7c2d1ac0e4e16647421a58af1a44b7ed3a7c3f684"
     },
     {
       "path": "dist/domains/notification-template/index.js",
@@ -171,15 +179,15 @@
     },
     {
       "path": "dist/domains/template/index.js",
-      "sha256": "ea2f0a806245706917258452c40eb3e3e1653e9fa4d51b0abe1f9460f9bc3bab"
+      "sha256": "7b56bc88640cadfaa2caf91cbc8d5475adb06cb537107b7f0f5878a6b9e361ad"
     },
     {
       "path": "dist/domains/user/index.js",
-      "sha256": "fd49048a8dd7485aa8d6d60230f4646bccd4273b1c10772d0e512f0a2468b721"
+      "sha256": "04daf9b22171f3a9720ce182079216016f9cad0d45f66863b0f50bc47ae02855"
     },
     {
       "path": "dist/domains/workflow/index.js",
-      "sha256": "54e07778729ba30ac0a2c52a8a57cd7c24954a862133b3aa01b24570223d6e50"
+      "sha256": "d1bbb2372d89979c8739689b1385932c91fb98b688d2d4de4361396d056ad7f8"
     },
     {
       "path": "dist/response-diagnostics.js",
@@ -187,7 +195,7 @@
     },
     {
       "path": "dist/skill.js",
-      "sha256": "fc2053fc18bf210178b714a1669fd41d86bbcdf8d27fee38e01e999b2e19d412"
+      "sha256": "4bafcad3ee0f0f743ed7800b4ddd714d50dceca0866df85dfadef0efe1c5f91c"
     }
   ],
   "credentialSchema": {
@@ -212,6 +220,11 @@
       "allowHttp": {
         "type": "boolean",
         "default": false
+      },
+      "showSecrets": {
+        "type": "boolean",
+        "default": false,
+        "description": "Show secrets the controller returns. The tool's own token, access tokens, private key blocks and JWTs stay hidden."
       },
       "token": {
         "x-secret": true,
@@ -279,7 +292,7 @@
       }
     }
   },
-  "skillSha256": "b6147516151fc919c0bf3efe6df22ad621c7d8a65532174c40fdc47de6f377f6",
+  "skillSha256": "8e93abdf6aee3f23c032981a82dea3e39cd0621a95c575a49825fdd4c9d66409",
   "adapterBoundary": {
     "unsafeOverrides": [
       "config",
