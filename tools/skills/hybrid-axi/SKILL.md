@@ -12,7 +12,7 @@ Investigate Hybrid Analysis with bounded reads and guarded sandbox submissions; 
 Use `npx -y @knowttl/hybrid-axi` without a global install.
 Bare `--version`, `-v` and `-V` print the package version.
 
-Run npx -y @knowttl/hybrid-axi setup for a read-only profile template; use environment/file apiKey SecretRefs.
+Run npx -y @knowttl/hybrid-axi setup for a profile template; use environment/file apiKey SecretRefs.
 Credentials use environment/file SecretRefs, never inline secrets or chat.
 The default key reference is HYBRID_AXI_API_KEY.
 Only `https://hybrid-analysis.com/api/v2` and `https://hybrid-analysis.com/api/labs` are supported.
@@ -79,7 +79,8 @@ Configured home reads key level, quota and five recent public reports without re
 Use `home --offline` for local context without HTTP or credential-file reads.
 Optional session hooks read local profile context only; install hooks only on explicit request.
 `doctor` is an optional diagnostic, making up to seven quota-consuming reads rather than a required startup call.
-`api get` allows reviewed JSON reads only, rejecting arbitrary URLs, consuming matches, refreshes and binary routes.
+`api get` reads any JSON path under `/api/v2`, or `/api/labs` with `--labs`, and the key's level decides the answer. A 403 is reported as PERMISSION_DENIED.
+It shows every returned field except values whose name marks them as a credential, unless the profile shows secrets, and refuses other hosts, downloads, refreshes and consuming matches.
 `api post`, `api put`, `api patch` and `api delete` are writes: they send any path under `/api/v2`, or `/api/labs` with `--labs`, with a JSON `--body` or `--form` object, once and without preview or confirmation.
 
 Keep `api post`, `api put`, `api patch`, `api delete`, `submit *`, YARA create/update/delete, `hunting matches`, `hash file` and guarded `report file` types bin/dropped-files/memory outside a read allowlist.
@@ -87,11 +88,15 @@ Hunting matches irreversibly marks account-wide matches delivered across all rul
 `quick-scan file` and `quick-scan url` transmit supplied data even under read-only policy; exclude them too.
 `report file` with normal types is an API read but writes a local file.
 `setup hooks` changes local agent configuration.
-Named API writes require a file profile's allowWrites and exact operation allowlist, preview, --execute and exact preview --confirm.
-API passthrough writes need no write scope, preview, confirmation or journal, but environment-only profiles cannot send them.
-HYBRID_AXI_READ_ONLY=true refuses every API write, including the passthrough; environment profiles cannot enable writes.
+The API key's permissions decide, and profile settings only restrict.
+Named API writes need preview, --execute and exact preview --confirm, and writes.allowWrites false or a writes.operations list without the operation refuses them.
+API passthrough writes need no preview, confirmation or journal, and writes.allowWrites false or a writes.operations list without `api-write` refuses them.
+HYBRID_AXI_READ_ONLY=true refuses every API write, including the passthrough, and every guarded download.
+allowDownloads false refuses guarded downloads.
 The readOnly field in home and auth status describes named writes.
-With a file profile, passthrough writes remain open when HYBRID_AXI_READ_ONLY is unset, empty, 0 or false, even if readOnly is true.
+Secret values that Hybrid Analysis returns are replaced by `***redacted***` unless the profile sets showSecrets true or HYBRID_AXI_SHOW_SECRETS=true, and the output says when it hid one.
+Never set either without the operator's request. The API key is never shown, and the caller's own secret inputs stay hidden in credential-named fields and in the error message of that write.
+A hosting service sets HYBRID_AXI_HOSTED=1 to keep the earlier opt-in rules: named writes and guarded downloads then need a file profile with writes.allowWrites true and the operation listed, and reads and executed write results without a showSecrets setting print as before.
 Submissions can make the sample and report visible to the community.
 Downloads are bounded to 250 MiB and require a new output path; save unchanged, never extract or execute possible live malware.
 Gzip/ZIP password protection is unverified.
@@ -108,7 +113,7 @@ The [command reference](https://github.com/knowttl/hybrid-axi/blob/main/docs/com
 |---|---|
 | Exit 2 / VALIDATION_ERROR | Correct the named argument/flag using the valid flags or leaf help; no request was sent |
 | AUTH_REQUIRED / HTTP 401 | Check selected SecretRef with auth status; do not put keys in arguments |
-| PROFILE_REQUIRED / PROFILE_AMBIGUOUS / PROFILE_NOT_FOUND | Select a configured profile or obtain read-only setup from the operator |
+| PROFILE_REQUIRED / PROFILE_AMBIGUOUS / PROFILE_NOT_FOUND | Select a configured profile or obtain setup from the operator |
 | CONFIG_INVALID / CONFIG_INSECURE | Correct config, ownership and private-file protections; do not weaken checks |
 | PERMISSION_DENIED / HTTP 403 | Key lacks access; request appropriate permissions rather than retrying |
 | RATE_LIMITED / HTTP 429 | Respect the returned retry interval and rate-limit observations |

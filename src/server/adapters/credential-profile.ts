@@ -89,7 +89,10 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.properties.enabledPacks = { ...s.properties.enabledPacks, items: { enum: ['entra', 'security', 'mail'] }, minItems: 1, maxItems: 3, contains: { const: 'entra' } }
     s.allOf = [...s.allOf ?? [], { if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } }, then: applicationMode }]
   } },
-  'hybrid-axi': { patch: s => { s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' } } },
+  'hybrid-axi': { patch: s => {
+    s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' }
+    s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.default = { allowWrites: false, operations: [] }; delete s.properties.allowDownloads; delete s.properties.showSecrets
+  } },
   'tenable-axi': { patch: s => { s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' } } },
   'awx-axi': { strip: ['allowWrites', 'allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], patch: s => {
     s.required = ['origin']

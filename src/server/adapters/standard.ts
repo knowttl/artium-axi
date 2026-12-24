@@ -112,7 +112,7 @@ export function createHybridAdapter(source: SecretSource, writeLog: string): Ada
     authorizeOperation: (c, s) => hybridWritePolicy.authorize(s, a => a === hyOps[c]),
     prepareArtifact: (args, reference, scope) => prepareArtifactCall({ tool: 'hybrid-axi', source, writeLog, profile: hybridProfile, policy: hybridWritePolicy, args, reference, scope, readOnly: false, patchData: (d, sc) => ({ ...d, writes: { allowWrites: true, operations: [sc.selection.operation] } }) }),
     async prepare(norm, _a, ref, input) {
-      const data = await loadCheckedCredential('hybrid-axi', source, ref, hybridCredentialSchema), profile = hybridProfile.prepare('hybrid-axi', data, writeLog, isReadOnlyCall('hybrid-axi', data, source, ref, apiOpen4Set.has(norm.invocation.command)))
+      const data = await loadCheckedCredential('hybrid-axi', source, ref, hybridCredentialSchema), profile = hybridProfile.prepare('hybrid-axi', { ...data, writes: (data as { writes?: unknown }).writes ?? { allowWrites: false, operations: [] } }, writeLog, isReadOnlyCall('hybrid-axi', data, source, ref, apiOpen4Set.has(norm.invocation.command)))
       const staged = stageUploads(norm.args, norm.fileArguments, input, n => `hybrid-axi/uploads/${n}`)
       return { executable: toolPaths['hybrid-axi'], ...norm, ...profile, args: staged.args, files: [...profile.files, ...staged.files], fileArguments: [], limits: { timeoutMs: runnerLimits.timeoutMs } }
     },

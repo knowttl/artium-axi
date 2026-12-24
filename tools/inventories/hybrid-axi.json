@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/hybrid-inventory.ts",
   "tool": "hybrid-axi",
-  "version": "0.1.6",
-  "integrity": "sha512-1VT+C8JuSR3yEmJHqpEFIqSFfDjyLSOZymkboVABa/ZyzNwzPs4gRvwnlpPDILypHHpPIcZTFvmKPQp5+qLUwg==",
+  "version": "0.2.0",
+  "integrity": "sha512-x+RPAljmkaa5Ugr/q1pkznfwbj+Z5jDKyGid8GmZfHgWI5kwKFd0Uegnm6XBH/A+VcW/VbgsIzdUyP3GKj9bmw==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -11,11 +11,15 @@
     },
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "d0d4f9b302ef4576a576e7139182b3b7ad317b11d8c18c8eecccc730a20a92fc"
+      "sha256": "96d7ee9807370ec7886300b5cc050eee597bd140fe5f70fe28baba883b10de25"
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "55f029c8d13fbeac3389106a52393b8f27a79f31e07c9655aa1650568551301a"
+      "sha256": "aa0cf9d1b29a35f314ee285157bdaaccc64beeea7448fe4b2d30c6e1363f5907"
+    },
+    {
+      "path": "dist/src/command-effects.js",
+      "sha256": "5d12b4f6c81301138130a74e7a2f65f84ac69abb3b980e29478873e144365cc2"
     },
     {
       "path": "dist/src/download-catalogue.js",
@@ -27,7 +31,7 @@
     },
     {
       "path": "dist/src/hunting.js",
-      "sha256": "323486f2003b1f97979400028b0350e978c84249700f05fed032eb9a1fe413f4"
+      "sha256": "bc614e9a1be4762b844bb8cc192007cae09d8855489b24fd546f4b87d788fd9e"
     },
     {
       "path": "dist/src/key-contracts.js",
@@ -35,7 +39,7 @@
     },
     {
       "path": "dist/src/local-commands.js",
-      "sha256": "bc5893b3d11179d3b99d462efee57e22603b4e5ea0af919def92bb906f32e620"
+      "sha256": "5ec324af3e6dc60bd4cea8ce88781fd7b2e10b0c223b374122e0c6b3dc730942"
     },
     {
       "path": "dist/src/private-file.js",
@@ -43,15 +47,15 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "a2b567d31d3d1f04bc86970fc8b736b3510c1d7b7848f685c347415387f85543"
+      "sha256": "fd68ebfae48436f715a5881c4d67fb1118692af7ef5789c1be96d6bf10f6ad09"
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "d94573e9fe37c1a94dfdf1b90882423e5fcb417fa05283bfdfdf4a0c62fe0078"
+      "sha256": "b45366dbbbbe31b7814d2174479bc7a02b56876f9adaf896e556672f7bbe72ef"
     },
     {
       "path": "dist/src/report-catalogue.js",
-      "sha256": "3565c1600eb69af8edea7133d2e619c6cdca8b24cb5f6ab8a8ced8b4ee64ff0a"
+      "sha256": "99f9a0119139ecdfc007088b87f9b6a415ee86e85cb4ae6b5e1c636b4aaaaa36"
     },
     {
       "path": "dist/src/report-file.js",
@@ -59,7 +63,7 @@
     },
     {
       "path": "dist/src/reports.js",
-      "sha256": "c67bbd6e552fef70c2d1ea065dc8aebb7fd47f6b659428536501dc61152a295a"
+      "sha256": "94eb4ea705328046e227206ec0fc7faecfd433a359ac85886ff3ade4f8982a07"
     },
     {
       "path": "dist/src/response-diagnostics.js",
@@ -83,11 +87,11 @@
     },
     {
       "path": "dist/src/setup.js",
-      "sha256": "7c95554f669578bbce26d4cbd2e787fd1e13401f60a767276ffaa8f1f828ed1f"
+      "sha256": "b9566df8eb8dd49e1688ac44bb634f4e4c4b5fcde80e8409efba35b4fa4ea91a"
     },
     {
       "path": "dist/src/submission-catalogue.js",
-      "sha256": "2a2a3c2ab4aaa86bce63b01529091f64c7a205ee17ce2f1632922f3a91593c3a"
+      "sha256": "16fdadc03133da609aadb000a97da72f91626adc84bdfcf3960366efc0c75a94"
     },
     {
       "path": "dist/src/submissions.js",
@@ -95,7 +99,7 @@
     },
     {
       "path": "dist/src/transport-core.js",
-      "sha256": "87e2ca12b5dc65ba8f62ccf0b3f7d86f8b0c7ce7fd8ac86c5392a5d305222fe6"
+      "sha256": "980b078e7c63269dc53e6690dec9f9150cf1985b753cdb2b4659f09acb129be3"
     },
     {
       "path": "dist/src/transport.js",
@@ -107,7 +111,7 @@
     },
     {
       "path": "dist/src/writes-core.js",
-      "sha256": "c91ce1b7b8e2735d60565e0cc043bc3aa76d7d31e81fa6745c01fbb42035baa0"
+      "sha256": "6b5a73cbebba3801dbf32f8d8434e17107203d1348dc35dc69a2e302cab524bc"
     },
     {
       "path": "dist/src/writes.js",
@@ -135,14 +139,6 @@
       "writes": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
-        "default": {
-          "allowWrites": false,
-          "operations": []
-        },
         "properties": {
           "allowWrites": {
             "type": "boolean"
@@ -155,6 +151,12 @@
             }
           }
         }
+      },
+      "allowDownloads": {
+        "type": "boolean"
+      },
+      "showSecrets": {
+        "type": "boolean"
       }
     },
     "$defs": {
@@ -190,7 +192,7 @@
       }
     }
   },
-  "skillSha256": "b7c53fabc7bb5901968f18716473aba6a5aa49939410b908e3f1464d17323260",
+  "skillSha256": "1db29bad70e22529ae5d2fce677b2c1c0a47b8a3d81fc662a1a780280d8bacf6",
   "nativeWriteSettings": {
     "supportedOperations": [
       "convertQuickScan",
@@ -842,7 +844,7 @@
       "effect": "blocked",
       "flags": {
         "help": "Show help without installing",
-        "scope": "user (default) or project; Codex hooks feature is always enabled in user config"
+        "scope": "user (default) or project"
       }
     },
     {
