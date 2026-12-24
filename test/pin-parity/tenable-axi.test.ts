@@ -106,7 +106,7 @@ const pathWording = (o: Observation): Observation => o.outcome !== 'ran' ? o : {
 // Artium passes the operation as a selected write, and each refusal is sent once.
 const refusedNamed = (status: number): ParityCase => ({ name: `named write refused with ${status}`, access: granted(['tags-delete-tag-value']), steps: [{ args: remove(refusedId(status)) }, { args: confirmed(remove(refusedId(status))) }] })
 const refusedRaw = (status: number): ParityCase => ({ name: `raw write refused with ${status}`, access: { ...granted([]), rawApi: 'read-writes' }, steps: [{ args: ['raw', 'write', '--method', 'DELETE', '--path', `/api/v1/refused/${status}`] }] })
-// 0.2.2 prints Tenable's reason for a 403, which 0.1.9 left out, so these have a test of their own.
+// 0.2.2 printed Tenable's reason for a 403, which 0.1.9 left out, so these have a test of their own.
 const forbidden = [refusedNamed(403), refusedRaw(403)]
 
 // A resume cursor holds a digest of the private configuration path, which changes between runs.

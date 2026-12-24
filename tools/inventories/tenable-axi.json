@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/tenable-inventory.ts",
   "tool": "tenable-axi",
-  "version": "0.2.2",
-  "integrity": "sha512-PVri4ODJmAa+YbLnJe5r67GvqFZXpe53zXqszGkxIR//oGQEgpsSsTLf5FWZehcz4fdyh0gD4HPgyQGNaqDwaA==",
+  "version": "0.2.3",
+  "integrity": "sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -95,15 +95,15 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "de82f62d184932c084ae72aa71a1620142f30abfa481f956db188e1e1ad87cc3"
+      "sha256": "347e469cce2e0abd871b89f0726dc3bd809225c2241247bb12422d4c00b6ebec"
     },
     {
       "path": "dist/src/raw.js",
-      "sha256": "c8cee50eeba41949bbff3487738d7f7d6ce69f8d6633ed7ac58f1d3b9efc6d07"
+      "sha256": "df9dcdaec9d7b2df492077ebb0371a6b2a9a725ee6fee9c056e0569455562c92"
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "51a9049cbec3cc168916ecd9a632ed9e7bcf1be01616ec5c8d79d22a9c91373d"
+      "sha256": "42574dbc32eb151cd5ebb574c6730d3e183a1927eb25d41867c14a16157cdbb7"
     },
     {
       "path": "dist/src/response-catalogue.js",
@@ -123,7 +123,7 @@
     },
     {
       "path": "dist/src/transport-core.js",
-      "sha256": "a4907c80c3ff184b220cb17a1f2a6a9a04fe0c528198b9cefb60fbc33c1a945f"
+      "sha256": "4162b3307f69db7896aa356ab8dcf2d316e4028e008b1fc78acbbdc65c1d27a3"
     },
     {
       "path": "dist/src/transport.js",
@@ -131,7 +131,7 @@
     },
     {
       "path": "dist/src/writes-core.js",
-      "sha256": "b0a42c2987990ee71f7599bc89d350001e4dbdec7ac07068ace9c62b39e2f9c2"
+      "sha256": "dd73b2ad689c4b78e1319a667ced6de56b921a2da870d59853ebbc63fdf47af3"
     },
     {
       "path": "dist/src/writes.js",

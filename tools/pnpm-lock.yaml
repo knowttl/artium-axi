@@ -57,8 +57,8 @@ importers:
         specifier: 0.1.1
         version: 0.1.1
       '@knowttl/tenable-axi':
-        specifier: 0.2.2
-        version: 0.2.2
+        specifier: 0.2.3
+        version: 0.2.3
       '@knowttl/unifi-axi':
         specifier: 0.1.4
         version: 0.1.4
@@ -179,8 +179,8 @@ packages:
     engines: {node: '>=24.14.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
-  '@knowttl/tenable-axi@0.2.2':
-    resolution: {integrity: sha512-PVri4ODJmAa+YbLnJe5r67GvqFZXpe53zXqszGkxIR//oGQEgpsSsTLf5FWZehcz4fdyh0gD4HPgyQGNaqDwaA==}
+  '@knowttl/tenable-axi@0.2.3':
+    resolution: {integrity: sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1357,7 +1357,7 @@ snapshots:
       ajv: 8.17.1
       tr46: 6.0.0
 
-  '@knowttl/tenable-axi@0.2.2':
+  '@knowttl/tenable-axi@0.2.3':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13
