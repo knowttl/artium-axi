@@ -20,7 +20,7 @@ for (const command of new Set([...Object.keys(reviewedCommands), ...metadata.com
   const declared = entry && [entry.effect, ...Object.keys(entry.flags).filter(flag => !['help', 'json'].includes(flag)).sort()].join(' ')
   if (declared !== reviewedCommands[command]) throw new Error(`Review ssh-axi ${command}: it declares ${JSON.stringify(declared)}, reviewed as ${JSON.stringify(reviewedCommands[command])}`)
 }
-// The tool labels these as writes. Artium keeps them reads: people without writes and locked hosts may open connections, and a read-only token is refused them by sshReadOnlyRefused.
+// The tool labels these as writes. Artium keeps them reads: a token that may write is offered them while Allow writes is off, a locked host still accepts them, and a read-only token is refused them by sshReadOnlyRefused.
 const keptReads = ['connection open', 'connection set']
 for (const entry of metadata.commands) if (keptReads.includes(entry.command)) entry.effect = 'read'
 const credentialSchema = JSON.parse(read('axi-credential.schema.json')) as { properties: Record<string, unknown>, 'x-commands': Record<string, { effect?: string }> }

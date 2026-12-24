@@ -157,7 +157,7 @@ const cases: Record<string, () => Promise<unknown>> = {
   'connection: ordinary': () => connection('password-host', false, ['id', 'print password', 'print shifted', 'print large', 'print large with password', `echo ${shifted}`]),
   ...Object.fromEntries(['print an Artium token', 'print shifted and an Artium token'].flatMap(command => [[`exec: ${command}`, () => execute({ host: 'password-host', command })], [`connection: ${command}`, () => connection('password-host', false, [command, 'id'])]])),
   'connection: password sudo': () => connection('password-host', true, ['id', "echo 'two'"]), 'connection: key sudo': () => connection('key-host', true, ['id']),
-  // A locked host refuses commands and still opens connections, with sudo too. src/server/admin/person-access.ts tells administrators so.
+  // A locked host refuses commands and still opens connections, with sudo too, as effectiveAccess in src/server/policy/policy.ts says.
   'locked host: ordinary connection': () => connection('locked-host', false, ['id']), 'locked host: sudo connection': () => connection('locked-host', true, ['id']), 'locked host: exec': () => execute({ host: 'locked-host', command: 'id' }),
   'locked host without an ordinary account: sudo connection': () => connection('locked-sudo-only', true, ['id']), 'locked host without an ordinary account: ordinary connection': () => connection('locked-sudo-only', false),
   ...Object.fromEntries((['without sudo', 'no access'] as const).map(level => [`role: ${level} on the host`, () => withRole(level, async () => [await run('host', 'list', '--json'), await execute({ host: 'password-host', command: 'id' }),
