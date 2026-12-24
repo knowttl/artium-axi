@@ -485,7 +485,7 @@ The user makes a plain-language request to their agent (for example, *"Add our F
 ## 11 Build Stages (Ready for `/plan`)
 
 **Live environment:** Local `artium-axi` server with SQLite + fake upstream services (`pnpm test:gate` and `pnpm test:fake-services`), synthetic identities, and canary credentials only (never a live tenant).
-**Verification command:** `pnpm test:gate` (plus `pnpm check` before final PR).
+**Verification command:** `pnpm test:gate` during each stage, then `pnpm test:full` once before each merge.
 **When a check fails:** Stop, diagnose root cause, fix the defect and its test before advancing to the next stage.
 
 | Stage | What Runs End to End | Acceptance Cases Made Live | Live Check | Offline Checks |

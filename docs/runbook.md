@@ -123,7 +123,7 @@ After checking out the tag, the container acceptance entry of the `verify` job r
 This applies the Docker resource caps to acceptance for tags that predate them; acceptance must still pass before publication.
 The npm publish and image jobs build the tag's commit unchanged.
 A release is published only after the `verify` job passes on that exact commit.
-It runs the merge gate, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
+It runs the quick check, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
 Re-run the failed jobs when the failure came from the runner.
 Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
