@@ -1,11 +1,11 @@
 import { once } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { z } from 'zod'
 import { adminCommand } from '../src/cli/admin/index.js'
 
@@ -281,4 +281,36 @@ test('the dry run of a Raw API route edit prints the route it opens and who can 
   expect((await runAdmin(['tools', 'raw-api-routes', 'falcon-axi', '--add-get', 'alerts/queries/*', '--dry-run'])).stdout).toContain('GET alerts/queries/*')
   db.prepare("UPDATE users SET role_id = 'synthetic-role' WHERE username = 'alice'").run()
   await expect(runAdmin([...edit, '--access-fingerprint', dry.accessFingerprint])).rejects.toMatchObject({ code: 'ACCESS_PREVIEW_STALE' })
+})
+
+describe('settings the tool does not have', () => {
+  const mistyped = 'CANARY-mistyped-client-secret', fingerprint = 'A'.repeat(43)
+  const refusedText = async (args: string[]) => {
+    const output: string[] = []
+    const error = await adminCommand(args, (_, text) => { output.push(text) }, undefined, adminEnv).then(() => undefined, (e: unknown) => e)
+    expect(error, args.join(' ')).toBeInstanceOf(ArtiumError)
+    return { code: (error as ArtiumError).code, text: [(error as ArtiumError).message, (error as ArtiumError).next, ...output].join('\n') }
+  }
+
+  test.each([
+    ['an unknown setting', { clientSecret: mistyped }],
+    ['an unknown setting inside a known one', { writes: { allowWrites: true, operations: ['rtr run'], clientSecret: mistyped } }],
+    ['a value the setting does not take', { allowWrites: mistyped }],
+    ['the secret typed as the name', { [mistyped]: true }],
+  ])('%s is refused before any request and never repeated', async (_name, config) => {
+    const file = join(directory, 'settings.json'); writeFileSync(file, JSON.stringify(config))
+    requestCount = 0
+    for (const input of [['--config-json', JSON.stringify(config)], [`--config-json=${JSON.stringify(config)}`], ['--config-json-file', file]]) for (const mode of [['--dry-run'], [], ['--access-fingerprint', fingerprint], ['--dry-run', '--access-fingerprint', fingerprint]]) {
+      const refused = await refusedText(['tools', 'settings', 'falcon-axi', ...input, ...mode])
+      expect(refused.code).toBe('INVALID_INPUT'); expect(refused.text).not.toContain(mistyped)
+    }
+    expect(requestCount).toBe(0)
+  })
+
+  test.each([['--config-json', JSON.stringify({ clientSecrt: mistyped })], ['--field', `clientSecrt=${mistyped}`]])('a refused credential save does not repeat its inline %s', async (flag, value) => {
+    for (const input of [[flag, value], [`${flag}=${value}`]]) {
+      const refused = await refusedText(['instances', 'credential', 'falcon-axi', 'default', ...input])
+      expect(refused.code).toBe('ACCESS_PREVIEW_REQUIRED'); expect(refused.text).toContain('artium-axi admin instances credential falcon-axi default'); expect(refused.text).not.toContain(mistyped)
+    }
+  })
 })

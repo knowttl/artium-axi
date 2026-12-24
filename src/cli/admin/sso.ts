@@ -206,9 +206,11 @@ async function findInvitationById(client: Client, ticket: string, id: string): P
   throw new ArtiumError('NOT_FOUND', `Invitation ${JSON.stringify(id)} was not found.`, 'Run artium-axi admin sso invitations list to see available invitations.')
 }
 
+/** Checks the claim URL flags, and for a save also that the claim URL can be delivered. A dry run delivers none, so it does not look at the destination. */
 function validateClaimUrlPreflight(
   parsed: ReturnType<typeof parseCommandArgs>,
   stdoutIsTty: boolean,
+  access: AccessRun,
 ): { claimUrlFile?: string, claimUrlFd?: number, printClaimUrl: boolean } {
   const claimUrlFile = parsed.strings.get('--claim-url-file')
   const claimUrlFdRaw = parsed.strings.get('--claim-url-fd')
@@ -218,6 +220,7 @@ function validateClaimUrlPreflight(
   if (claimUrlFile !== undefined && claimUrlFd !== undefined) {
     throw new ArtiumError('INVALID_INPUT', '--claim-url-file and --claim-url-fd cannot be combined.', 'Choose one claim URL destination.')
   }
+  if (access.previewing) return { claimUrlFile, claimUrlFd, printClaimUrl }
   if (!stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl) {
     throw new ArtiumError(
       'INVALID_INPUT',
@@ -870,7 +873,7 @@ async function handleInvitations(
     if (!providerSelector || !expectedUsername || !displayName) {
       throw new ArtiumError('INVALID_INPUT', '--provider, --username, and --display-name are required.', 'Pass --provider, --username, and --display-name.')
     }
-    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty)
+    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty, access)
 
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
@@ -913,7 +916,7 @@ async function handleInvitations(
     const id = parsed.positionals[0]!
     const expiresRaw = parsed.strings.get('--expires-in-days')
     const expiresInDays = expiresRaw !== undefined ? parsePositiveInt(expiresRaw, '--expires-in-days', 1, 30) : 7
-    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty)
+    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty, access)
 
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })

@@ -156,6 +156,23 @@ test('gh-connect --cancel --dry-run previews cancellation without sending a POST
   expect(res.stdout).toContain(cancelId)
 })
 
+test.each([[['--cancel', '00000000-0000-4000-8000-000000000099']], [['--cancel=00000000-0000-4000-8000-000000000099']]])('gh-connect %j reaches the server without a fingerprint, and its dry run does not', async cancel => {
+  const args = ['instances', 'gh-connect', ...cancel]
+  await expect(runAdmin(args)).rejects.toMatchObject({ code: 'NOT_FOUND' })
+  requestCount = 0
+  expect((await runAdmin([...args, '--dry-run'])).stdout).toContain('action: instances.gh-connect.cancel')
+  expect(requestCount).toBe(0)
+})
+
+test.each([
+  ['--dry-run=true', ['tools', 'disable', 'gh-axi']],
+  ['--browser-secret-intake=true', ['instances', 'create', 'gh-axi', 'gh-new']],
+])('%s is refused offline, so a flag that takes no value cannot turn a dry run or an intake into a save', async (flag, args) => {
+  requestCount = 0
+  await expect(runAdmin([...args, flag, '--access-fingerprint', 'A'.repeat(43)])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  expect(requestCount).toBe(0)
+})
+
 test('gh-connect supports --dry-run and --cancel and rejects unknown flags offline', async () => {
   const dry = await runAdmin(['instances', 'gh-connect', 'gh-prod', '--origin', 'https://github.com', '--dry-run'])
   expect(dry.stdout).toContain('status: dry-run')

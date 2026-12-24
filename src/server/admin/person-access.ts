@@ -132,11 +132,15 @@ export function personAccess(ctx: AccessCheckContext, userId: string, withDenied
   return { role: access.role, rows }
 }
 
+const usableTargets = ({ db, environment }: Pick<AccessCheckContext, 'db' | 'environment'>, userId: string) => readEffectiveAccess(db, userId, environment).targets.flatMap(target => {
+  const usable = roleModelUsable(target.answer, target.tool); return usable.level === 'none' ? [] : [{ target, usable }]
+})
+
+/** Whether the person's Account page lists anything to use now. */
+export const canUseAnything = (ctx: Pick<AccessCheckContext, 'db' | 'environment'>, userId: string): boolean => usableTargets(ctx, userId).length > 0
+
 /** The Account page table: every target the person can use now. A target with no access is left out and never named. */
 export function accountAccess(ctx: AccessCheckContext, userId: string): AccessRow[] {
-  const { db, environment } = ctx, access = readEffectiveAccess(db, userId, environment), rawOnly = rawOnlyOf(db)
-  return access.targets.flatMap(target => {
-    const usable = roleModelUsable(target.answer, target.tool)
-    return usable.level === 'none' ? [] : [row(target, usable, limitInWords(usable, target.tool === 'ssh-axi', rawOnly(target.tool)), usable.decidedBy !== 'role')]
-  })
+  const rawOnly = rawOnlyOf(ctx.db)
+  return usableTargets(ctx, userId).map(({ target, usable }) => row(target, usable, limitInWords(usable, target.tool === 'ssh-axi', rawOnly(target.tool)), usable.decidedBy !== 'role'))
 }
