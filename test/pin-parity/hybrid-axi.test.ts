@@ -31,6 +31,10 @@ const echoes: Record<string, string> = { plain: apiKey, base64: Buffer.from(apiK
   percent: [...apiKey].map(c => `%${c.charCodeAt(0).toString(16)}`).join(''), upper: apiKey.toUpperCase(), split: `${apiKey.slice(0, 9)} ${apiKey.slice(9)}` }
 const summary = { job_id: job, state: 'SUCCESS', verdict: 'malicious', threat_score: 42, sha256: sha, user: 'CANARY-vendor-user', api_key: 'CANARY-vendor-key', access_token: 'CANARY-vendor-access', webhook_url: 'https://hooks.example.test/CANARY-vendor-hook',
   key: 'CANARY-vendor-bare-key', signature: 'CANARY-vendor-signature', tags: ['one', 'two'], nested: { password: 'CANARY-vendor-nested', family: 'synthetic' }, 'token=CANARY-vendor-name': 'named', texts: secretTexts }
+// Fields and public key texts that only a raw read of 0.2 hides.
+const block = (name: string) => `before -----BEGIN ${name}-----\nc3ludGhldGlj\n-----END ${name}----- after`
+const publicTexts = { note: block('CERTIFICATE'), public_key: block('PGP PUBLIC KEY BLOCK') }
+const certificates = { job_id: job, state: 'SUCCESS', verdict: 'malicious', threat_score: 42, ...publicTexts, certificate: 'synthetic certificate', tokens_found: ['one', 'two'], client_id: 'synthetic-client', access_token: 'CANARY-vendor-access' }
 const long = { ...summary, verdict: `${'word '.repeat(150)}token=CANARY-vendor-long-${'x'.repeat(400)} ${'tail '.repeat(100)}` }
 const amount = { quota: { hour: 5, day: 200 }, used: { hour: 1, day: 2 }, available: { hour: 4, day: 198 }, quota_reached: false }
 const quota = { apikey: amount, quota_reached: false, user: 'CANARY-vendor-user', note: 'before token=CANARY-vendor-quota after' }
@@ -44,7 +48,7 @@ const dump = { filename: 'synthetic.mdmp', address: '0x1', flags: 'rw', file_pro
 const reads: [RegExp, (id: string, more: Record<string, unknown>) => unknown][] = [
   [/^\/key\/current$/, () => ({ auth_level_name: 'default', key: 'CANARY-vendor-own', api_key: apiKey, user: { email: 'CANARY-vendor-user' } })],
   [/^\/key\/submission-quota$/, (_id, more) => ({ detonation: { ...quota, ...more }, quick_scan: quota, api_key: 'CANARY-vendor-key' })],
-  [/^\/report\/([^/]+)\/summary$/, (id, more) => id.startsWith('echo-') ? { ...summary, verdict: `before ${echoes[id.slice(5).replaceAll('_', ' ')]} after` } : { ...id === 'synthetic-long' ? long : summary, ...more }],
+  [/^\/report\/([^/]+)\/summary$/, (id, more) => id === 'synthetic-certificates' ? certificates : id.startsWith('echo-') ? { ...summary, verdict: `before ${echoes[id.slice(5).replaceAll('_', ' ')]} after` } : { ...id === 'synthetic-long' ? long : summary, ...more }],
   [/^\/report\/([^/]+)\/state$/, () => ({ state: 'SUCCESS', error: null, note: secretTexts[0] })],
   [/^\/report\/[^/]+\/children$/, () => ['synthetic-child', 'before token=CANARY-vendor-child after']],
   [/^\/report\/[^/]+\/memory-dumps-list$/, (_id, more) => [{ ...dump, ...more }]],
@@ -80,9 +84,13 @@ const vendor: Vendor = (request, res) => {
     if (p.includes(deniedSha)) return json(403, { message: 'Vendor text for a denied download' })
     res.setHeader('content-type', 'application/octet-stream'); res.end(Buffer.alloc(257, 0xa5)); return
   }
+  // A refusal that repeats the key in base64. The rule of that name still reads, so its update has a preview.
+  if (text.includes('conflict-key') && (method !== 'GET' || p.startsWith('/report/'))) return json(409, { message: `before ${echoes.base64} after` })
   if (method === 'GET') {
     const seen = (ruleReads.get(p) ?? 0) + 1; ruleReads.set(p, seen)
     if (p.endsWith('/changing-rule')) return json(200, { ...rule, id: 'changing-rule', active: seen > 2 })
+    if (p.endsWith('/gaining-rule')) { const { password, ...shown } = rule; return json(200, { ...shown, id: 'gaining-rule', ...seen > 2 ? { password } : {} }) }
+    if (p.endsWith('/losing-rule')) return json(200, { ...rule, id: 'losing-rule', nested: [{ family: 'synthetic', ...seen > 2 ? {} : { token: 'CANARY-vendor-nested' } }] })
     if (p.endsWith('/failing-rule') && seen > 2) return json(400, { message: 'Vendor text for a failed read' })
     for (const [path, body] of reads) { const m = path.exec(p); if (m) return json(200, body(m[1] ?? '', more)) }
     return json(404, { message: 'Vendor text for an unknown path' })
@@ -146,7 +154,7 @@ const cases: ParityCase[] = [
     ...['version', 'environments', 'action-scripts', 'stats', 'configuration', 'queue-size', 'total-submissions'].map(name => ['system', name, '--full'])].map(args => ({ args })) },
   { name: 'read with an uploaded hash list', access: { settings: {} }, steps: [{ args: ['hash', 'search', '--hashes-file', 'hashes.txt'], files: { 'hashes.txt': `${sha}\n` } }] },
   { name: 'refused reads', access: { settings: {} }, steps: [400, 401, 403, 404, 410].map(status => ({ args: ['report', 'show', `read-status-${status}`] })) },
-  { name: 'API key in an answer', access: { settings: {} }, steps: Object.keys(echoes).map(name => ({ args: ['report', 'show', `echo-${name.replaceAll(' ', '_')}`] })) },
+  { name: 'API key in an answer', access: { settings: {} }, steps: [...Object.keys(echoes).map(name => `echo-${name.replaceAll(' ', '_')}`), 'conflict-key'].map(id => ({ args: ['report', 'show', id] })) },
   { name: 'quick scans with writes off', access: { settings: {} }, steps: quickScans },
   { name: 'quick scans on a read-only credential for a role without writes', access: { settings: {}, readOnlyCredential: true, roleWrites: false }, steps: quickScans },
   ...operations.filter(o => namedWrites[o]).map((o): ParityCase => ({ name: `${o} listed alone`, access: { settings: writes([o]) }, steps: confirmed(namedWrites[o]!) })),
@@ -165,6 +173,8 @@ const cases: ParityCase[] = [
   { name: 'vendor refuses or fails a sent write', access: all, steps: [...statuses, 400, 422].flatMap(s => confirmed({ args: submitUrl(`status-${s}`) })) },
   { name: 'connection lost during a sent write', access: all, steps: confirmed({ args: submitUrl('synthetic-drop') }) },
   { name: 'rule changed or unreadable before its write', access: all, steps: [...confirmed(deleteRule('changing-rule')), ...confirmed(deleteRule('failing-rule'))] },
+  { name: 'hidden field added to a rule before its deletion', access: all, steps: confirmed(deleteRule('gaining-rule')) },
+  { name: 'nested hidden field removed from a rule before its deletion', access: all, steps: confirmed(deleteRule('losing-rule')) },
   { name: 'tool-run downloads are refused', access: all, steps: Object.values(downloads).map(d => ({ args: d.args })) },
   ...Object.keys(downloads).map((o): ParityCase => ({ name: `managed ${o} with the operation selected`, access: { settings: writes([o]) }, steps: download(o) })),
   { name: 'managed download without the operation selected', access: { settings: writes(['submitUrl', 'report-download-bin']) }, steps: download('hash-download-bin').slice(0, 1) },
@@ -173,7 +183,8 @@ const cases: ParityCase[] = [
   { name: 'managed download the vendor denies', access: { settings: writes(['hash-download-bin']) }, steps: download('hash-download-bin', deniedSha, ['hash', 'file', deniedSha, '--output', out]) },
   { name: 'raw API off', access: { settings: {}, rawApi: 'off' }, steps: [getSummary, post('search/terms')] },
   { name: 'raw reads', access: { settings: {}, rawApi: 'read', rawRoutes: every }, steps: [...rawReads.map(path => ({ args: ['api', 'get', path] })), ...[`sample/${sha}/overview`, 'hunting/yara-rules', `report/${job}/summary`].map(path => ({ args: ['api', 'get', path, '--labs'] })),
-    { args: ['api', 'get', `report/${job}/summary`, '--full'] }, { args: ['api', 'get', `report/${job}/summary`, '--fields', 'job_id,webhook_url,key'] }, { args: ['api', 'get', 'feed/detonation', '--limit', '1'] }, { args: ['api', 'get', `overview/${sha}`, '--limit', '1', '--full'] }, { args: ['api', 'get', 'report/read-status-403/summary'] }, post('search/terms')] },
+    { args: ['api', 'get', `report/${job}/summary`, '--full'] }, { args: ['api', 'get', `report/${job}/summary`, '--fields', 'job_id,webhook_url,key'] }, { args: ['api', 'get', 'feed/detonation', '--limit', '1'] }, { args: ['api', 'get', `overview/${sha}`, '--limit', '1', '--full'] }, { args: ['api', 'get', 'report/read-status-403/summary'] },
+    { args: ['api', 'get', 'report/synthetic-certificates/summary', '--full'] }, { args: ['report', 'show', 'synthetic-certificates', '--full'] }, post('search/terms')] },
   { name: 'raw reads for a role without the raw grant', access: { settings: {}, rawApi: 'read-writes', roleRawApi: false }, steps: [getSummary, post('search/terms')] },
   { name: 'raw writes without write settings', access: { settings: {}, rawApi: 'read-writes' }, steps: [...rawWrites.map(path => post(path)), ...['put', 'patch', 'delete'].map(verb => ({ args: ['api', verb, 'hunting/yara-rules/synthetic-rule', '--labs'] })),
     post('hunting/yara-rules', '--labs', '--body', '{"identifier":"x","password":"CANARY-caller-body"}'), post('search/terms', '--form', '{"filename":"x","ids":["1","2"],"n":1.5}'), post('search/terms', '--body', '{'), post('search/terms', '--body', '{}', '--form', '{}'), post('search/terms', '--form', '[1]'), getSummary] },
@@ -184,7 +195,7 @@ const cases: ParityCase[] = [
   { name: 'raw writes outside the routes', access: { settings: {}, rawApi: 'read-writes', rawRoutes: { get: [], write: ['POST api/v2/search/terms'] } }, steps: [post('search/terms'), post('search/terms/'), post('submit/url')] },
   // Without a route list Artium leaves a malformed path to the tool.
   { name: 'raw calls without a route list', access: { settings: {}, rawApi: 'read-writes', rawRoutes: { get: [], write: [] } }, steps: [...rawReads.map(path => ({ args: ['api', 'get', path] })), ...rawWrites.map(path => post(path))] },
-  { name: 'API key in base64 in the answer to a write', access: { ...all, rawApi: 'read-writes' }, steps: [...confirmed({ args: ['hunting', 'yara', 'update', 'echo-key', '--body-file', 'rule.json', '--full'], files: ruleFile }), post('echo-key')] },
+  { name: 'API key in base64 in the answer to a write', access: { ...all, rawApi: 'read-writes' }, steps: ['echo-key', 'conflict-key'].flatMap(id => [...confirmed({ args: ['hunting', 'yara', 'update', id, '--body-file', 'rule.json', '--full'], files: ruleFile }), post(id)]) },
   { name: 'vendor refuses or fails a raw write', access: { settings: {}, rawApi: 'read-writes' }, steps: [...statuses, 400].map(s => post(`status-${s}`)) },
   { name: 'connection lost during a raw write', access: { settings: {}, rawApi: 'read-writes' }, steps: [post('synthetic-drop')] },
   ...oddKeys.map((key): ParityCase => ({ name: `stored key ${JSON.stringify(key.slice(0, 20))}`, access: { settings: {}, credential: { apiKey: key } }, steps: [quotaRead, { args: ['report', 'show', job, '--full'] }] })),
@@ -208,6 +219,16 @@ const unknown = (status: number): [string, string][] => [['  code: UPSTREAM_ERRO
   ['  validation_errors[1]{field,password}:\n    synthetic,***redacted***\n', '']]
 const failedWrites: Record<number, [string, string][]> = { 401: [['API authentication failed', refused]], 403: [['API operation denied for this key', refused]], 500: unknown(500), 503: unknown(503) }
 const failedWriteSteps = (at: (index: number) => number) => replaced(Object.fromEntries(statuses.flatMap((status, i) => failedWrites[status] ? [[at(i), failedWrites[status]]] : [])))
+const inspectRule = 'help[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n'
+/** The vendor's 409 that repeats the key in base64, as 0.2 prints it. */
+const conflict = (operation: string, end = 'help: []\n') => `error:\n  code: UPSTREAM_ERROR\n  message: before ***redacted***= after\n  operation: ${operation}\n  status: 409\n  rateLimits:\n${end}`
+// 0.2 adds to the refusal of a changed rule that nothing was sent.
+const unsent: [string, string] = ['Target changed after preview; review it again', 'Target changed after preview; review it again. The write was not sent']
+const refusedDeletion = (recorded: Observation[]) => {
+  expect(recorded[1]!.requests.map(request => request.method)).toEqual(['GET', 'GET'])
+  expect((recorded[1] as Ran).stdout).toContain('  code: PREVIEW_CHANGED\n')
+  return replaced({ 1: [unsent] })(recorded)
+}
 const hook: [string, string] = ['webhook_url: "https://hooks.example.test/CANARY-vendor-hook"', 'webhook_url: ***redacted***']
 
 /** Each place where the re-pinned output may differ from the recorded output. None changes an access decision or a vendor request. */
@@ -216,44 +237,58 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'reads with writes off': recorded => replaced({ 1: [[earlierRecording('hybrid-axi')!.recording.version, packageVersion()]] })(recorded),
   'API key in an answer': recorded => {
     // Artium refused the whole output for the key in base64. 0.2 hides it itself, so the rest of the answer prints.
-    expect(recorded[1]).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })
+    const last = recorded.length - 1
+    for (const i of [1, last]) expect(recorded[i]).toMatchObject({ outcome: 'refused', code: 'SECRET_IN_OUTPUT' })
     const answer = (verdict: string) => `result:\n  job_id: ${job}\n  state: SUCCESS\n  verdict: before ${verdict} after\n  threat_score: 42\n`
     const shown = replaced({ 2: [[echoes['base64 with a name']!, 'dXNlcjp***redacted***Q==']] })(recorded)
-    return shown.map((o, i) => i === 1 ? { ...shown[2] as Ran, requests: o.requests, stdout: answer('***redacted***=') } : o)
+    return shown.map((o, i) => i === 1 ? { ...shown[2] as Ran, requests: o.requests, stdout: answer('***redacted***=') } : i === last ? { ...shown[2] as Ran, exitCode: 1, requests: o.requests, stdout: conflict('report show') } : o)
   },
   // The same for a write that was sent. Artium ended the named call with SECRET_IN_OUTPUT and the raw one with UNKNOWN_OUTCOME, although the vendor had made the change.
   'API key in base64 in the answer to a write': recorded => {
-    const preview = recorded[0] as Ran, changed = (indent: string) => ['id: echo-key', 'identifier: Synthetic rule', 'active: false', 'rule: "rule a { condition: false }"', 'threat_categories[1]: trojan', 'password: ***redacted***', 'note: before ***redacted***= after'].map(line => `${indent}${line}\n`).join('')
-    expect(recorded.slice(1)).toMatchObject([{ outcome: 'refused', code: 'SECRET_IN_OUTPUT' }, { outcome: 'refused', code: 'UNKNOWN_OUTCOME' }])
+    const changed = (indent: string) => ['id: echo-key', 'identifier: Synthetic rule', 'active: false', 'rule: "rule a { condition: false }"', 'threat_categories[1]: trojan', 'password: ***redacted***', 'note: before ***redacted***= after'].map(line => `${indent}${line}\n`).join('')
+    const ended = [{ outcome: 'ran' }, { outcome: 'refused', code: 'SECRET_IN_OUTPUT' }, { outcome: 'refused', code: 'UNKNOWN_OUTCOME' }]
+    expect(recorded).toMatchObject([...ended, ...ended])
+    const preview = recorded[0] as Ran, refusedPreview = recorded[3] as Ran
+    const rawHanded = preview.handed.map(h => ({ ...h, files: { 'hybrid-axi/config.json': h.files['hybrid-axi/config.json'] } }))
     expect(preview.stdout).toContain('kind: dry-run\n')
-    return [preview, { ...preview, requests: recorded[1]!.requests, stdout: `${preview.stdout.replace('kind: dry-run\n', 'kind: success\n')}auditId: <uuid>\nstatus: 200\nresponse:\n${changed('  ')}help[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n` },
-      { ...preview, handed: preview.handed.map(h => ({ ...h, files: { 'hybrid-axi/config.json': h.files['hybrid-axi/config.json'] } })), requests: recorded[2]!.requests, stdout: `method: POST\npath: /api/v2/echo-key\nstatus: 200\nresult:\n${changed('  ')}` }]
+    return [preview, { ...preview, requests: recorded[1]!.requests, stdout: `${preview.stdout.replace('kind: dry-run\n', 'kind: success\n')}auditId: <uuid>\nstatus: 200\nresponse:\n${changed('  ')}${inspectRule}` },
+      { ...preview, handed: rawHanded, requests: recorded[2]!.requests, stdout: `method: POST\npath: /api/v2/echo-key\nstatus: 200\nresult:\n${changed('  ')}` },
+      // The vendor refused these two, so the answer is its error with the key hidden.
+      refusedPreview, { ...refusedPreview, exitCode: 1, requests: recorded[4]!.requests, stdout: conflict('yaraUpdate', `  auditId: <uuid>\n${inspectRule}`) },
+      { ...refusedPreview, exitCode: 1, handed: rawHanded, requests: recorded[5]!.requests, stdout: conflict('api post') }]
   },
   'vendor refuses or fails a sent write': failedWriteSteps(i => 2 * i + 1),
   'vendor refuses or fails a raw write': failedWriteSteps(i => i),
   // A write that was never sent says so. The vendor's text of the failed second read gives way to its code.
-  'rule changed or unreadable before its write': replaced({ 1: [['Target changed after preview; review it again', 'Target changed after preview; review it again. The write was not sent']],
+  'rule changed or unreadable before its write': replaced({ 1: [unsent],
     3: [['  code: UPSTREAM_ERROR\n  message: Vendor text for a failed read\n  operation: yaraShow\n  status: 400\n  rateLimits:\nhelp: []\n',
-      '  code: NOT_SENT\n  message: Reading the target again before sending failed with UPSTREAM_ERROR. The write was not sent\n  operation: yaraDelete\n  auditId: <uuid>\nhelp[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n']] }),
-  // A raw read also hides fields whose name marks a credential.
+      '  code: NOT_SENT\n  message: Reading the target again before sending failed with UPSTREAM_ERROR. The write was not sent\n  operation: yaraDelete\n  auditId: <uuid>\n' + inspectRule]] }),
+  'hidden field added to a rule before its deletion': refusedDeletion,
+  'nested hidden field removed from a rule before its deletion': refusedDeletion,
+  // A raw read also hides fields whose name marks a credential, a client ID beside one, and a text with any BEGIN block. The named read after it prints as before.
   'raw reads': recorded => {
     const full = recorded.findIndex(o => o.outcome === 'ran' && o.stdout.includes('"token=CANARY-vendor-name": named')), fields = full + 1
-    return replaced({ [full]: [hook, ['"token=CANARY-vendor-name": named', '"token=CANARY-vendor-name": ***redacted***']], [fields]: [hook] })(recorded)
+    const shown = recorded.findIndex(o => o.outcome === 'ran' && o.stdout.includes('tokens_found[2]: one,two'))
+    return replaced({ [shown]: [...Object.entries(publicTexts).map(([name, text]): [string, string] => [`${name}: ${JSON.stringify(text)}`, `${name}: ***redacted***`]),
+      ['certificate: synthetic certificate', 'certificate: ***redacted***'], ['tokens_found[2]: one,two', 'tokens_found: ***redacted***'], ['client_id: synthetic-client', 'client_id: ***redacted***']],
+      [full]: [hook, ['"token=CANARY-vendor-name": named', '"token=CANARY-vendor-name": ***redacted***']], [fields]: [hook] })(recorded)
   },
   // 0.1.6 hid a one-letter key inside a token first and then no longer found the token.
   'stored key "k"': replaced({ 1: [['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJDQU5BUl***redacted***ifQ.CANARYvendor10signature', '***redacted***']] }),
 }
 
-/** Replaces the one recorded entry that equals the first text of each list with the rest of that list. */
-const outcomes = (changes: [from: string, ...to: string[]][]) => (recorded: string[]): string[] => changes.reduce((entries, [from, ...to]) => {
-  expect(entries.filter(entry => entry === from)).toHaveLength(1)
-  return entries.flatMap(entry => entry === from ? to : [entry])
-}, recorded)
+/** Replaces recorded entries in their order, each with the rest of its list. No other entry may equal a replaced one. */
+const outcomes = (changes: [from: string, ...to: string[]][]) => (recorded: string[]): string[] => {
+  const replacedEntries = new Set(changes.map(([from]) => from)), left = [...changes]
+  expect(recorded.filter(entry => replacedEntries.has(entry))).toEqual(changes.map(([from]) => from))
+  return recorded.flatMap(entry => replacedEntries.has(entry) ? left.shift()!.slice(1) : [entry])
+}
 /** Each place where the audit record may differ. */
 const auditDifferences: Record<string, (recorded: string[]) => string[]> = {
   // The tool hides its own key in base64, so Artium no longer ends these calls.
-  'API key in an answer': outcomes([['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed 0']]),
-  'API key in base64 in the answer to a write': outcomes([['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed 0'], ['run-terminal UNKNOWN_OUTCOME', 'raw-api-result success 0', 'run-terminal completed 0']]),
+  'API key in an answer': outcomes([['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed 0'], ['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed UPSTREAM_ERROR 1']]),
+  'API key in base64 in the answer to a write': outcomes([['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed 0'], ['run-terminal UNKNOWN_OUTCOME', 'raw-api-result success 0', 'run-terminal completed 0'],
+    ['run-terminal SECRET_IN_OUTPUT', 'run-terminal completed UPSTREAM_ERROR 1'], ['run-terminal UNKNOWN_OUTCOME', 'raw-api-result failure 1', 'run-terminal completed UPSTREAM_ERROR 1']]),
   // A write answered with 500 or 503 may have changed something.
   ...Object.fromEntries(['a sent', 'a raw'].map(kind => [`vendor refuses or fails ${kind} write`, (recorded: string[]) => {
     const failed = recorded.flatMap((entry, i) => entry === 'run-terminal completed UPSTREAM_ERROR 1' ? [i] : []), unsure = failed.slice(2, 4)

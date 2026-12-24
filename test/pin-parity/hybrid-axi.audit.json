@@ -112,7 +112,9 @@
     "run-start started",
     "run-terminal completed 0",
     "run-start started",
-    "run-terminal completed 0"
+    "run-terminal completed 0",
+    "run-start started",
+    "run-terminal SECRET_IN_OUTPUT"
   ],
   "quick scans with writes off": [
     "upload success",
@@ -404,6 +406,18 @@
     "run-start started",
     "run-terminal completed UPSTREAM_ERROR 1"
   ],
+  "hidden field added to a rule before its deletion": [
+    "run-start started",
+    "run-terminal completed 0",
+    "run-start started",
+    "run-terminal completed PREVIEW_CHANGED 1"
+  ],
+  "nested hidden field removed from a rule before its deletion": [
+    "run-start started",
+    "run-terminal completed 0",
+    "run-start started",
+    "run-terminal completed PREVIEW_CHANGED 1"
+  ],
   "tool-run downloads are refused": [
     "denial FLAG_BLOCKED",
     "denial FLAG_BLOCKED",
@@ -595,6 +609,12 @@
     "raw-api allowed",
     "raw-api-result failure 1",
     "run-terminal completed PERMISSION_DENIED 1",
+    "run-start started",
+    "raw-api allowed",
+    "raw-api-result success 0",
+    "run-terminal completed 0",
+    "run-start started",
+    "run-terminal completed 0",
     "raw-api refused",
     "denial RAW_API_DENIED"
   ],
@@ -925,6 +945,15 @@
     "run-terminal completed VALIDATION_ERROR 2"
   ],
   "API key in base64 in the answer to a write": [
+    "upload success",
+    "run-start started",
+    "run-terminal completed 0",
+    "upload success",
+    "run-start started",
+    "run-terminal SECRET_IN_OUTPUT",
+    "run-start started",
+    "raw-api allowed",
+    "run-terminal UNKNOWN_OUTCOME",
     "upload success",
     "run-start started",
     "run-terminal completed 0",

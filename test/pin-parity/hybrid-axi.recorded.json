@@ -1942,6 +1942,17 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/report/conflict-key/summary",
+            "body": ""
+          }
+        ]
       }
     ],
     "quick scans with writes off": [
@@ -6037,6 +6048,228 @@
         ]
       }
     ],
+    "hidden field added to a rule before its deletion": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraDelete\n  target:\n    id: gaining-rule\n  digest: <hex>\n  effect: Delete the exact YARA rule\n  current:\n    id: gaining-rule\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    pathParams:\n      id: gaining-rule\n  confirm: \"[\\\"artium\\\",\\\"yaraDelete\\\",{\\\"id\\\":\\\"gaining-rule\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/gaining-rule",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: PREVIEW_CHANGED\n  message: Target changed after preview; review it again\n  operation: yaraDelete\n  auditId: <uuid>\nhelp[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/gaining-rule",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/gaining-rule",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "nested hidden field removed from a rule before its deletion": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraDelete\n  target:\n    id: losing-rule\n  digest: <hex>\n  effect: Delete the exact YARA rule\n  current:\n    id: losing-rule\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n    nested[1]{family,token}:\n      synthetic,***redacted***\n  proposed:\n    pathParams:\n      id: losing-rule\n  confirm: \"[\\\"artium\\\",\\\"yaraDelete\\\",{\\\"id\\\":\\\"losing-rule\\\"},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/losing-rule",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: PREVIEW_CHANGED\n  message: Target changed after preview; review it again\n  operation: yaraDelete\n  auditId: <uuid>\nhelp[1]: Inspect the rule with hybrid-axi hunting yara show <id> before a new intent; never replay an ambiguous write.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/losing-rule",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/losing-rule",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "tool-run downloads are refused": [
       {
         "outcome": "refused",
@@ -7749,6 +7982,76 @@
           {
             "method": "GET",
             "path": "/api/v2/report/read-status-403/summary",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "true",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "result:\n  job_id: synthetic-job\n  state: SUCCESS\n  verdict: malicious\n  threat_score: 42\n  note: \"before -----BEGIN CERTIFICATE-----\\nc3ludGhldGlj\\n-----END CERTIFICATE----- after\"\n  public_key: \"before -----BEGIN PGP PUBLIC KEY BLOCK-----\\nc3ludGhldGlj\\n-----END PGP PUBLIC KEY BLOCK----- after\"\n  certificate: synthetic certificate\n  tokens_found[2]: one,two\n  client_id: synthetic-client\n  access_token: ***redacted***\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/report/synthetic-certificates/summary",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "true",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "result:\n  job_id: synthetic-job\n  state: SUCCESS\n  verdict: malicious\n  threat_score: 42\n  note: \"before -----BEGIN CERTIFICATE-----\\nc3ludGhldGlj\\n-----END CERTIFICATE----- after\"\n  public_key: \"before -----BEGIN PGP PUBLIC KEY BLOCK-----\\nc3ludGhldGlj\\n-----END PGP PUBLIC KEY BLOCK----- after\"\n  certificate: synthetic certificate\n  tokens_found[2]: one,two\n  client_id: synthetic-client\n  access_token: ***redacted***\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v2/report/synthetic-certificates/summary",
             "body": ""
           }
         ],
@@ -10268,6 +10571,97 @@
           {
             "method": "POST",
             "path": "/api/v2/echo-key",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "experimental: true\nkind: dry-run\npreview:\n  profile: artium\n  operation: yaraUpdate\n  target:\n    id: conflict-key\n    reset_counter: false\n  digest: <hex>\n  effect: \"Update only supplied YARA fields; reset_counter:true resets the all-time matches counter and changes the rule ID; use the returned ID\"\n  current:\n    id: conflict-key\n    identifier: Synthetic rule\n    active: false\n    rule: \"rule a { condition: false }\"\n    threat_categories[1]: trojan\n    password: ***redacted***\n    note: \"before password: CANARY-vendor-2 after\"\n  proposed:\n    body:\n      identifier: Synthetic rule\n      rule: \"rule a { condition: false }\"\n      threat_categories[1]: trojan\n    pathParams:\n      id: conflict-key\n  confirm: \"[\\\"artium\\\",\\\"yaraUpdate\\\",{\\\"id\\\":\\\"conflict-key\\\",\\\"reset_counter\\\":false},\\\"<hex>\\\"]\"\n  noop: false\n  warnings: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/conflict-key",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "HYBRID_AXI_HOSTED": "1",
+              "HYBRID_AXI_READ_ONLY": "false",
+              "HYBRID_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "hybrid-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "convertQuickScan",
+                        "hash-download-bin",
+                        "huntingMatches",
+                        "report-download-bin",
+                        "report-download-dropped-files",
+                        "report-download-memory",
+                        "submitDroppedFile",
+                        "submitFile",
+                        "submitUrl",
+                        "yaraCreate",
+                        "yaraDelete",
+                        "yaraUpdate"
+                      ]
+                    }
+                  }
+                }
+              },
+              "hybrid-axi/uploads/rule.json": {
+                "identifier": "Synthetic rule",
+                "threat_categories": [
+                  "trojan"
+                ],
+                "rule": "rule a { condition: false }"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/conflict-key",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/labs/hunting/yara-rules/conflict-key",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/api/labs/hunting/yara-rules/conflict-key",
+            "body": "{\"identifier\":\"Synthetic rule\",\"threat_categories\":[\"trojan\"],\"rule\":\"rule a { condition: false }\"}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v2/conflict-key",
             "body": ""
           }
         ]
