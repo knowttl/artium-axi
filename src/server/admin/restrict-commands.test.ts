@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
@@ -300,5 +300,22 @@ describe('with "Show secrets" off, every tool answers as main did', () => {
       expect(absent.filter(a => Object.hasOwn(a.process, 'showSecrets')), `${tool} restrict ${restrict}`).toEqual([])
     }
     db.prepare("UPDATE tools SET native_settings = '{}', restrict_commands = 1").run()
+  })
+})
+
+describe('the tools told to show secrets', () => {
+  test('are exactly the pinned tools whose installed package publishes showSecrets in its credential schema', () => {
+    const packages = join(import.meta.dirname, '..', '..', '..', 'tools', 'node_modules', '@knowttl')
+    const publishing = readdirSync(packages).filter(p => existsSync(join(packages, p, 'axi-credential.schema.json')))
+      .filter(p => (JSON.parse(readFileSync(join(packages, p, 'axi-credential.schema.json'), 'utf8')) as { properties?: Record<string, unknown> }).properties?.showSecrets !== undefined)
+    expect([...toolsKnowingShowSecrets].sort()).toEqual(publishing.sort())
+    expect([...toolsKnowingShowSecrets]).toEqual(['beyondtrust-axi'])
+  })
+
+  test('no other tool is ever handed showSecrets, whatever both switches say', () => {
+    for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) for (const unrestricted of [false, true]) {
+      const handed = commandSettings(tool, {}, unrestricted, [c], true)
+      expect(Object.hasOwn(handed, 'showSecrets'), `${tool} ${c}`).toBe(unrestricted && toolsKnowingShowSecrets.has(tool) && !keepsStoredSettings(tool, c, true))
+    }
   })
 })

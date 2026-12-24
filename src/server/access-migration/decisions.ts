@@ -64,7 +64,8 @@ export function writeChosenOperationLists(db: Database.Database, actor: string |
     const settings = JSON.parse(row.native_settings) as Record<string, unknown>, key = listKeys[tool], value = lists[tool]
     if (isDeepStrictEqual(settings[key], value ?? undefined)) continue
     if (value === null) delete settings[key]; else settings[key] = value
-    nativeSettingsSchemas[tool].parse(settings)
+    // "Show secrets" is stored with the settings but is Artium's choice, not one of the tool's settings, so the check leaves it out and the write keeps it.
+    const { showSecrets: _, ...checked } = settings; nativeSettingsSchemas[tool].parse(checked)
     stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), now, actor, tool); changed.push(tool)
   }
   return changed

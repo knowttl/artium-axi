@@ -29,6 +29,7 @@ import { seedToolUser } from './fixtures/tokens.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
 import { protectedCommand } from '../src/server/policy/credential-commands.js'
 import { confirmationEffectHtml, nobodyAffectedText, type AccessEffectShape } from '../src/views/role-access-changes.js'
+import { givesAccess, type AccessEffect } from '../src/server/admin/access-changes.js'
 
 // The tool template (proposal section 2.5 and line 826): every tool page renders its forms on the server, and each form posts to its route as the page script would send it.
 // Expected words and levels come from the proposal and from the roles the test gives, not from the code that renders them.
@@ -643,5 +644,76 @@ describe('the filter row', () => {
     expect(nodes(plain.form).some(e => e.tagName === 'label' && words(e) === 'Only limited by a lock or tool limit')).toBe(true)
     const filtered = await filterRowOf('/admin/roles/analyst?q=hybrid')
     expect([attribute(filtered.clear!, 'hidden'), filtered.count]).toEqual([undefined, expect.stringMatching(/^1 of \d+ tools shown$/)])
+  })
+})
+
+describe('Show secrets', () => {
+  const vectra = '/v1/admin/tools/vectra-axi'
+  const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form(`${vectra}/show-secrets`, 'Show secrets')
+  const stored = () => JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'vectra-axi'").get() as { s: string }).s) as Record<string, unknown>
+  const revision = async (h: Record<string, string>) => (await app.inject({ url: vectra, headers: h })).json().revision as number
+  /** Vectra with one RUX instance, where notification destinations exist, and Analyst holding Read/write on it. */
+  function vectraFor(restrict: boolean) {
+    const id = store.createInstance('vectra-axi', { name: 'respond', description: '' }, { kind: 'rux', apiVersion: '3.4', origin: 'https://vectra.example.test', auth: 'oauth', clientId: 'synthetic-id', clientSecret: 'CANARY-vectra-secret' }, admin, 1000).id
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(id)
+    db.prepare("UPDATE tools SET enabled = 1, restrict_commands = ?, native_settings = '{}' WHERE name = 'vectra-axi'").run(Number(restrict))
+    replaceRoleAccess(db, 'analyst', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: 'write' } } }, sshHosts: {} }, null, 1000)
+  }
+
+  test('the switch says it does nothing while Restrict commands is on, and names what opens and what the installed tool still hides', async () => {
+    vectraFor(true)
+    const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), toggle = switchForm(p)!, text = words(p.all.find(e => e.tagName === 'main')!)
+    expect(attribute(toggle, 'data-access-preview')).toBe(`${vectra}/show-secrets/preview/patch`)
+    expect(attribute(toggle, 'data-confirm-title')).toBe('Turn on Show secrets for Vectra?')
+    expect(text).toContain('It has no effect while Restrict commands is on')
+    expect(text).toContain('has no setting for this, so a value it hides stays hidden')
+    expect(text).toContain('Opens with Restrict commands off (2) notification destination create notification destination edit')
+    expect(text).not.toContain('Off. Vectra\'s own permissions decide')
+    const r = await post(toggle, p.headers)
+    expect(r.statusCode, r.body).toBe(200)
+    expect(previewed!.operations).toEqual([])
+    expect(stored()).toEqual({ showSecrets: true })
+  })
+
+  test('turning it on with Restrict commands off previews the commands that open and who holds them, counts as more access, and is audited', async () => {
+    vectraFor(false)
+    const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), toggle = switchForm(p)!
+    const body = { _csrf: csrfOf(p), show: true, expectedRevision: await revision(p.headers) }
+    expect((await app.inject({ method: 'PATCH', url: `${vectra}/show-secrets`, headers: p.headers, payload: body })).statusCode).toBe(428)
+    expect(stored()).toEqual({})
+    const r = await post(toggle, p.headers)
+    expect(r.statusCode, r.body).toBe(200)
+    expect(previewed!.operations).toEqual([{ tool: 'vectra-axi', opened: ['notification destination create', 'notification destination edit'], closed: [], depends: [], settingChanges: [], notes: {}, holders: [{ level: 'write', roles: ['Analyst'], people: 1 }] }])
+    expect(givesAccess(previewed! as unknown as AccessEffect)).toBe(true)
+    expect(stored()).toEqual({ showSecrets: true })
+    expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-show-secrets-%'").all()).toEqual([{ action: 'set-tool-show-secrets-on', tool: 'vectra-axi' }])
+    const again = await toolPage('/admin/tools/vectra-axi?tab=limits'), back = switchForm(again)!
+    expect(attribute(back, 'data-confirm-title')).toBe('Turn off Show secrets for Vectra?')
+    const off = await post(back, again.headers)
+    expect(off.statusCode, off.body).toBe(200)
+    expect(previewed!.operations![0]).toMatchObject({ opened: [], closed: ['notification destination create', 'notification destination edit'] })
+    expect(stored()).toEqual({ showSecrets: false })
+  })
+
+  test('only its switch changes it: the Advanced editor and instance saves refuse it, and every other settings write keeps it', async () => {
+    vectraFor(false)
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = 'vectra-axi'").run()
+    const p = await toolPage('/admin/tools/vectra-axi?tab=advanced'), h = p.headers, _csrf = csrfOf(p)
+    const advanced = await app.inject({ method: 'POST', url: `${vectra}/preview/patch`, headers: h, payload: { _csrf, nativeSettings: { showSecrets: false }, expectedRevision: await revision(h) } })
+    expect([advanced.statusCode, advanced.json().error.code, advanced.json().error.message]).toEqual([400, 'INVALID_INPUT', '"Show secrets" is changed only with its switch.'])
+    const instance = await app.inject({ method: 'POST', url: `${vectra}/instances/respond/credential/preview/patch`, headers: h, payload: { _csrf, value: { showSecrets: false }, expectedToolRevision: await revision(h), ...db.prepare("SELECT id AS expectedId, revision AS expectedRevision FROM credentials WHERE tool = 'vectra-axi'").get() as object } })
+    expect([instance.statusCode, instance.json().error.code, instance.json().error.message]).toEqual([400, 'INVALID_INPUT', '"Show secrets" is changed only with its switch.'])
+    expect(stored()).toEqual({ showSecrets: true })
+    const limits = await toolPage('/admin/tools/vectra-axi?tab=advanced')
+    const saved = await post(limits.form(vectra, 'Save settings') ?? limits.all.find(e => e.tagName === 'form' && attribute(e, 'action') === vectra && attribute(e, 'data-method') === 'PATCH')!, limits.headers, { nativeSettings: '{}' })
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(stored()).toEqual({ showSecrets: true })
+  })
+
+  test('a tool it changes nothing for gets no switch, and its route refuses', async () => {
+    const p = await toolPage('/admin/tools/hybrid-axi?tab=limits')
+    expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/hybrid-axi/show-secrets')).toBe(false)
+    const r = await app.inject({ method: 'POST', url: '/v1/admin/tools/hybrid-axi/show-secrets/preview/patch', headers: p.headers, payload: { _csrf: csrfOf(p), show: true, expectedRevision: 1 } })
+    expect([r.statusCode, r.json().error.code]).toEqual([400, 'INVALID_INPUT'])
   })
 })

@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { createBeyondtrustAdapter } from '../../src/server/adapters/beyondtrust.js'
+import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
@@ -13,6 +15,7 @@ import { toolProcessSettings } from '../../src/server/policy/call-settings.js'
 import { requestToolSettings } from '../../src/server/policy/tool-limits.js'
 import { runTool } from '../../src/server/runner/run.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
+import { SecretScanner } from '../../src/server/runner/scan.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
@@ -57,13 +60,14 @@ const combinations = [[true, undefined], [true, false], [true, true], [false, un
 let requests = 0
 /** The profiles in the files a prepared call hands the tool process, by file name. */
 const profilesOf = (files: Parameters<Runner['run']>[8]) => (files ?? []).filter(f => f.name.endsWith('.json')).map(f => JSON.parse(String(f.content)) as { profiles?: Record<string, Record<string, unknown>> })
+type CallInput = { files?: { name: string; contentBase64: string }[]; stdin?: string }
 /** A call through `runTool`, with the native tool replaced by a runner that records the profiles handed to the tool process. */
-async function realCall(adapter: Adapter<unknown>, args: string[], handed: Record<string, unknown>[] = []) {
+async function realCall(adapter: Adapter<unknown>, args: string[], handed: Record<string, unknown>[] = [], input: CallInput = {}, errors: string[] = []) {
   const started = vi.spyOn(runner, 'run').mockImplementation(async (...a: Parameters<Runner['run']>) => { handed.push(...profilesOf(a[8]).flatMap(c => Object.values(c.profiles ?? {}))); a[9]?.(); return nativeResult })
   try {
-    const result = await runTool(db, audit, runner, issueTestAccessToken(db, user), { args }, adapter, resolver, { requestId: `show-secrets-${requests++}`, clientAddress: '192.0.2.1' })
+    const result = await runTool(db, audit, runner, issueTestAccessToken(db, user), { args, ...input }, adapter, resolver, { requestId: `show-secrets-${requests++}`, clientAddress: '192.0.2.1' })
     return started.mock.calls.length === 1 && result.exitCode === 0 ? 'allowed' : `not run: exit ${result.exitCode}`
-  } catch (e) { return `denied:${(e as { code?: string }).code}` } finally { started.mockRestore() }
+  } catch (e) { errors.push(JSON.stringify({ message: (e as Error).message, ...e as object })); return `denied:${(e as { code?: string }).code}` } finally { started.mockRestore() }
 }
 const denial = async (call: () => Promise<unknown> | unknown) => { try { await call(); return 'allowed' } catch (e) { return `denied:${(e as { code?: string }).code}` } }
 
@@ -152,6 +156,19 @@ describe('BeyondTrust, whose pinned version knows showSecrets', () => {
     expect(told).toEqual(['restricted absent: not told', 'restricted false: not told', 'restricted true: not told', 'unrestricted absent: not told', 'unrestricted false: not told', 'unrestricted true: true'])
   })
 
+  test('with Show secrets on, the credential Artium stores is still a secret the output scanner refuses, in every form it checks', async () => {
+    switches('beyondtrust-axi', false, true)
+    const secrets: (readonly string[])[] = []
+    const started = vi.spyOn(runner, 'run').mockImplementation(async (...a: Parameters<Runner['run']>) => { secrets.push(a[5]); a[9]?.(); return nativeResult })
+    await runTool(db, audit, runner, issueTestAccessToken(db, user), { args: ['about'] }, adapter(), resolver, { requestId: 'show-secrets-scanner', clientAddress: '192.0.2.1' })
+    started.mockRestore()
+    expect(secrets).toHaveLength(1)
+    const secret = 'CANARY-beyondtrust-secret'
+    for (const form of [secret, Buffer.from(secret).toString('base64'), encodeURIComponent(secret)]) expect(new SecretScanner(secrets[0]!).scan('stdout', Buffer.from(`{"clientSecret":"${form}"}`)), form).toBe(true)
+    expect(new SecretScanner(secrets[0]!).scan('stdout', Buffer.from(`{"token":"artd_${'A'.repeat(43)}"}`)), 'a delegated token').toBe(true)
+    expect(new SecretScanner(secrets[0]!).scan('stdout', Buffer.from('{"password":"a vendor secret the caller may see"}'))).toBe(false)
+  })
+
   test('a delegated token is told to show secrets only for a call whose every command it picked', () => {
     switches('beyondtrust-axi', false, true)
     const told = (scope: unknown) => toolProcessSettings('beyondtrust-axi', requestToolSettings(db, adapter(), ['about'], undefined, exactPick(JSON.stringify(scope), 'beyondtrust-axi', instanceId('beyondtrust-axi')))).showSecrets
@@ -160,3 +177,42 @@ describe('BeyondTrust, whose pinned version knows showSecrets', () => {
     expect(told({ tools: [{ tool: 'beyondtrust-axi', commands: ['about'] }] })).toBe(true)
   })
 })
+
+describe('the caller\'s secret input, on a command the switches open', () => {
+  // Every table Artium writes, the audit log and the run history among them, and every file it keeps next to them.
+  const everything = () => [
+    ...(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(t => JSON.stringify(db.prepare(`SELECT * FROM "${t.name}"`).all())),
+    ...readdirSync(directory, { recursive: true, withFileTypes: true }).filter(f => f.isFile() && !f.name.startsWith('artium.db')).map(f => readFileSync(join(f.parentPath, f.name), 'utf8')),
+  ].join('\n')
+  const file = (name: string, content: string) => [{ name, contentBase64: Buffer.from(content).toString('base64') }]
+  /** Runs the preview and the change of a command with the canary in one input, for a Read/write and a Read only holder, and looks for it everywhere. */
+  async function noCanary(tool: InstanceTool, adapter: Adapter<unknown>, canary: string, preview: string[], change: string[], input: CallInput = {}) {
+    switches(tool, false, true)
+    const errors: string[] = [], answers = [await realCall(adapter, preview, [], input, errors), await realCall(adapter, change, [], input, errors)]
+    level(tool, 'read'); answers.push(await realCall(adapter, change, [], input, errors))
+    expect(answers[0], 'the preview ran').toBe('allowed')
+    expect(answers[2], 'a Read only holder is refused').toMatch(/^denied:/)
+    expect(errors.join('\n')).not.toContain(canary)
+    expect(everything()).not.toContain(canary)
+    expect(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'run-start'").get()).not.toEqual({ n: 0 })
+  }
+
+  test('an argument', async () => {
+    configure('awx-axi', { origin: 'https://awx.example.test', token: 'CANARY-awx-token' })
+    const canary = 'CANARY-caller-argument-secret'
+    await noCanary('awx-axi', createAwxAdapter(source), canary, ['user', 'create', canary, '--password-file', 'pw.txt', '--dry-run'], ['user', 'create', canary, '--password-file', 'pw.txt', '--confirm'], { files: file('pw.txt', 'synthetic-password') })
+  })
+
+  test('an input file', async () => {
+    configure('awx-axi', { origin: 'https://awx.example.test', token: 'CANARY-awx-token' })
+    const canary = 'CANARY-caller-file-secret'
+    await noCanary('awx-axi', createAwxAdapter(source), canary, ['user', 'create', 'synthetic', '--password-file', 'pw.txt', '--dry-run'], ['user', 'create', 'synthetic', '--password-file', 'pw.txt', '--confirm'], { files: file('pw.txt', canary) })
+  })
+
+  test('stdin', async () => {
+    configure('gitea-axi', { origin: 'https://forge.example.test', tokenOrigin: 'https://forge.example.test', token: 'CANARY-gitea-token' })
+    const canary = 'CANARY-caller-stdin-secret'
+    await noCanary('gitea-axi', createGiteaAdapter(source, join(directory, 'writes.log')), canary, ['secret', 'set', 'DEPLOY', '--repo', 'synthetic/repo', '--input', '-', '--allow-write', 'updateRepoSecret', '--preview'], ['secret', 'set', 'DEPLOY', '--repo', 'synthetic/repo', '--input', '-', '--allow-write', 'updateRepoSecret', '--confirm', confirmation], { stdin: canary })
+  })
+})
+
