@@ -46,10 +46,12 @@ const refusal = (res: ServerResponse, path: string): boolean => {
   res.setHeader('content-type', type); answer(res, Number(match[1]), body); return true
 }
 const vendorFake = (): Vendor => {
-  let removedNow: string[] | undefined, rtrCommand = ''
+  let removedNow: string[] | undefined, rtrCommand = '', listUnavailable = false
   return ({ method, path, body }, res) => {
     const url = new URL(path, 'https://vendor.invalid'), p = url.pathname
     if (p === '/oauth2/token') {
+      // Every tool process signs in once, so nothing carries over to the next one.
+      removedNow = undefined; listUnavailable = false
       const id = new URLSearchParams(body).get('client_id') ?? '', refused = /^synthetic-refused-(401|403)$/.exec(id)
       if (refused) { answer(res, Number(refused[1]), refusalBodies.falcon!.body); return }
       answer(res, 201, { access_token: 'CANARY-falcon-token', token_type: 'bearer', expires_in: 1799 }); return
@@ -102,7 +104,8 @@ const vendorFake = (): Vendor => {
       }
       if (/trafficInspectionExclusionListStatus/.test(query)) {
         const after = removedNow; removedNow = undefined
-        if (after?.includes('192.0.2.16')) { answer(res, 503, { errors: [{ message: 'Synthetic outage' }] }); return }
+        listUnavailable ||= after?.includes('192.0.2.16') === true
+        if (listUnavailable) { answer(res, 503, { errors: [{ message: 'Synthetic outage' }] }); return }
         const rows = exclusions.filter(ip => !after?.includes(ip) || ip === '192.0.2.11' || ip === '192.0.2.12')
         answer(res, 200, { data: { trafficInspectionExclusionListStatus: rows.map(ip => ({ ip, status: after?.includes(ip) && ip === '192.0.2.11' ? 'PENDING_REMOVE' : 'ACTIVE', protocol: null, port: null })) } }); return
       }
@@ -157,7 +160,7 @@ const lookAlikes = ['PS', 'Ls C:\\', 'RM C:\\x', ' ls', 'ls ', '  rm C:\\x', '"l
   'reg', 'reg  query HKLM', 'REG QUERY HKLM', 'reg QUERY HKLM', 'regquery HKLM', 'reg "query" HKLM', 'reg-query HKLM', 'reg set query', 'reg query', 'eventlog', 'eventlog  view System', 'eventlog VIEW System', 'eventlog "view" System', 'eventlog clear System', 'eventlog  backup System C:\\x', 'eventlog view backup', 'Eventlog view System', 'update', 'update view',
   'ls\trm', 'ls\nrm C:\\x', 'ls\r\nrm C:\\x', 'ls\u0085rm', 'ls\u2028rm C:\\x', 'ls; rm C:\\x', 'ls && rm C:\\x', 'ls | rm', 'ls > C:\\x', 'ls `rm`', 'ls $(rm x)', 'ls (rm)', 'ls "(rm)"', "ps 'x", 'cat "C:\\Program Files (x86)\\x"', '', ' ', 'help', 'history', 'clear', 'put-and-run ls', 'runscript -Raw=ls', 'runscript ls']
 const rtrArguments: Record<string, string> = { cat: ' C:\\x', cd: ' C:\\', csrutil: ' status', eventlog: ' view System', filehash: ' C:\\x', mount: ' x: C:\\x', 'reg query': ' HKLM' }
-// Every command 2.0 knows and every look-alike, previewed and executed.
+// Every command 2.0 knows and every look-alike, previewed and executed with RTR on. The other kinds of access get one command of each kind.
 const rtrKinds: Record<string, Step[]> = { 'read commands': readCommands.flatMap(c => [...rtrRun(c), ...rtrRun(c + (rtrArguments[c] ?? ' x'))]), 'write commands': writeCommands.flatMap(c => rtrRun(`${c} C:\\synthetic x`)), 'look-alikes': lookAlikes.flatMap(rtrRun) }
 const anyTool = { tools: [{ tool: 'falcon-axi' }] }, rtrOn = { rtr: { enabled: true } }
 const rtrAccess: Record<string, Access> = {
@@ -198,13 +201,15 @@ const sentValues = { name: 'synthetic', password: 'SENT-one', token: 'SENT-two',
 const echoSteps = (name: string): Step[] => [rawGet(`/synthetic/${name}`), rawGet(`/synthetic/status-403/${name}`), rawWrite(`/synthetic/${name}`), ...[401, 403, 500].map(s => rawWrite(`/synthetic/status-${s}/${name}`)),
   graphql(`query Synthetic { synthetic(name: "${name}") { ok } }`), graphql(`mutation Synthetic { synthetic(name: "${name}") { ok } }`), graphql(`mutation Synthetic { synthetic(name: "status-403 ${name}") { ok } }`),
   { args: ['detection', 'show', `ind:synthetic:${name}`] }, rtrExecute(`cat ${name}`), ...deleteRule(name), ...deleteRule(`status-403-${name}`), ...createRuleFrom(ruleOf({ name }))]
+// Printed by 1.4.0 for the same list, so a page started before an update can be continued after it.
+const earlierCursor = 'eyJvcGVyYXRpb24iOiJHZXRRdWVyaWVzQWxlcnRzVjIiLCJtb2RlbCI6Im9mZnNldCIsInBvc2l0aW9uIjoxLCJmaW5nZXJwcmludCI6IjU4YzY5ZWY5ODQ4OTEyOWE1MGU4ZGZiNDE3MjAxM2VkNTYyNjIyNjVkYzE2ZDVlZmVlNGI4ZjBlYzA5MjU3YmUifQ'
 const listDetections: Step = { args: ['detection', 'list', '--limit', '1'] }
 
 const cases: ParityCase[] = [
   { name: 'reads with writes off', access: { settings: {} }, steps: reads },
   { name: 'detection show', access: { settings: {} }, steps: [{ args: ['detection', 'show', 'ind:synthetic:1'] }, { args: ['detection', 'show', 'ind:synthetic:lengthy'] }, { args: ['detection', 'show', 'ind:synthetic:lengthy', '--full'] }] },
   { name: 'next page of a list', access: { settings: {} }, steps: [listDetections, { args: stdout => ['detection', 'list', '--limit', '1', '--cursor', previewField(stdout, 'continuation_cursor')] },
-    { args: stdout => ['detection', 'list', '--severity', 'high', '--limit', '1', '--cursor', previewField([stdout[0]!], 'continuation_cursor')] }, { args: ['detection', 'list', '--cursor', 'synthetic'] }] },
+    { args: stdout => ['detection', 'list', '--severity', 'high', '--limit', '1', '--cursor', previewField([stdout[0]!], 'continuation_cursor')] }, { args: ['detection', 'list', '--cursor', 'synthetic'] }, { args: ['detection', 'list', '--limit', '1', '--cursor', earlierCursor] }] },
   { name: 'process show with a list answer', access: { settings: {} }, steps: [{ args: ['process', 'show', pid] }] },
   { name: 'process show with the standard envelope', access: { settings: {} }, steps: [{ args: ['process', 'show', `pid:${device}:43`] }] },
   { name: 'application filters', access: { settings: {} }, steps: ["vendor:'Synthetic'", "name:'*'", "host.hostname:'SYN*'"].map(f => ({ args: ['application', 'list', '--filter', f] })) },
@@ -247,7 +252,7 @@ const cases: ParityCase[] = [
   { name: 'rtr not set', access: { settings: listed }, steps: rtrShort },
   { name: 'rtr command failures', access: { settings: listed, credential: { rtr: { enabled: true } } }, steps: [rtrExecute('ls denied'), rtrExecute('ls dropped')] },
   { name: 'rtr command refused for a member', access: { settings: listed, credential: { rtr: { enabled: true }, memberCid: 'synthetic-member' } }, steps: [rtrExecute('ls denied')] },
-  ...Object.entries(rtrAccess).flatMap(([on, access]) => Object.entries(rtrKinds).map(([kind, steps]) => ({ name: `rtr ${on}, ${kind}`, access, steps }))),
+  ...Object.entries(rtrAccess).flatMap(([on, access]) => Object.entries(on === 'on in the credential' ? rtrKinds : { 'one of each kind': rtrShort }).map(([kind, steps]) => ({ name: `rtr ${on}, ${kind}`, access, steps }))),
   ...Object.entries(rtrRawAccess).map(([mode, access]) => ({ name: `rtr as raw requests with raw API ${mode}`, access, steps: rtrRaw })),
   { name: 'passthroughs with raw API off', access: { settings: {} }, steps: rawBoth },
   { name: 'passthroughs with raw API reads', access: { settings: {}, rawApi: 'read' }, steps: rawBoth },
@@ -319,7 +324,7 @@ const removal = (removed: string[], pending: string[], still: string[]) => (['re
 const removalResult = (...lists: Parameters<typeof removal>) => swap('\nbefore[1]', `\n${removal(...lists)}before[1]`)
 const removalAnswer = (stdout: string) => stdout.slice(stdout.indexOf('run: <hex>\n'))
 const listedBefore = (ip: string) => `before[1]{ip,status,protocol,port}:\n  ${ip},ACTIVE,null,null\n`
-const checkedRemoval = (ip: string, answered: string): Change => o => ({ ...o, exitCode: 0, requests: [...o.requests, o.requests[1]!],
+const checkedRemoval = (ip: string, answered: string): Change => o => ({ ...o, exitCode: 0, audited: 'completed', requests: [...o.requests, o.requests[1]!],
   stdout: `${o.stdout.slice(0, o.stdout.indexOf('error: '))}run: <hex>\nstatus: 200\ncontent_type: application/json; charset=utf-8\nbody:\n  data:\n    removeFromTrafficInspectionExclusionList${answered}\n${removal([ip], [], [])}${listedBefore(ip)}after: []\n` })
 // A sign-in refused before a write reached Falcon now says so.
 const notSent = (message: string) => swap(`error: ${message}\n`, `error: ${message}. The write was not sent\n`)
@@ -342,14 +347,15 @@ get uploads the file to the Falcon cloud. falcon-axi does not download it.
 `
 const rtrSummary = swap('preview or execute one read-only RTR command on one host', 'preview or execute one RTR command on one host')
 
-const hiddenEchoes = { 'echo-plain': 'echo-encoded', '[basic]': 'Basic [redacted]6[redacted]=', '[exact]': '[redacted]=', '[sent]': '[redacted]==' }
+// The second name is two characters longer, so a body that holds it is too.
+const hiddenEchoes = { 'echo-plain': 'echo-encoded', 'body_bytes: 95': 'body_bytes: 97', '[basic]': 'Basic [redacted]6[redacted]=', '[exact]': '[redacted]=', '[sent]': '[redacted]==' }
 
 const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
   // The scope list names the two scopes only the RTR write commands need. Artium still refuses those commands.
   'reads with writes off': at({ 2: all(swap('scopes[49]', 'scopes[51]'), swap('  "Sensor Usage:read"', '  "Real time response:write",write,rtr run,selected --command\n  "Real time response (admin):write",write,rtr run,selected --command\n  "Sensor Usage:read"')) }),
   'detection show': at({ 0: shownDetection, 1: shownDetection, 2: shownDetection }),
   // Falcon's standard answer is read now. 1.4.0 called it malformed.
-  'process show with the standard envelope': at({ 0: o => ({ ...o, exitCode: 0, stdout: `process:\n  command_line: synthetic.exe --token=CANARY-vendor-line\n  device_id: <hex>\n  file_name: synthetic.exe\n  process_id: "pid:<hex>:43"\n  process_id_local: "42"\n  start_timestamp: unknown\n  start_timestamp_raw: unknown\n  stop_timestamp: unknown\n  stop_timestamp_raw: unknown\n` }) }),
+  'process show with the standard envelope': at({ 0: o => ({ ...o, exitCode: 0, audited: 'completed', stdout: `process:\n  command_line: synthetic.exe --token=CANARY-vendor-line\n  device_id: <hex>\n  file_name: synthetic.exe\n  process_id: "pid:<hex>:43"\n  process_id_local: "42"\n  start_timestamp: unknown\n  start_timestamp_raw: unknown\n  stop_timestamp: unknown\n  stop_timestamp_raw: unknown\n` }) }),
   // New refusal before sending: a wildcard in an application's name, vendor or version.
   'application wildcard filters': each(wildcardRefusal),
   'dedicated writes listed': at({ 5: removalResult(['192.0.2.10'], [], []) }),
@@ -358,12 +364,12 @@ const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
   // New failure: an address still on the list after the removal. 1.4.0 reported success and left the caller to read `after`.
   'traffic exclusion still active': at({ 1: o => {
     const lists = o.stdout.slice(o.stdout.indexOf('before[1]')), answered = removalAnswer(o.stdout)
-    return { ...o, exitCode: 1, stdout: `${o.stdout.slice(0, -answered.length)}error: Falcon did not confirm the traffic inspection exclusion removal\ncode: UPSTREAM_ERROR\n${removal([], [], ['192.0.2.12'])}${lists.trimEnd()}\nupstream_status: 200\nupstream_body:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nhelp[3]: "Still on the exclusion list after the removal: 192.0.2.12","Reconcile the exclusion list before retrying","Re-read the list with \`artium-axi falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'\`"\n` }
+    return { ...o, exitCode: 1, audited: 'completed UPSTREAM_ERROR', stdout: `${o.stdout.slice(0, -answered.length)}error: Falcon did not confirm the traffic inspection exclusion removal\ncode: UPSTREAM_ERROR\n${removal([], [], ['192.0.2.12'])}${lists.trimEnd()}\nupstream_status: 200\nupstream_body:\n  data:\n    removeFromTrafficInspectionExclusionList:\n      __typename: SyntheticPayload\nhelp[3]: "Still on the exclusion list after the removal: 192.0.2.12","Reconcile the exclusion list before retrying","Re-read the list with \`artium-axi falcon-axi identity graphql --query 'query TrafficInspectionExclusions { trafficInspectionExclusionListStatus { ip status protocol port } }'\`"\n` }
   } }),
   // An acknowledgement in list form is accepted now, so the removal is checked with the same read as any other.
   'traffic exclusion answered with a list': at({ 1: checkedRemoval('192.0.2.13', '[1]{__typename}:\n      SyntheticPayload') }),
   // An empty list confirms nothing, so only that read can. Without it the command fails as before and says why.
-  'traffic exclusion answered with an empty list': at({ 1: checkedRemoval('192.0.2.15', ': []'), 3: all(swap('upstream_status: 200\n', `${listedBefore('192.0.2.16')}upstream_status: 200\n`), o => ({ ...o, requests: [...o.requests, o.requests[1]!],
+  'traffic exclusion answered with an empty list': at({ 1: checkedRemoval('192.0.2.15', ': []'), 3: all(swap('upstream_status: 200\n', `${listedBefore('192.0.2.16')}upstream_status: 200\n`), o => ({ ...o, requests: [...o.requests, ...Array<typeof o.requests[number]>(3).fill(o.requests[1]!)],
     stdout: o.stdout.replace('help[2]: ', 'help[3]: "The removal was answered with an empty list, and the exclusion list could not be re-read: Falcon is temporarily unavailable",') })) }),
   // A failed removal has other words and also prints the list as it was before.
   'traffic exclusion failed by Falcon': at({ 1: all(swap('error: Falcon did not confirm the traffic inspection exclusion removal', 'error: Falcon rejected or returned an invalid traffic inspection exclusion removal response'), swap('upstream_status: 200\n', `${listedBefore('192.0.2.17')}upstream_status: 200\n`)) }),
@@ -374,10 +380,10 @@ const changes: Record<string, (recorded: Observation[]) => Observation[]> = {
   'rtr command failures': at({ 0: refusedCommand('') }),
   'rtr command refused for a member': at({ 0: refusedCommand(',"Supply the same tenant selection used for this invocation when following these suggestions"') }),
   // The tool hides its own secret and token in base64 too, so Artium's output scan has nothing left to refuse. The call then ends as it does for the same answer without them,
-  // for the caller and in the audit record, where 1.4.0 ended with SECRET_IN_OUTPUT, or with UNKNOWN_OUTCOME for a sent write.
+  // for the caller and in the audit record, where 1.4.0 ended with SECRET_IN_OUTPUT, or with UNKNOWN_OUTCOME for a sent raw write or mutation.
   'own credential echoed in base64 by Falcon': recorded => {
     const half = recorded.length / 2, plainHalf = recorded.slice(0, half).map((o, i) => i === echoSteps('').findIndex(s => (s.args as string[])[1] === 'show') ? shownDetection(o as Ran) : o), encoded = recorded.slice(half)
-    expect(encoded.flatMap(o => o.outcome === 'refused' ? [o.code] : []).sort()).toEqual([...Array<string>(4).fill('SECRET_IN_OUTPUT'), ...Array<string>(9).fill('UNKNOWN_OUTCOME')])
+    expect(encoded.flatMap(o => o.outcome === 'refused' ? [o.code] : []).sort()).toEqual([...Array<string>(8).fill('SECRET_IN_OUTPUT'), ...Array<string>(5).fill('UNKNOWN_OUTCOME')])
     return [...plainHalf, ...encoded.map((o, i) => { const plain = plainHalf[i] as Ran, hide = (text: string) => Object.entries(hiddenEchoes).reduce((t, [from, to]) => t.replaceAll(from, to), text)
       return o.outcome === 'ran' ? o : { ...plain, requests: o.requests, stdout: hide(plain.stdout), ...plain.journal ? { journal: plain.journal.map(hide) } : {} } })]
   },
