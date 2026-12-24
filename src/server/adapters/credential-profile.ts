@@ -58,7 +58,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), allowedOperations: z.toJSONSchema(shodanAllowedOperations), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })
     s.required = ['auth', 'origin', 'apiKey']; delete s.properties.streamOrigin
   } },
-  'gitea-axi': { patch: s => { delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin } } },
+  'gitea-axi': { patch: s => {
+    delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin }
+    // 0.2 allows a write setting without an operation list and shows vendor secrets on request. Saved values keep the 0.1 rules.
+    delete s.properties.showSecrets; s.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', uniqueItems: true, items: { type: 'string', minLength: 1 } } } }
+  } },
   'ha-axi': { patch: s => { s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$' } },
   'unifi-axi': { patch: s => { s.properties.origin = { ...canonicalOrigin }; s.required = ['origin', 'apiKey']; delete s.properties.allowSecretExport } },
   'proxmox-axi': { strip: ['hostWrites'], caFile: { field: 'caBundle', file: 'proxmox-axi/ca.pem', value: '/proc/self/cwd/proxmox-axi/ca.pem' }, patch: s => {

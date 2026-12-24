@@ -27,8 +27,8 @@ importers:
         specifier: 1.4.0
         version: 1.4.0
       '@knowttl/gitea-axi':
-        specifier: 0.1.5
-        version: 0.1.5
+        specifier: 0.2.0
+        version: 0.2.0
       '@knowttl/ha-axi':
         specifier: 0.1.0-alpha.7
         version: 0.1.0-alpha.7
@@ -129,9 +129,9 @@ packages:
     engines: {node: '>=22.18.0'}
     hasBin: true
 
-  '@knowttl/gitea-axi@0.1.5':
-    resolution: {integrity: sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w==}
-    engines: {node: '>=24.11.0 <25'}
+  '@knowttl/gitea-axi@0.2.0':
+    resolution: {integrity: sha512-tP/4/eLTlaXUbebxtYx9fFEe9wseAw1XDzrVeISI/WTgSu/chYxV+R9+4n+a4JkId2nwIO84L6MNd++humKVQw==}
+    engines: {node: '>=24.11.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
   '@knowttl/ha-axi@0.1.0-alpha.7':
@@ -1285,10 +1285,11 @@ snapshots:
       graphql: 16.13.1
       toml-eslint-parser: 1.0.3
 
-  '@knowttl/gitea-axi@0.1.5':
+  '@knowttl/gitea-axi@0.2.0':
     dependencies:
       '@toon-format/toon': 2.3.1
       ajv: 8.20.0
+      axi-sdk-js: 0.1.14
 
   '@knowttl/ha-axi@0.1.0-alpha.7':
     dependencies:

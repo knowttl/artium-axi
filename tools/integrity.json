@@ -8,8 +8,8 @@
     "integrity": "sha512-fj4GIjmokY7YCsp3UZsi6LnqmHQ9kcJWDHBvKks63OcaFvJlm02qB5juyQOkjrQUEES6A2C/PHwOjCtjfpZqiw=="
   },
   "@knowttl/gitea-axi": {
-    "version": "0.1.5",
-    "integrity": "sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w=="
+    "version": "0.2.0",
+    "integrity": "sha512-tP/4/eLTlaXUbebxtYx9fFEe9wseAw1XDzrVeISI/WTgSu/chYxV+R9+4n+a4JkId2nwIO84L6MNd++humKVQw=="
   },
   "@knowttl/falcon-axi": {
     "version": "1.4.0",
