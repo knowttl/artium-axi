@@ -22,6 +22,7 @@ Contents:
 
 
 All tools start disabled, and every new instance starts locked read only.
+A new install starts with [Restrict commands](#restrict-commands) off, so on an unlocked instance the vendor's own permissions decide which commands a **Read/write** role can run.
 Administrator capability alone grants no tool access; upstream permissions remain an additional boundary.
 
 ## Credential instances
