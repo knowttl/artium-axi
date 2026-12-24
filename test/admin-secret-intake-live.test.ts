@@ -80,9 +80,19 @@ const intakeCount = () => auditRows(server).filter(r => r.action === 'secret-int
 const create = ['admin', 'instances', 'create', 'falcon-axi', 'prod', '--field', 'clientId=synthetic-client', '--field', 'region=us-1']
 
 test('dry run creates no intake and other secret sources are refused offline', async () => {
-  const dry = await cli([...create, '--browser-secret-intake', '--dry-run']).done
-  expect(dry.code).toBe(0)
-  expect(dry.stdout).toContain('dry-run')
+  server.store.createInstance('falcon-axi', { name: 'staging', description: '' }, { clientId: 'synthetic-client', clientSecret: 'CANARY-staging', region: 'us-1' }, 'synthetic-development-user', Date.now())
+  const dryRuns = [create, ['admin', 'instances', 'credential', 'falcon-axi', 'staging'], ['admin', 'users', 'create', '--username', 'dry-user', '--display-name', 'Dry']]
+  for (const command of dryRuns) {
+    const startedAt = requests.length
+    const dry = await cli([...command, '--browser-secret-intake', '--dry-run']).done
+    expect(dry.code, dry.stdout + dry.stderr).toBe(0)
+    expect(dry.stdout).toContain('status: dry-run')
+    expect(dry.stdout).toMatch(/accessFingerprint: [A-Za-z0-9_-]{43}/)
+    expect(dry.stdout).toContain(`next: artium-axi ${command.join(' ')} --browser-secret-intake\n`)
+    expect(requests.slice(startedAt).filter(url => url.includes('secret-intake'))).toEqual([])
+  }
+  expect(intakeCount()).toBe(0)
+  expect(server.store.listInstances('falcon-axi').map(i => i.name)).toEqual(['staging'])
   const before = requests.length
   const combined = await cli([...create, '--browser-secret-intake', '--secret-file', 'clientSecret=/nonexistent']).done
   expect(combined.code).toBe(2)

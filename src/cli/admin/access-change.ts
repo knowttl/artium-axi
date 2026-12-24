@@ -33,11 +33,12 @@ const fingerprintPattern = /^[A-Za-z0-9_-]{43}$/
 const fingerprintFlag = '--access-fingerprint'
 export const accessChangeHelp = `access: This command changes access. Run it with --dry-run to see who it affects and its fingerprint, then run it again with ${fingerprintFlag} <fp>.\n`
 
-// A secret entered in the browser is saved there, after the browser shows its preview. Cancelling a device sign-in changes nothing.
+// A secret entered in the browser is saved there, after the browser shows its preview, so only its dry run is previewed here. Cancelling a device sign-in changes nothing.
 const shellWord = (word: string) => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`
 const commandLine = (args: readonly string[]) => ['artium-axi', 'admin', ...args].map(shellWord).join(' ')
 
-const savesElsewhere = (command: string, args: readonly string[]) => args.includes('--browser-secret-intake') || (command === 'instances gh-connect' && args.includes('--cancel'))
+const browserIntake = (args: readonly string[]) => args.includes('--browser-secret-intake')
+const savesElsewhere = (command: string, args: readonly string[]) => (browserIntake(args) && !args.includes('--dry-run')) || (command === 'instances gh-connect' && args.includes('--cancel'))
 
 /** Finds the access-changing command in the arguments and takes `--access-fingerprint` and `--dry-run` off them. */
 export function accessCommand(args: readonly string[]): AccessCommand {
@@ -89,6 +90,6 @@ export class AccessChangeClient extends Client {
 export function emitAccessPreview(guard: AdminOutputGuard, mode: Extract<AccessChangeMode, { preview: true }>, { effect }: AccessPreviewed, json: boolean): void {
   emitStructured(guard, {
     status: 'dry-run', command: mode.command, peopleAffected: effect.peopleAffected, groups: effect.groups, laterInstances: effect.laterInstances,
-    accessFingerprint: effect.fingerprint, next: commandLine([...mode.args, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
+    accessFingerprint: effect.fingerprint, next: commandLine(browserIntake(mode.args) ? mode.args : [...mode.args, ...mode.confirm === undefined || mode.args.some(a => a === '--confirm' || a.startsWith('--confirm=')) ? [] : ['--confirm', mode.confirm], fingerprintFlag, effect.fingerprint]),
   }, json)
 }

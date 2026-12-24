@@ -518,6 +518,7 @@ A delete's or an archive's dry run needs no `--confirm`, and its `next` command 
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
 If who the change affects has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` and commands run with `--browser-secret-intake` need no fingerprint, because the browser page shows the preview before it saves.
+A dry run with `--browser-secret-intake` starts no intake, and its `next` command repeats it without `--dry-run` and without a fingerprint.
 `instances create` and `credential`, `sso providers credential`, `ssh credentials save`, and `users create` and `reset-password` accept `--browser-secret-intake`, which collects their secrets on the server's [one-time browser page](admin-guide.md#browser-secret-intake).
 The command prints `open:` and `code:` on stderr, waits for the submission and never receives the secret.
 It cannot be combined with another secret source, and `--dry-run` creates no intake.

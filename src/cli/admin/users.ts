@@ -233,7 +233,7 @@ export async function adminUsersCommand(
     const resolvedRoles = [...new Set(await roleIds)]
     const administrator = parsed.booleans.has('--administrator')
     const created = adminUserRoutes.create.response.parse(
-      browser
+      browser && !access.previewing
         ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-create' }, nonSecretFields: { username, displayName, administrator, roleIds: resolvedRoles } })
         : await client.authenticated('/v1/admin/users', 'POST', {
           username,

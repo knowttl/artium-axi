@@ -166,7 +166,7 @@ export async function adminInstancesCommand(
     const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
     const created = adminInstanceRoutes.create.response.parse(
-      browser
+      browser && !access.previewing
         ? await browserSecretIntake(client, headers, guard, { target: { kind: 'tool-instance-create', tool, name }, nonSecretFields: assembled!.nonSecretFields, description, expectedToolRevision: adminTool.revision })
         : await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances`, 'POST', {
           name,
@@ -284,7 +284,7 @@ export async function adminInstancesCommand(
     const adminTool = await readTool(client, headers, tool)
     const method = replace ? 'PUT' : 'PATCH'
     const updated = adminInstanceRoutes.save.response.parse(
-      browser
+      browser && !access.previewing
         ? await browserSecretIntake(client, headers, guard, { target: { kind: replace ? 'tool-instance-replace' : 'tool-instance-save', tool, name }, nonSecretFields: mergedNonSecrets, expectedId: current.id, expectedRevision: current.revision, expectedToolRevision: adminTool.revision })
         : await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/instances/${encodeURIComponent(name)}/credential`, method, {
           expectedId: current.id,
