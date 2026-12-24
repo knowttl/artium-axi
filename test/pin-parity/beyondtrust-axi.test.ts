@@ -74,7 +74,8 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
     stdout(3, ['description: "Read scim user show', 'effect: read\ndescription: "Read scim user show'], ['fields[15]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,active,', 'fields[16]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,password,active,'])(recorded)[3]!,
     stdout(4, ['description: Read scim user list', 'effect: read\ndescription: Read scim user list'], ['fields[15]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,active,', 'fields[16]: schemas,id,userName,name,emails,displayName,locale,timezone,externalId,dateTimeFormat,groups,password,active,'])(recorded)[4]!],
   // The earlier version refused more than twenty explicit targets locally. The operation, its grant and its confirmation are unchanged.
-  'write with twenty-one targets': () => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/management-api/v3/Computers/${i}`, body: '' }))] }],
+  'write with twenty-one targets': recorded => [{ outcome: 'ran', exitCode: 0, stdout: preview21, stderr: '', requests: [token, ...ids.map(i => ({ method: 'GET', path: `/management-api/v3/Computers/${i}`, body: '' }))],
+    handed: (recorded[0] as Extract<Observation, { outcome: 'ran' }>).handed }],
 }
 
 let harness: Awaited<ReturnType<typeof parityHarness>>
