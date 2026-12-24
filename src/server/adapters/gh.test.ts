@@ -84,12 +84,12 @@ test('Go trust boundary refuses strict pins and pinned gh-axi runs through real 
   chmodSync(fake, 0o755)
   const runner = await Runner.create(join(dir, 'calls'))
   try {
-    await expect(runner.run('synthetic-user', process.execPath, ['-e', 'process.exit(0)'], {}, [], {
+    await expect(runner.run('gh-axi', 'synthetic-user', process.execPath, ['-e', 'process.exit(0)'], {}, [], {
       systemCaBundle: { endpoint: 'https://github.example/', transport: 'kubectl' },
       credentialTrust: [{ endpoint: 'https://github.example/', pem: 'p', fingerprint: 'f', leafFingerprint: 'l', mode: 'pin' }],
     })).rejects.toMatchObject({ code: 'INVALID_INPUT' })
     const call = await createGhAdapter({ getCredential: async () => ({ ...credential, origin: 'https://github.example' }) }).prepare(['api', '/rate_limit'], reference)
-    const res = await runner.run('synthetic-user', process.execPath, [resolve('tools/node_modules/gh-axi/dist/bin/gh-axi.js'), ...call.args],
+    const res = await runner.run('gh-axi', 'synthetic-user', process.execPath, [resolve('tools/node_modules/gh-axi/dist/bin/gh-axi.js'), ...call.args],
       { ...call.environment, GH_BIN: fake }, call.secrets, call.limits, {}, call.files)
     expect(res.exitCode, res.stdout + res.stderr).toBe(0)
     expect(decode(res.stdout)).toMatchObject({ remaining: 4999, host: 'github.example', tokenPresent: true, telemetry: '0', ambientAbsent: true })

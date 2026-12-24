@@ -38,7 +38,7 @@ test('Shodan packaged reads and credit-spending queries route through managed pr
         [['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget', '1'], '/shodan/host/search'],
       ] as const) {
         const call = await adapter.prepare([...args, '--json'], { id: 'synthetic-credential', tool: 'shodan-axi', revision: 1 })
-        const result = await runner.run('synthetic-user', call.executable, ['--import', bootstrap, ...call.args], call.environment, call.secrets, { ...call.limits, publicContent: call.publicContent }, {}, call.files)
+        const result = await runner.run('shodan-axi', 'synthetic-user', call.executable, ['--import', bootstrap, ...call.args], call.environment, call.secrets, { ...call.limits, publicContent: call.publicContent }, {}, call.files)
         expect(result.exitCode, result.stderr).toBe(0)
         expect(result.stdout + result.stderr).not.toContain('CANARY-')
         expect(JSON.parse(await send('/__evidence')).requests.some((r: { path: string }) => r.path === path)).toBe(true)

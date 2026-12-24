@@ -20,7 +20,7 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
-const run = (args: string[], input = {}) => runner.run('synthetic-user', process.execPath, args, {}, [], {}, input)
+const run = (args: string[], input = {}) => runner.run('hybrid-axi', 'synthetic-user', process.execPath, args, {}, [], {}, input)
 const file = { name: 'payload.json', contentBase64: Buffer.from('synthetic ☃').toString('base64') }
 
 test('public runner delivers uploaded bytes through only reviewed argument positions and cleans up', async () => {
@@ -77,11 +77,11 @@ test('security transport refuses a pre-existing inputs symlink without touching 
 })
 
 test('uploaded files are cleaned up when executable lookup fails', async () => {
-  await expect(runner.run('synthetic-user', join(root, 'missing'), [], {}, [], {}, { files: [file] })).rejects.toMatchObject({ code: 'SPAWN_FAILED' })
+  await expect(runner.run('hybrid-axi', 'synthetic-user', join(root, 'missing'), [], {}, [], {}, { files: [file] })).rejects.toMatchObject({ code: 'SPAWN_FAILED' })
   expect(await readdir(root)).toEqual([])
 })
 
 test('timeout cleans uploaded files and pending stdin', async () => {
-  await expect(runner.run('synthetic-user', process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {}, [], { timeoutMs: 100 }, { files: [file], stdin: 'x'.repeat(inputLimits.stdinBytes) })).rejects.toMatchObject({ code: 'TIMEOUT' })
+  await expect(runner.run('hybrid-axi', 'synthetic-user', process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {}, [], { timeoutMs: 100 }, { files: [file], stdin: 'x'.repeat(inputLimits.stdinBytes) })).rejects.toMatchObject({ code: 'TIMEOUT' })
   expect(await readdir(root)).toEqual([])
 })

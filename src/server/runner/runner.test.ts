@@ -1,3 +1,4 @@
+import type { ToolName } from '../store/credential-store.js'
 import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -10,7 +11,7 @@ import { proxmoxResult } from './proxmox-result.js'
 
 let root: string
 let runner: Runner
-const run = (...args: Parameters<Runner['run']> extends [string, ...infer Rest] ? Rest : never) => runner.run('synthetic-user', ...args)
+const run = (...args: Parameters<Runner['run']> extends [ToolName, string, ...infer Rest] ? Rest : never) => runner.run('hybrid-axi', 'synthetic-user', ...args)
 const fake = (args: string[], environment = {}, secrets: string[] = []) => run(fakeTool.executable, [...fakeTool.args, ...args], environment, secrets)
 
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'artium-runner-test-')); runner = await Runner.create(root) })
@@ -25,7 +26,7 @@ test('directoryScope stability, overlap refusal, PATH allowlist, and NODE_OPTION
   const limits = { directoryScope: 'a'.repeat(64) }
   const first = JSON.parse((await run(process.execPath, ['-e', script], {}, [], limits)).stdout)
   const second = JSON.parse((await run(process.execPath, ['-e', script], {}, [], limits)).stdout)
-  const other = JSON.parse((await runner.run('other-user', process.execPath, ['-e', script], {}, [], limits)).stdout)
+  const other = JSON.parse((await runner.run('hybrid-axi', 'other-user', process.execPath, ['-e', script], {}, [], limits)).stdout)
   expect(second).toEqual({ cwd: first.cwd, existed: false })
   expect(other.cwd).not.toBe(first.cwd)
 

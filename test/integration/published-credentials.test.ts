@@ -16,7 +16,7 @@ test.each(['dev', 'vsrm', 'vssps', 'almsearch'])('published ADO uses PAT Basic a
     const call = await adapter.prepare(['api', '_apis/redaction', '--host', host, '--query', 'form=basic'], { id: 'synthetic-ado', tool: 'ado-axi' })
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     try {
-      await expect(runner.run('synthetic-user', process.execPath,
+      await expect(runner.run('hybrid-axi', 'synthetic-user', process.execPath,
         ['--import', join(process.cwd(), 'test/fake-service/ado-transport.mjs'),
           join(process.cwd(), 'tools/node_modules/@knowttl/ado-axi/dist/bin/ado-axi.js'), ...call.args],
         { ...call.environment, ARTIUM_TEST_ADO_ORIGIN: `https://localhost:${port}` }, call.secrets, call.limits, {}, call.files))
@@ -38,7 +38,7 @@ test('published LDAP resolves the hosted profile and SecretRef without a native 
     const call = await adapter.prepare(['auth', 'status', '--offline'], { id: 'synthetic-ldap', tool: 'ldap-axi', revision: 1 })
     const runner = await Runner.create(join(directory, 'calls'))
     try {
-      const result = await runner.run('synthetic-user', process.execPath,
+      const result = await runner.run('hybrid-axi', 'synthetic-user', process.execPath,
         [join(process.cwd(), 'tools/node_modules/@knowttl/ldap-axi/dist/src/cli.js'), ...call.args],
         call.environment, call.secrets, call.limits, {}, call.files)
       expect(result.exitCode, result.stdout + result.stderr).toBe(0)
@@ -63,7 +63,7 @@ test.each([
     const call = await adapter.prepare(['detection', 'list'], { id: 'synthetic-vectra', tool: 'vectra-axi' })
     const runner = await Runner.create(join(directory, 'calls'))
     try {
-      const result = await runner.run('synthetic-user', process.execPath,
+      const result = await runner.run('hybrid-axi', 'synthetic-user', process.execPath,
         [join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/bin/vectra-axi.js'), ...call.args],
         call.environment, call.secrets, call.limits, {}, call.files)
       expect(result.exitCode, result.stdout + result.stderr).toBe(0)
@@ -87,7 +87,7 @@ test.each([
     const call = await adapter.prepare(['entra', 'user', 'list'], { id: 'synthetic-graph', tool: 'mg-axi', revision: 1 })
     const runner = await Runner.create(join(directory, 'calls'))
     try {
-      const result = await runner.run('synthetic-user', process.execPath,
+      const result = await runner.run('hybrid-axi', 'synthetic-user', process.execPath,
         [join(process.cwd(), 'test/fake-tool/mg-adapter-child.mjs'), ...call.args],
         call.environment, call.secrets, call.limits, {}, call.files)
       expect(result.exitCode, result.stdout + result.stderr).toBe(0)

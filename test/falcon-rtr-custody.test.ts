@@ -36,12 +36,12 @@ test('RTR device custody spans users and case aliases while independent devices 
   const controller = new AbortController()
   let started!: () => void
   const ready = new Promise<void>(resolve => { started = resolve })
-  const first = runner.run('actor-1', fakeTool.executable, [executable, 'sleep', '60000'], {}, [],
+  const first = runner.run('falcon-axi', 'actor-1', fakeTool.executable, [executable, 'sleep', '60000'], {}, [],
     { ...await limits(device.toUpperCase()), signal: controller.signal }, {}, [], started)
   await Promise.race([ready, first.then(() => { throw new Error('Fixture exited before readiness') })])
-  await expect(runner.run('actor-2', fakeTool.executable, [executable, 'print', 'unexpected'], {}, [], await limits(device)))
+  await expect(runner.run('falcon-axi', 'actor-2', fakeTool.executable, [executable, 'print', 'unexpected'], {}, [], await limits(device)))
     .rejects.toMatchObject({ code: 'TEMP_UNAVAILABLE' })
-  const independent = await runner.run('actor-2', fakeTool.executable, [executable, 'print', 'independent'], {}, [], await limits('1'.repeat(32)))
+  const independent = await runner.run('falcon-axi', 'actor-2', fakeTool.executable, [executable, 'print', 'independent'], {}, [], await limits('1'.repeat(32)))
   expect(independent.stdout).toBe('independent')
   controller.abort()
   await expect(first).rejects.toMatchObject({ code: 'CANCELLED' })
@@ -56,17 +56,17 @@ test('RTR cancellation retains custody through the native ten-second cleanup all
   const ready = new Promise<void>(resolve => {
     watcher = watch(directory, (_event, name) => { if (name === 'ready.json') { watcher.close(); resolve() } })
   })
-  const result = runner.run('actor-1', fakeTool.executable, [executable, 'cleanup', '10000'], {
+  const result = runner.run('falcon-axi', 'actor-1', fakeTool.executable, [executable, 'cleanup', '10000'], {
     ARTIUM_TEST_READY_FILE: readyPath, ARTIUM_TEST_CLEANUP_FILE: cleanupPath,
   }, [], { ...options, signal: controller.signal })
   try {
     await Promise.race([ready, result.then(() => { throw new Error('Fixture exited before readiness') })])
     controller.abort()
-    await expect(runner.run('actor-2', fakeTool.executable, [executable, 'print', 'unexpected'], {}, [], options))
+    await expect(runner.run('falcon-axi', 'actor-2', fakeTool.executable, [executable, 'print', 'unexpected'], {}, [], options))
       .rejects.toMatchObject({ code: 'TEMP_UNAVAILABLE' })
     await expect(result).rejects.toMatchObject({ code: 'CANCELLED' })
     expect(await readFile(cleanupPath, 'utf8')).toBe('deleted')
-    const released = await runner.run('actor-2', fakeTool.executable, [executable, 'print', 'released'], {}, [], options)
+    const released = await runner.run('falcon-axi', 'actor-2', fakeTool.executable, [executable, 'print', 'released'], {}, [], options)
     expect(released.stdout).toBe('released')
   } finally { watcher.close() }
 }, 20_000)

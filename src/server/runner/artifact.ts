@@ -56,7 +56,7 @@ export async function previewNativeArtifact(reservation: ArtifactReservation, ru
         warnings: ['mg-axi', 'beyondtrust-axi', 'gitea-axi'].includes(tool) ? [transferWarningFor(scope.selection.operation)]
           : ['Host-owned confirmation. Download once, save only; do not extract or execute. Native SHA-256 verification is mandatory; live scopes and email/ZIP hash availability remain unverified. ZIP responses may contain only some attachments.'] })
     }
-    const res = await logRun({ requestId: ctx.requestId, tool }, () => runner.run(scope.userId, profile.executable, profile.args, profile.environment, profile.secrets, { ...profile.limits, signal }, {}, profile.files, authorize))
+    const res = await logRun({ requestId: ctx.requestId, tool }, () => runner.run(tool, scope.userId, profile.executable, profile.args, profile.environment, profile.secrets, { ...profile.limits, signal }, {}, profile.files, authorize))
     if (res.exitCode !== 0 || res.truncated.stdout || res.truncated.stderr) throw new ArtiumError('UNKNOWN_OUTCOME')
     try { const preview = dryRunSchema.parse(decode(res.stdout)).preview; nativeConfirmation(scope, output, preview.confirm); return transferPreviewSchema.parse({ ...preview, transferId: scope.transferId, expiresAt: scope.expiresAt, targetDigest: scope.targetDigest }) }
     catch { throw new ArtiumError('UNKNOWN_OUTCOME') }
@@ -69,7 +69,7 @@ export async function executeNativeArtifact(reservation: ArtifactReservation, ru
     let launched = false, result: RunnerResult | undefined, profile: PreparedCall | undefined
     const run = async (args: string[]) => {
       profile = await prepare(args)
-      result = await logRun({ requestId: ctx.requestId, tool }, () => runner.run(scope.userId, profile!.executable, profile!.args, profile!.environment, profile!.secrets, { ...profile!.limits, signal }, {}, profile!.files, () => { authorize(); launched = true }))
+      result = await logRun({ requestId: ctx.requestId, tool }, () => runner.run(tool, scope.userId, profile!.executable, profile!.args, profile!.environment, profile!.secrets, { ...profile!.limits, signal }, {}, profile!.files, () => { authorize(); launched = true }))
       if (result.exitCode !== 0 || result.timedOut || result.truncated.stdout || result.truncated.stderr) throw new ArtiumError('UNKNOWN_OUTCOME')
       return result
     }
