@@ -93,6 +93,7 @@ test('dry run creates no intake and other secret sources are refused offline', a
   }
   expect(intakeCount()).toBe(0)
   expect(server.store.listInstances('falcon-axi').map(i => i.name)).toEqual(['staging'])
+  expect(server.db.prepare("SELECT username FROM users WHERE username = 'dry-user'").all()).toEqual([])
   const before = requests.length
   const combined = await cli([...create, '--browser-secret-intake', '--secret-file', 'clientSecret=/nonexistent']).done
   expect(combined.code).toBe(2)
