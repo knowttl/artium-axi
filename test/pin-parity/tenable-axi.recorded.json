@@ -239,7 +239,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "cards[1]{id,name,score}:\n  card-0,Synthetic exposure,42\ncount: 1\ntotal: 1000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjEsInRvdGFsIjoxMDAwfQ\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '1' '--query' 'more' --cursor 'eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjEsInRvdGFsIjoxMDAwfQ'\n",
+        "stdout": "cards[1]{id,name,score}:\n  card-0,Synthetic exposure,42\ncount: 1\ntotal: 1000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjJmNDdjNGIyYTE1M2QxMTQ2YTFiODBjODRjYTZjNjc1MmU5YWNiY2RlZmM2OWQ2ZDQyMzY5NDk3ZDY5Mzg2NDMiLCJvZmZzZXQiOjEsInRvdGFsIjoxMDAwfQ\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '1' '--query' 'more' --cursor 'eyJzY29wZSI6IjJmNDdjNGIyYTE1M2QxMTQ2YTFiODBjODRjYTZjNjc1MmU5YWNiY2RlZmM2OWQ2ZDQyMzY5NDk3ZDY5Mzg2NDMiLCJvZmZzZXQiOjEsInRvdGFsIjoxMDAwfQ'\n",
         "stderr": "",
         "requests": [
           {
@@ -279,7 +279,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "cards[20]{id,name,score}:\n  card-0,Synthetic exposure,42\n  card-1,Synthetic exposure,42\n  card-2,Synthetic exposure,42\n  card-3,Synthetic exposure,42\n  card-4,Synthetic exposure,42\n  card-5,Synthetic exposure,42\n  card-6,Synthetic exposure,42\n  card-7,Synthetic exposure,42\n  card-8,Synthetic exposure,42\n  card-9,Synthetic exposure,42\n  card-10,Synthetic exposure,42\n  card-11,Synthetic exposure,42\n  card-12,Synthetic exposure,42\n  card-13,Synthetic exposure,42\n  card-14,Synthetic exposure,42\n  card-15,Synthetic exposure,42\n  card-16,Synthetic exposure,42\n  card-17,Synthetic exposure,42\n  card-18,Synthetic exposure,42\n  card-19,Synthetic exposure,42\ncount: 20\ntotal: 1000\ncomplete: false\nreason: request budget\ncursor: eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjIwLCJ0b3RhbCI6MTAwMH0\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '100' '--query' 'more' --cursor 'eyJzY29wZSI6IjE3NzkyMDFjYzYwNzI4M2IxZDVjYzhiODYwZDJlNzlmZDllYjBiNDU3M2MzM2I3ODNhM2E2ODA1NzI4Y2VlZTQiLCJvZmZzZXQiOjIwLCJ0b3RhbCI6MTAwMH0'\n",
+        "stdout": "cards[20]{id,name,score}:\n  card-0,Synthetic exposure,42\n  card-1,Synthetic exposure,42\n  card-2,Synthetic exposure,42\n  card-3,Synthetic exposure,42\n  card-4,Synthetic exposure,42\n  card-5,Synthetic exposure,42\n  card-6,Synthetic exposure,42\n  card-7,Synthetic exposure,42\n  card-8,Synthetic exposure,42\n  card-9,Synthetic exposure,42\n  card-10,Synthetic exposure,42\n  card-11,Synthetic exposure,42\n  card-12,Synthetic exposure,42\n  card-13,Synthetic exposure,42\n  card-14,Synthetic exposure,42\n  card-15,Synthetic exposure,42\n  card-16,Synthetic exposure,42\n  card-17,Synthetic exposure,42\n  card-18,Synthetic exposure,42\n  card-19,Synthetic exposure,42\ncount: 20\ntotal: 1000\ncomplete: false\nreason: request budget\ncursor: eyJzY29wZSI6IjJmNDdjNGIyYTE1M2QxMTQ2YTFiODBjODRjYTZjNjc1MmU5YWNiY2RlZmM2OWQ2ZDQyMzY5NDk3ZDY5Mzg2NDMiLCJvZmZzZXQiOjIwLCJ0b3RhbCI6MTAwMH0\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '100' '--query' 'more' --cursor 'eyJzY29wZSI6IjJmNDdjNGIyYTE1M2QxMTQ2YTFiODBjODRjYTZjNjc1MmU5YWNiY2RlZmM2OWQ2ZDQyMzY5NDk3ZDY5Mzg2NDMiLCJvZmZzZXQiOjIwLCJ0b3RhbCI6MTAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -410,13 +410,140 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "cards[2]{id,name,score}:\n  card-0,Synthetic exposure,42\n  card-1,Synthetic exposure,42\ncount: 2\ntotal: 1000\ncomplete: false\nreason: request budget\ncursor: eyJzY29wZSI6IjJmNDdjNGIyYTE1M2QxMTQ2YTFiODBjODRjYTZjNjc1MmU5YWNiY2RlZmM2OWQ2ZDQyMzY5NDk3ZDY5Mzg2NDMiLCJvZmZzZXQiOjIsInRvdGFsIjoxMDAwfQ\nhelp[2]: Run artium-axi tenable-axi card show --id <id>,Run artium-axi tenable-axi card list '--limit' '2' '--query' 'more' --cursor 'eyJzY29wZSI6IjJmNDdjNGIyYTE1M2QxMTQ2YTFiODBjODRjYTZjNjc1MmU5YWNiY2RlZmM2OWQ2ZDQyMzY5NDk3ZDY5Mzg2NDMiLCJvZmZzZXQiOjIsInRvdGFsIjoxMDAwfQ'\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=2&offset=0",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=more&limit=1&offset=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "lists that report a total below their rows": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "cards[25]{id,name,score}:\n  card-0,Synthetic exposure,42\n  card-1,Synthetic exposure,42\n  card-2,Synthetic exposure,42\n  card-3,Synthetic exposure,42\n  card-4,Synthetic exposure,42\n  card-5,Synthetic exposure,42\n  card-6,Synthetic exposure,42\n  card-7,Synthetic exposure,42\n  card-8,Synthetic exposure,42\n  card-9,Synthetic exposure,42\n  card-10,Synthetic exposure,42\n  card-11,Synthetic exposure,42\n  card-12,Synthetic exposure,42\n  card-13,Synthetic exposure,42\n  card-14,Synthetic exposure,42\n  card-15,Synthetic exposure,42\n  card-16,Synthetic exposure,42\n  card-17,Synthetic exposure,42\n  card-18,Synthetic exposure,42\n  card-19,Synthetic exposure,42\n  card-20,Synthetic exposure,42\n  card-21,Synthetic exposure,42\n  card-22,Synthetic exposure,42\n  card-23,Synthetic exposure,42\n  card-24,Synthetic exposure,42\ncount: 25\ntotal: 7\ncomplete: true\nhelp[1]: Run artium-axi tenable-axi card show --id <id>\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/t1/exposure-view/cards?text_query=low+total&limit=25&offset=0",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "software[2]{name,version,publisher}:\n  Synthetic,null,Synthetic\n  Synthetic,null,Synthetic\ncount: 2\ntotal: 1\ncomplete: true\nhelp[2]: Run artium-axi tenable-axi software properties,The pinned API exposes no stable software ID\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/inventory/software/search?extra_properties=version&offset=0&limit=2",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "finding list with CVEs": [
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "findings[1]:\n  - id: finding-1\n    cves[1]: CVE-2026-0002\ncount: 1\ntotal: 1\ncomplete: true\nhelp[2]: Run artium-axi tenable-axi finding properties,Run artium-axi tenable-axi finding show --id <id>\n",
+        "stdout": "findings[1]:\n  - id: 11111111-1111-4111-8111-111111111111\n    cves[1]: CVE-2026-0002\ncount: 1\ntotal: 1\ncomplete: true\nhelp[2]: Run artium-axi tenable-axi finding properties,Run artium-axi tenable-axi finding show --id <id>\n",
         "stderr": "",
         "requests": [
           {
@@ -452,13 +579,53 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "finding:\n  id: 11111111-1111-4111-8111-111111111111\n  name: Synthetic finding\n  severity: High\n  state: ACTIVE\n  sensor_type: null\n  asset_id: asset-1\n  cves[1]: CVE-2026-0002\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/inventory/findings/search?extra_properties=cves%2Csensor_type&offset=0&limit=2",
+            "body": "{\"filters\":[{\"property\":\"finding_id\",\"operator\":\"=\",\"value\":[\"11111111-1111-4111-8111-111111111111\"]}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "true",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "secret-named fields that hold no value": [
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]:\n  - id: tag-empty\n    name: Synthetic\n    extra_properties:\n      password: ***redacted***\n      token: ***redacted***\n      secret_key: ***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI5NDQxNzdkZDI5YzU3M2EyODVmODA4OTRkN2JmYzFmOGYzNGI0NjA5ZDI4ZGY5NTgzZjViYzFjYjM2YjcxNDAiLCJvZmZzZXQiOjQwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,\"Run artium-axi tenable-axi tag list '--fields' 'id,name,extra_properties' '--limit' '1' --cursor 'eyJzY29wZSI6IjI5NDQxNzdkZDI5YzU3M2EyODVmODA4OTRkN2JmYzFmOGYzNGI0NjA5ZDI4ZGY5NTgzZjViYzFjYjM2YjcxNDAiLCJvZmZzZXQiOjQwMDEsInRvdGFsIjoxMDAwMH0'\"\n",
+        "stdout": "tags[1]:\n  - id: tag-empty\n    name: Synthetic\n    extra_properties:\n      password: ***redacted***\n      token: ***redacted***\n      secret_key: ***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjAwY2MzZWM0OGUxNzI2MjhlOTk3ZmJlZTRiMmNkZGU5YzgzZWVhNzY3NWE3MDUwMzJhOTNjNmE0NmFiNzBiYWQiLCJvZmZzZXQiOjQwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,\"Run artium-axi tenable-axi tag list '--fields' 'id,name,extra_properties' '--limit' '1' --cursor 'eyJzY29wZSI6IjAwY2MzZWM0OGUxNzI2MjhlOTk3ZmJlZTRiMmNkZGU5YzgzZWVhNzY3NWE3MDUwMzJhOTNjNmE0NmFiNzBiYWQiLCJvZmZzZXQiOjQwMDEsInRvdGFsIjoxMDAwMH0'\"\n",
         "stderr": "",
         "requests": [
           {
@@ -492,6 +659,487 @@
                 }
               }
             }
+          }
+        ]
+      }
+    ],
+    "more secret names and texts": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "tags[1]:\n  - id: tag-names\n    name: Synthetic\n    extra_properties:\n      passwd: hidden-1\n      passphrase: hidden-2\n      api_key: hidden-3\n      scanner_key: hidden-4\n      linking_key: hidden-5\n      id_token: hidden-6\n      auth_token: hidden-7\n      bearer_token: hidden-8\n      tokens[1]: hidden-9\n      scanner:\n        linked: true\n        key: hidden-10\n      client:\n        client_id: hidden-11\n        client_secret: ***redacted***\n      note: \"token=hidden-12 Authorization: Bearer hidden-13 X-ApiKeys: accessKey=hidden-14\"\n      plain: shown\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6ImE4MzdlYTE3YmNjMjdjOTVlMDE2YzI3MTUyN2Y1MDBiNmMyOTQwMmU4ZmYwNjUwYjYzYWQ0MDMxY2NjYzI4NDgiLCJvZmZzZXQiOjYwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,\"Run artium-axi tenable-axi tag list '--fields' 'id,name,extra_properties' '--limit' '1' --cursor 'eyJzY29wZSI6ImE4MzdlYTE3YmNjMjdjOTVlMDE2YzI3MTUyN2Y1MDBiNmMyOTQwMmU4ZmYwNjUwYjYzYWQ0MDMxY2NjYzI4NDgiLCJvZmZzZXQiOjYwMDEsInRvdGFsIjoxMDAwMH0'\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?limit=1&offset=6000",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000006000\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000006000\n    category_name: Synthetic\n    value: synthetic\n    type: static\n    passwd: hidden-1\n    passphrase: hidden-2\n    api_key: hidden-3\n    scanner_key: hidden-4\n    linking_key: hidden-5\n    id_token: hidden-6\n    auth_token: hidden-7\n    bearer_token: hidden-8\n    tokens[1]: hidden-9\n    scanner:\n      linked: true\n      key: hidden-10\n    client:\n      client_id: hidden-11\n      client_secret: ***redacted***\n    note: \"token=hidden-12 Authorization: Bearer hidden-13 X-ApiKeys: accessKey=hidden-14\"\n    plain: shown\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000006000\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000006000\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000006000",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "own keys in base64 in a named read": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=5000",
+            "body": "{}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=5001",
+            "body": "{}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/t1/tags/search?extra_properties=tag_category_name&limit=1&offset=5002",
+            "body": "{}"
+          }
+        ]
+      }
+    ],
+    "own keys in a raw read": [
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/own/0",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/own/1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/own/2",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/own/3",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/api/v1/own/4",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "own keys in the answer to a raw write": [
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/own/0",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/own/1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/own/2",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/own/3",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/own/4",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "own keys in base64 in a refused named write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000005000\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000005000\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000005000\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000005000\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005000",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005000",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005000",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005000",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000005001\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000005001\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000005001\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000005001\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005001",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005001",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005001",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-value\n  target:\n    id: 11111111-1111-4111-8111-000000005002\n    kind: tag-value\n  effect: Delete tag value and remove associated asset assignments; retain the category\n  current:\n    uuid: 11111111-1111-4111-8111-000000005002\n    category_name: Synthetic\n    value: synthetic\n    type: static\n  proposed:\n    pathParams:\n      tag_value_uuid: 11111111-1111-4111-8111-000000005002\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-value\\\",{\\\"id\\\":\\\"11111111-1111-4111-8111-000000005002\\\",\\\"kind\\\":\\\"tag-value\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005002",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005002",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/tags/values/11111111-1111-4111-8111-000000005002",
+            "body": ""
+          }
+        ]
+      }
+    ],
+    "own keys in base64 in a refused raw write": [
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/own-refused/0",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/own-refused/1",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/own-refused/2",
+            "body": ""
           }
         ]
       }
@@ -621,8 +1269,8 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 1,
-        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-111111109111 undefined\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "exitCode": 0,
+        "stdout": "kind: success\nauditId: <uuid>\nstatus: 200\nhelp[1]: Run artium-axi tenable-axi tag value list\n",
         "stderr": "",
         "requests": [
           {
@@ -902,8 +1550,8 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 1,
-        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-111111109111 undefined\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "exitCode": 0,
+        "stdout": "kind: success\nauditId: <uuid>\nstatus: 200\nhelp[1]: Run artium-axi tenable-axi tag value list\n",
         "stderr": "",
         "requests": [
           {
@@ -1051,6 +1699,374 @@
                       "allowWrites": true,
                       "operations": [
                         "tags-delete-tag-value"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "vendor 503 on a sent raw write": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: REQUEST_FAILED\n  message: Synthetic vendor reason\n  operation: raw-write\n  status: 503\nhelp[1]: \"Check the path, query and body against the Tenable API reference\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "DELETE",
+            "path": "/api/v1/refused/503",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": []
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write that runs out of requests before it is sent": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: tags-delete-tag-values-bulk\n  target:\n    ids[10]: 11111111-1111-4111-8111-000000007000,11111111-1111-4111-8111-000000007001,11111111-1111-4111-8111-000000007002,11111111-1111-4111-8111-000000007003,11111111-1111-4111-8111-000000007004,11111111-1111-4111-8111-000000007005,11111111-1111-4111-8111-000000007006,11111111-1111-4111-8111-000000007007,11111111-1111-4111-8111-000000007008,11111111-1111-4111-8111-000000007009\n    kind: tag-values\n  effect: Delete tag values and remove associated asset assignments; retain the category\n  current[10]{uuid,category_name,value,type}:\n    11111111-1111-4111-8111-000000007000,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007001,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007002,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007003,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007004,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007005,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007006,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007007,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007008,Synthetic,synthetic,static\n    11111111-1111-4111-8111-000000007009,Synthetic,synthetic,static\n  proposed:\n    body:\n      values[10]: 11111111-1111-4111-8111-000000007000,11111111-1111-4111-8111-000000007001,11111111-1111-4111-8111-000000007002,11111111-1111-4111-8111-000000007003,11111111-1111-4111-8111-000000007004,11111111-1111-4111-8111-000000007005,11111111-1111-4111-8111-000000007006,11111111-1111-4111-8111-000000007007,11111111-1111-4111-8111-000000007008,11111111-1111-4111-8111-000000007009\n  confirm: \"[\\\"artium\\\",\\\"tags-delete-tag-values-bulk\\\",{\\\"ids\\\":[\\\"11111111-1111-4111-8111-000000007000\\\",\\\"11111111-1111-4111-8111-000000007001\\\",\\\"11111111-1111-4111-8111-000000007002\\\",\\\"11111111-1111-4111-8111-000000007003\\\",\\\"11111111-1111-4111-8111-000000007004\\\",\\\"11111111-1111-4111-8111-000000007005\\\",\\\"11111111-1111-4111-8111-000000007006\\\",\\\"11111111-1111-4111-8111-000000007007\\\",\\\"11111111-1111-4111-8111-000000007008\\\",\\\"11111111-1111-4111-8111-000000007009\\\"],\\\"kind\\\":\\\"tag-values\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007000",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007009",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-values-bulk"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: OUTCOME_UNKNOWN\n  message: Mutation may have been applied; never replay this intent\n  operation: tags-delete-tag-values-bulk\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag value show --id <id>; reconcile before retrying an unknown outcome\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007000",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007009",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007000",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007001",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007002",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007003",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007004",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007005",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007006",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007007",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007008",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/tags/values/11111111-1111-4111-8111-000000007009",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "tags-delete-tag-values-bulk"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "export start refused with 403": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: dry-run\npreview:\n  profile: artium\n  operation: apa-export-attack-path\n  target:\n    kind: attack-export\n    payload: true\n  effect: Create one tenant-side attack export job for the previewed filter and format scope; no server-side dry run or idempotency guarantee\n  current: null\n  proposed:\n    body:\n      file_format: JSON\n      file_name: refused\n  confirm: \"[\\\"artium\\\",\\\"apa-export-attack-path\\\",{\\\"digest\\\":\\\"<hex>\\\",\\\"kind\\\":\\\"attack-export\\\"},\\\"credential:<hex>\\\"]\"\n  noop: false\n  credential:\n    id: <uuid>\n    revision: 1\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "apa-export-attack-path"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error:\n  code: PERMISSION_DENIED\n  message: Not licensed or not permitted for this key\n  operation: apa-export-attack-path\n  status: 403\n  auditId: <uuid>\nhelp[1]: Attack exports require EXPOSURE_MANAGEMENT.ATTACK_PATH.ATTACK_PATH.WRITE; check the selected user's access and export entitlement\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/api/v1/export/attack-path",
+            "body": "{\"file_format\":\"JSON\",\"file_name\":\"refused\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "TENABLE_AXI_CONFIG": "<dir>/profiles/<hex>.json",
+              "TENABLE_AXI_CREDENTIAL_REVISION": "<uuid>:1",
+              "TENABLE_AXI_HOSTED": "1",
+              "TENABLE_AXI_READ_ONLY": "false",
+              "TENABLE_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "config": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "accessKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "secretKey": {
+                      "env": "ARTIUM_SECRET_1"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "apa-export-attack-path"
                       ]
                     }
                   }
@@ -2690,8 +3706,8 @@
       },
       {
         "outcome": "ran",
-        "exitCode": 1,
-        "stdout": "error:\n  code: VALIDATION_ERROR\n  message: shown-control-111111109111 undefined\n  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying\n",
+        "exitCode": 0,
+        "stdout": "kind: success\nauditId: <uuid>\nstatus: 200\nhelp[1]: Run artium-axi tenable-axi tag value list\n",
         "stderr": "",
         "requests": [
           {
@@ -12025,7 +13041,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2000,null,shown-control-0 ?sig=***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDEsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2000,null,shown-control-0 ?sig=***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDEsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDEsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12065,7 +13081,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2001,null,shown-control-1 AccountKey=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDIsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDIsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2001,null,shown-control-1 AccountKey=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDIsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDIsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12105,7 +13121,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2002,null,shown-control-2 ?sig=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDMsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDMsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2002,null,shown-control-2 ?sig=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDMsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDMsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12145,7 +13161,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2003,null,shown-control-3 ***redacted***=SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDQsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDQsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2003,null,shown-control-3 ***redacted***=SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDQsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDQsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12185,7 +13201,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2004,null,shown-control-4 ?sig=***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDUsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDUsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2004,null,shown-control-4 ?sig=***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDUsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDUsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12225,7 +13241,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2005,null,shown-control-5 eyJa.***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDYsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDYsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2005,null,shown-control-5 eyJa.***redacted***\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDYsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDYsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12265,7 +13281,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2006,null,\"shown-control-6 Authorization: Bearer password: SYNTHETICMARK\"\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDcsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDcsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2006,null,\"shown-control-6 Authorization: Bearer password: SYNTHETICMARK\"\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDcsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDcsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12305,7 +13321,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2007,null,\"shown-control-7 ?sig=***redacted*** RSA\\nPRIVATE KEY-----SYNTHETICMARK-----END RSA PRIVATE KEY-----\"\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDgsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDgsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2007,null,\"shown-control-7 ?sig=***redacted*** RSA\\nPRIVATE KEY-----SYNTHETICMARK-----END RSA PRIVATE KEY-----\"\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDgsInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDgsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12345,7 +13361,7 @@
       {
         "outcome": "ran",
         "exitCode": 0,
-        "stdout": "tags[1]{id,category,value}:\n  tag-2008,null,shown-control-8 AccountKey=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDksInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjIwMDksInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-2008,null,shown-control-8 AccountKey=***redacted*** SYNTHETICMARK\ncount: 1\ntotal: 10000\ncomplete: false\nreason: limit\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDksInRvdGFsIjoxMDAwMH0\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '1' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjIwMDksInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12387,7 +13403,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3000,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDEsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-0 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDEsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3000,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDEsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-0 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDEsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12432,7 +13448,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3002,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDMsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-1 AccountKey=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDMsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3002,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDMsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-1 AccountKey=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDMsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12477,7 +13493,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3004,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDUsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-2 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDUsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3004,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDUsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-2 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDUsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12522,7 +13538,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3006,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDcsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: \"shown-control-3 eyJa.b.[REDACTED]\"\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDcsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3006,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDcsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: \"shown-control-3 eyJa.b.[REDACTED]\"\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDcsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12567,7 +13583,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3008,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDksInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-4 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMDksInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3008,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDksInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-4 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMDksInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12612,7 +13628,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3010,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTEsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-5 eyJa.***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTEsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3010,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTEsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-5 eyJa.***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTEsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12657,7 +13673,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3012,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTMsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: \"shown-control-6 [REDACTED] [REDACTED]\"\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTMsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3012,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTMsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: \"shown-control-6 [REDACTED] [REDACTED]\"\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTMsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12702,7 +13718,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3014,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTUsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-7 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTUsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3014,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTUsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-7 ?sig=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTUsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {
@@ -12747,7 +13763,7 @@
       {
         "outcome": "ran",
         "exitCode": 1,
-        "stdout": "tags[1]{id,category,value}:\n  tag-3016,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTcsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-8 AccountKey=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6IjI1ZmRkZWY0YjdkODUwMDdmNzhmNTlkMzFhNjdmM2JiZDdhMzRkMmE0NjU5Yjc0MDE5OWZhYjY5ZDQ5ZDI5YzgiLCJvZmZzZXQiOjMwMTcsInRvdGFsIjoxMDAwMH0'\n",
+        "stdout": "tags[1]{id,category,value}:\n  tag-3016,null,Synthetic\ncount: 1\ntotal: 10000\ncomplete: false\nreason: VALIDATION_ERROR\ncursor: eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTcsInRvdGFsIjoxMDAwMH0\nerror:\n  code: VALIDATION_ERROR\n  message: shown-control-8 AccountKey=***redacted***\n  operation: inventory-tag-search\n  status: 400\nhelp[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--full' '--limit' '2' --cursor 'eyJzY29wZSI6Ijg1Mjc4YzE5YzgyZDA0NjkwZGJlY2YzYzZjNjEyOTQ5MWIzOGYwNTQwNDRlNDM5Zjc0NTlkYzQ0OGIxMGE2M2MiLCJvZmZzZXQiOjMwMTcsInRvdGFsIjoxMDAwMH0'\n",
         "stderr": "",
         "requests": [
           {

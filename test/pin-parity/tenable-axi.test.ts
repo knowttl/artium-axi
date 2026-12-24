@@ -22,40 +22,54 @@ const texts = { 'fragment after a signature': `?sig=AAAA#password=${mark}`, 'acc
   'token before a password': `eyJa.b.password=${mark}`, 'empty signature before a fragment': `?sig=#${mark}`, 'dotted run': `eyJa.eyJb.--.${mark}`, 'bearer before a password': `Authorization: Bearer password: ${mark}`,
   'private key with a line break in its header': `?sig=-----BEGIN RSA\nPRIVATE KEY-----${mark}-----END RSA PRIVATE KEY-----`, 'text past the 1,000 character cut': `AccountKey=${'a'.repeat(989)} ${mark}` }
 const textNames = Object.keys(texts), textOf = (i: number) => `${control(i)} ${Object.values(texts)[i]}`
+// The tool's own keys as Tenable could repeat them. The first two forms are plain. The secret key's base64 and base64url differ, and its last character holds at most four bits of the key.
+const accessKey = 'CANARY-tenable-access', secretKey = 'CANARY-tenable-secret-?~1'
+const encodedKeys = [Buffer.from(accessKey).toString('base64'), Buffer.from(secretKey).toString('base64'), Buffer.from(secretKey).toString('base64url')], ownKeys = [accessKey, secretKey, ...encodedKeys]
+const shown = (text: string) => `shown ${text} shown`
+// Names and texts that hold a secret and that 0.1.9 did not hide.
+const moreNames = { passwd: 'hidden-1', passphrase: 'hidden-2', api_key: 'hidden-3', scanner_key: 'hidden-4', linking_key: 'hidden-5', id_token: 'hidden-6', auth_token: 'hidden-7', bearer_token: 'hidden-8', tokens: ['hidden-9'],
+  scanner: { linked: true, key: 'hidden-10' }, client: { client_id: 'hidden-11', client_secret: 'CANARY-vendor-secret' }, note: 'token=hidden-12 Authorization: Bearer hidden-13 X-ApiKeys: accessKey=hidden-14', plain: 'shown' }
 // Row offsets of the tag search and ID numbers of tag values that select a kind of answer.
-const errorIds = 1000, textIds = 2000, partialRows = 3000, emptyRow = 4000
+const errorIds = 1000, textIds = 2000, partialRows = 3000, emptyRow = 4000, ownRows = 5000, namesRow = 6000, bulkIds = 7000
 const refusedId = (status: number) => hiddenId(status)
 const reason = 'Synthetic vendor reason'
-const vendor: Vendor = ({ method, path }, res) => {
+const vendor: Vendor = ({ method, path, body }, res) => {
   const url = new URL(path, 'https://vendor.invalid'), p = url.pathname, offset = Number(url.searchParams.get('offset') ?? 0)
   const send = (status: number, value: unknown) => { res.statusCode = status; res.end(JSON.stringify(value)) }
   const number = Number(/(\d+)$/.exec(p)?.[1])
   if (p === '/api/v1/t1/tags/search') {
+    if (offset === namesRow) return send(200, { data: [{ id: 'tag-names', name: 'Synthetic', extra_properties: moreNames }], pagination: { total: 10_000, offset, limit: 1 } })
+    if (offset >= ownRows) return send(200, { data: [{ id: 'tag-own', name: shown(encodedKeys[offset - ownRows]!) }], pagination: { total: 10_000, offset, limit: 1 } })
     if (offset === emptyRow) return send(200, { data: [{ id: 'tag-empty', name: 'Synthetic', extra_properties: { password: null, token: '', secret_key: 'CANARY-vendor-secret' } }], pagination: { total: 10_000, offset, limit: 1 } })
     const text = offset - textIds, partial = offset - partialRows
     if (partial >= 0 && partial % 2) return send(400, { message: textOf((partial - 1) / 2) })
     const row = partial >= 0 ? { name: 'Synthetic' } : text >= 0 ? { name: textOf(text) } : { name: control(offset), extra_properties: hiddenChunks[offset]!.body }
     return send(200, { data: [{ id: `tag-${offset}`, ...row }], pagination: { total: 10_000, offset, limit: Number(url.searchParams.get('limit')) } })
   }
-  if (p === '/api/v1/t1/inventory/findings/search') return send(200, { data: [{ id: 'finding-1', name: 'Synthetic finding', severity: 'High', state: 'ACTIVE', asset_id: 'asset-1', extra_properties: { finding_cves: ['CVE-2026-0001'], cves: ['CVE-2026-0002'] } }], pagination: { total: 1, offset: 0, limit: 1 } })
+  if (p === '/api/v1/t1/inventory/findings/search') return send(200, { data: [{ id: value, name: 'Synthetic finding', severity: 'High', state: 'ACTIVE', asset_id: 'asset-1', extra_properties: { finding_cves: ['CVE-2026-0001'], cves: ['CVE-2026-0002'] } }], pagination: { total: 1, offset: 0, limit: 1 } })
+  if (p === '/api/v1/t1/inventory/software/search') return send(200, { data: [0, 1].map(i => ({ id: `software-${offset + i}`, name: 'Synthetic', application: 'Synthetic', publisher: 'Synthetic' })), pagination: { total: 1, offset, limit: 2 } })
+  if (p.startsWith('/api/v1/own/')) return send(200, { note: shown(ownKeys[number]!) })
+  if (p.startsWith('/api/v1/own-refused/')) return send(400, { message: shown(encodedKeys[number]!) })
   if (p.startsWith('/api/v1/texts/')) return send(400, { message: textOf(number) })
   if (p.startsWith('/api/v1/refused/')) return send(number, { message: reason })
   if (p.startsWith('/tags/values/') && method === 'DELETE') {
     if (number === 401 || number === 403) return send(number, { message: reason })
-    if (number >= textIds) return send(400, { message: textOf(number - textIds) })
-    if (number >= errorIds) return send(400, { message: errorText(number - errorIds) })
+    if (number >= ownRows && number < ownRows + encodedKeys.length) return send(400, { message: shown(encodedKeys[number - ownRows]!) })
+    if (number >= textIds && number < textIds + textNames.length) return send(400, { message: textOf(number - textIds) })
+    if (number >= errorIds && number < errorIds + errorChunks.length) return send(400, { message: errorText(number - errorIds) })
   }
   const hidden = /^\/(?:tags\/values\/11111111-1111-4111-8111-|api\/v1\/hidden\/)(\d+)$/.exec(p), chunk = hidden && hiddenChunks[Number(hidden[1])]
   if (chunk) { res.end(JSON.stringify({ ...chunk.body, ...p.startsWith('/tags/') ? { uuid: p.split('/').at(-1), value: control(number) } : { note: control(number) } })); return }
   if (p.startsWith('/tags/values/') && method === 'GET') {
-    res.end(JSON.stringify({ uuid: p.split('/').at(-1), category_name: 'Synthetic', value: 'synthetic', type: 'static' })); return
+    res.end(JSON.stringify({ uuid: p.split('/').at(-1), category_name: 'Synthetic', value: 'synthetic', type: 'static', ...number === namesRow ? moreNames : {} })); return
   }
   if (p === `/tags/values/${unavailable}` && method === 'DELETE') { res.statusCode = 503; res.end(JSON.stringify({ message: 'Synthetic outage' })); return }
   if (p.startsWith('/tags/values/') && method === 'DELETE') { res.end('{}'); return }
-  if (/^\/api\/v1\/(t1\/inventory\/export\/(assets|findings)|export\/(attack-path|attack-technique|mitre-heatmap))$/.test(p) && method === 'POST') { res.end(JSON.stringify({ export_id: exportId })); return }
-  if (p === '/api/v1/t1/exposure-view/cards') { 
-    // The text query selects a collection that ends, one that goes past the row limit, or one that takes more requests than a call may send.
+  if (/^\/api\/v1\/(t1\/inventory\/export\/(assets|findings)|export\/(attack-path|attack-technique|mitre-heatmap))$/.test(p) && method === 'POST') { if (body.includes('refused')) return send(403, { message: reason }); res.end(JSON.stringify({ export_id: exportId })); return }
+  if (p === '/api/v1/t1/exposure-view/cards') {
+    // The text query selects a collection that ends, one that goes past the row limit, one that takes more requests than a call may send, or one of 28 cards whose reported total is too low.
     const query = url.searchParams.get('text_query')
+    if (query === 'low total') return send(200, { data: Array.from({ length: Math.min(25, 28 - offset) }, (_, i) => ({ id: `card-${offset + i}`, name: 'Synthetic exposure', ces_score: { score: 42 } })), pagination: { total: 7, limit: 25 } })
     return send(200, { data: [{ id: query ? `card-${offset}` : value, name: 'Synthetic exposure', ces_score: { score: 42 } }], pagination: { total: query ? 1000 : 1 } })
   }
   if (p === '/api/v1/t1/tags/properties') { res.end(JSON.stringify({ data: [{ key: 'synthetic', secret: 'CANARY-vendor-secret' }] })); return }
@@ -73,6 +87,9 @@ const exportStarts = [['asset', 'inventory-export-assets', { filters: [] }], ['f
 const exportStart = (kind: string) => ['export', kind, 'start', '--body-file', 'scope.json']
 const scopeFile = (body: object) => ({ 'scope.json': JSON.stringify(body) })
 const [assetKind, assetOperation, assetBody] = exportStarts[0], files = scopeFile(assetBody)
+const refusedScope = scopeFile({ file_format: 'JSON', file_name: 'refused' })
+// The preview and the second check before the write read each value once, which uses up the requests of a call.
+const bulkDelete = ['tag', 'value', 'bulk-delete', '--ids-file', 'ids.json'], bulkFile = { 'ids.json': JSON.stringify(Array.from({ length: 10 }, (_, i) => hiddenId(bulkIds + i))) }
 const tagFile = { 'tag.json': JSON.stringify({ category_name: 'Synthetic', value: 'synthetic' }) }
 const rawDelete = ['raw', 'write', '--method', 'DELETE', '--path', '/api/v1/example']
 
@@ -80,7 +97,7 @@ const rawDelete = ['raw', 'write', '--method', 'DELETE', '--path', '/api/v1/exam
 const rawRoots = ['/api/v1/t1/tags/properties', '/api/v1/example', '/users', '/session/keys', '/keys', '/role', '/scanners', '/a.b-keys', '/sensors/1/linking.foo-key', '/assets']
 const rawForms = ['', '/', '.json', '.v1', '.', '.foo-key', '/1', '%2E', ',x', '-keys', '.json/']
 const rawPaths = [...new Set(rawRoots.flatMap(root => rawForms.map(form => root + form)))]
-// Paths 0.1.9 sent and 0.2.2 refuses before sending: the part before the first dot of a segment is an administration word.
+// Paths 0.1.9 sent and 0.2 refuses before sending: the part before the first dot of a segment is an administration word.
 const newlyRefused = ['/users', '/session/keys', '/keys', '/role'].flatMap(root => ['.json', '.v1', '.', '.json/'].map(form => root + form))
 const generatedRaw = ['raw get on generated paths', 'raw write on generated paths']
 // Which causes the message for a path refused before sending names differs between versions. It is still refused and nothing is sent.
@@ -93,16 +110,23 @@ const refusedRaw = (status: number): ParityCase => ({ name: `raw write refused w
 const forbidden = [refusedNamed(403), refusedRaw(403)]
 
 // A resume cursor holds a digest of the private configuration path, which changes between runs.
-const cursors = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: o.stdout.replace(/\beyJzY29wZSI6[\w-]+/g, cursor => {
+const cursors = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: o.stdout.replace(/\beyJ(?:zY29wZSI6|2ZXJzaW9uIjox)[\w-]+/g, cursor => {
   const { scope, ...position } = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as { scope: string }
   return `<cursor ${scope.length} ${JSON.stringify(position)}>`
 }) }
 
 const cases: ParityCase[] = [
   refusedNamed(401), refusedRaw(401),
-  { name: 'incomplete card lists', access: { settings: {} }, steps: [{ args: ['card', 'list', '--limit', '1', '--query', 'more'] }, { args: ['card', 'list', '--limit', '100', '--query', 'more'] }] },
-  { name: 'finding list with CVEs', access: { settings: {} }, steps: [{ args: ['finding', 'list', '--fields', 'id,cves'] }] },
+  { name: 'incomplete card lists', access: { settings: {} }, steps: [{ args: ['card', 'list', '--limit', '1', '--query', 'more'] }, { args: ['card', 'list', '--limit', '100', '--query', 'more'] }, { args: ['card', 'list', '--limit', '2', '--query', 'more'] }] },
+  { name: 'lists that report a total below their rows', access: { settings: {} }, steps: [{ args: ['card', 'list', '--limit', '30', '--query', 'low total'] }, { args: ['software', 'list', '--limit', '2'] }] },
+  { name: 'finding list with CVEs', access: { settings: {} }, steps: [{ args: ['finding', 'list', '--fields', 'id,cves'] }, { args: ['finding', 'show', '--id', value] }] },
   { name: 'secret-named fields that hold no value', access: { settings: {} }, steps: [{ args: ['tag', 'list', '--fields', 'id,name,extra_properties', '--limit', '1', '--offset', String(emptyRow)] }] },
+  { name: 'more secret names and texts', access: granted(['tags-delete-tag-value']), steps: [{ args: ['tag', 'list', '--fields', 'id,name,extra_properties', '--limit', '1', '--offset', String(namesRow)] }, { args: remove(hiddenId(namesRow)) }] },
+  { name: 'own keys in base64 in a named read', access: { settings: {} }, steps: encodedKeys.map((_, i) => ({ args: ['tag', 'list', '--limit', '1', '--offset', String(ownRows + i)] })) },
+  { name: 'own keys in a raw read', access: { ...granted([]), rawApi: 'read' }, steps: ownKeys.map((_, i) => ({ args: ['raw', 'get', '--path', `/api/v1/own/${i}`] })) },
+  { name: 'own keys in the answer to a raw write', access: { ...granted([]), rawApi: 'read-writes' }, steps: ownKeys.map((_, i) => ({ args: ['raw', 'write', '--method', 'POST', '--path', `/api/v1/own/${i}`] })) },
+  { name: 'own keys in base64 in a refused named write', access: granted(['tags-delete-tag-value']), steps: encodedKeys.flatMap((_, i) => [{ args: remove(hiddenId(ownRows + i)) }, { args: confirmed(remove(hiddenId(ownRows + i))) }]) },
+  { name: 'own keys in base64 in a refused raw write', access: { ...granted([]), rawApi: 'read-writes' }, steps: encodedKeys.map((_, i) => ({ args: ['raw', 'write', '--method', 'DELETE', '--path', `/api/v1/own-refused/${i}`] })) },
   { name: 'reads with writes off', access: { settings: {} }, steps: [{ args: ['card', 'list', '--limit', '1'] }, { args: ['auth', 'status'] }] },
   { name: 'listed write previews and executes', access: granted(['tags-delete-tag-value']), steps: [{ args: remove(value) }, { args: confirmed(remove(value)) }] },
   { name: 'unlisted write is refused', access: granted(['tags-delete-tag-value']), steps: [{ args: ['tag', 'value', 'create', '--body-file', 'tag.json'], files: tagFile },
@@ -112,6 +136,9 @@ const cases: ParityCase[] = [
   { name: 'write on a read-only credential', access: { ...granted(['tags-delete-tag-value']), readOnlyCredential: true }, steps: [{ args: remove(value) }, { args: [...remove(value), '--execute', '--confirm', 'synthetic'] }] },
   { name: 'write for a role without writes', access: { ...granted(['tags-delete-tag-value']), roleWrites: false }, steps: [{ args: remove(value) }, { args: confirmed(remove(value)) }] },
   { name: 'vendor 503 on a sent write', access: granted(['tags-delete-tag-value']), steps: [{ args: remove(unavailable) }, { args: confirmed(remove(unavailable)) }] },
+  { name: 'vendor 503 on a sent raw write', access: { ...granted([]), rawApi: 'read-writes' }, steps: refusedRaw(503).steps },
+  { name: 'write that runs out of requests before it is sent', access: granted(['tags-delete-tag-values-bulk']), steps: [{ args: bulkDelete, files: bulkFile }, { args: confirmed(bulkDelete), files: bulkFile }] },
+  { name: 'export start refused with 403', access: granted(['apa-export-attack-path']), steps: [{ args: exportStart('attack-path'), files: refusedScope }, { args: confirmed(exportStart('attack-path')), files: refusedScope }] },
   ...exportStarts.flatMap(([kind, operation, body]): ParityCase[] => [
     { name: `listed export ${kind} start previews and executes`, access: granted([operation]), steps: [{ args: exportStart(kind), files: scopeFile(body) }, { args: confirmed(exportStart(kind)), files: scopeFile(body) }] },
     { name: `export ${kind} start with only another operation listed`, access: granted(['tags-delete-tag-value']), steps: [{ args: exportStart(kind), files: scopeFile(body) },
@@ -155,9 +182,23 @@ const preview = (operation: string) => {
 }
 const previewed = (step: number, operation: string) => (recorded: Observation[]) => recorded.map((o, i) => i !== step || o.outcome !== 'ran' ? o : { ...o, exitCode: 0, stdout: preview(operation) })
 
+const ownCursor = (i: number) => `<cursor 64 {"offset":${ownRows + i + 1},"total":10000}>`, pageCursor = '<cursor 64 {"version":1,"offset":2,"skip":0,"pageLimit":2,"total":1}>'
 const refusedBy = (status: number) => `Tenable refused the write with HTTP ${status} and nothing was changed`
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to Tenable. */
+type Ran = Extract<Observation, { outcome: 'ran' }>
+const recorded = (name: string, step = 0) => writesOff(earlierRecording('tenable-axi')!.recording.cases[name]![step]!) as Ran
+// Artium ended the call because the answer held one of its keys. The tool now hides the key itself, so the call completes with the same request.
+const completes = (code: string, like: Ran, output: { exitCode?: number, stdout: string, stderr?: string }) => (o: Observation): Observation => {
+  expect(o).toMatchObject({ outcome: 'refused', code })
+  return { ...like, exitCode: 0, stderr: '', ...output, requests: o.requests }
+}
+// What stays visible of each encoded key: the last character of the secret key and its padding.
+const keyEnds = ['', 'Q==', 'Q']
+const rawAnswer = (end: string) => ({ stdout: JSON.stringify({ note: shown(`***redacted***${end}`) }), stderr: 'Content-Type: application/json\n' })
+const ownKeyError = (end: string, detail: string) => ({ exitCode: 1, stdout: `error:\n  code: VALIDATION_ERROR\n  message: "${shown(`[REDACTED]${end}`)}"\n${detail}\n` })
+const hiddenNames = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: o.stdout.replace('tokens[1]: hidden-9', 'tokens: hidden-9').replace('accessKey=hidden-14', 'hidden-14').replace(/hidden-\d+/g, '***redacted***') }
+
+/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to Tenable, except the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   ...Object.fromEntries(exportStarts.flatMap(([kind, operation]) => [[`export ${kind} start with only another operation listed`, previewed(0, operation)],
     [`export ${kind} start with writes removed from the settings`, previewed(0, operation)]])),
@@ -173,10 +214,41 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   'raw write refused with 401': stdout(0, ['  message: Synthetic vendor reason\n', `  message: "${refusedBy(401)}: ${reason}"\n`]),
   'named write refused with 403': stdout(1, ['  message: Not licensed or not permitted for this key\n', `  message: "${refusedBy(403)}: not licensed or not permitted for this key"\n`]),
   'raw write refused with 403': stdout(0, ['  message: Not licensed or not permitted for this key\n', `  message: "${refusedBy(403)}: not licensed or not permitted for this key"\n`]),
-  // Card and tag lists name the reason for an incomplete answer with the codes the inventory lists use.
-  'incomplete card lists': recorded => stdout(1, ['reason: request budget\n', 'reason: REQUEST_BUDGET_EXCEEDED\n'])(stdout(0, ['reason: limit\n', 'reason: LIMIT\n'])(recorded)),
-  // The CVE column now asks for Tenable's property finding_cves instead of cves. It is still one read of the same findings.
-  'finding list with CVEs': recorded => stdout(0, ['cves[1]: CVE-2026-0002', 'cves[1]: CVE-2026-0001'])(recorded).map(o => ({ ...o, requests: o.requests.map(q => ({ ...q, path: q.path.replace('extra_properties=cves&', 'extra_properties=finding_cves&') })) })),
+  // The recording is from the old access model, where a role without writes still deleted the tag value. In the role model a Read holder's profile is read-only,
+  // so the preview answers as on a read-only credential and the change is refused with READ_ONLY_ACCESS before any request.
+  'write for a role without writes': () => [recorded('write on a read-only credential'), { outcome: 'refused', code: 'READ_ONLY_ACCESS', requests: [] }],
+  'vendor 503 on a sent raw write': stdout(0, ['  code: REQUEST_FAILED\n  message: Synthetic vendor reason\n', `  code: OUTCOME_UNKNOWN\n  message: "Tenable answered the write with HTTP 503, so it may have been applied: ${reason}"\n`],
+    ['help[1]: "Check the path, query and body against the Tenable API reference"', 'help[1]: Read the target back before sending again; never replay']),
+  // Both versions stop before the write, because the call has no request left. 0.2 says so, where 0.1.9 called the outcome unknown.
+  'write that runs out of requests before it is sent': recorded => {
+    expect((recorded[1] as Ran).requests.every(q => q.method === 'GET')).toBe(true)
+    return stdout(1, ['  code: OUTCOME_UNKNOWN\n  message: Mutation may have been applied; never replay this intent\n', '  code: REQUEST_BUDGET_EXCEEDED\n  message: Invocation request budget exceeded. The write was not sent and nothing was changed\n'],
+      ['help[1]: Run artium-axi tenable-axi tag value show --id <id>; reconcile before retrying an unknown outcome\n', ''])(recorded)
+  },
+  'export start refused with 403': stdout(1, ["help[1]: Attack exports require EXPOSURE_MANAGEMENT.ATTACK_PATH.ATTACK_PATH.WRITE; check the selected user's access and export entitlement",
+    `help[1]: "Attack exports require Basic [16] or EXPOSURE_MANAGEMENT.ATTACK_PATH.ATTACK_PATH.WRITE. Check the selected user's access and export entitlement"`]),
+  'own keys in base64 in a named read': steps => steps.map((o, i) => completes('SECRET_IN_OUTPUT', recorded('reads with writes off'), { stdout: ['tags[1]{id,category,value}:', `  tag-own,null,${shown(`***redacted***${keyEnds[i]}`)}`, 'count: 1', 'total: 10000', 'complete: false', 'reason: LIMIT',
+    ...[ownCursor(i)].flatMap(cursor => [`cursor: ${cursor}`, `help[2]: Run artium-axi tenable-axi tag properties,Run artium-axi tenable-axi tag list '--limit' '1' --cursor '${cursor}'`]), ''].join('\n') })(o)),
+  'own keys in a raw read': steps => steps.map((o, i) => completes('SECRET_IN_OUTPUT', recorded('raw API reads'), rawAnswer(['', '', ...keyEnds][i]!))(o)),
+  'own keys in the answer to a raw write': steps => steps.map((o, i) => completes('UNKNOWN_OUTCOME', recorded('raw API read-writes', 1), rawAnswer(['', '', ...keyEnds][i]!))(o)),
+  'own keys in base64 in a refused named write': steps => steps.map((o, i) => i % 2 === 0 ? o : completes('SECRET_IN_OUTPUT', writesOff(steps[i - 1]!) as Ran,
+    ownKeyError(keyEnds[(i - 1) / 2]!, '  operation: tags-delete-tag-value\n  status: 400\n  auditId: <uuid>\nhelp[1]: Run artium-axi tenable-axi tag asset-filter list for dynamic rules; read the current tag and version before retrying'))(o)),
+  'own keys in base64 in a refused raw write': steps => steps.map((o, i) => completes('UNKNOWN_OUTCOME', recorded('raw API read-writes', 1),
+    ownKeyError(keyEnds[i]!, '  operation: raw-write\n  status: 400\nhelp[1]: "Check the path, query and body against the Tenable API reference"'))(o)),
+  // 0.2 hides more secret names, and tokens inside text.
+  'more secret names and texts': steps => stdout(0, ['reason: limit\n', 'reason: LIMIT\n'])(steps).map(hiddenNames),
+  // 0.1.9 stopped when it had read as many rows as the reported total, also when the page was full. 0.2 reads on until a page is not full.
+  'lists that report a total below their rows': steps => steps.map((o, i) => {
+    const { stdout: text, requests, ...rest } = o as Ran
+    const change = (...pairs: [string, string][]) => pairs.reduce((t, [from, to]) => { expect(t).toContain(from); return t.replace(from, to) }, text)
+    return i === 0 ? { ...rest, stdout: change(['cards[25]', 'cards[28]'], ['count: 25', '  card-25,Synthetic exposure,42\n  card-26,Synthetic exposure,42\n  card-27,Synthetic exposure,42\ncount: 28']),
+      requests: [...requests, { ...requests[0]!, path: requests[0]!.path.replace('limit=25&offset=0', 'limit=5&offset=25') }] }
+      : { ...rest, requests, stdout: change(['complete: true\nhelp[2]: ', `complete: false\nreason: LIMIT\ncursor: ${pageCursor}\nhelp[3]: `], ['no stable software ID', "no stable software ID,Run artium-axi tenable-axi software list --limit '2' --cursor <cursor> to resume; offset paging does not provide snapshot isolation"]) }
+  }),
+  // Card and tag lists name the reason for an incomplete answer with the codes the inventory lists use. A list that reached its row limit after several requests blamed the request budget.
+  'incomplete card lists': recorded => stdout(2, ['reason: request budget\n', 'reason: LIMIT\n'])(stdout(1, ['reason: request budget\n', 'reason: REQUEST_BUDGET_EXCEEDED\n'])(stdout(0, ['reason: limit\n', 'reason: LIMIT\n'])(recorded))),
+  // The CVE column now asks for Tenable's property finding_cves instead of cves. Each is still one read of the same findings.
+  'finding list with CVEs': recorded => [0, 1].reduce((list, step) => stdout(step, ['cves[1]: CVE-2026-0002', 'cves[1]: CVE-2026-0001'])(list), recorded).map(o => ({ ...o, requests: o.requests.map(q => ({ ...q, path: q.path.replace(/extra_properties=cves\b/, 'extra_properties=finding_cves') })) })),
   // A secret-named field that holds null or an empty text has nothing to hide, so it prints as such. A value is hidden as before.
   'secret-named fields that hold no value': stdout(0, ['reason: limit\n', 'reason: LIMIT\n'], ['password: ***redacted***\n', 'password: null\n'], ['token: ***redacted***\n', 'token: ""\n']),
   // Command help gains the tool's own wording for export starts and raw writes.
@@ -195,7 +267,7 @@ const expected = (group: readonly ParityCase[], recording: Recording) => Object.
 let harness: Awaited<ReturnType<typeof parityHarness>>
 beforeAll(async () => {
   harness = await parityHarness({ tool: 'tenable-axi', adapter: createTenableAdapter, bin: 'bin/tenable-axi.js', transport: 'test/fake-service/tenable-transport.mjs', vendor, configEnvironment: 'TENABLE_AXI_CONFIG',
-    credential: { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' } })
+    credential: { accessKey, secretKey } })
 }, 30_000)
 afterAll(() => harness?.close())
 
@@ -205,7 +277,7 @@ test('re-pinned tenable-axi gives every case the access, requests and visible fi
   expect(earlier.version).not.toBe(earlier.recording.version)
   const fixed = cases.filter(c => !generatedRaw.includes(c.name))
   expect(Object.fromEntries(fixed.map(c => [c.name, observed[c.name]!.map(cursors)]))).toEqual(Object.fromEntries(Object.entries(expected(fixed, earlier.recording)).map(([name, list]) => [name, list.map(cursors)])))
-  // On generated raw paths every outcome stays, except the listed paths, which 0.1.9 sent and 0.2.2 refuses without a request.
+  // On generated raw paths every outcome stays, except the listed paths, which 0.1.9 sent and 0.2 refuses without a request.
   for (const name of generatedRaw) {
     const refused = rawPaths.filter((path, i) => !observed[name]![i]!.requests.length && earlier.recording.cases[name]![i]!.requests.length)
     expect(refused, name).toEqual(newlyRefused)
@@ -263,7 +335,7 @@ test('re-pinned tenable-axi keeps the credential form and saved-value checks of 
   if (!earlier) return
   const before = new CredentialProfile(earlier.recording.credentialSchema, 'tenable-axi')
   expect(tenableProfile.fields()).toEqual(before.fields())
-  const base = { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }
+  const base = { accessKey, secretKey }
   for (const v of [base, { ...base, writes: {} }, { ...base, writes: { allowWrites: true } }, { ...base, writes: { operations: ['tags-delete-tag-value'] } },
     { ...base, writes: { allowWrites: true, operations: ['tags-delete-tag-value'] } }, { ...base, showSecrets: true }, { ...base, showSecrets: false }])
     expect(tenableProfile.credentialSchema.safeParse(v).success, JSON.stringify(v)).toBe(before.credentialSchema.safeParse(v).success)
