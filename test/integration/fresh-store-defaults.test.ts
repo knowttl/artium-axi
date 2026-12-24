@@ -2,9 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { createGhAdapter } from '../../src/server/adapters/gh.js'
 import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
+import type { Adapter } from '../../src/server/adapters/types.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { ProtectedResults } from '../../src/server/protected-results.js'
 import { toolSettings } from '../../src/server/policy/tool-settings.js'
 import { runTool } from '../../src/server/runner/run.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
@@ -22,8 +25,10 @@ const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.allo
 const nativeResult: RunnerResult = { stdout: '', stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: 0, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
 const credential = { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }
 const input = [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: {} })).toString('base64') }]
-// A write with a confirmation no preview issued: it passes the access checks only with Read/write on an enabled, unlocked instance, and is then refused for the confirmation.
+// A write runs only with Read/write on an enabled, unlocked instance. The native tool then checks its confirmation.
 const preview = ['allowed', 'add', '--input-file', 'input.json'], write = [...preview, '--execute', '--confirm', `00000000-0000-4000-8000-000000000000.${'a'.repeat(64)}`]
+// A GitHub write's confirmation is issued and checked by the host itself.
+const ghComment = ['issue', 'comment', '1', '--body=content', '-R', 'canary/repo']
 
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, runner: Runner, audit: Audit, resolver: SharedIdentityResolver
 beforeEach(async () => {
@@ -34,14 +39,16 @@ beforeEach(async () => {
 })
 afterEach(async () => { vi.restoreAllMocks(); await runner.shutdown(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-let requests = 0, refusal = ''
-/** A call through `runTool`, with the native tool replaced by a runner that still runs the call's last check before it would start the process. */
-async function call(args: string[], files?: typeof input) {
+let requests = 0, refusal = '', previewed = ''
+const technitium = () => createTechnitiumAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))
+/** A call through `runTool`, with the native tool replaced by a runner that still runs the call's last check before it would start the process. A preview answers without it. */
+async function call(args: string[], files?: typeof input, adapter: Adapter<unknown> = technitium()) {
   const started = vi.spyOn(runner, 'run').mockImplementation(async (...a: Parameters<Runner['run']>) => { a[9]?.(); return nativeResult })
   const requestId = `fresh-${requests++}`
   try {
-    const result = await runTool(db, audit, runner, issueTestAccessToken(db, user), { args, ...(files ? { files } : {}) }, createTechnitiumAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log')), resolver, { requestId, clientAddress: '192.0.2.1' })
-    return started.mock.calls.length === 1 && result.exitCode === 0 ? 'allowed' : `not run: exit ${result.exitCode}`
+    const result = await runTool(db, audit, runner, issueTestAccessToken(db, user), { args, ...(files ? { files } : {}) }, adapter, resolver, { requestId, clientAddress: '192.0.2.1', protectedResults: new ProtectedResults() })
+    previewed = result.stdout
+    return result.exitCode !== 0 ? `not run: exit ${result.exitCode}` : started.mock.calls.length === 1 ? 'allowed' : 'previewed'
   } catch (e) { refusal = (e as Error).message; return `denied:${(e as { code?: string }).code}` } finally { started.mockRestore() }
 }
 const events = () => (db.prepare("SELECT event, outcome FROM audit WHERE event IN ('run-start', 'run-terminal', 'denial') ORDER BY id").all() as { event: string, outcome: string }[]).map(r => `${r.event}:${r.outcome}`)
@@ -52,20 +59,31 @@ test('a new install starts every tool disabled with Restrict commands off, and a
   expect(store.listInstances('technitium-axi').find(i => i.id === instance.id)).toMatchObject({ readOnly: true })
 })
 
-test('with Restrict commands off a write needs an enabled tool, an unlocked instance and Read/write, its confirmation still applies, and each call is audited', async () => {
+test('with Restrict commands off a write needs an enabled tool, an unlocked instance and Read/write, and each call is audited', async () => {
   const instance = store.createInstance('technitium-axi', { name: 'dns', description: '' }, credential, user, Date.now())
   expect(await call(write, input)).toBe('denied:TOOL_DISABLED')
   db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'technitium-axi'").run()
   expect(await call(write, input)).toBe('denied:FLAG_BLOCKED')
   expect(refusal).toBe('This instance is locked read only, so no change can be made on it.')
   db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(instance.id)
-  expect(await call(write, input)).toBe('denied:UNSUPPORTED_INPUT')
-  expect(refusal).toBe('The input file is not a matching upload.')
+  expect(await call(write, input)).toBe('allowed')
   expect(await call(preview, input)).toBe('allowed')
   replaceRoleAccess(db, 'synthetic-role', { tools: { 'technitium-axi': { laterLevel: 'none', rawApi: false, instances: { [instance.id]: 'read' } } }, sshHosts: {} }, null, Date.now())
   expect(await call(write, input)).toBe('denied:READ_ONLY_ACCESS')
   expect(await call(['status'])).toBe('allowed')
-  expect(events()).toEqual(['denial:TOOL_DISABLED', 'denial:FLAG_BLOCKED', 'run-start:started', 'run-terminal:UNSUPPORTED_INPUT', 'run-start:started', 'run-terminal:completed', 'denial:READ_ONLY_ACCESS', 'run-start:started', 'run-terminal:completed'])
+  expect(events()).toEqual(['denial:TOOL_DISABLED', 'denial:FLAG_BLOCKED', 'run-start:started', 'run-terminal:completed', 'run-start:started', 'run-terminal:completed', 'denial:READ_ONLY_ACCESS', 'run-start:started', 'run-terminal:completed'])
+})
+
+test('with Restrict commands off a write still needs the confirmation its preview issued', async () => {
+  const instance = store.createInstance('gh-axi', { name: 'repo', description: '' }, { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-token' }, user, Date.now())
+  db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'gh-axi'").run(); db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(instance.id)
+  const gh = createGhAdapter(new EmbeddedSecretSource(store))
+  expect(await call(ghComment, undefined, gh)).toBe('previewed')
+  const confirm = /confirm: ([a-f0-9]{64})/.exec(previewed)![1]!
+  expect(await call([...ghComment, '--confirm', 'a'.repeat(64)], undefined, gh)).toBe('denied:INVALID_INPUT')
+  expect(refusal).toBe('Confirmation does not match this request, input, credential revision and write policy.')
+  expect(await call([...ghComment, '--body=changed', '--confirm', confirm], undefined, gh)).toBe('denied:INVALID_INPUT')
+  expect(await call([...ghComment, '--confirm', confirm], undefined, gh)).toBe('allowed')
 })
 
 test('with Restrict commands off a command that handles credentials keeps the stored settings', async () => {
@@ -73,10 +91,10 @@ test('with Restrict commands off a command that handles credentials keeps the st
   db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'technitium-axi'").run(); db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(instance.id)
   expect(toolSettings(db, 'technitium-axi', ['allowed add']).vendorDecides).toBe(true)
   expect(toolSettings(db, 'technitium-axi', ['user create-token']).vendorDecides).toBe(false)
-  const createToken = ['user', 'create-token', '--user', 'synthetic', '--token-name', 'synthetic'], off = await call(createToken)
-  expect(off).toMatch(/^denied:/)
+  const createToken = ['user', 'create-token', '--input-file', 'input.json']
+  expect(await call(createToken, input)).toBe('denied:FLAG_BLOCKED')
   db.prepare("UPDATE tools SET restrict_commands = 1 WHERE name = 'technitium-axi'").run()
-  expect(await call(createToken)).toBe(off)
+  expect(await call(createToken, input)).toBe('denied:FLAG_BLOCKED')
 })
 
 test('Kubernetes keeps its stored limits with Restrict commands off', () => {
