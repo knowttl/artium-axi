@@ -119,9 +119,16 @@ export function chk(name: string, title: string, o?: { desc?: string, value?: st
 
 export const asSwitch = (h: RawHtml) => new SwitchHtml(h.value)
 
-export function moreMenu(ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }): RawHtml {
-  return html`<details class="more-menu"><summary${attrs({ id: o?.id })} class="btn ${o?.sm ? 'btn-ghost btn-icon btn-sm' : 'btn-secondary btn-icon'}" aria-label="${ariaLabel}">${icon('more')}</summary><div class="popover">${items}</div></details>`
+/**
+ * The one menu of the admin UI: a native `details`, so it opens and every item works before scripts load.
+ * `initMenus` in menu-client.ts then lifts the open panel above the page, keeps it inside the screen, and closes it on Escape or a click elsewhere.
+ */
+export function menu(o: { button: HtmlPart, buttonClass: string, buttonAttrs?: Record<string, string | undefined>, className?: string, panelClass?: string, children: HtmlPart }): RawHtml {
+  return html`<details class="menu${o.className ? ` ${o.className}` : ''}"><summary class="${o.buttonClass}"${attrs(o.buttonAttrs)}>${o.button}</summary><div class="menu-panel ${o.panelClass ?? 'menu-items'}">${o.children}</div></details>`
 }
+
+export const moreMenu = (ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }) =>
+  menu({ button: icon('more'), buttonClass: `btn btn-icon ${o?.sm ? 'btn-ghost btn-sm' : 'btn-secondary'}`, buttonAttrs: { id: o?.id, 'aria-label': ariaLabel }, children: items })
 
 export function fieldWrap(o: { label: string, inputId: string, description?: string, descriptionId?: string, hideLabel?: boolean, children: HtmlPart }): RawHtml {
   const descId = o.description ? (o.descriptionId ?? `${o.inputId}-hint`) : undefined

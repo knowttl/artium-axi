@@ -8,6 +8,7 @@ import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent,
 import { diagnosticText, leavesCachedHealth } from '../shared/diagnostic.js'
 import { toolProducts } from '../shared/tool-products.js'
 import { claimLinkEvent, confirmationEvent, submitForm, successKey, testOutcomeKey, toastEvent, type ConfirmationRequest, type Report, type TestOutcome } from '../views/submit.js'
+import { initMenus } from '../views/menu-client.js'
 import { initLeavePrompt, initTrackedForms } from '../views/tracked-form.js'
 import type { Status } from '../views/ui.js'
 
@@ -74,7 +75,7 @@ function init(rootEl: HTMLElement) {
 
   initConfirmation(rootEl); initReauthDialog(rootEl); initClaimLinkDialog(rootEl)
   const showCreatedToken = initCreatedTokenDialog(rootEl)
-  initSheets(rootEl)
+  initSheets(rootEl); initMenus(rootEl)
 
   // Copy buttons
   rootEl.addEventListener('click', async e => {

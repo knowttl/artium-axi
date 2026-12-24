@@ -3,7 +3,7 @@ import { useAdminBrowser } from './harness.mjs'
 
 // The tool template from proposal section 2.5 and line 826, on Vectra, SSH and Kubernetes.
 // The fixture gives SOC Analyst Vectra production and lab at Read/write with later instances at Read/write, Readers lab at Read only, and locks lab and the SSH host build-02.
-const { browser, resize } = useAdminBrowser('tool-template', 'tool-template')
+const { browser, browserTarget, resize } = useAdminBrowser('tool-template', 'tool-template')
 const helpers = `
   const q = value => JSON.stringify(value);
   const rows = label => page.eval('[...document.querySelectorAll("table[aria-label=" + ' + q(q(label)) + ' + "] tbody tr")].map(r => [...r.children].map(c => c.innerText.replace(/\\\\s+/g, " ").trim()))');
@@ -39,7 +39,7 @@ test('Vectra: the same four tabs, an instance unlocked from its More menu by key
     check(JSON.stringify(before.map(r => [r[0].split(' ')[0], r[2], r[3]])) === q([['eu-prod', 'Not locked', '0'], ['lab', 'Locked read only', '2'], ['production', 'Not locked', '1']]), 'Wrong instance table: ' + JSON.stringify(before));
     await page.eval(() => document.querySelector('summary[aria-label="More actions for lab"]').focus());
     await page.press('Enter');
-    await page.wait('details.more-menu[open]');
+    await page.wait('details.menu[open]');
     await tabTo('Unlock', 3);
     await page.press('Enter');
     await page.wait('#confirmation[open]');
@@ -354,4 +354,132 @@ test('a check sent while the page reloads runs on the new page, a started or unp
     check(await page.eval('function () { return 7 }()') === 7 && await page.eval('[1, 2].length // a trailing comment') === 2 && await page.eval('() => 5') === 5, 'An IIFE, a commented expression or a function string was wrapped wrongly');
     await page.eval(() => localStorage.removeItem('runs'));
   `)
+})
+
+// The pages of this fixture have a menu of every kind, each on the last row of its list, so the menu and layout every page shares are measured here.
+const menus: [path: string, button: string, width?: 390 | 1440][] = [
+  ['/admin/tools/vectra-axi', 'summary[aria-label="More actions for production"]'],
+  ['/admin/tools/ssh-axi', 'summary[aria-label="More actions for build-02"]'],
+  ['/admin/settings/sign-in/idp-entra?tab=rules', 'summary[aria-label="Rule actions"]'],
+  ['/admin/users/maya', 'summary[aria-label="More actions"]'],
+  ['/admin/roles/readers', 'summary[aria-label="More role actions"]'],
+  ['/admin/audit', '.audit-toolbar details > summary'],
+  ['/admin/roles', 'summary[aria-label="Learn"]'],
+  ['/admin/roles', '.astryx-app-shell-sidenav .side-foot summary', 1440],
+  ['/admin/roles', '[data-testid="mobile-nav-toggle"]', 390],
+]
+const menuHelpers = `
+  // Module scripts have run once the page has loaded.
+  const loaded = async () => { while (!(await page.eval(() => document.readyState === 'complete'))) await page.wait(50); };
+  const inPage = (fn, ...args) => page.eval('(' + fn + ')(' + args.map(a => JSON.stringify(a)).join(', ') + ')');
+  const isOpen = button => inPage(b => document.querySelector(b).parentElement.open, button);
+  const focusOn = button => inPage(b => document.activeElement === document.querySelector(b), button);
+  const whatIsWrong = (button, needsView) => inPage((b, needsView) => {
+    const panel = document.querySelector(b).nextElementSibling, box = panel.getBoundingClientRect(), wrong = [];
+    if (needsView && (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight)) wrong.push('outside the screen: ' + [box.left, box.top, box.right, box.bottom].map(Math.round) + ' in ' + innerWidth + 'x' + innerHeight);
+    const items = [...panel.querySelectorAll('a, button, p')].filter(e => e.checkVisibility());
+    if (!items.length) wrong.push('no items');
+    for (const item of items) {
+      if (needsView) panel.scrollTop += Math.max(0, item.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 2);
+      else item.scrollIntoView({ block: 'center' });
+      const r = item.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!item.contains(hit)) wrong.push('covered or cut off: ' + item.textContent.trim().slice(0, 40));
+    }
+    panel.scrollTop = 0;
+    return wrong.join('. ');
+  }, button, needsView);
+`
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) test(`each menu at ${width}px opens inside the screen above everything, and Escape or a press elsewhere closes it`, async () => {
+  resize(width, height)
+  try {
+    browser("await page.open(base + '/admin/roles');")
+    const tab = await browserTarget('/admin/roles')
+    browser(`${helpers}${menuHelpers}
+      // page.click only sends a click, and a person's press also moves the pointer down, so this one goes through the browser's own input.
+      const press = async selector => {
+        const [x, y] = await inPage(s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, selector);
+        const socket = new WebSocket(${JSON.stringify(tab)});
+        await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+        for (const [id, type] of ['mousePressed', 'mouseReleased'].entries()) {
+          const answered = new Promise(resolve => { socket.onmessage = resolve; });
+          socket.send(JSON.stringify({ id, method: 'Input.dispatchMouseEvent', params: { type, x, y, button: 'left', clickCount: 1 } }));
+          await answered;
+        }
+        socket.close();
+      };
+      const failures = [];
+      for (const [path, button, only] of ${JSON.stringify(menus)}) {
+        if (only && only !== ${width}) continue;
+        await page.open(base + path);
+        await loaded();
+        const problem = text => failures.push(path + ' ' + button + ': ' + text);
+        await page.click(button);
+        const wrong = await whatIsWrong(button, true);
+        if (wrong) problem(wrong);
+        await page.press('Escape');
+        if (await isOpen(button)) problem('Escape left it open');
+        else if (!(await focusOn(button))) problem('Escape did not return focus to its button');
+        if (!(await isOpen(button))) await page.click(button);
+        await inPage(() => scrollTo(0, 0));
+        await press('.crumbs [aria-current=page]');
+        if (await isOpen(button)) problem('a press elsewhere left it open');
+      }
+      check(!failures.length, failures.join(String.fromCharCode(10)));
+    `)
+  } finally { resize(1280, 800) }
+})
+
+test('a menu works by keyboard: Enter opens it, Tab goes through its items, and leaving it closes it', () => {
+  browser(`${helpers}${menuHelpers}
+    await page.open(base + '/admin/tools/ssh-axi');
+    await loaded();
+    const button = 'summary[aria-label="More actions for build-02"]';
+    await inPage(b => document.querySelector(b).focus(), button);
+    await page.press('Enter');
+    check(await isOpen(button), 'Enter did not open the menu');
+    const items = await inPage(b => [...document.querySelector(b).nextElementSibling.querySelectorAll('a, button')].map(e => e.textContent.trim()), button);
+    for (const item of items) { await page.press('Tab'); check(await focused() === item, 'Tab reached ' + await focused() + ' instead of ' + item); }
+    await page.press('Tab');
+    check(!(await isOpen(button)), 'Leaving the menu with Tab left it open');
+  `)
+})
+
+test('the account menu inside the phone Navigation menu opens on top, and Escape closes one menu at a time', () => {
+  resize(390, 844)
+  try {
+    browser(`${helpers}${menuHelpers}
+      await page.open(base + '/admin/roles');
+      await loaded();
+      const navigation = '[data-testid="mobile-nav-toggle"]', account = '.frame-mobile-nav .side-foot summary';
+      await page.click(navigation);
+      await page.click(account);
+      const wrong = await whatIsWrong(account, true);
+      check(!wrong, wrong);
+      await page.press('Escape');
+      check(!(await isOpen(account)) && await isOpen(navigation) && await focusOn(account), 'Escape did not close only the account menu');
+      await page.press('Escape');
+      check(!(await isOpen(navigation)) && await focusOn(navigation), 'Escape did not close Navigation');
+    `)
+  } finally { resize(1280, 800) }
+})
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) test(`before scripts load, every item of each menu can be reached at ${width}px`, () => {
+  resize(width, height)
+  try {
+    browser(`${helpers}${menuHelpers}
+      const failures = [];
+      for (const [path, button, only] of ${JSON.stringify(menus)}) {
+        if (only && only !== ${width}) continue;
+        await page.open(base + path);
+        await loaded();
+        // A parsed copy of the served page runs no scripts, so this is the page as it is before they load.
+        await inPage(async path => { document.body.replaceWith(document.adoptNode(new DOMParser().parseFromString(await (await fetch(path)).text(), 'text/html').body)) }, path);
+        await page.click(button);
+        const wrong = await isOpen(button) ? await whatIsWrong(button, false) : 'it did not open';
+        if (wrong) failures.push(path + ' ' + button + ': ' + wrong);
+      }
+      check(!failures.length, failures.join(String.fromCharCode(10)));
+    `)
+  } finally { resize(1280, 800) }
 })
