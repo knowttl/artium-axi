@@ -252,7 +252,16 @@ test.each([
   writeFileSync(file, 'CANARY-temporary\n', { mode: 0o600 }); writeFileSync(json, '{"password":"CANARY-temporary"}', { mode: 0o600 })
   const refusal = { code: 'INVALID_INPUT', message: 'Supply only one of temporaryPassword or password.' }, run = (...flags: string[]) => runAdmin([...command.split(' '), ...args, ...flags])
   for (const first of [['--secret-file', `temporaryPassword=${file}`], ['--prompt-secrets']]) for (const mode of [['--dry-run'], []]) await expect(run(...first, '--secret-file', `password=${file}`, ...mode)).rejects.toMatchObject(refusal)
-  await expect(run('--secret-file', `temporaryPassword=${file}`, '--secrets-json-file', json)).rejects.toMatchObject(refusal)
+  for (const first of [['--secret-file', `temporaryPassword=${file}`], ['--prompt-secrets']]) await expect(run(...first, '--secrets-json-file', json)).rejects.toMatchObject(refusal)
+  expect(seenRequests).toEqual([])
+})
+
+// The next step a dry run prints holds the placeholder, which is also a valid file name.
+test('a password reset refuses the placeholder of its printed next step before any request', async () => {
+  const { next } = JSON.parse((await runAdmin(['users', 'reset-password', 'nonadmin', '--dry-run', '--json'])).stdout) as { next: string }
+  expect(next).toContain('--secret-file temporaryPassword=<path>')
+  seenRequests.length = 0
+  for (const mode of [[], ['--dry-run']]) await expect(runAdmin([...next.split(' ').slice(2), ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('<path>') })
   expect(seenRequests).toEqual([])
 })
 

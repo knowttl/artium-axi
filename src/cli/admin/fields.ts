@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import type { ToolSchemaField, ToolSchemaResponse, ToolSchemaSecretField } from '../../server/admin/parity-api.js'
 import { credentialFields, type StructuredField, structuredCredentialFields } from '../../shared/credential-fields.js'
+import { credentialTlsSettings, tlsCredentialRoots } from '../../shared/credential-tls-settings.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { createRestInstanceConfigSchema } from '../../shared/rest-axi.js'
 import { type AdminOutputGuard, isSecretKeyName, readSecrets, type SecretFieldSpec, type SecretInputOptions, secretSources, shownSecretKey } from '../secrets.js'
@@ -129,13 +130,12 @@ const isObject = (value: unknown): value is Record<string, unknown> => value !==
 const trimmed = (value: unknown): unknown => typeof value === 'string' ? value.trim() : Array.isArray(value) ? value.map(trimmed) : isObject(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trimmed(v)])) : value
 // A save fills in the members a certificate setting leaves out, and null removes the whole setting.
 const tlsFields = ['tls', 'certificatePin']
+// The fields that hold certificate trust. The server's field list leaves them out, and null removes each of them.
+const trustFields = new Set((Object.keys(credentialTlsSettings) as (keyof typeof credentialTlsSettings)[]).flatMap(tlsCredentialRoots))
 
 function checkStructured(tool: string, key: string, schema: StructuredField, value: unknown, clears: boolean): void {
   const tls = tlsFields.includes(key)
-  if (tls && value === null) {
-    if (!clears) throw refuseNull(key)
-    return
-  }
+  if (tls && value === null) return
   // The connection address is the only member a save clears by itself.
   const given = key === 'tls' && clears && isObject(value) ? Object.fromEntries(Object.entries(value).filter(([k, v]) => k !== 'connectAddress' || v !== null)) : value
   // zod reads maxItems only next to items.
@@ -146,11 +146,13 @@ function checkStructured(tool: string, key: string, schema: StructuredField, val
 
 export function checkSingleValue(key: string, value: unknown): void {
   if (value !== null && typeof value === 'object') throw refuseValue(key, 'It must be a single value, not an object or a list.')
+  // JSON such as 1e999 parses to Infinity, which is sent as null.
+  if (typeof value === 'number' && !Number.isFinite(value)) throw refuseValue(key, 'The number is out of range.')
 }
 const refuseNull = (key: string) => refuseValue(key, 'It must not be null, because this save has no saved value to clear.')
 
 function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown, flagText: boolean, clears: boolean): void {
-  if (value === null && !clears) throw refuseNull(key)
+  if (!clears && (value === null || (flagText && value === 'null' && trustFields.has(key)))) throw refuseNull(key)
   if (addressFields.includes(key) && value !== null) {
     if (typeof value !== 'string') throw refuseValue(key, 'It must be text.')
     return checkAddress(key, value)
@@ -269,9 +271,7 @@ function nonSecretInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretField
         'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
       )
     }
-    // The server lists the members of a certificate setting and not the setting itself.
-    const type = jsonFields.get(key), spec = fieldByName.get(key) ?? (type && { type, clearable: tlsFields.includes(key) })
-    nonSecretFields[key] = coerceFieldValue(spec, key, rawValue)
+    nonSecretFields[key] = coerceFieldValue(fieldByName.get(key) ?? { type: jsonFields.get(key) ?? 'string', clearable: trustFields.has(key) }, key, rawValue)
   }
   return nonSecretFields
 }

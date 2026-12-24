@@ -513,23 +513,37 @@ These are `users create`, `update` and `archive`, `roles delete`, `tools enable`
 Run the command with `--dry-run` first.
 It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people, targets and account changes in `groups`, the commands or Raw API routes it opens and closes, who can use them and on which instances or SSH hosts in `operations`, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
 A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
-The dry runs of `instances create` and `credential` and `users create` also print `changes`, the non-secret fields they would save, checked against the tool's schema, and a marker for each secret from the flags alone.
-An instance field with an address that holds a login, or a REST default header that carries authentication, is refused before anything is printed or sent.
+The dry runs of `instances create` and `credential` and `users create` also print `changes` for non-secret fields and a marker for each secret from the flags alone.
+The `changes` for instance creation and editing show address normalization and changes to certificate trust.
+For example, creating a Proxmox instance with a fingerprint-only pin fills in the pin's origin.
+On a credential edit, the preview shows trust being removed when the address changes, a whole trust field is set to `null`, or `--replace` omits trust.
+The address is compared as it would be saved, which preserves a valid LDAP address as typed.
+An instance field with an address that holds a login, or a REST default header with a fixed authentication name such as `Authorization` or `Cookie`, is refused before anything is printed or sent.
+A default header with the same name as the instance's own API key header is refused only when the save reaches the server.
 An object or list field that does not match the tool's credential schema, such as GitHub App `permissions` with an unknown level, is refused the same way, and the message never repeats the value.
-So is a `null` on `instances create` or `instances credential --replace`, because neither has a saved value to clear.
+Instance credential input also refuses objects and lists for fields that take a single value, and JSON numbers outside the finite range.
+Use a JSON object for UniFi `tls` or Proxmox `certificatePin` in `--field` or `--config-json`.
+When a JSON `--field` repeats a member, the CLI uses the last value for validation, the preview and the save.
+`instances create` and `instances credential --replace` refuse `null` because neither has a saved value to clear.
+In a certificate object, only UniFi `connectAddress` can be set to `null` to clear it on a credential edit.
 Default headers are shown by name only, so type their values again in the `next` command.
 A secret a flag names, or a required one `--prompt-secrets` would ask for, is `[provided]`, a kept one `[unchanged]` and a missing required one `[required]`.
 A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if in JSON]`, because the dry run does not read the JSON.
 The dry runs of `users reset-password`, `ssh credentials save` and `sso providers credential` read no secret either and use the same markers.
+For `users create` and `users reset-password`, `password` is an alias for `temporaryPassword`.
+Supply only one name, including when `--prompt-secrets` supplies `temporaryPassword`.
+`sso providers credential` refuses nulls, objects, lists and non-finite numbers in JSON credential fields after it reads the provider, credential metadata and provider schema.
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
 A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
-The dry run of `sso invitations create` or `resend` without a claim URL destination adds `--claim-url-file '<path>'` to its `next` command, which is refused until you replace `<path>`.
+When its output is not a terminal, the dry run of `sso invitations create` or `resend` without a claim URL destination adds `--claim-url-file '<path>'` to its `next` command.
+Replace `<path>` in `--claim-url-file` or any `--secret-file` argument with an actual path before running the command.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
 If who the change affects, or where, has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` needs no fingerprint because it leaves access unchanged.
 Commands run with `--browser-secret-intake` need no fingerprint because the browser page shows the preview before it saves.
 A dry run with `--browser-secret-intake` starts no intake, and its `next` command repeats it without `--dry-run` and without a fingerprint.
 `instances create` and `credential`, `sso providers credential`, `ssh credentials save`, and `users create` and `reset-password` accept `--browser-secret-intake`, which collects their secrets on the server's [one-time browser page](admin-guide.md#browser-secret-intake).
+For instance creation and edits, pass non-secret certificate settings to the CLI when starting browser intake.
 The command prints `open:` and `code:` on stderr, waits for the submission and never receives the secret.
 It cannot be combined with another secret source, and `--dry-run` creates no intake.
 The `account sessions list`, `account sessions revoke` and `account sessions revoke-all` commands manage your own sessions.

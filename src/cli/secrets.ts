@@ -371,6 +371,12 @@ function parseTypedSecret(spec: SecretFieldSpec, rawValue: unknown, rawSecrets: 
   return rawValue
 }
 
+export const pathPlaceholder = '<path>'
+/** Refuses the placeholder of a printed next step, which would otherwise be a valid file name. */
+export function refusePlaceholder(flag: string, value: string | undefined): void {
+  if (value === pathPlaceholder) throw new ArtiumError('INVALID_INPUT', `${flag} still has the placeholder ${pathPlaceholder}. Nothing was sent.`, `Replace ${pathPlaceholder} with a file path.`)
+}
+
 function splitFieldAssignment(text: string, flag: string): [string, string] {
   const sep = text.indexOf('=')
   if (sep <= 0 || sep === text.length - 1) {
@@ -398,7 +404,10 @@ export function secretSources(spec: readonly SecretFieldSpec[], options: SecretI
   if (options.secretStdin && options.secretsJsonStdin) {
     throw new ArtiumError('INVALID_INPUT', '--secret-stdin and --secrets-json-stdin cannot be combined.', 'Choose one stdin secret source.')
   }
-  for (const entry of options.secretFiles ?? []) name(splitFieldAssignment(entry, '--secret-file')[0])
+  for (const entry of options.secretFiles ?? []) {
+    const [fieldName, path] = splitFieldAssignment(entry, '--secret-file')
+    name(fieldName); refusePlaceholder('--secret-file', path)
+  }
   for (const entry of options.secretFds ?? []) name(splitFieldAssignment(entry, '--secret-fd')[0])
   if (options.secretStdin !== undefined) name(options.secretStdin)
   refuseAliases(spec, options.promptSecrets ? new Set([...named, ...spec.filter(item => item.required !== false).map(item => item.name)]) : named)
@@ -478,16 +487,9 @@ export async function readSecrets(spec: readonly SecretFieldSpec[], options: Sec
     assign(options.secretStdin, content)
   }
 
-  if (options.promptSecrets) {
-    for (const field of spec) {
-      if (Object.hasOwn(values, field.name)) continue
-      if (field.required === false) continue
-      const content = await promptSecret(field.label ?? field.name, { stdin: options.stdin, stderr: options.stderr })
-      assign(field.name, content)
-    }
-  }
-
-  refuseAliases(spec, new Set(Object.keys(values)))
+  const prompted = options.promptSecrets ? spec.filter(field => field.required !== false && !Object.hasOwn(values, field.name)) : []
+  refuseAliases(spec, new Set([...Object.keys(values), ...prompted.map(field => field.name)]))
+  for (const field of prompted) assign(field.name, await promptSecret(field.label ?? field.name, { stdin: options.stdin, stderr: options.stderr }))
   return { values, rawSecrets }
 }
 
