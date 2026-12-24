@@ -21,8 +21,8 @@ if (process.argv[2] === 'backup') {
       VALUES ('synthetic-admin', 'synthetic-admin', 'Synthetic Admin', 'synthetic-hash', 0, 1);
       INSERT INTO bootstrap_metadata VALUES (1, 1);
       INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
-      INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-admin', 'synthetic-role');
-      INSERT INTO role_tools (role_id, tool) VALUES ('synthetic-role', 'falcon-axi');
+      UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-admin';
+      INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', 'falcon-axi', 'write');
       INSERT INTO audit (occurred_at, event, outcome) VALUES (1, 'synthetic-backup-proof', 'success');`)
     const store = createCredentialStore(db, provider)
     store.replaceCredential('falcon-axi', { secret: 'CANARY-container-backup' }, 0, 'synthetic-admin', 1)
@@ -42,8 +42,9 @@ if (process.argv[2] === 'backup') {
     assert.throws(() => verifyAccessToken(db, proof.accessToken), { code: 'TOKEN_INVALID' })
     const store = createCredentialStore(db, provider)
     assert.deepEqual(store.readCredential(store.findCredential('falcon-axi')), { secret: 'CANARY-container-backup' })
-    assert.deepEqual(db.prepare('SELECT role_id, tool, raw_api, all_instances FROM role_tools').all(),
-      [{ role_id: 'synthetic-role', tool: 'falcon-axi', raw_api: 0, all_instances: 1 }])
+    assert.deepEqual(db.prepare('SELECT role_id, tool, raw_api, later_level FROM role_tool_access').all(),
+      [{ role_id: 'synthetic-role', tool: 'falcon-axi', raw_api: 0, later_level: 'write' }])
+    assert.deepEqual(db.prepare('SELECT role_id, tool, level FROM role_instance_levels').all(), [{ role_id: 'synthetic-role', tool: 'falcon-axi', level: 'write' }])
     assert.deepEqual(db.prepare('SELECT event FROM audit').all(), [{ event: 'synthetic-backup-proof' }])
     const pair = issueLoginTokens(db, 'synthetic-admin')
     assert.equal(pair.status, 'authenticated')

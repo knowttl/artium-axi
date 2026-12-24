@@ -240,7 +240,7 @@ export function createRestAdapter(db: Database.Database, store: Pick<CredentialS
       canonicalizeRestPath(parsed.rawPath)
       const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(parsed.method)
       if (context.delegation && isWrite && (context.delegationReadOnly || passthroughReadOnly(context.delegation.scopeJson, adapter, 'call', instance.id))) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
-      checkInstanceChange(db, userId, 'rest-axi', instance.id, instance.readOnly, () => isWrite, () => new ArtiumError('FLAG_BLOCKED', 'This REST instance is read-only.'))
+      checkInstanceChange(db, userId, 'rest-axi', instance.id, () => isWrite)
       const config = parseConfig(await source.getCredential(instance))
       validateCallerHeaders(parsed.headers, config.auth)
       const target = validateAndBuildRestTarget(config, { method: parsed.method, rawPath: parsed.rawPath, query: parsed.query }, compiledRoutes(instance, config))

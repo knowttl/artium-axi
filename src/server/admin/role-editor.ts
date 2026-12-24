@@ -4,11 +4,10 @@ import { z } from 'zod'
 import { ArtiumError } from '../../shared/errors.js'
 import { roleAccessChanges, type AccessNames, type Level, type RoleAccess } from '../../views/role-access-changes.js'
 import type { RoleEditorProps, RoleEditorTab, RoleEditorTool } from '../../views/pages-role.js'
-import { ensureShadowRebuild } from '../access-migration/rebuild.js'
 import { writeReach, type WriteReach } from '../policy/policy.js'
 import type { BrowserSession } from '../auth/sessions.js'
 import type { PluginApp } from '../shell.js'
-import { accessModel, readRoleAccess, readRoleAccessVersions, type AccessModel, type InstanceTool } from '../store/role-access.js'
+import { readRoleAccess, readRoleAccessVersions, type InstanceTool } from '../store/role-access.js'
 import { initials } from './chrome.js'
 import { rawChangesOnlyWords } from './person-access.js'
 import { mintConfirmation } from './confirmation-token.js'
@@ -18,19 +17,16 @@ import { readInstanceRows } from './instances.js'
 import { renderPage } from './render-page.js'
 import { toolSettings } from '../policy/tool-settings.js'
 
-// The role page of the role access model (proposal sections 2.2 and 7.3). Live in trial, trial-paused and final, and a read-only "After the move" preview in shadow.
+// The role page of the role access model (proposal section 2.2).
 
 const queryShape = z.object({
-  view: z.literal('after-move').optional(), tab: z.enum(['access', 'people', 'sso', 'history']).default('access'), sheet: z.enum(['rename-role', 'add-people']).optional(),
+  tab: z.enum(['access', 'people', 'sso', 'history']).default('access'), sheet: z.enum(['rename-role', 'add-people']).optional(),
   q: z.string().max(256).default(''), show: z.enum(['all']).optional(), limited: z.literal('1').optional(), people: z.string().max(256).default(''),
   page: z.coerce.number().int().min(1).max(10_000).default(1), before: z.coerce.number().int().positive().optional(), restore: z.coerce.number().int().positive().optional(),
 }).strict()
 const pageSize = 25, candidateLimit = 50, historyLimit = 10
 const peopleCount = (n: number) => n === 1 ? '1 person' : `${n} people`
 const like = (q: string) => `%${q.toLowerCase().replace(/[\\%_]/g, c => `\\${c}`)}%`
-
-/** Whether `/admin/roles/:id` shows this page: always outside shadow, and in shadow only as the labelled preview. */
-export const showsRoleEditor = (db: Database.Database, query: unknown): boolean => accessModel(db) !== 'shadow' || (query as Record<string, unknown> | null)?.view === 'after-move'
 
 /** What the role page says beside Read/write on an unlocked instance when the tool's settings stop some of what Read/write gives. */
 function writeNoteOf(reach: WriteReach): string | null {
@@ -87,21 +83,19 @@ function deleteBlocked(db: Database.Database, roleId: string, memberCount: numbe
 }
 
 export function renderRoleEditorPage(app: PluginApp, db: Database.Database, req: FastifyRequest, reply: FastifyReply, current: BrowserSession, id: string) {
-  const query = parseBody(queryShape, req.query ?? {}), model: AccessModel = accessModel(db), live = model !== 'shadow'
-  // In shadow people's roles and the role model are the rebuild's output, so the preview reads a rebuild of the current old records.
-  if (!live) ensureShadowRebuild(db)
+  const query = parseBody(queryShape, req.query ?? {})
   const role = stmt(db, 'SELECT id, name, revision FROM roles WHERE id = ?').get(id) as { id: string; name: string; revision: number } | undefined
   if (!role) throw new ArtiumError('NOT_FOUND')
-  const base = `/admin/roles/${encodeURIComponent(id)}`, api = `/v1${base}`, view: [string, string][] = live ? [] : [['view', 'after-move']]
-  const href = (params: [string, string][]) => { const s = new URLSearchParams([...view, ...params]).toString(); return s ? `${base}?${s}` : base }
+  const base = `/admin/roles/${encodeURIComponent(id)}`, api = `/v1${base}`
+  const href = (params: [string, string][]) => { const s = new URLSearchParams(params).toString(); return s ? `${base}?${s}` : base }
   const tab: RoleEditorTab = query.tab, tabParams: [string, string][] = tab === 'access' ? [] : [['tab', tab]]
   const { memberCount } = stmt(db, 'SELECT COUNT(*) AS memberCount FROM users WHERE role_id = ? AND archived_at IS NULL').get(id) as { memberCount: number }
   const { rules } = stmt(db, 'SELECT COUNT(*) AS rules FROM role_rules WHERE role_id = ?').get(id) as { rules: number }
   const generated = (stmt(db, 'SELECT r.id, r.name FROM generated_role_sources g JOIN roles r ON r.id = g.role_id WHERE g.source_role_id = ? ORDER BY r.name').all(id) as { id: string; name: string }[])
-    .map(g => ({ name: g.name, href: `/admin/roles/${encodeURIComponent(g.id)}${live ? '' : '?view=after-move'}` }))
+    .map(g => ({ name: g.name, href: `/admin/roles/${encodeURIComponent(g.id)}` }))
   const saved = readRoleAccess(db, id), { tools, names } = accessTools(app, db, saved)
   let restore: { revision: number; access: RoleAccess } | null = null
-  if (live && tab === 'access' && query.restore !== undefined) {
+  if (tab === 'access' && query.restore !== undefined) {
     const version = readRoleAccessVersions(db, id, query.restore + 1, 1).versions[0]
     if (version?.revision !== query.restore) throw new ArtiumError('NOT_FOUND')
     restore = { revision: version.revision, access: version.access }
@@ -113,7 +107,7 @@ export function renderRoleEditorPage(app: PluginApp, db: Database.Database, req:
       q, filtered: q !== '', summary: m.total ? `Showing ${first + 1} to ${first + m.rows.length} of ${peopleCount(m.total)}` : peopleCount(0),
       previous: query.page > 1 ? list(query.page - 1) : null, next: first + m.rows.length < m.total ? list(query.page + 1) : null,
       rows: m.rows.map(r => ({ id: r.id, href: `/admin/users/${encodeURIComponent(r.id)}`, name: r.name, initials: initials(r.name), username: r.username, sso: r.rule !== null, state: describe('person', r.disabled ? 'disabled' : 'enabled') })),
-      add: { open: live && query.sheet === 'add-people', closeHref: list(query.page), q: query.people, candidates: add.list, more: add.more },
+      add: { open: query.sheet === 'add-people', closeHref: list(query.page), q: query.people, candidates: add.list, more: add.more },
     }
   })() : null
   const history = tab === 'history' ? (() => {
@@ -123,19 +117,19 @@ export function renderRoleEditorPage(app: PluginApp, db: Database.Database, req:
     return {
       versions: page.versions.map((v, i) => {
         const current = query.before === undefined && i === 0 && sameAccess(v.access, saved, names)
-        return { revision: v.revision, actor: v.actor === null ? 'the move to the new access model' : actors.get(v.actor) ?? 'a removed person', at: iso(v.savedAt)!, changes: roleAccessChanges(page.versions[i + 1]?.access ?? previous, v.access, names), current, restoreHref: live && !sameAccess(v.access, saved, names) ? href([['restore', String(v.revision)], ['show', 'all']]) : null }
+        return { revision: v.revision, actor: v.actor === null ? 'the move to the new access model' : actors.get(v.actor) ?? 'a removed person', at: iso(v.savedAt)!, changes: roleAccessChanges(page.versions[i + 1]?.access ?? previous, v.access, names), current, restoreHref: !sameAccess(v.access, saved, names) ? href([['restore', String(v.revision)], ['show', 'all']]) : null }
       }),
       older: page.nextBeforeRevision === null ? null : href([['tab', 'history'], ['before', String(page.nextBeforeRevision)]]), newer: query.before === undefined ? null : href([['tab', 'history']]),
     }
   })() : null
   const accessFilters = tab === 'access' ? { q: query.q, show: query.show === 'all' || !tools.some(t => t.hasAccess) ? 'all' as const : 'with-access' as const, limitedOnly: query.limited === '1' } : null
   const props: RoleEditorProps = {
-    live, accessModel: model, role, page: href(tabParams), api, csrf: reply.generateCsrf(), tab, generated,
-    confirm: live ? { access: mintConfirmation(current.id, 'PUT', `${api}/access`, ''), members: mintConfirmation(current.id, 'PUT', `${api}/members`, '') } : null,
+    role, page: href(tabParams), api, csrf: reply.generateCsrf(), tab, generated,
+    confirm: { access: mintConfirmation(current.id, 'PUT', `${api}/access`, ''), members: mintConfirmation(current.id, 'PUT', `${api}/members`, '') },
     tabs: ([['access', 'Access', null], ['people', 'People', String(memberCount)], ['sso', 'SSO rules', String(rules)], ['history', 'History', null]] as const).map(([t, label, note]) => ({ label, note, href: href(t === 'access' ? [] : [['tab', t]]), current: t === tab })),
     names, access: accessFilters && { baseline: saved, tools, ...accessFilters, restore, memberCount },
-    people, history, rename: { open: live && query.sheet === 'rename-role', closeHref: href(tabParams) }, deleteBlocked: live ? deleteBlocked(db, id, memberCount, rules) : null,
+    people, history, rename: { open: query.sheet === 'rename-role', closeHref: href(tabParams) }, deleteBlocked: deleteBlocked(db, id, memberCount, rules),
   }
   const toolCount = tools.filter(t => t.hasAccess).length
-  return renderPage(reply, 'Roles', 'roleEditor', props, current, `${peopleCount(memberCount)} · ${plural(toolCount, 'tool')} with access${live ? '' : ' · After the move'}`, undefined, role.name)
+  return renderPage(reply, 'Roles', 'roleEditor', props, current, `${peopleCount(memberCount)} · ${plural(toolCount, 'tool')} with access`, undefined, role.name)
 }
