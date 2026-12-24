@@ -66,7 +66,7 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
   try {
     const { json, doc } = parseDoc(result.stdout)
     if (tool === 'falcon-axi') {
-      const posture = 'Reads are available. Writes default off and require administrator enablement of exact operations. RTR execution additionally requires native profile rtr.enabled, obeys command restrictions and requires --execute with exact --confirm device:command. Fixed Identity Protection queries require the vendor-labelled Identity Protection GraphQL:write scope.'
+      const posture = 'Reads are available. Writes require administrator enablement of exact operations while the tool\'s Restrict commands setting is on, and RTR execution then also requires native profile rtr.enabled and obeys command restrictions. RTR execution always requires --execute with exact --confirm device:command. Fixed Identity Protection queries require the vendor-labelled Identity Protection GraphQL:write scope.'
       if (invocation.command === 'scopes') {
         if (!Array.isArray(doc.scopes)) throw new Error('Invalid scope matrix')
         doc.scopes = doc.scopes.flatMap((row: Record<string, unknown>) => { if (typeof row.commands !== 'string') throw new Error('Invalid scope commands'); const cmds = row.commands.split(', ').filter(c => falconAdmitted.has(c)); return cmds.length ? [{ ...row, commands: cmds.join(', ') }] : [] })

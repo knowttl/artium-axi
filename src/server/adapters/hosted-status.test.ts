@@ -37,7 +37,7 @@ test('sanitizes secret references, paths, and setup hints across tools while pre
     expect(out.exitCode).toBe(c.exitCode ?? 0)
   }
   const falcon = hostedStatus('falcon-axi', { command: 'scopes', help: false }, { ...result, stdout: encode({ scopes: [] }) })
-  expect((decode(falcon.stdout) as { posture: string }).posture).toContain('Writes default off and require administrator enablement')
+  expect((decode(falcon.stdout) as { posture: string }).posture).toContain('Writes require administrator enablement of exact operations while the tool\'s Restrict commands setting is on')
   const original = { ...result, stdout: encode({ bin: '/synthetic/data', config: '/synthetic/data' }) }
   expect(hostedStatus('hybrid-axi', { command: 'hash show', help: false }, original)).toBe(original)
 })
