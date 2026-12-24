@@ -74,9 +74,9 @@ jobs:
         run: |
           git fetch --depth=1 origin "$GITHUB_SHA"
           git checkout "$GITHUB_SHA" -- scripts/container-checks.mjs scripts/build-fake-service-image.mjs scripts/mg-headless-check.mjs scripts/runner-container-check.mjs scripts/host-limits.mjs test/runner/probe.mjs
-          # The probes of v0.1.0 expect saved limits to apply on a new store without turning them on.
+          # The probes of v0.1.0 expect saved limits to apply on a new store and a new instance to be unlocked.
           if [ "$TAG" = v0.1.0 ]; then
-            git checkout "$GITHUB_SHA" -- test/fake-tool/mg-adapter.mjs test/walking-skeleton/setup.mjs
+            git checkout "$GITHUB_SHA" -- test/fake-tool/mg-adapter.mjs test/walking-skeleton/setup.mjs test/fake-service/azure-probe.mjs
           fi
       - uses: actions/setup-node@v7
         with:
