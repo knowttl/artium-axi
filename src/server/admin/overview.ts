@@ -2,6 +2,8 @@ import type { z } from 'zod'
 import type Database from 'better-sqlite3'
 import type { BrowserShell } from '../shell.js'
 import type { OverviewProps } from '../../views/overview.js'
+import { readRestoreReview } from '../access-migration/restore-review.js'
+import { adminChangeNames, retiredChangeNames } from '../audit/admin-actions.js'
 import { credentialCertificates } from '../store/trusted-certificates.js'
 import { describe, toolProducts, toolState, toolWrites } from './design/status.js'
 import { initials } from './chrome.js'
@@ -11,9 +13,10 @@ import { canUseAnything } from './person-access.js'
 import { toolRoleCounts } from './tool-page.js'
 import { renderPage } from './render-page.js'
 
-const changeWords: Record<string, string> = {
-  'create-user': 'Added a user', 'update-user': 'Updated a person', 'assign-user-roles': 'Changed a person’s roles', 'archive-user': 'Archived a person', 'unlock-user': 'Unlocked a person', 'reset-user-password': 'Reset a password', 'revoke-user-session': 'Revoked a session', 'revoke-user-sessions': 'Signed a person out everywhere', 'create-role': 'Created a role', 'rename-role': 'Renamed a role', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access', 'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role', 'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role', 'set-tool-raw-api-off': 'Turned Raw API off for a tool', 'set-tool-raw-api-read': 'Set a tool’s Raw API to read', 'set-tool-raw-api-read-writes': 'Set a tool’s Raw API to read and writes', 'set-tool-restrict-commands-on': 'Turned Restrict commands on for a tool', 'set-tool-restrict-commands-off': 'Turned Restrict commands off for a tool', 'delete-role': 'Deleted a role', 'update-tool': 'Updated a tool', 'replace-credential': 'Saved a tool credential', 'save-awx-origin': 'Saved the AWX address', 'connect-github-device': 'Connected GitHub', 'trust-certificate': 'Trusted a certificate', 'remove-trusted-certificate': 'Removed a trusted certificate', 'tool-write-access': 'Changed write access', 'update-tool-user-grants': 'Changed a person’s tool grants', 'create-provider': 'Added an SSO provider', 'update-provider': 'Updated an SSO provider', 'replace-provider-credential': 'Saved an SSO credential', 'create-role-rule': 'Added an SSO role rule', 'update-role-rule': 'Updated an SSO role rule', 'delete-role-rule': 'Removed an SSO role rule', 'update-local-policy': 'Changed sign-in policy', 'invite-create': 'Created an invitation', 'invite-resend': 'Resent an invitation', 'invite-revoke': 'Revoked an invitation',
-}
+type ChangeEvent = 'tool-write-access' | 'invite-create' | 'invite-resend' | 'invite-revoke'
+const eventNames: Record<ChangeEvent, string> = { 'tool-write-access': 'Changed write access', 'invite-create': 'Created an invitation', 'invite-resend': 'Resent an invitation', 'invite-revoke': 'Revoked an invitation' }
+const actionNames: Record<string, string> = { ...adminChangeNames, ...retiredChangeNames }
+const listedEvents = JSON.stringify(Object.keys(eventNames)), listedActions = JSON.stringify(Object.keys(actionNames))
 
 type AdminToolList = ReturnType<AdminReaders['listTools']>
 
@@ -61,13 +64,14 @@ export function computeAdminOverview(db: Database.Database, tools: AdminToolList
   const failing = enabled.filter(tool => tool.health.status === 'error')
   const missing = enabled.filter(tool => tool.health.status === 'unconfigured')
   const healthy = enabled.filter(tool => tool.health.status === 'ok')
-  const writesOn = tools.filter(tool => !tool.readOnly)
+  const writesOn = enabled.filter(tool => !tool.readOnly)
   const expiring = credentials.flatMap(credential => credentialCertificates(db, credential.id)
     .filter(pin => Math.min(pin.leaf ? Date.parse(pin.leaf.expiresAt) : Infinity, Date.parse(pin.certificate.expiresAt)) <= now + 30 * 86_400_000)
     .map(pin => ({ tool: credential.tool as keyof typeof toolProducts, pin })))
   const unclaimable = pending.filter(invitation => !invitation.enabled)
 
   const attention: OverviewProps['attention'] = [
+    ...(readRestoreReview(db) ? [{ mark: 'RR', title: 'A restore review is open', text: 'Only administrators can sign in until every line is resolved.', href: '/admin/access-restore', action: 'Open restore review' }] : []),
     ...failing.map(tool => ({ mark: toolProducts[tool.name].mark, title: `${toolProducts[tool.name].name} test is failing`, text: `Its last check failed${tool.health.errorCode ? ` with ${tool.health.errorCode}` : ''}. People with this tool get errors until it passes.`, status: describe('health', 'failing'), href: `/admin/tools/${tool.name}`, action: 'Open tool' })),
     ...missing.map(tool => ({ mark: toolProducts[tool.name].mark, title: `${toolProducts[tool.name].name} is enabled without a credential`, text: 'Calls fail until a credential is saved and tested.', status: describe('health', 'needs-credential'), href: `/admin/tools/${tool.name}`, action: 'Add credential' })),
     ...unclaimable.map(invitation => ({ mark: initials(invitation.name), title: `${invitation.name} can’t claim their invitation yet`, text: `${invitation.provider} is not enabled. Invitations work once it is enabled.`, status: describe('invitation', 'pending'), href: '/admin/invitations', action: 'Review' })),
@@ -88,8 +92,8 @@ export function computeAdminOverview(db: Database.Database, tools: AdminToolList
   const done = steps.filter(step => step.done).length
 
   const changes = db.prepare(`SELECT audit.id, occurred_at AS at, event, action, users.display_name AS actor FROM audit LEFT JOIN users ON users.id = audit.user_id
-    WHERE event IN ('admin-change', 'tool-write-access', 'invite-create', 'invite-resend', 'invite-revoke') AND outcome = 'success' ORDER BY audit.id DESC LIMIT 5`).all() as { id: number, at: number, event: string, action: string | null, actor: string | null }[]
-  const recent: OverviewProps['changes'] = changes.map(change => ({ mark: initials(change.actor ?? 'System'), title: changeWords[change.action ?? change.event] ?? change.action ?? change.event,
+    WHERE (event IN (SELECT value FROM json_each(?)) OR event = 'admin-change' AND action IN (SELECT value FROM json_each(?))) AND outcome = 'success' ORDER BY audit.id DESC LIMIT 5`).all(listedEvents, listedActions) as { id: number, at: number, event: ChangeEvent | 'admin-change', action: string | null, actor: string | null }[]
+  const recent: OverviewProps['changes'] = changes.map(change => ({ mark: initials(change.actor ?? 'System'), title: change.event === 'admin-change' ? actionNames[change.action!]! : eventNames[change.event],
     actor: change.actor ?? 'System', at: new Date(change.at).toISOString() }))
 
   const health = [failing.length && `${failing.length} failing`, missing.length && `${missing.length} need${missing.length === 1 ? 's' : ''} a credential`].filter(Boolean).join(' · ')
@@ -97,7 +101,7 @@ export function computeAdminOverview(db: Database.Database, tools: AdminToolList
     { label: 'Tools enabled', value: `${enabled.length} / ${tools.length}`, note: enabled.length === tools.length ? 'Every tool is on' : `${tools.length - enabled.length} are off` },
     { label: 'Healthy', value: String(healthy.length), note: health || (enabled.length ? healthy.length === enabled.length ? 'Every check passed' : 'Checks still pending' : 'No tools enabled'), tone: health ? 'err' : undefined },
     { label: 'People with access', value: String(withAccess), note: [disabled && `${disabled} disabled`, pending.length && `${pending.length} invitation${pending.length === 1 ? '' : 's'} pending`].filter(Boolean).join(' · ') || `${people} ${people === 1 ? 'person' : 'people'} in total` },
-    { label: 'Tools with writes on', value: String(writesOn.length), note: writesOn.length ? 'Writes are audited per operation' : 'Every tool is read-only', tone: writesOn.length ? 'warn' : 'ok' },
+    { label: 'Tools with writes on', value: String(writesOn.length), note: writesOn.length ? 'Writes are audited per operation' : enabled.length ? 'Every enabled tool is read-only' : 'No tools enabled', tone: writesOn.length ? 'warn' : 'ok' },
   ]
   const summary = `Artium is serving ${enabled.length} enabled tool${enabled.length === 1 ? '' : 's'} to ${withAccess} ${withAccess === 1 ? 'person' : 'people'}. ${attention.length ? `${attention.length} thing${attention.length === 1 ? ' needs' : 's need'} you.` : 'Nothing needs you right now.'}`
   return {

@@ -4,6 +4,7 @@ import type { PluginApp } from '../shell.js'
 import type { z } from 'zod'
 import type { adminInstanceRoutes, adminRoleRoutes, adminRoleRuleRoutes, adminToolRoutes, adminUserRoutes } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import type { ToolName } from '../store/credential-store.js'
 
@@ -27,7 +28,7 @@ export const getAdminReaders = (app: PluginApp): AdminReaders => { const r = rea
 export const parseBody = <S extends z.ZodType>(schema: S, value: unknown, message?: (e: z.ZodError) => string | undefined): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('INVALID_INPUT', message?.(r.error)); return r.data }
 export const parseParam = <S extends z.ZodType>(schema: S, value: unknown): z.output<S> => { const r = schema.safeParse(value); if (!r.success) throw new ArtiumError('NOT_FOUND'); return r.data }
 export const requireExpectedRevision = (actual: number, expected: number, message?: string): void => { if (actual !== expected) throw new ArtiumError('REVISION_CONFLICT', message) }
-export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: string, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
+export function auditAdminChange<T>(audit: Audit, authorize: (req: FastifyRequest) => string, req: FastifyRequest, action: AdminChangeAction, targetId: string, fn: (actor: string, now: number) => T, extra?: Partial<Extract<AuditEvent, { event: 'admin-change' }>>): T {
   const actor = authorize(req)
   try { return audit.change({ event: 'admin-change', action, targetId, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip, ...extra } as AuditEvent, () => { authorize(req); return fn(actor, Date.now()) }).value }
   catch (e) { throw adminChangeError(e) }
