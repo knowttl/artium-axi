@@ -18,8 +18,8 @@ importers:
         specifier: 0.1.18
         version: 0.1.18
       '@knowttl/beyondtrust-axi':
-        specifier: 0.1.8
-        version: 0.1.8
+        specifier: 0.2.1
+        version: 0.2.1
       '@knowttl/checkpoint-axi':
         specifier: 0.1.6
         version: 0.1.6
@@ -117,8 +117,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/beyondtrust-axi@0.1.8':
-    resolution: {integrity: sha512-B1dbqQmcvTGP3mMZnZdip8144COubalCiFD56wvUmPt4hPC4/MwEz6cLekFFsSMi4pGYrVMy++WSgu3Vvymeew==}
+  '@knowttl/beyondtrust-axi@0.2.1':
+    resolution: {integrity: sha512-4jPfPTlDq9LENEfqikdcWHu/RlqGwYRg3cvJLC/vVlVWPsZYHSXOI3/8bYB1hEy8DK4wnWBWi+bEy3hyDYZ+Ag==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1037,10 +1037,6 @@ packages:
     resolution: {integrity: sha512-6x6dK6zJdpTzF4sQeNYxwtvBzf6Eg4GtlesS94HOvTudUeyK2WXAaIfmDgsyslYrRBeFIlsi54AYsFGUuhmvrQ==}
     engines: {node: '>= 0.4'}
 
-  smol-toml@1.6.0:
-    resolution: {integrity: sha512-4zemZi0HvTnYwLfrpk/CF9LOd9Lt87kAt50GnqhMpyF9U3poDAP2+iukq2bZsO/ufegbYehBkqINbsWxj4l4cw==}
-    engines: {node: '>= 18'}
-
   smol-toml@1.9.1:
     resolution: {integrity: sha512-j7WyPdf0CJoutMzMoPLF/bVXHtKZIT9Rb4eGeEbWw8X2t5oirjPgpL+OpaENZrILYaXqYwnVH+qgUwVbl+pUJQ==}
     engines: {node: '>= 18'}
@@ -1274,11 +1270,10 @@ snapshots:
       axi-sdk-js: 0.1.14
       cross-spawn: 7.0.6
 
-  '@knowttl/beyondtrust-axi@0.1.8':
+  '@knowttl/beyondtrust-axi@0.2.1':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13
-      smol-toml: 1.6.0
       zod: 4.3.6
 
   '@knowttl/checkpoint-axi@0.1.6':
@@ -2384,8 +2379,6 @@ snapshots:
       side-channel-list: 1.0.1
       side-channel-map: 1.0.1
       side-channel-weakmap: 1.0.2
-
-  smol-toml@1.6.0: {}
 
   smol-toml@1.9.1: {}
 

@@ -13,10 +13,14 @@ const unsafeOverrides = ['config', 'profile', 'out']
 const inputFileFlags = ['file']
 const downloadCommands = Object.keys(downloads)
 const blockedCommands = ['profile list', 'config path', 'setup hooks', ...downloadCommands]
-const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => ({
-  command, effect: blockedCommands.includes(command) ? 'blocked' : Object.hasOwn(entry.flags, 'execute') ? 'write' : 'read',
-  flags: entry.flags,
-}))
+// The published labels decide read or write. Local commands run as reads, and a label that disagrees with the reviewed preview-then-execute contract needs review.
+const labels = new Map((JSON.parse(readFileSync(new URL('inventory/commands.json', packageRoot), 'utf8')) as { commands: { command: string, effect: 'read' | 'write' | 'local' }[] }).commands.map(c => [c.command, c.effect]))
+if (labels.size !== Object.keys(catalogue).length || Object.keys(catalogue).some(command => !labels.has(command))) throw new Error('beyondtrust-axi commands.json does not label every catalogue command')
+const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => {
+  const write = labels.get(command) === 'write'
+  if (write !== Object.hasOwn(entry.flags, 'execute')) throw new Error(`beyondtrust-axi ${command} is labelled ${labels.get(command)}; review its read or write class before re-pinning`)
+  return { command, effect: blockedCommands.includes(command) ? 'blocked' : write ? 'write' : 'read', flags: entry.flags }
+})
 const supportedOperations = [...commands.filter(route => route.effect === 'write').map(route => identityWrites[route.command]?.operation ?? route.command.replaceAll(' ', '.')),
   'policy.delete.force', ...downloadCommands.map(command => command.replaceAll(' ', '.'))].sort()
 const skill = readFileSync(new URL('skills/beyondtrust-axi/SKILL.md', packageRoot), 'utf8')
