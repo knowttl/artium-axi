@@ -21,11 +21,10 @@ import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
-import { replaceRoleAccess, setPersonRole, type AccessModel, type InstanceLevel } from '../../src/server/store/role-access.js'
+import { replaceRoleAccess, setPersonRole, type InstanceLevel } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
-import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
-import { allowRawApi, issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
+import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 
 // Proposal section 6.4: for every cell of a grid, "Check a call" with a complete request must give the answer the real call gives.
 // The oracle is the real call through runTool: allowed means the process was started, denied means the same error code.
@@ -86,7 +85,7 @@ beforeAll(async () => {
     spare_cluster: store.createInstance('kubernetes-axi', { name: 'cluster-spare', description: '' }, { origin: 'https://cluster.example.test', auth: 'token', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-spare' }, admin, 1000).id,
     spare: store.createInstance('falcon-axi', { name: 'spare', description: '' }, { clientId: 'CANARY-falcon-spare-id', clientSecret: 'CANARY-falcon-spare', region: 'us-2', memberCid: 'synthetic-member' }, admin, 1000).id,
   }
-  keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
+  setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
   const source = new EmbeddedSecretSource(store)
   hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log')); ha = createHaAdapter(source, join(directory, 'writes.log'))
   gh = createGhAdapter(source); gitea = createGiteaAdapter(source, join(directory, 'writes.log')); technitium = createTechnitiumAdapter(source, join(directory, 'writes.log'))
@@ -104,9 +103,8 @@ beforeAll(async () => {
 beforeEach(() => { reset(); vi.restoreAllMocks() })
 afterAll(async () => { await app.close(); await runner.shutdown(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const model = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 // Background tool health records runs with no person, so only records with a person count.
-const counts = () => db.prepare("SELECT (SELECT COUNT(*) FROM audit WHERE user_id IS NOT NULL) AS audit, (SELECT COUNT(*) FROM access_mismatches) AS mismatches").get()
+const counts = () => db.prepare("SELECT COUNT(*) AS audit FROM audit WHERE user_id IS NOT NULL").get()
 async function check(tool: string, target: string, call: unknown) {
   const r = await app.inject({ method: 'POST', url: '/v1/admin/access-check', headers, payload: { userId: person, tool, target, call } as Record<string, unknown> })
   expect(r.statusCode, r.body).toBe(200); return r.json()
@@ -136,16 +134,15 @@ function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi' | 'ha-axi' | 'gh
 const limits = { listed: { writes: { allowWrites: true, operations: ['submitUrl'] } }, 'not listed': { writes: { allowWrites: true, operations: ['submitFile'] } }, 'writes off': { writes: { allowWrites: false, operations: ['submitUrl'] } } }
 const rawModes = [['off', null], ['read', null], ['read-writes', 'POST api/v1/t1/tags'], ['read-writes', 'POST api/v1/t1/other']] as const
 
-describe.each(['trial', 'final'] as const)('in %s', state => {
+describe('the check and the real call', () => {
   test('every named-command cell answers as the real call does', async () => {
     const seen = new Set<string>()
     for (const cell of cells) for (const [limit, settings] of Object.entries(limits)) {
-      model(state); seed('hybrid-axi', ids.lab, ids.production, cell)
+      seed('hybrid-axi', ids.lab, ids.production, cell)
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify(settings))
       for (const request of [hybridRead, hybridWrite, hybridPreview]) {
         const before = counts(), answer = await check('hybrid-axi', ids.lab, request)
         expect(counts(), 'the check records nothing').toEqual(before)
-        expect(answer.answeredBy).toBe('role-model')
         const real = await realCall(hybrid, 'lab', request)
         expect(outcome(answer.result), `${JSON.stringify(cell)} ${limit} ${request.args.join(' ')}`).toBe(real)
         if (request === hybridPreview && real === 'allowed') expect(answer.result).toMatchObject({ effect: 'read', note: expect.stringContaining('previews the change') })
@@ -159,7 +156,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   test('every open-write cell answers as the real call does, with the tool writes off', async () => {
     const seen = new Set<string>()
     for (const cell of cells) {
-      model(state); seed('falcon-axi', ids.sensor, ids.spare, cell)
+      seed('falcon-axi', ids.sensor, ids.spare, cell)
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'falcon-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: ['raw write'] } }))
       const before = counts(), answer = await check('falcon-axi', ids.sensor, falconOpenWrite)
       expect(counts(), 'the check records nothing').toEqual(before)
@@ -182,7 +179,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   test('every role-write-grant cell answers as the real call does, for a confirmed change and its preview', async () => {
     const seen = new Set<string>()
     for (const cell of cells) for (const operations of [['automations.delete'], ['events.fire']]) {
-      model(state); seed('ha-axi', ids.home, ids.cabin, cell)
+      seed('ha-axi', ids.home, ids.cabin, cell)
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'ha-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations } }))
       for (const request of [haDelete, haPreview]) {
         const before = counts(), answer = await check('ha-axi', ids.home, request)
@@ -203,7 +200,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   ] as const)('every unconfirmed %s write preview answers as the real call does, where the Safety limits allow the change and where they refuse it', async (tool, target, other, adapter, request, allows, refuses) => {
     const seen = new Set<string>()
     for (const cell of cells) for (const settings of [allows, refuses]) {
-      model(state); seed(tool, ids[target], ids[other], cell)
+      seed(tool, ids[target], ids[other], cell)
       db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool)
       const before = counts(), answer = await check(tool, ids[target], request)
       expect(counts(), 'the check records nothing').toEqual(before)
@@ -222,7 +219,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   ] as const)('every %s change its prepare step refuses is refused by the check as the real call refuses it', async (tool, target, other, adapter, requests, allows, refusals) => {
     const seen = new Set<string>()
     for (const cell of cells) for (const settings of [allows, ...refusals]) for (const [request, needs] of requests) {
-      model(state); seed(tool, ids[target], ids[other], cell)
+      seed(tool, ids[target], ids[other], cell)
       db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(settings), tool)
       const before = counts(), answer = await check(tool, ids[target], request)
       expect(counts(), 'the check records nothing').toEqual(before)
@@ -239,7 +236,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   test('a confirmed vectra-axi change the allow-list gives only to the other kind depends on the instance kind', async () => {
     const seen = new Set<string>()
     for (const operation of ['rux.detection.close', 'qux.detection.close']) {
-      model(state); seed('vectra-axi', ids.detect, ids.spare_detect, { level: 'write', locked: false, toolOn: true, instanceOn: true })
+      seed('vectra-axi', ids.detect, ids.spare_detect, { level: 'write', locked: false, toolOn: true, instanceOn: true })
       db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'vectra-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: [operation] } }))
       const answer = await check('vectra-axi', ids.detect, vectraClose)
       expect(answer.result, operation).toMatchObject({ answer: 'depends-on-the-request', dependsOn: expect.stringContaining("instance's own kind") })
@@ -249,7 +246,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   })
 
   test('a disabled person is denied as the real call denies them', async () => {
-    model(state); seed('hybrid-axi', ids.lab, ids.production, { level: 'write', locked: false, toolOn: true, instanceOn: true })
+    seed('hybrid-axi', ids.lab, ids.production, { level: 'write', locked: false, toolOn: true, instanceOn: true })
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify(limits.listed))
     db.prepare('UPDATE users SET disabled = 1 WHERE id = ?').run(person)
     for (const request of [hybridRead, hybridWrite]) {
@@ -262,7 +259,7 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
   test('every Raw API cell answers as the real call does, for the raw command and for its method and path', async () => {
     const seen = new Set<string>()
     for (const cell of cells) for (const rawApi of [true, false]) for (const [mode, route] of rawModes) {
-      model(state); seed('tenable-axi', ids.scanner, ids.other, cell, rawApi)
+      seed('tenable-axi', ids.scanner, ids.other, cell, rawApi)
       db.prepare("UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = 'tenable-axi'").run(mode, JSON.stringify({ get: [], write: route ? [route] : [] }))
       const label = `${JSON.stringify(cell)} rawApi=${rawApi} ${mode} ${route}`
       for (const [request, method] of [[rawRead, { method: 'GET', path: '/api/v1/t1/tags' }], [rawWrite, { method: 'POST', path: '/api/v1/t1/tags' }], [rawWriteQuery, { method: 'POST', path: '/api/v1/t1/tags?scope=synthetic' }]] as const) {
@@ -275,45 +272,5 @@ describe.each(['trial', 'final'] as const)('in %s', state => {
       }
     }
     expect([...seen].sort()).toEqual(['allowed', 'denied:FLAG_BLOCKED', 'denied:INSTANCE_DISABLED', 'denied:INSTANCE_NOT_FOUND', 'denied:RAW_API_DENIED', 'denied:READ_ONLY_ACCESS', 'denied:TOOL_DISABLED', 'denied:TOOL_NOT_GRANTED'])
-  })
-})
-
-describe('outside the trial the old model answers', () => {
-  // Today's grant on the old tables allows the call, while the role model gives this person nothing.
-  const oldGrant = () => db.exec(`INSERT INTO user_roles (user_id, role_id) VALUES ('${person}', 'synthetic-role')`)
-  beforeEach(() => {
-    db.prepare("UPDATE tools SET enabled = 1, native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify(limits.listed))
-    db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(ids.lab)
-    replaceRoleAccess(db, 'grid-role', { tools: {}, sshHosts: {} }, null, 1000); oldGrant()
-  })
-
-  test('in shadow the check answers from the old model and says so, and records no mismatch while the real call does', async () => {
-    model('shadow')
-    const before = counts(), answer = await check('hybrid-axi', ids.lab, hybridWrite)
-    expect(counts()).toEqual(before)
-    expect(answer).toMatchObject({ accessModel: 'shadow', answeredBy: 'old-model', result: { answer: 'allowed', effect: 'write' } })
-    expect(answer).not.toHaveProperty('roleGives')
-    expect(await realCall(hybrid, 'lab', hybridWrite)).toBe('allowed')
-    expect((counts() as { mismatches: number }).mismatches).toBeGreaterThan(0)
-  })
-
-  test('in shadow a raw change on a locked instance is refused by the old lock, for the raw command and for its method and path', async () => {
-    model('shadow'); allowRawApi(db, 'tenable-axi', 'read-writes', ['POST api/v1/t1/tags'])
-    db.prepare("UPDATE tools SET enabled = 1 WHERE name = 'tenable-axi'").run()
-    for (const locked of [false, true]) {
-      db.prepare('UPDATE credentials SET read_only = ?, enabled = 1 WHERE id = ?').run(Number(locked), ids.scanner)
-      const real = await realCall(tenable, 'scanner', rawWrite)
-      expect(real).toBe(locked ? 'denied:FLAG_BLOCKED' : 'allowed')
-      expect(outcome((await check('tenable-axi', ids.scanner, rawWrite)).result)).toBe(real)
-      expect(outcome((await check('tenable-axi', ids.scanner, { method: 'POST', path: '/api/v1/t1/tags' })).result)).toBe(real)
-    }
-  })
-
-  test('in a paused trial the old model answers what is enforced, with what the role gives beside it', async () => {
-    model('trial-paused'); db.exec("DELETE FROM user_roles WHERE user_id = 'grid-person'")
-    replaceRoleAccess(db, 'grid-role', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
-    const answer = await check('hybrid-axi', ids.lab, hybridWrite)
-    expect(answer).toMatchObject({ accessModel: 'trial-paused', answeredBy: 'old-model', result: { answer: 'denied', decidedBy: 'trial-paused', reason: { code: 'TOOL_NOT_GRANTED', message: expect.stringContaining('trial of the role model is paused'), next: expect.stringContaining('Resume the trial') } }, roleGives: { answer: 'allowed' } })
-    expect(await realCall(hybrid, 'lab', hybridWrite)).toBe('denied:TOOL_NOT_GRANTED')
   })
 })

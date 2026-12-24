@@ -30,7 +30,6 @@ import { restWritePolicy } from '../adapters/rest.js'
 import { createRestAuthSchema, createRestInstanceConfigSchema, isInsecureHttpAllowed, restInstanceConfigSchema, sanitizeAuthForDescribe } from '../../shared/rest-axi.js'
 import { exchangeAwxPassword, awxPasswordRequested } from '../adapters/awx-login.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
-import { userGrantPolicies } from '../../shared/user-grants.js'
 import { parseRawApiRoutes, rawApiModes, toolReadOnly } from '../policy/policy.js'
 import { validateRawApiRoutes } from '../policy/raw-api.js'
 import type { Adapter } from '../adapters/types.js'
@@ -50,7 +49,7 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { certificateFields } from './certificate.js'
 import { registerCertificateAdmin } from './certificates.js'
 import { groupBy, parseBody, parseParam, registerAdminReaders, requireExpectedRevision, stmt, type ToolSummary } from './forms.js'
-import { accessRouteContext, applyAccessChange, onAccessChange, refuseReplacedAccessRoute, type AccessChangeKind, type AccessReach, type AccessSave, type FingerprintRule } from './access-changes.js'
+import { accessRouteContext, applyAccessChange, onAccessChange, type AccessChangeKind, type AccessReach, type AccessSave, type FingerprintRule } from './access-changes.js'
 
 export interface ToolAdminOptions { adapters: readonly Adapter<unknown>[]; runner: Runner; store?: MutableCredentialStore; health: ToolHealth; credentialProfiles: Partial<Record<ToolName, CredentialProfile>>; sshHosts?: SshHosts; keyVaults?: KeyVaultSecrets; environment: NodeJS.ProcessEnv }
 
@@ -126,7 +125,6 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   registerAdminReaders(app, { listTools: () => loadAllTools(false).map(s => s.tool), listToolsWithSummary: () => loadAllTools(true), readTool, listInstances, readInstance })
 
   const splitSettings = (tool: ToolName, value: Record<string, unknown>) => { const keys = new Set(Object.keys(nativeSettingsSchemas[tool].shape)), credential: Record<string, unknown> = {}, settings: Record<string, unknown> = {}; for (const [k, v] of Object.entries(value)) (keys.has(k) ? settings : credential)[k] = v; return { credential, settings } }
-  const preserveUserGrants = (tool: ToolName, submitted: Record<string, unknown>, current: Record<string, unknown>) => { const res = { ...submitted }; for (const k of Object.keys(userGrantPolicies[tool] ?? {})) { const p = res[k]; if (p !== null && typeof p === 'object' && !Array.isArray(p)) res[k] = { ...p, grants: (current[k] as { grants: unknown } | undefined)?.grants ?? {} } }; return res }
   const invalidate = (ref: CredentialReference | undefined) => { options.keyVaults?.clear(); if (ref) adapterMap.get(ref.tool)?.invalidateCredential?.(ref) }
   const bumpInstances = (tool: ToolName, actor: string, now: number, settings?: Record<string, unknown>): CredentialReference[] => (store?.listInstances(tool) ?? []).map(i => { const cred = splitSettings(tool, credentialStore().readCredential(i) as Record<string, unknown>).credential; if (settings !== undefined && (tool !== 'awx-axi' || !isAwxOriginOnly(tool, cred))) parse(schemaFor(tool), { ...cred, ...settings }); return credentialStore().replaceInstance(tool, i.name, cred, i.id, i.revision, actor, now) })
   function writeChange(req: FastifyRequest, actor: string, tool: ToolName, before: Record<string, unknown>, after: Record<string, unknown>): AuditEvent[] {
@@ -136,7 +134,6 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const ops = next.allowedOperations.filter(op => next.supportedOperations?.includes(op))
     return [{ event: 'tool-write-access', userId: actor, tool, outcome: 'success', enabled: next.enabled, operations: ops, ...(tool === 'awx-axi' ? { allowSecurityAdministration: after.allowSecurityAdministration === true } : {}), ...(tool === 'beyondtrust-axi' || tool === 'awx-axi' ? { allowDeletes: del(after) } : {}), unsupportedOperationCount: next.allowedOperations.length - ops.length, requestId: req.id, clientAddress: req.ip }]
   }
-  const settingsChanges = (tool: ToolName, before: Record<string, unknown>, after: Record<string, unknown>) => Object.keys(userGrantPolicies[tool] ?? {}).flatMap(k => diffSettings((before[k] as { grants?: unknown } | undefined)?.grants, (after[k] as { grants?: unknown } | undefined)?.grants, [k, 'grants']))
   const finishReplacements = async (tool: ToolName, replacements: CredentialReference[], fallback: z.infer<typeof adminToolSchema>) => { replacements.forEach(invalidate); if (!replacements.length) return fallback; await health.refresh(tool, true); return readTool(tool) }
 
   const githubDevice = new GithubDeviceFlow(), githubRevisions = (expRev: number, expToolRev: number, expCredId: string | undefined, inst: string | undefined) => { const cur = find('gh-axi', inst); if (readTool('gh-axi').revision !== expToolRev || (cur?.revision ?? 0) !== expRev || cur?.id !== expCredId) throw new ArtiumError('REVISION_CONFLICT') }
@@ -173,23 +170,6 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const result = save.change(toolReach(tool), events, () => { authorize(req); const now = Date.now(); replacements = bumpInstances(tool, actor, now); if (events.length) stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), now, actor, tool); if (events.length || replacements.length) stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool); return readTool(tool) })
     return finishReplacements(tool, replacements, result)
   })
-  on(adminToolRoutes.userGrants, async req => {
-    authorize(req); refuseReplacedAccessRoute(db); const actor = authorize(req), tool = toolName(req), input = parse(adminToolRoutes.userGrants.input, req.body), policy = userGrantPolicies[tool]?.[input.policy]; if (!policy) throw new ArtiumError('INVALID_INPUT', `${tool} has no per-person ${input.policy} grants.`)
-    const catalogue = policy.operations.map(o => o.id), ev: Extract<AuditEvent, { event: 'admin-change' }> = { event: 'admin-change', action: adminToolRoutes.userGrants.auditEvent, targetId: tool, userId: actor, tool, outcome: 'success', requestId: req.id, clientAddress: req.ip }, events: AuditEvent[] = []; let replacements: CredentialReference[] = []
-    const result = audit.change(events, () => {
-      authorize(req); const current = readTool(tool); requireExpectedRevision(current.revision, input.expectedRevision)
-      const saved = current.nativeSettings[input.policy] as { grants: Record<string, string[]> } | undefined ?? { grants: {} }, prev = [...new Set(saved.grants[input.userId] ?? [])], added = input.operations.filter(o => !prev.includes(o))
-      if (added.some(o => !catalogue.includes(o))) throw new ArtiumError('INVALID_INPUT', `Unknown ${input.policy} operation for ${tool}.`, `Choose from: ${catalogue.join(', ')}.`)
-      const ops = [...new Set([...prev.filter(o => input.operations.includes(o)), ...catalogue.filter(o => added.includes(o))])]
-      if (added.length && !stmt(db, 'SELECT 1 FROM users WHERE id = ? AND archived_at IS NULL AND disabled = 0').get(input.userId)) throw new ArtiumError('INVALID_INPUT', 'Choose an active person.')
-      if (!added.length && ops.length === prev.length && ops.every(o => prev.includes(o)) && (ops.length > 0 || !Object.hasOwn(saved.grants, input.userId))) return current
-      const { [input.userId]: _, ...others } = saved.grants, changed = nativeSettingsSchemas[tool].safeParse({ ...current.nativeSettings, [input.policy]: { ...saved, grants: { ...others, ...(ops.length ? { [input.userId]: ops } : {}) } } })
-      if (!changed.success) throw new ArtiumError('INVALID_INPUT', `Set the ${input.policy} ceilings before granting people.`, 'Save the ceilings in Advanced native settings, then grant people here.')
-      const settings = changed.data as Record<string, unknown>, now = Date.now(); ev.settingsChanges = settingsChanges(tool, current.nativeSettings, settings); events.push(ev); replacements = bumpInstances(tool, actor, now, settings)
-      stmt(db, 'UPDATE tools SET native_settings = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(JSON.stringify(settings), now, actor, tool); stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool); return readTool(tool)
-    }).value
-    return finishReplacements(tool, replacements, result)
-  })
   onAccess(adminToolRoutes.rawApi, 'raw-api-mode', async (req, _reply, save) => {
     authorize(req); const tool = toolName(req), input = parse(adminToolRoutes.rawApi.input, req.body), current = readTool(tool)
     if (!current.rawApi.modes.includes(input.mode)) throw new ArtiumError('INVALID_INPUT', `${tool} does not support Raw API mode ${input.mode}.`, `Choose one of: ${current.rawApi.modes.join(', ') || 'none'}.`)
@@ -221,9 +201,8 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
     const ev: Extract<AuditEvent, { event: 'admin-change' }> = { event: 'admin-change', action: adminToolRoutes.patch.auditEvent, targetId: tool, userId: actor, tool, outcome: 'success', requestId: req.id, clientAddress: req.ip }, events: AuditEvent[] = [ev]; let replacements: CredentialReference[] = []
     const result = save.change(toolReach(tool), events, () => {
       authorize(req); const current = readTool(tool); requireExpectedRevision(current.revision, input.expectedRevision); const sub = input.nativeSettings
-      if (sub) for (const k of Object.keys(userGrantPolicies[tool] ?? {})) { const p = sub[k]; if (p !== null && typeof p === 'object' && !Array.isArray(p) && Object.hasOwn(p, 'grants')) throw new ArtiumError('INVALID_INPUT', 'Per-person grants cannot be edited here.', 'Use the Access tab to manage per-person grants.') }
-      const settings = sub === undefined ? undefined : parse(nativeSettingsSchemas[tool], preserveUserGrants(tool, sub, current.nativeSettings)), now = Date.now()
-      if (settings !== undefined) { ev.settingsChanges = settingsChanges(tool, current.nativeSettings, settings); events.push(...writeChange(req, actor, tool, current.nativeSettings, settings)); replacements = bumpInstances(tool, actor, now, settings); stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool) }
+      const settings = sub === undefined ? undefined : parse(nativeSettingsSchemas[tool], sub), now = Date.now()
+      if (settings !== undefined) { events.push(...writeChange(req, actor, tool, current.nativeSettings, settings)); replacements = bumpInstances(tool, actor, now, settings); stmt(db, 'DELETE FROM tool_health WHERE tool = ?').run(tool) }
       stmt(db, 'UPDATE tools SET enabled = ?, native_settings = ?, pinned_version = ?, revision = revision + 1, updated_at = ?, updated_by = ? WHERE name = ?').run(Number(input.enabled ?? current.enabled), JSON.stringify(settings ?? current.nativeSettings), toolManifests[tool].version, now, actor, tool); return readTool(tool)
     })
     return finishReplacements(tool, replacements, result)
@@ -240,7 +219,6 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       catch { throw new ArtiumError('INVALID_INPUT', 'The PEM must contain one certificate and its matching unencrypted private key.', 'Choose a matching certificate and key, then save again.') }
     }
     if (saving && Object.keys(splitSettings(tool, value).settings).length) throw new ArtiumError('INVALID_INPUT')
-    if (name === undefined && Object.keys(userGrantPolicies[tool] ?? {}).length) { const cur = readTool(tool); requireExpectedRevision(cur.revision, input.expectedToolRevision); value = preserveUserGrants(tool, value, cur.nativeSettings) }
     await options.keyVaults?.assertReferences(value)
     const awx = tool === 'awx-axi', norm = profile ? (saving || awx ? profile.normalizeInput(value) : profile.parseInput(value)) : undefined, normalizations = [...(norm?.normalizations ?? [])]
     if (norm) value = norm.value; else if (!saving) value = parse(schemaFor(tool), value, tool === 'rest-axi') as Record<string, unknown>
@@ -268,7 +246,7 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
       }
       const { credential, settings: suppliedSettings } = splitSettings(tool, next), settings = name === undefined ? suppliedSettings : current.nativeSettings, now = Date.now()
       if (name === undefined) parse(nativeSettingsSchemas[tool], settings)
-      ev.settingsChanges = settingsChanges(tool, current.nativeSettings, settings); events.push(...writeChange(req, actor, tool, current.nativeSettings, settings)); replacement = writeCredential(tool, name, credential, input.expectedId, expectedRevision, actor, now, input.description)
+      events.push(...writeChange(req, actor, tool, current.nativeSettings, settings)); replacement = writeCredential(tool, name, credential, input.expectedId, expectedRevision, actor, now, input.description)
       if (ref && credentialTlsSettings[tool].fingerprint) {
         const ep = certificateEndpoint(toolEndpoints(tool, credential)[0]!).href; let prevEp: string | undefined; try { prevEp = certificateEndpoint(toolEndpoints(tool, stored)[0]!).href } catch (e) { if (!(e instanceof TypeError)) throw e }
         const fp = savedCertificateTrust(tool, credential).fingerprint, prevFp = ep === prevEp ? savedCertificateTrust(tool, stored).fingerprint : undefined

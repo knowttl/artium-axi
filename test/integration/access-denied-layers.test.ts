@@ -21,7 +21,7 @@ import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
 import type { InstanceLevel, InstanceTool, RoleAccess } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { transferTargetDigest } from '../../src/server/transfer.js'
-import { adminAccessMigrationRoutes, transferLimits, transferRoutesFor } from '../../src/shared/api.js'
+import { transferLimits, transferRoutesFor } from '../../src/shared/api.js'
 import { seedToolUser } from '../fixtures/tokens.js'
 
 vi.mock('node:child_process', async importOriginal => {
@@ -33,7 +33,7 @@ vi.mock('node:child_process', async importOriginal => {
   } }
 })
 
-// The trial's denials at the layers of proposal section 8 that the other integration tests leave out: file transfers, protected result collection, and Shodan exports and scans.
+// The role model's denials at the layers of proposal section 8 that the other integration tests leave out: file transfers, protected result collection, and Shodan exports and scans.
 // Roles and people change through the admin routes with their preview twins, and each call is made by a signed-in local user through the real HTTP routes.
 // Only the remote side is replaced: the AWX and Check Point tool processes return synthetic results, and Shodan and Kubernetes run the synthetic processes in test/fake-service.
 // Every denial has the same call allowed beside it, so a refusal cannot come from a broken request.
@@ -53,10 +53,10 @@ const settings: Record<Layer, Record<string, unknown>> = {
   'checkpoint-axi': { writes: { allowWrites: true, operations: ['email.download'] } },
   'awx-axi': { allowWrites: true, allowSecurityAdministration: true },
   'shodan-axi': {
-    scans: { grants: {}, maxScanCredits: 10, maxRequests: 10 }, exports: { grants: {}, maxQueryCredits: 10, maxRequests: 10, maxRecords: 100, maxBytes: 65536, retentionSeconds: 60 },
+    scans: { maxScanCredits: 10, maxRequests: 10 }, exports: { maxQueryCredits: 10, maxRequests: 10, maxRecords: 100, maxBytes: 65536, retentionSeconds: 60 },
     allowedOperations: { scans: ['OP-009'], exports: ['CLI-005'] },
   },
-  'kubernetes-axi': { allowWrites: true, allowedSessionKinds: ['logs', 'exec'], sessions: { grants: {} } },
+  'kubernetes-axi': { allowWrites: true, allowedSessionKinds: ['logs', 'exec'] },
 }
 
 let directory: string, db: Database.Database, app: ReturnType<typeof createApp>, admin: Record<string, string>
@@ -64,8 +64,8 @@ const instanceIds = {} as Record<Layer, Record<'lab' | 'production', string>>
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-denied-layers-'))
   db = openStore(join(directory, 'artium.db'), provider)
-  await seedToolUser(db)
-  db.exec("UPDATE users SET administrator = 1; DELETE FROM user_roles; UPDATE access_settings SET access_model = 'trial'")
+  await seedToolUser(db, { withRole: false })
+  db.exec('UPDATE users SET administrator = 1')
   const store = createCredentialStore(db, provider), source = new EmbeddedSecretSource(store)
   for (const tool of Object.keys(credentials) as Layer[]) {
     instanceIds[tool] = { lab: '', production: '' }
@@ -131,7 +131,6 @@ async function adminChange(method: 'POST' | 'PUT', url: string, payload: Record<
   expect(saved.statusCode, saved.body).toBeLessThan(300)
   return saved.json()
 }
-const move = async (step: 'pause' | 'resume') => { const { path } = adminAccessMigrationRoutes[step]; return adminChange('POST', path, {}) }
 const revision = (table: 'roles' | 'users', id: string) => (db.prepare(`SELECT revision FROM ${table} WHERE id = ?`).get(id) as { revision: number }).revision
 const setLevels = (roleId: string, levels: Levels) => {
   const access: RoleAccess = { sshHosts: {}, tools: Object.fromEntries((Object.entries(levels) as [Layer, Levels[Layer]][]).map(([tool, instances]) =>
@@ -160,7 +159,7 @@ async function personWith(levels: Levels) { const roleId = await newRole(levels)
 type Reply = Awaited<ReturnType<typeof call>>
 const answer = (r: Reply) => r.statusCode < 300 ? 'allowed' : r.json().error.code as string
 
-describe('file transfers in the trial', () => {
+describe('file transfers', () => {
   const routes = transferRoutesFor('checkpoint-axi'), selection = { operation: 'email.download', selector: 'synthetic-email', type: 'email' }, targetDigest = transferTargetDigest('/tmp/synthetic.eml')
   const prepare = (headers: Headers, instance = 'lab') => call('POST', routes.prepare.path, headers, { selection, targetDigest, instance })
   const execute = (headers: Headers, preview: Reply) => call('POST', routes.execute.path, headers, { transferId: preview.json().transferId, selection, targetDigest, execute: true, confirm: preview.json().confirm })
@@ -203,7 +202,7 @@ describe('file transfers in the trial', () => {
   })
 })
 
-describe('protected result collection in the trial', () => {
+describe('protected result collection', () => {
   const run = (headers: Headers, args: string[]) => call('POST', '/v1/tools/awx-axi/run', headers, { args, instance: 'lab' })
   const resultPath = (r: Reply) => { expect(r.statusCode, r.body).toBe(200); return /\/v1\/results\/awx-axi\/[a-z-]+\/[a-f0-9-]+/.exec(r.json().stdout)![0] }
   const readResult = async (headers: Headers) => resultPath(await run(headers, ['job', 'stdout', '42', '--download', 'job.log']))
@@ -239,7 +238,7 @@ const shodanExport = (headers: Headers, input: Record<string, unknown> = downloa
 const shodanScan = (headers: Headers) => call('POST', '/v1/tools/shodan-axi/scan-collections/preview', headers,
   { scope: { kind: 'targets', targets: '192.0.2.1' }, waitSeconds: 0, limit: 10, maxBytes: 4096, idleTimeout: 1000, scanCreditBudget: 1, maxRequests: 10, instance: 'lab' })
 
-describe('Shodan exports in the trial', () => {
+describe('Shodan exports', () => {
   test('Read/write previews and starts an export on the tool\'s list and is refused one that is not on it', async () => {
     const { headers } = await personWith({ 'shodan-axi': { lab: 'write' } }), preview = await shodanExport(headers)
     expect(preview.json()).toMatchObject({ operation: 'CLI-005', instance: 'lab' })
@@ -267,26 +266,20 @@ describe('Shodan exports in the trial', () => {
   })
 })
 
-describe('going back', () => {
+describe('moving a person to a lower role', () => {
   const kubernetesExec = (headers: Headers) => call('POST', '/v1/tools/kubernetes-axi/sessions', headers, { kind: 'exec', instance: 'lab', argv: ['prepare', '--', 'exec', 'synthetic-pod', '--', 'sh'] })
   const answers = async (headers: Headers) => ({ export: answer(await shodanExport(headers)), scan: answer(await shodanScan(headers)), exec: answer(await kubernetesExec(headers)) })
   const all = (value: unknown) => ({ export: value, scan: value, exec: value })
 
   test.each([
-    { to: 'Read only', levels: { 'shodan-axi': { lab: 'read' }, 'kubernetes-axi': { lab: 'read' } }, trial: 'READ_ONLY_ACCESS' },
-    { to: 'No access', levels: {}, trial: 'TOOL_NOT_GRANTED' },
-  ] as const)('a person with Shodan and Kubernetes access moved to a role with $to is denied each, and stays denied when the trial is paused', async ({ levels, trial }) => {
+    { to: 'Read only', levels: { 'shodan-axi': { lab: 'read' }, 'kubernetes-axi': { lab: 'read' } }, denied: 'READ_ONLY_ACCESS' },
+    { to: 'No access', levels: {}, denied: 'TOOL_NOT_GRANTED' },
+  ] as const)('a person with Shodan and Kubernetes access moved to a role with $to is denied each', async ({ levels, denied }) => {
     const high = await newRole({ 'shodan-axi': { lab: 'write' }, 'kubernetes-axi': { lab: 'write' } }), low = await newRole(levels), moved = await newPerson(high), stays = await newPerson(high)
     expect(await answers(moved.headers)).toEqual(all('allowed'))
     await giveRole(moved.id, low)
-    expect(await answers(moved.headers)).toEqual(all(trial))
-
-    expect(await move('pause')).toMatchObject({ accessModel: 'trial-paused' })
-    try {
-      expect(await answers(moved.headers)).toEqual(all('TOOL_NOT_GRANTED'))
-      // The old model decides now, and a person who kept the higher role is still allowed, so the denials above are about the moved person.
-      expect(await answers(stays.headers)).toEqual(all('allowed'))
-    } finally { await move('resume') }
-    expect(await answers(moved.headers)).toEqual(all(trial))
+    expect(await answers(moved.headers)).toEqual(all(denied))
+    // A person who kept the higher role is still allowed, so the denials above are about the moved person.
+    expect(await answers(stays.headers)).toEqual(all('allowed'))
   })
 })

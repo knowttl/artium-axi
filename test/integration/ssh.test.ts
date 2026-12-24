@@ -45,6 +45,13 @@ beforeEach(() => { resetStore() })
 afterEach(() => { vi.restoreAllMocks() })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
+/** An admin SSH change through its preview, saved with the preview's fingerprint as the admin screens do. A refused preview is the answer. */
+async function adminSave(route: string, payload: Record<string, unknown>, extra: Record<string, string> = {}) {
+  const url = `/v1/admin/ssh/${route}`
+  const preview = await app.inject({ method: 'POST', url: `${url}/preview/post`, headers: { ...headers, ...extra }, payload })
+  if (preview.statusCode !== 200) return preview
+  return app.inject({ method: 'POST', url, headers: { ...headers, ...extra }, payload: { ...payload, accessFingerprint: preview.json().fingerprint } })
+}
 const post = (route: string, payload: Record<string, unknown>, id = headers) => app.inject({ method: 'POST', url: `/v1/ssh/${route}`, headers: id, payload })
 
 function provision(opts: { readOnly?: number, sudo?: number, userSudo?: number } = {}) {
@@ -52,7 +59,7 @@ function provision(opts: { readOnly?: number, sudo?: number, userSudo?: number }
     VALUES ('synthetic-host','127.0.0.1',22,'["ssh-ed25519 YWJj"]','["127.0.0.1"]',1,?)`).run(opts.readOnly ?? 0)
   hosts.replaceCredential('ordinary-key', { privateKey: 'CANARY-private-key', passphrase: 'CANARY-private-passphrase' }, 0, 'synthetic-development-user')
   db.prepare(`INSERT INTO ssh_bindings (host_id,username,credential_id,sudo) VALUES ('synthetic-host','ordinary','ordinary-key',?)`).run(opts.sudo ?? 0)
-  db.prepare(`INSERT INTO ssh_grants (user_id,host_id,shell,sudo) VALUES ('synthetic-development-user','synthetic-host',1,?)`).run(opts.userSudo ?? 0)
+  db.prepare(`INSERT INTO role_ssh_hosts (role_id,host_id,sudo) VALUES ('synthetic-role','synthetic-host',?)`).run(opts.userSudo ?? 0)
 }
 
 function delegated(commands?: readonly string[], readOnly = false) {
@@ -79,14 +86,14 @@ test('SSH execution preparation succeeds without tool write switch and enforces 
   expect([400, 403, 404]).toContain((await post('prepare', input)).statusCode)
 })
 
-test('SSH sudo requires both host binding sudo and per-user sudo grant', async () => {
+test('SSH sudo requires both host binding sudo and the role giving sudo on the host', async () => {
   provision({ sudo: 0, userSudo: 0 })
   expect([403, 404]).toContain((await post('prepare', { ...input, sudo: true })).statusCode)
 
   db.exec("UPDATE ssh_bindings SET sudo = 1 WHERE host_id = 'synthetic-host'")
   expect([403, 404]).toContain((await post('prepare', { ...input, sudo: true })).statusCode)
 
-  db.exec("UPDATE ssh_grants SET sudo = 1 WHERE host_id = 'synthetic-host'")
+  db.exec("UPDATE role_ssh_hosts SET sudo = 1 WHERE host_id = 'synthetic-host'")
   expect((await post('prepare', { ...input, sudo: true })).statusCode).toBe(200)
 })
 
@@ -97,21 +104,17 @@ test('SSH admin host and credential CRUD hide secrets and check revisions', asyn
   expect(savedCred.body).not.toContain('CANARY-ssh-key')
   expect(savedCred.body).not.toContain('CANARY-passphrase')
 
-  const savedHost = await app.inject({ method: 'POST', url: '/v1/admin/ssh/hosts', headers,
-    payload: { id: 'host-1', address: '127.0.0.1', port: 22, approvedHostKeys: ['ssh-ed25519 YWJj'], allowedAddresses: ['127.0.0.1'],
-      independentVerification: 'Synthetic offline key verification', enabled: true, readOnly: true, commandSeconds: 600, outputBytes: 65536, idleMinutes: 60, expectedRevision: 0, confirm: true } })
+  const savedHost = await adminSave('hosts', { id: 'host-1', address: '127.0.0.1', port: 22, approvedHostKeys: ['ssh-ed25519 YWJj'], allowedAddresses: ['127.0.0.1'],
+      independentVerification: 'Synthetic offline key verification', enabled: true, readOnly: true, commandSeconds: 600, outputBytes: 65536, idleMinutes: 60, expectedRevision: 0, confirm: true })
   expect(savedHost.statusCode, savedHost.body).toBe(200)
 
-  const unconfirmed = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers,
-    payload: { id: 'host-1', expectedRevision: 99, confirm: true } })
+  const unconfirmed = await adminSave('host-delete', { id: 'host-1', expectedRevision: 1, confirm: true })
   expect(unconfirmed.statusCode).toBe(428)
   expect(unconfirmed.json().error.code).toBe('CONFIRMATION_REQUIRED')
-  const confirmedHeaders = { ...headers, 'x-artium-confirm-name': 'host-1' }
-  const staleDelete = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers: confirmedHeaders,
-    payload: { id: 'host-1', expectedRevision: 99, confirm: true } })
+  const confirmed = { 'x-artium-confirm-name': 'host-1' }
+  const staleDelete = await adminSave('host-delete', { id: 'host-1', expectedRevision: 99, confirm: true }, confirmed)
   expect(staleDelete.statusCode).toBe(409)
   expect(staleDelete.json().error.code).toBe('REVISION_CONFLICT')
-  const deleted = await app.inject({ method: 'POST', url: '/v1/admin/ssh/host-delete', headers: confirmedHeaders,
-    payload: { id: 'host-1', expectedRevision: 1, confirm: true } })
+  const deleted = await adminSave('host-delete', { id: 'host-1', expectedRevision: 1, confirm: true }, confirmed)
   expect(deleted.statusCode).toBe(200)
 })

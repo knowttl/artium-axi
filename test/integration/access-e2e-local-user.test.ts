@@ -42,7 +42,7 @@ beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-e2e-'))
   db = openStore(join(directory, 'artium.db'), provider)
   await seedToolUser(db)
-  db.exec("UPDATE users SET administrator = 1; DELETE FROM user_roles; UPDATE tools SET enabled = 1 WHERE name IN ('ssh-axi', 'shodan-axi')")
+  db.exec("UPDATE users SET administrator = 1, role_id = NULL; UPDATE tools SET enabled = 1 WHERE name IN ('ssh-axi', 'shodan-axi')")
   const store = createCredentialStore(db, provider), hosts = new SshHosts(db, provider)
   db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('bastion-01', '192.0.2.10', 22, '["ssh-ed25519 YWJj"]', '["192.0.2.10"]', 1, 0)`)
   hosts.replaceCredential('ordinary-key', { privateKey: 'CANARY-ordinary-key', passphrase: 'CANARY-ordinary-passphrase' }, 0, 'synthetic-development-user')
@@ -53,9 +53,8 @@ beforeAll(async () => {
   store.replaceCredential('shodan-axi', { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: 'CANARY-shodan-key' }, 0, 'synthetic-development-user', Date.now())
   shodanInstance = (db.prepare("SELECT id FROM credentials WHERE tool = 'shodan-axi'").get() as { id: string }).id
   db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(shodanInstance)
-  const sessions = { grants: {}, perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 }
+  const sessions = { perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 }
   db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ sessions, allowedOperations: { streams: ['OP-046'] } }))
-  db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
   Object.assign(toolPaths, { 'shodan-axi': join(process.cwd(), 'tools/node_modules/@knowttl/shodan-axi/bin/shodan-axi.js') })
   const runner = await Runner.create(join(directory, 'calls'))
   app = createApp({ db, audit: new Audit(db), runner, credentialStore: store, sshHosts: hosts,
@@ -192,7 +191,7 @@ test('an open stream session stops within the re-check interval after the role l
   expect(await check(user.userId, 'read', shodanInstance, 'shodan-axi')).toMatchObject({ answer: 'denied' })
 }, 60_000)
 
-test('SSH: a host with only a sudo account runs a command with sudo, a lock refuses it, and Check a call and the Account page say the same in the trial and while paused', async () => {
+test('SSH: a host with only a sudo account runs a command with sudo, a lock refuses it, and Check a call and the Account page say the same', async () => {
   const ran = syntheticSshRemote()
   const user = await localUserWithRole({ tools: {}, sshHosts: { 'sudo-only-01': { sudo: true } } }), headers = await signedIn(user)
   const page = { host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${createBrowserSession(db, user.userId, 'CANARY-csrf').id}; _csrf=CANARY-csrf` }
@@ -205,13 +204,5 @@ test('SSH: a host with only a sudo account runs a command with sudo, a lock refu
   db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'sudo-only-01'")
   expect(await sudoOnly()).toMatchObject(locked)
 
-  db.exec(`UPDATE ssh_hosts SET read_only = 0 WHERE id = 'sudo-only-01'; UPDATE access_settings SET access_model = 'trial-paused';
-    INSERT OR IGNORE INTO roles (id, name) VALUES ('old-sudo', 'Old sudo'); INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES ('${user.userId}', 'old-sudo'); INSERT OR IGNORE INTO role_tools (role_id, tool) VALUES ('old-sudo', 'ssh-axi');
-    INSERT OR REPLACE INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${user.userId}', 'sudo-only-01', 1, 1)`)
-  try {
-    expect(await sudoOnly()).toMatchObject(allowed)
-    db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'sudo-only-01'")
-    expect(await sudoOnly()).toMatchObject(locked)
-  } finally { db.exec("UPDATE access_settings SET access_model = 'trial'; UPDATE ssh_hosts SET read_only = 0 WHERE id = 'sudo-only-01'") }
-  expect(ran).toEqual([{ account: 'synthetic-root', command: "sudo -n -- /bin/sh -c 'id'" }, { account: 'synthetic-root', command: "sudo -n -- /bin/sh -c 'id'" }])
+  expect(ran).toEqual([{ account: 'synthetic-root', command: "sudo -n -- /bin/sh -c 'id'" }])
 }, 60_000)

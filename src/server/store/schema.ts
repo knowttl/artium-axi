@@ -20,7 +20,8 @@ export const ACCESS_MIGRATION_VERSION = 44
 export const ACCESS_MISMATCHES_VERSION = 45
 export const ACCESS_RESTORE_REVIEW_VERSION = 46
 export const COMMAND_RESTRICTIONS_VERSION = 47
-export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION, ACCESS_RESTORE_REVIEW_VERSION, COMMAND_RESTRICTIONS_VERSION] as const
+export const ACCESS_FINAL_VERSION = 48
+export const SCHEMA_VERSIONS = [...BASELINE_VERSIONS, ACCESS_MODEL_VERSION, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_VERSION, ACCESS_RESTORE_REVIEW_VERSION, COMMAND_RESTRICTIONS_VERSION, ACCESS_FINAL_VERSION] as const
 export const ACCESS_MODEL_SQL = [
   `ALTER TABLE users ADD COLUMN role_id TEXT REFERENCES roles(id); ALTER TABLE users ADD COLUMN role_rule_id TEXT REFERENCES role_rules(id);
 CREATE INDEX users_role ON users(role_id); CREATE INDEX users_role_rule ON users(role_rule_id);
@@ -85,3 +86,23 @@ CREATE TABLE access_restore_confirmed_roles ( role_id TEXT PRIMARY KEY REFERENCE
 // A tool's "Restrict commands" setting. On means its stored Safety limits (write switch, operation lists, toggles, Raw API mode and routes, and each role's Raw API checkbox) narrow what Read and Read/write allow.
 // Every tool row that exists when this runs keeps today's settings, so it starts on. This version also seeds new tool rows on: the setting can be off only once the unrestricted path exists.
 export const COMMAND_RESTRICTIONS_SQL = 'ALTER TABLE tools ADD COLUMN restrict_commands INTEGER NOT NULL DEFAULT 1 CHECK (restrict_commands IN (0, 1));'
+
+const sourceTriggerNames = sourceTriggers.flatMap(([table, events]) => events.map(event => `access_migration_source_${table}_${event.split(' ')[0]!.toLowerCase()}`))
+/** Before migration 48: whether the store has the access settings of migration 44, and the access model they hold. Migration 48 runs only once it is final. */
+export const OLD_ACCESS_SETTINGS_SQL = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'access_settings'", OLD_ACCESS_MODEL_SQL = 'SELECT access_model FROM access_settings WHERE id = 1'
+/**
+ * Removes the old access model (proposal section 8, phase 4): its tables, the per-person Kubernetes and Shodan lists, the shadow and trial records and every trigger that served them.
+ * Each SSO claim value then gives at most one role per provider. The store must have finished the move and its later duplicate rules must be gone, which `migrate` checks before this runs.
+ * The role rule trigger of migration 43 comes back without the shadow exception migration 44 gave it.
+ */
+export const ACCESS_FINAL_SQL = [
+  [...sourceTriggerNames, 'access_migration_source_shadow', ...generatedRoleGuards.map(([name]) => `access_migration_generated_${name}`), 'access_migration_role_delete', 'access_migration_rule_delete', 'access_migration_rule_role', 'role_rules_role_users']
+    .map(name => `DROP TRIGGER IF EXISTS ${name};`).join('\n'),
+  `DROP VIEW legacy_roles;
+DROP TABLE role_tool_instances; DROP TABLE role_tools; DROP TABLE user_roles; DROP TABLE invitation_roles; DROP TABLE ssh_grants;
+DROP TABLE access_mismatches; DROP TABLE access_migration_decisions; DROP TABLE access_migration_state; DROP TABLE access_settings;
+CREATE TRIGGER role_rules_role_users BEFORE UPDATE OF role_id ON role_rules WHEN NEW.role_id IS NOT OLD.role_id AND EXISTS (SELECT 1 FROM users WHERE role_rule_id = OLD.id) BEGIN SELECT RAISE(ABORT, 'ROLE_RULE_MISMATCH'); END;
+UPDATE tools SET native_settings = json_remove(native_settings, '$.sessions.grants') WHERE name = 'kubernetes-axi';
+UPDATE tools SET native_settings = json_remove(native_settings, '$.sessions.grants', '$.scans.grants', '$.writes.grants', '$.exports.grants') WHERE name = 'shodan-axi';
+CREATE UNIQUE INDEX role_rules_claim_value ON role_rules (provider_id, claim, value);`,
+].join('\n')

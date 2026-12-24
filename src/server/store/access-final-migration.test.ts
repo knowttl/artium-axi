@@ -1,18 +1,25 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { toolSchema } from '../../shared/api.js'
-import { instanceGranted, rawApiGranted } from '../policy/policy.js'
-import { migrate, validateSchema } from './db.js'
-import { accessBackupDirectory, accessModel, readAccessSettings, readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole, type RoleAccess } from './role-access.js'
-import { recordAccessMismatch, readAccessMismatches } from './access-mismatches.js'
-import { ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_MODEL_SQL, BASELINE_SCHEMA } from './schema.js'
+import { effectiveAccess } from '../policy/policy.js'
+import { backupStore, restoreStore } from './backup.js'
+import { migrate, openStore, validateSchema } from './db.js'
+import { EnvironmentKeyProvider } from './key-provider.js'
+import { readPersonRole, readRoleAccess, replaceRoleAccess, setPersonRole, type RoleAccess } from './role-access.js'
+import { ACCESS_FINAL_VERSION, ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_MODEL_SQL, ACCESS_RESTORE_REVIEW_SQL, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL } from './schema.js'
 
-const oldTables = ['users', 'roles', 'role_rules', 'user_roles', 'role_tools', 'role_tool_instances', 'invitations', 'invitation_roles', 'identities', 'credentials', 'ssh_hosts', 'ssh_grants', 'tools', 'delegation_settings']
-const newColumns: Record<string, string[]> = { users: ['role_id', 'role_rule_id'], roles: ['description', 'needs_review'], role_rules: ['position'], invitations: ['role_id', 'role_names'], tools: ['restrict_commands'] }
+// Proposal section 8, phase 4: migration 48 removes the old access model, only from a store that has finished the move.
 
-let db: Database.Database
-beforeEach(() => {
-  db = new Database(':memory:'); db.pragma('foreign_keys = ON')
+const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'invitation_roles', 'ssh_grants', 'access_settings', 'access_mismatches', 'access_migration_state', 'access_migration_decisions']
+const steps = [[43, ACCESS_MODEL_SQL], [44, ACCESS_MIGRATION_SQL], [45, ACCESS_MISMATCHES_SQL], [46, ACCESS_RESTORE_REVIEW_SQL], [47, COMMAND_RESTRICTIONS_SQL]] as const
+const kubernetes = { allowedSessionKinds: ['logs'], sessions: { grants: { local: ['logs'] }, lifetimeSeconds: 60, outputBytes: 1024 } }
+const shodan = { allowedOperations: { streams: ['OP-046'], scans: ['OP-009'] }, scans: { grants: { local: ['OP-009'] }, maxScanCredits: 10, maxRequests: 10 } }
+
+/** A store with old-model and role-model records at `version`, in the access model `model` from version 43 on. */
+function buildStore(db: Database.Database, version: 42 | 43 | 44 | 45 | 46 | 47, model: string) {
   db.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); db.exec(BASELINE_SCHEMA)
   for (const tool of toolSchema.options) db.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 1, 'v')").run(tool)
   db.exec(`
@@ -23,147 +30,177 @@ beforeEach(() => {
     INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('z-first', 'p1', 'groups', 'a', 'reader'), ('a-second', 'p2', 'groups', 'b', 'writer'), ('m-second', 'p1', 'groups', 'b', 'writer'), ('b-third', 'p1', 'groups', 'c', 'reader');
     INSERT INTO identities (id, user_id, provider_id, issuer, subject, created_at) VALUES ('i1', 'sso', 'p1', 'https://one.example', 's1', 1), ('i2', 'sso-2', 'p2', 'https://two.example', 's2', 1);
     INSERT INTO user_roles (user_id, role_id) VALUES ('local', 'reader'), ('local', 'writer');
-    INSERT INTO user_roles (user_id, role_id, origin) VALUES ('sso', 'reader', 'z-first');
-    INSERT INTO credentials (id, tool, name, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag) VALUES ('lab', 'gitea-axi', 'lab', 1, 1, 'k', zeroblob(12), x'00', zeroblob(16)), ('prod', 'gitea-axi', 'prod', 0, 1, 'k', zeroblob(12), x'00', zeroblob(16));
+    INSERT INTO credentials (id, tool, name, read_only, schema_version, key_id, nonce, ciphertext, authentication_tag) VALUES ('lab', 'gitea-axi', 'lab', 1, 1, 'k', zeroblob(12), x'00', zeroblob(16)), ('prod', 'gitea-axi', 'prod', 0, 1, 'k', zeroblob(12), x'00', zeroblob(16)),
+      ('cluster', 'kubernetes-axi', 'cluster', 0, 1, 'k', zeroblob(12), x'00', zeroblob(16));
     INSERT INTO role_tools (role_id, tool, raw_api, all_instances) VALUES ('reader', 'gitea-axi', 0, 1), ('writer', 'gitea-axi', 1, 0);
     INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('writer', 'gitea-axi', 'prod');
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses) VALUES ('host', '192.0.2.10', 22, '[]', '[]');
     INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('local', 'host', 1, 1);
     INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, created_at, created_by, expires_at) VALUES ('invite', 'CANARY-hash', 'p1', 'new', 'New', 1, 'admin', 2);
-    INSERT INTO invitation_roles VALUES ('invite', 'reader'), ('invite', 'writer');`)
-})
+    INSERT INTO invitation_roles VALUES ('invite', 'reader');`)
+  db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'kubernetes-axi'").run(JSON.stringify(kubernetes))
+  db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify(shodan))
+  for (const [v, sql] of steps) if (v <= version) { db.exec(sql); db.prepare('INSERT INTO migrations (version) VALUES (?)').run(v) }
+  if (version < 43) return
+  db.prepare('UPDATE access_settings SET access_model = ? WHERE id = 1').run(model)
+  db.exec(`INSERT INTO role_tool_access (role_id, tool, raw_api) VALUES ('writer', 'gitea-axi', 1), ('writer', 'kubernetes-axi', 0);
+    INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('writer', 'gitea-axi', 'lab', 'read'), ('writer', 'gitea-axi', 'prod', 'write'), ('writer', 'kubernetes-axi', 'cluster', 'read');
+    INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES ('writer', 'host', 1);
+    UPDATE users SET role_id = 'writer' WHERE id = 'local'; UPDATE users SET role_id = 'reader', role_rule_id = 'z-first' WHERE id = 'sso';
+    UPDATE invitations SET role_id = 'reader'`)
+}
+
+const tablesOf = (d: Database.Database) => (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map(r => r.name)
+const rows = (d: Database.Database, tables = tablesOf(d)) => Object.fromEntries(tables.map(t => [t, d.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all()]))
+const schemaOf = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
+const freshSchema = () => { const fresh = new Database(':memory:'); try { migrate(fresh); return schemaOf(fresh) } finally { fresh.close() } }
+const answers = (d: Database.Database) => ['admin', 'local', 'sso', 'sso-2'].flatMap(u => [effectiveAccess(d, u, 'gitea-axi', 'lab', {}), effectiveAccess(d, u, 'gitea-axi', 'prod', {}), effectiveAccess(d, u, 'kubernetes-axi', 'cluster', {}), effectiveAccess(d, u, 'ssh-axi', 'host', {})])
+const settingsOf = (d: Database.Database, tool: string) => JSON.parse((d.prepare('SELECT native_settings FROM tools WHERE name = ?').get(tool) as { native_settings: string }).native_settings)
+
+let db: Database.Database
+beforeEach(() => { db = new Database(':memory:'); db.pragma('foreign_keys = ON') })
 afterEach(() => { db.close() })
 
-const snapshot = () => Object.fromEntries(oldTables.map(t => [t, db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all().map(row => Object.fromEntries(Object.entries(row as object).filter(([k]) => !newColumns[t]?.includes(k))))]))
-const oldAnswers = () => ['admin', 'local', 'sso', 'sso-2'].flatMap(u => ['lab', 'prod'].map(c => [instanceGranted(db, u, 'gitea-axi', c), rawApiGranted(db, u, 'gitea-axi', c)]))
+describe('a store that has finished the move', () => {
+  test('upgrades to the schema of a new store, losing the old tables and per-person lists and keeping the role model and every answer', () => {
+    buildStore(db, 47, 'final')
+    const before = answers(db), kept = rows(db, tablesOf(db).filter(t => !oldTables.includes(t) && t !== 'migrations' && t !== 'tools'))
+    expect(before.filter(Boolean).length).toBeGreaterThan(0)
+    expect(migrate(db)).toEqual([ACCESS_FINAL_VERSION])
+    for (const t of oldTables) expect(tablesOf(db)).not.toContain(t)
+    expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'legacy_roles'").get()).toBeUndefined()
+    expect(schemaOf(db)).toEqual(freshSchema())
+    expect(() => validateSchema(db)).not.toThrow()
+    expect(rows(db, Object.keys(kept))).toEqual(kept)
+    expect(answers(db)).toEqual(before)
+    expect(settingsOf(db, 'kubernetes-axi')).toEqual({ allowedSessionKinds: ['logs'], sessions: { lifetimeSeconds: 60, outputBytes: 1024 } })
+    expect(settingsOf(db, 'shodan-axi')).toEqual({ allowedOperations: shodan.allowedOperations, scans: { maxScanCredits: 10, maxRequests: 10 } })
+    expect(migrate(db)).toEqual([])
+  })
 
-test('upgrading a database with data adds the access model without changing old rows or old answers', () => {
-  const before = snapshot(), answers = oldAnswers()
-  expect(migrate(db)).toEqual([43, 44, 45, 46, 47])
-  expect(snapshot()).toEqual(before)
-  expect(oldAnswers()).toEqual(answers)
-  expect(db.prepare('SELECT id, role_id, role_rule_id FROM users ORDER BY id').all()).toEqual(['admin', 'local', 'sso', 'sso-2'].map(id => ({ id, role_id: null, role_rule_id: null })))
-  expect(db.prepare('SELECT id, description, needs_review FROM roles ORDER BY id').all()).toEqual([{ id: 'reader', description: '', needs_review: 0 }, { id: 'writer', description: '', needs_review: 0 }])
-  expect(db.prepare('SELECT role_id, role_names FROM invitations').all()).toEqual([{ role_id: null, role_names: null }])
-  expect(db.prepare('SELECT provider_id, id, position FROM role_rules ORDER BY provider_id, position').all()).toEqual([
-    { provider_id: 'p1', id: 'z-first', position: 1 }, { provider_id: 'p1', id: 'm-second', position: 2 }, { provider_id: 'p1', id: 'b-third', position: 3 }, { provider_id: 'p2', id: 'a-second', position: 1 }])
-  for (const t of ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts', 'role_access_versions', 'generated_role_sources']) expect(db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get()).toEqual({ n: 0 })
-  expect(readAccessSettings(db)).toEqual({ accessModel: 'shadow', backupDirectory: null, revision: 1 })
-  expect(() => validateSchema(db)).not.toThrow()
-  expect(migrate(db)).toEqual([])
+  test.each([43, 44, 45, 46] as const)('at version %i upgrades through the remaining migrations to the schema of a new store', version => {
+    buildStore(db, version, 'final')
+    expect(() => validateSchema(db)).not.toThrow()
+    expect(migrate(db).at(-1)).toBe(ACCESS_FINAL_VERSION)
+    expect(schemaOf(db)).toEqual(freshSchema())
+    expect(() => validateSchema(db)).not.toThrow()
+  })
 })
 
-test('an upgraded database has exactly the schema of a new one', () => {
-  migrate(db)
-  const fresh = new Database(':memory:')
-  try {
-    migrate(fresh)
-    const schema = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
-    expect(schema(db)).toEqual(schema(fresh))
-    expect(fresh.prepare('SELECT version FROM migrations ORDER BY version').all().at(-1)).toEqual({ version: 47 })
-  } finally { fresh.close() }
+describe('a store that has not finished the move', () => {
+  test.each(['shadow', 'trial', 'trial-paused'])('in %s is refused with the release to finish it on, and nothing changes', model => {
+    buildStore(db, 47, model)
+    const schema = schemaOf(db), stored = rows(db)
+    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: expect.stringContaining(`Its access model is ${model}.`), next: expect.stringContaining('Start release 0.0.70 with this store, finish the move') }))
+    expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
+  })
+
+  test('from before the access model is refused the same way, and nothing changes', () => {
+    buildStore(db, 42, '')
+    const schema = schemaOf(db), stored = rows(db)
+    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: 'This store is from a release before the role-based access model.', next: expect.stringContaining('Start release 0.0.70') }))
+    expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
+  })
 })
 
-const schemaOf = (d: Database.Database) => d.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all()
-const upTo = (version: 42 | 43 | 44 | 45) => (([[43, ACCESS_MODEL_SQL], [44, ACCESS_MIGRATION_SQL], [45, ACCESS_MISMATCHES_SQL]] as const)).filter(([v]) => v <= version).forEach(([v, sql]) => { db.exec(sql); db.prepare('INSERT INTO migrations (version) VALUES (?)').run(v) })
-test.each([[42, [43, 44, 45, 46, 47]], [43, [44, 45, 46, 47]], [44, [45, 46, 47]], [45, [46, 47]]] as const)('a valid store at version %i upgrades through the remaining access migrations to the schema of a new one', (version, remaining) => {
-  upTo(version)
-  expect(() => validateSchema(db)).not.toThrow()
-  expect(migrate(db)).toEqual(remaining)
-  expect(() => validateSchema(db)).not.toThrow()
-  const fresh = new Database(':memory:')
-  try { migrate(fresh); expect(schemaOf(db)).toEqual(schemaOf(fresh)) } finally { fresh.close() }
-  expect(migrate(db)).toEqual([])
+describe('SSO rules for the same claim value', () => {
+  test('a later rule nobody holds a role through is removed with an audit record, and afterwards a repeat is refused', () => {
+    buildStore(db, 47, 'final')
+    db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('later-a', 'p1', 'groups', 'a', 'writer')")
+    migrate(db)
+    expect(db.prepare("SELECT id, role_id FROM role_rules WHERE provider_id = 'p1' AND value = 'a'").all()).toEqual([{ id: 'z-first', role_id: 'reader' }])
+    expect(db.prepare("SELECT event, action, target_id, outcome, arguments FROM audit WHERE action = 'delete-role-rule'").all())
+      .toEqual([{ event: 'admin-change', action: 'delete-role-rule', target_id: 'later-a', outcome: 'success', arguments: JSON.stringify({ settings: [{ path: ['duplicateOf'], before: 'writer', after: null }] }) }])
+    expect(readPersonRole(db, 'sso')).toEqual({ roleId: 'reader', ruleId: 'z-first' })
+    expect(() => db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('again', 'p1', 'groups', 'a', 'writer')")).toThrow(/UNIQUE/)
+    db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('other-provider', 'p2', 'groups', 'a', 'writer')")
+  })
+
+  test('a later rule a person holds their role through refuses the upgrade, and nothing changes', () => {
+    buildStore(db, 47, 'final')
+    db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('later-a', 'p1', 'groups', 'a', 'writer'); UPDATE users SET role_id = 'writer', role_rule_id = 'later-a' WHERE id = 'sso-2'")
+    const schema = schemaOf(db), stored = rows(db)
+    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: expect.stringContaining('later-a') }))
+    expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
+  })
 })
 
-test('schema validation compares a store at version 44 with the 44 schema', () => {
-  upTo(44); db.exec('DROP VIEW legacy_roles')
-  expect(() => validateSchema(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID' }))
+describe('the upgraded role model', () => {
+  beforeEach(() => { buildStore(db, 47, 'final'); migrate(db) })
+
+  test('a person\'s role and rule must match a real rule and its role', () => {
+    expect(readPersonRole(db, 'sso')).toEqual({ roleId: 'reader', ruleId: 'z-first' })
+    setPersonRole(db, 'admin', { roleId: 'writer', ruleId: null })
+    expect(readPersonRole(db, 'admin')).toEqual({ roleId: 'writer', ruleId: null })
+    expect(readPersonRole(db, 'sso-2')).toBeNull()
+    expect(readPersonRole(db, 'missing')).toBeUndefined()
+    for (const bad of [{ roleId: 'writer', ruleId: 'z-first' }, { roleId: 'missing', ruleId: null }, { roleId: 'reader', ruleId: 'missing' }]) expect(() => setPersonRole(db, 'sso-2', bad)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
+    expect(() => db.exec("UPDATE users SET role_id = NULL WHERE id = 'sso'")).toThrow(/ROLE_RULE_MISMATCH/)
+    expect(() => db.exec("UPDATE role_rules SET role_id = 'writer' WHERE id = 'z-first'")).toThrow(/ROLE_RULE_MISMATCH/)
+    expect(() => db.exec("DELETE FROM role_rules WHERE id = 'z-first'")).toThrow(/FOREIGN KEY/)
+    expect(() => setPersonRole(db, 'missing', null)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
+    db.exec("UPDATE role_rules SET role_id = 'writer' WHERE id = 'b-third'")
+  })
+
+  test('new rules get the next position per provider, and levels reject values outside the model', () => {
+    db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('new-p2', 'p2', 'groups', 'z', 'reader'), ('new-p1', 'p1', 'groups', 'z', 'reader')")
+    expect(db.prepare("SELECT id, position FROM role_rules WHERE id LIKE 'new-%' ORDER BY id").all()).toEqual([{ id: 'new-p1', position: 4 }, { id: 'new-p2', position: 2 }])
+    expect(() => db.exec("UPDATE role_rules SET position = 1 WHERE id = 'new-p1'")).toThrow(/UNIQUE/)
+    for (const bad of [
+      "INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'gitea-axi', 'all')",
+      "INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'ssh-axi', 'write')",
+      "INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('reader', 'gitea-axi', 'lab', 'none')",
+      "UPDATE invitations SET role_names = '\"Reader\"'",
+    ]) expect(() => db.exec(bad), bad).toThrow(/CHECK/)
+    expect(() => db.exec("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('reader', 'falcon-axi', 'lab', 'read')")).toThrow(/INSTANCE_TOOL_MISMATCH/)
+  })
+
+  test('role access is stored and read back as one value per role, with every save kept as a version', () => {
+    const access: RoleAccess = { tools: { 'gitea-axi': { laterLevel: 'read', rawApi: true, instances: { lab: 'read', prod: 'write' } } }, sshHosts: { host: { sudo: true } } }
+    const first = replaceRoleAccess(db, 'writer', access, 'admin', 1000)
+    expect(readRoleAccess(db, 'writer')).toEqual(access)
+    expect(readRoleAccess(db, 'reader')).toEqual({ tools: {}, sshHosts: {} })
+    const smaller: RoleAccess = { tools: { 'gitea-axi': { laterLevel: 'none', rawApi: false, instances: { prod: 'read' } } }, sshHosts: {} }
+    expect(replaceRoleAccess(db, 'writer', smaller, null, 2000)).toBe(first + 1)
+    expect(readRoleAccess(db, 'writer')).toEqual(smaller)
+    expect(db.prepare("SELECT revision, actor, saved_at, access FROM role_access_versions WHERE role_id = 'writer' ORDER BY revision").all().map(v => ({ ...(v as object), access: JSON.parse((v as { access: string }).access) })))
+      .toEqual([{ revision: first, actor: 'admin', saved_at: 1000, access }, { revision: first + 1, actor: null, saved_at: 2000, access: smaller }])
+    for (const [bad, code] of [
+      [{ tools: { 'gitea-axi': { laterLevel: 'none', rawApi: false, instances: { prod: 'none' } } }, sshHosts: {} }, 'INVALID_INPUT'],
+      [{ tools: { 'ssh-axi': { laterLevel: 'none', rawApi: false, instances: {} } }, sshHosts: {} }, 'INVALID_INPUT'],
+      [{ tools: { 'falcon-axi': { laterLevel: 'none', rawApi: false, instances: { prod: 'read' } } }, sshHosts: {} }, 'INSTANCE_NOT_FOUND'],
+      [{ tools: {}, sshHosts: { missing: { sudo: false } } }, 'NOT_FOUND'],
+    ] as const) expect(() => replaceRoleAccess(db, 'writer', bad as RoleAccess, null, 3000)).toThrow(expect.objectContaining({ code }))
+    expect(readRoleAccess(db, 'writer')).toEqual(smaller)
+    expect(() => replaceRoleAccess(db, 'missing', smaller, null, 3000)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
+    db.exec("DELETE FROM credentials WHERE id = 'prod'")
+    expect(readRoleAccess(db, 'writer')).toEqual({ tools: { 'gitea-axi': { laterLevel: 'none', rawApi: false, instances: {} } }, sshHosts: {} })
+  })
 })
 
-test('schema validation refuses a store that skipped version 44', () => {
-  upTo(43); db.exec(ACCESS_MISMATCHES_SQL); db.exec('INSERT INTO migrations (version) VALUES (45)')
-  expect(() => validateSchema(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID' }))
-})
+describe('backups', () => {
+  const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 5).toString('base64') })
+  let directory: string
+  beforeEach(() => { directory = mkdtempSync(join(tmpdir(), 'artium-access-final-')) })
+  afterEach(() => { rmSync(directory, { recursive: true, force: true }) })
+  /** A file store at version 47 in `model`, keyed to the test key. Its placeholder credentials are dropped, because a backup decrypts every credential. */
+  const fileStoreAt47 = (name: string, model: string) => {
+    const file = join(directory, name, 'artium.db'); mkdirSync(join(directory, name), { mode: 0o700 })
+    const raw = new Database(file)
+    try { raw.pragma('foreign_keys = ON'); buildStore(raw, 47, model); raw.exec('DELETE FROM credentials'); raw.prepare('INSERT INTO store_metadata (id, master_key_id) VALUES (1, ?)').run(provider.getKey().id) } finally { raw.close() }
+    return file
+  }
 
-test('a database already at version 43 upgrades to the mismatch table and keeps its access model rows', () => {
-  db.exec(ACCESS_MODEL_SQL); db.exec('INSERT INTO migrations (version) VALUES (43)')
-  db.prepare("UPDATE access_settings SET access_model = 'trial'").run(); setPersonRole(db, 'local', { roleId: 'writer', ruleId: null })
-  expect(() => validateSchema(db)).not.toThrow()
-  expect(() => db.prepare('SELECT 1 FROM access_mismatches').get()).toThrow(/no such table/)
-  expect(migrate(db)).toEqual([44, 45, 46, 47])
-  expect(() => validateSchema(db)).not.toThrow()
-  expect(accessModel(db)).toBe('trial'); expect(readPersonRole(db, 'local')).toMatchObject({ roleId: 'writer' })
-  recordAccessMismatch(db, { userId: 'local', tool: 'gitea-axi', targetId: 'lab', kind: 'instance', oldAnswer: 'allowed', newAnswer: 'denied' }, 5)
-  expect(readAccessMismatches(db)).toMatchObject([{ userId: 'local', targetId: 'lab', count: 1, firstSeenAt: 5 }])
-  expect(migrate(db)).toEqual([])
-})
+  test('a new store and a store upgraded from 47 end with the same definitions and both back up', async () => {
+    const fresh = join(directory, 'fresh', 'artium.db'), upgraded = fileStoreAt47('upgraded', 'final')
+    const a = openStore(fresh, provider), b = openStore(upgraded, provider)
+    try { expect(schemaOf(b)).toEqual(schemaOf(a)) } finally { a.close(); b.close() }
+    for (const file of [fresh, upgraded]) expect(await backupStore(file, `${file}.backup`, provider)).toEqual({ key_id: provider.getKey().id })
+  })
 
-test('the upgrade refuses a database where a person has two linked identities, and changes nothing', () => {
-  db.exec("INSERT INTO identities (id, user_id, provider_id, issuer, subject, created_at) VALUES ('i3', 'sso', 'p2', 'https://two.example', 's3', 1)")
-  const before = snapshot()
-  expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: expect.stringContaining('two linked SSO identities') }))
-  expect(snapshot()).toEqual(before)
-  expect(db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'role_tool_access'").get()).toBeUndefined()
-  expect(db.prepare('SELECT MAX(version) AS v FROM migrations').get()).toEqual({ v: 42 })
-})
-
-test('a person\'s role and rule must match a real rule and its role', () => {
-  migrate(db)
-  setPersonRole(db, 'sso', { roleId: 'reader', ruleId: 'z-first' })
-  expect(readPersonRole(db, 'sso')).toEqual({ roleId: 'reader', ruleId: 'z-first' })
-  setPersonRole(db, 'local', { roleId: 'writer', ruleId: null })
-  expect(readPersonRole(db, 'local')).toEqual({ roleId: 'writer', ruleId: null })
-  expect(readPersonRole(db, 'admin')).toBeNull()
-  expect(readPersonRole(db, 'missing')).toBeUndefined()
-  for (const bad of [{ roleId: 'writer', ruleId: 'z-first' }, { roleId: 'missing', ruleId: null }, { roleId: 'reader', ruleId: 'missing' }]) expect(() => setPersonRole(db, 'sso-2', bad)).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }))
-  expect(() => db.exec("UPDATE users SET role_id = NULL WHERE id = 'sso'")).toThrow(/ROLE_RULE_MISMATCH/)
-  db.exec("UPDATE access_settings SET access_model = 'trial'")
-  expect(() => db.exec("UPDATE role_rules SET role_id = 'writer' WHERE id = 'z-first'")).toThrow(/ROLE_RULE_MISMATCH/)
-  expect(() => db.exec("DELETE FROM role_rules WHERE id = 'z-first'")).toThrow(/FOREIGN KEY/)
-  db.exec("UPDATE access_settings SET access_model = 'shadow'")
-  expect(() => setPersonRole(db, 'missing', null)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
-  db.exec("UPDATE role_rules SET role_id = 'writer' WHERE id = 'b-third'")
-})
-
-test('new rules get the next position per provider, and settings and levels reject values outside the model', () => {
-  migrate(db)
-  db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('new-p2', 'p2', 'groups', 'z', 'reader'), ('new-p1', 'p1', 'groups', 'z', 'reader')")
-  expect(db.prepare("SELECT id, position FROM role_rules WHERE id LIKE 'new-%' ORDER BY id").all()).toEqual([{ id: 'new-p1', position: 4 }, { id: 'new-p2', position: 2 }])
-  expect(() => db.exec("UPDATE role_rules SET position = 1 WHERE id = 'new-p1'")).toThrow(/UNIQUE/)
-  expect(() => db.exec("INSERT INTO role_rules (id, provider_id, claim, value, role_id, position) VALUES ('taken', 'p2', 'groups', 'y', 'reader', 2)")).toThrow(/UNIQUE/)
-  for (const bad of [
-    "UPDATE access_settings SET access_model = 'paused'",
-    "UPDATE access_settings SET backup_directory = 'relative/path'",
-    "INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'gitea-axi', 'all')",
-    "INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('reader', 'ssh-axi', 'write')",
-    "INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('reader', 'gitea-axi', 'lab', 'none')",
-    "UPDATE invitations SET role_names = '\"Reader\"'",
-  ]) expect(() => db.exec(bad), bad).toThrow(/CHECK/)
-  expect(() => db.exec("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('reader', 'falcon-axi', 'lab', 'read')")).toThrow(/INSTANCE_TOOL_MISMATCH/)
-  db.exec(`UPDATE access_settings SET access_model = 'trial-paused', backup_directory = '/backups'; UPDATE invitations SET role_id = 'reader', role_names = '["Reader","Writer"]'`)
-  expect([accessModel(db), accessBackupDirectory(db)]).toEqual(['trial-paused', '/backups'])
-})
-
-test('role access is stored and read back as one value per role, with every save kept as a version', () => {
-  migrate(db)
-  const access: RoleAccess = { tools: { 'gitea-axi': { laterLevel: 'read', rawApi: true, instances: { lab: 'read', prod: 'write' } } }, sshHosts: { host: { sudo: true } } }
-  expect(replaceRoleAccess(db, 'writer', access, 'admin', 1000)).toBe(1)
-  expect(readRoleAccess(db, 'writer')).toEqual(access)
-  expect(readRoleAccess(db, 'reader')).toEqual({ tools: {}, sshHosts: {} })
-  const smaller: RoleAccess = { tools: { 'gitea-axi': { laterLevel: 'none', rawApi: false, instances: { prod: 'read' } } }, sshHosts: {} }
-  expect(replaceRoleAccess(db, 'writer', smaller, null, 2000)).toBe(2)
-  expect(readRoleAccess(db, 'writer')).toEqual(smaller)
-  expect(db.prepare("SELECT revision, actor, saved_at, access FROM role_access_versions WHERE role_id = 'writer' ORDER BY revision").all().map(v => ({ ...(v as object), access: JSON.parse((v as { access: string }).access) })))
-    .toEqual([{ revision: 1, actor: 'admin', saved_at: 1000, access }, { revision: 2, actor: null, saved_at: 2000, access: smaller }])
-  for (const [bad, code] of [
-    [{ tools: { 'gitea-axi': { laterLevel: 'none', rawApi: false, instances: { prod: 'none' } } }, sshHosts: {} }, 'INVALID_INPUT'],
-    [{ tools: { 'ssh-axi': { laterLevel: 'none', rawApi: false, instances: {} } }, sshHosts: {} }, 'INVALID_INPUT'],
-    [{ tools: { 'falcon-axi': { laterLevel: 'none', rawApi: false, instances: { prod: 'read' } } }, sshHosts: {} }, 'INSTANCE_NOT_FOUND'],
-    [{ tools: {}, sshHosts: { missing: { sudo: false } } }, 'NOT_FOUND'],
-  ] as const) expect(() => replaceRoleAccess(db, 'writer', bad as RoleAccess, null, 3000)).toThrow(expect.objectContaining({ code }))
-  expect(readRoleAccess(db, 'writer')).toEqual(smaller)
-  expect(() => replaceRoleAccess(db, 'missing', smaller, null, 3000)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }))
-  db.exec("DELETE FROM credentials WHERE id = 'prod'")
-  expect(readRoleAccess(db, 'writer')).toEqual({ tools: { 'gitea-axi': { laterLevel: 'none', rawApi: false, instances: {} } }, sshHosts: {} })
+  test('restoring a backup that has not finished the move is refused, and no store is published', () => {
+    const backup = fileStoreAt47('backup', 'trial'), destination = join(directory, 'restored', 'artium.db')
+    expect(() => restoreStore(backup, destination, provider)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', next: expect.stringContaining('Start release 0.0.70') }))
+    expect(existsSync(destination)).toBe(false)
+  })
 })

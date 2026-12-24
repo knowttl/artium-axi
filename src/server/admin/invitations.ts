@@ -3,12 +3,11 @@ import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
-import { adminInvitationRoutes, adminInvitationSchema, adminUserParamsSchema, type toolSchema } from '../../shared/api.js'
+import { adminInvitationRoutes, adminInvitationSchema, adminUserParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { hashToken } from '../auth/tokens.js'
-import { groupBy, parseBody, plural, requireExpectedRevision, stmt } from './forms.js'
-import { accessModel } from '../store/role-access.js'
+import { getAdminReaders, parseBody, plural, requireExpectedRevision, stmt } from './forms.js'
 import { accessRouteContext, onAccessChange, type AccessSave } from './access-changes.js'
 import { describe } from './design/status.js'
 import { initials } from './chrome.js'
@@ -23,8 +22,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
   const localUser = (id: string) => { const u = stmt(db, "SELECT username, display_name AS displayName FROM users WHERE id = ? AND source = 'local' AND disabled = 0 AND archived_at IS NULL").get(id) as { username: string, displayName: string } | undefined; if (!u) throw new ArtiumError('INVALID_INPUT', 'Choose an enabled local account to link.', 'Open an enabled local user and choose Link to SSO.'); return u }
   function hydrate(rows: RawInvitation[], now = Date.now()) {
     if (!rows.length) return []
-    const byInv = groupBy(stmt(db, 'SELECT invitation_id AS invId, role_id AS roleId FROM invitation_roles WHERE invitation_id IN (SELECT value FROM json_each(?)) ORDER BY role_id').all(JSON.stringify(rows.map(r => r.id))) as { invId: string, roleId: string }[], r => r.invId)
-    return rows.map(({ roleId, ...r }) => adminInvitationSchema.parse({ ...r, roleIds: [...new Set([...(byInv.get(r.id) ?? []).map(x => x.roleId), ...(roleId ? [roleId] : [])])], status: r.claimedAt !== null ? 'claimed' : r.revokedAt !== null ? 'revoked' : r.expiresAt <= now ? 'expired' : 'pending' }))
+    return rows.map(({ roleId, ...r }) => adminInvitationSchema.parse({ ...r, roleIds: roleId ? [roleId] : [], status: r.claimedAt !== null ? 'claimed' : r.revokedAt !== null ? 'revoked' : r.expiresAt <= now ? 'expired' : 'pending' }))
   }
   const read = (id: string, now = Date.now()) => { const r = stmt(db, `SELECT ${INV_COLS} FROM invitations WHERE id = ?`).get(id) as RawInvitation | undefined; if (!r) throw new ArtiumError('NOT_FOUND'); return hydrate([r], now)[0]! }
   const listInvitations = ({ cursor, limit }: z.infer<typeof adminInvitationRoutes.list.input>) => { const rows = stmt(db, `SELECT ${INV_COLS} FROM invitations WHERE id > ? ORDER BY id LIMIT ?`).all(cursor ?? '', limit + 1) as RawInvitation[], page = rows.slice(0, limit); return adminInvitationRoutes.list.response.parse({ invitations: hydrate(page), nextCursor: rows.length > limit ? page.at(-1)!.id : null }) }
@@ -36,10 +34,9 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
     const actor = authorize(req), input = parseBody(adminInvitationRoutes.create.input, req.body), id = randomUUID(), token = randomBytes(32).toString('base64url')
     const invitation = save.change({ people: 'nobody' }, { event: 'invite-create', targetId: id, userId: actor, tool: null, outcome: 'success', requestId: req.id, clientAddress: req.ip }, () => {
       authorize(req); if (!stmt(db, 'SELECT 1 FROM sso_providers WHERE id = ?').get(input.providerId)) throw new ArtiumError('NOT_FOUND')
-      if (input.userId) localUser(input.userId); for (const rid of input.roleIds) if (!stmt(db, 'SELECT 1 FROM legacy_roles WHERE id = ?').get(rid)) throw new ArtiumError('NOT_FOUND')
+      if (input.userId) localUser(input.userId); for (const rid of input.roleIds) if (!stmt(db, 'SELECT 1 FROM roles WHERE id = ?').get(rid)) throw new ArtiumError('NOT_FOUND')
       const now = Date.now(); stmt(db, 'INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, user_id, created_at, created_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, hashToken(token), input.providerId, input.expectedUsername, input.displayName, input.userId ?? null, now, actor, now + input.expiresInDays * 86_400_000)
-      if (accessModel(db) === 'shadow') { const assign = stmt(db, 'INSERT INTO invitation_roles (invitation_id, role_id) VALUES (?, ?)'); for (const rid of input.roleIds) assign.run(id, rid) }
-      else if (input.roleIds.length > 1) throw new ArtiumError('INVALID_INPUT', 'An invitation gives one role.', 'Choose one role for this invitation.')
+      if (input.roleIds.length > 1) throw new ArtiumError('INVALID_INPUT', 'An invitation gives one role.', 'Choose one role for this invitation.')
       else stmt(db, 'UPDATE invitations SET role_id = ? WHERE id = ?').run(input.roleIds[0] ?? null, id)
       return read(id, now)
     })
@@ -65,8 +62,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
     const current = readBrowserSession(req), { userId, sheet: open, ...query } = parseBody(adminInvitationRoutes.list.input.extend({ userId: z.string().min(1).optional(), sheet: z.string().regex(/^(new-invitation|resend-.+)$/).optional() }), req.query)
     const user = userId ? localUser(userId) : null, params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)])), { invitations, nextCursor } = listInvitations(query)
     const providers = stmt(db, 'SELECT id, name, kind, enabled FROM sso_providers ORDER BY name, id').all() as { id: string, name: string, kind: string, enabled: number }[], providerNames = new Map(providers.map(p => [p.id, p.name]))
-    const rawRoles = stmt(db, 'SELECT id, name FROM legacy_roles ORDER BY name, id').all() as { id: string, name: string }[], toolsByRole = groupBy(stmt(db, 'SELECT role_id AS roleId, tool FROM role_tools ORDER BY tool').all() as { roleId: string, tool: z.infer<typeof toolSchema> }[], r => r.roleId)
-    const roles = rawRoles.map(r => ({ ...r, tools: (toolsByRole.get(r.id) ?? []).map(t => t.tool) })), roleNames = new Map(roles.map(r => [r.id, r.name]))
+    const roles = getAdminReaders(app).allRoles().sort((l, r) => l.name.localeCompare(r.name) || (l.id < r.id ? -1 : 1)), roleNames = new Map(roles.map(r => [r.id, r.name]))
     const page = '/admin/invitations' + (params.size ? '?' + params : ''), withSheet = (n: string) => '/admin/invitations?' + new URLSearchParams([...params, ...(userId ? [['userId', userId]] : []), ['sheet', n]])
     const enabled = providers.filter(p => p.enabled), only = providers.length === 1 ? providers[0]! : null
     const banner = !providers.length ? { status: 'info' as const, title: 'Add an SSO provider first', text: 'Invitations need an Entra ID or OpenID Connect provider. Add one in Sign-in & SSO, then come back to invite people.', link: { href: '/admin/settings/sign-in', label: 'Open Sign-in & SSO' } }
@@ -75,7 +71,7 @@ export function registerInvitationAdmin(shell: BrowserShell, db: Database.Databa
       csrf: reply.generateCsrf(), path: adminInvitationRoutes.list.path, banner,
       invitations: invitations.map(inv => ({ id: inv.id, name: inv.displayName, initials: initials(inv.displayName), detail: inv.claimedAt !== null ? 'Account claimed' : inv.userId ? 'Links a local account' : 'New account', username: inv.expectedUsername, provider: providerNames.get(inv.providerId)!, roles: inv.roleIds.map(id => roleNames.get(id)!), status: describe('invitation', inv.status), expiresAt: new Date(inv.expiresAt).toISOString(), actions: inv.status === 'pending' || inv.status === 'expired' ? { resend: { open: open === 'resend-' + inv.id, closeHref: page, href: withSheet('resend-' + inv.id) }, revision: inv.revision } : null })),
       pager: { summary: `Showing ${plural(invitations.length, 'invitation')}`, first: query.cursor ? '/admin/invitations' : null, next: nextCursor ? `/admin/invitations?cursor=${encodeURIComponent(nextCursor)}` : null },
-      create: providers.length ? { roleMappingDeferred: accessModel(db) !== 'shadow', open: open === 'new-invitation', closeHref: page, providers: providers.map(({ id, name, enabled: e }) => ({ id, name, enabled: Boolean(e) })), title: user ? 'Link a local user to SSO' : 'New invitation', description: user ? `Linking ${user.username} keeps their account and history. Nothing changes until they claim the link.` : 'No account or tool access exists until the link is claimed.', roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })), userId: userId ?? null, displayName: user?.displayName ?? '' } : null,
+      create: providers.length ? { open: open === 'new-invitation', closeHref: page, providers: providers.map(({ id, name, enabled: e }) => ({ id, name, enabled: Boolean(e) })), title: user ? 'Link a local user to SSO' : 'New invitation', description: user ? `Linking ${user.username} keeps their account and history. Nothing changes until they claim the link.` : 'No account or tool access exists until the link is claimed.', roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })), userId: userId ?? null, displayName: user?.displayName ?? '' } : null,
     }, current, 'One-time links that let a person sign in with SSO (Entra ID or OpenID Connect) for the first time. Nothing is emailed; you send each link yourself.',
     [{ label: 'New invitation', icon: 'plus', variant: 'primary', ...(providers.length ? { href: withSheet('new-invitation'), sheet: 'sheet-new-invitation' } : { href: '/admin/settings/sign-in', disabled: true }) }])
   })

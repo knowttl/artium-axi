@@ -31,7 +31,6 @@ const restSchema: ToolSchemaResponse = {
     { name: 'customCredentialBlob', label: 'Custom', type: 'string', required: false, ephemeral: false, pem: false, help: '' },
   ],
   writePolicy: { capable: false, supportedOperations: null, supportsAllowDeletes: false, supportsAllowSecurityAdministration: false, unlocks: '', blocked: '' },
-  userGrantPolicies: {},
   rawApiModes: [],
   nativeSettingsKeys: [],
 }

@@ -256,36 +256,13 @@ test('SSO sign-in and confirmation lead back to the same intake', async () => {
   } finally { await fake.close() }
 })
 
-// Proposal line 129: in shadow the old model decides, so a save shows no role model effect and saves as it did before previews.
-describe('in shadow', () => {
-  beforeEach(() => {
-    server.db.exec(`UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; INSERT INTO roles (id, name) VALUES ('night-shift', 'Night Shift');
-      INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-noor', 'noor.haddad', 'Noor Haddad', 'CANARY-hash', 0)`)
-    replaceRoleAccess(server.db, 'night-shift', { tools: { 'falcon-axi': { laterLevel: 'read', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
-    setPersonRole(server.db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
-    server.db.exec("UPDATE access_settings SET access_model = 'shadow'")
-  })
-
-  test('an instance the role model would give to people on instances added later saves at once, with no review of the role model effect', async () => {
-    const headers = cliHeaders(server), started = await startIntake(server, headers, falconCreate(server)), browser = await signedIn()
-    const page = await browser.get(`/admin/secret-intake?code=${started.userCode}`)
-    const saved = await browser.post('/admin/secret-intake', { _csrf: csrfOf(page), code: started.userCode, 'secret.clientSecret': secret })
-    expect(saved.statusCode, saved.body).toBe(200)
-    expect(saved.body).not.toContain('Check what this change does to access')
-    expect(saved.body).not.toContain('Noor Haddad')
-    expect(saved.body).toContain('Secrets saved')
-    expect(stored()).toMatchObject({ clientSecret: secret })
-  })
-})
-
-// Proposal section 6.3: in the trial every change that can alter access is saved with its preview's fingerprint, and the save shows who it affects before it is confirmed.
-describe('in the access trial', () => {
+// Proposal section 6.3: every change that can alter access is saved with its preview's fingerprint, and the save shows who it affects before it is confirmed.
+describe('access changes', () => {
   beforeEach(() => {
     server.db.exec(`UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; INSERT INTO roles (id, name) VALUES ('night-shift', 'Night Shift');
       INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-noor', 'noor.haddad', 'Noor Haddad', 'CANARY-hash', 0), ('synthetic-lee', 'lee.tanaka', 'Lee Tanaka', 'CANARY-hash', 0)`)
     replaceRoleAccess(server.db, 'night-shift', { tools: { 'falcon-axi': { laterLevel: 'read', rawApi: false, instances: {} } }, sshHosts: {} }, null, 1000)
     setPersonRole(server.db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
-    server.db.exec("UPDATE access_settings SET access_model = 'trial'")
   })
   const text = (body: string) => body.replace(/<[^>]+>/g, ' ').replace(/&#39;|&rsquo;|’/g, "'").replace(/\s+/g, ' ')
 

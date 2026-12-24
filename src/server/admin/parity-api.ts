@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import { adminToolParamsSchema, adminUserParamsSchema, nativeSettingsSchemas } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { userGrantPolicies } from '../../shared/user-grants.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import { matchesClaim } from '../auth/role-claims.js'
 import type { BrowserShell } from '../shell.js'
@@ -47,11 +46,6 @@ export interface ToolSchemaResponse {
     unlocks: string
     blocked: string
   }
-  userGrantPolicies: Record<string, {
-    title: string
-    description: string
-    operations: readonly { id: string, label: string }[]
-  }>
   rawApiModes: string[]
   nativeSettingsKeys: string[]
 }
@@ -116,8 +110,6 @@ export function buildToolSchema(
   }
 
   const adminTool = readers.readTool(tool)
-  const grants = userGrantPolicies[tool] ?? {}
-
   return {
     tool,
     fields,
@@ -130,13 +122,6 @@ export function buildToolSchema(
       unlocks: adminTool.writeAccess.unlocks,
       blocked: adminTool.writeAccess.blocked,
     },
-    userGrantPolicies: Object.fromEntries(
-      Object.entries(grants).map(([name, policy]) => [name, {
-        title: policy.title,
-        description: policy.description,
-        operations: policy.operations,
-      }]),
-    ),
     rawApiModes: [...adminTool.rawApi.modes],
     nativeSettingsKeys: Object.keys(nativeSettingsSchemas[tool].shape),
   }

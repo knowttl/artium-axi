@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import { adminToolRoutes, rawApiModeSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { userGrantPolicyNameSchema } from '../../shared/user-grants.js'
 import type { ToolSchemaResponse } from '../../server/admin/parity-api.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
@@ -14,17 +13,16 @@ type AdminTool = z.infer<typeof adminToolRoutes.get.response>
 type ToolName = z.infer<typeof toolSchema>
 
 const toolsHelpText = [
-  'purpose: Manage Artium tools, schemas, enablement, native settings, write access, user grants, raw API, and health checks.',
-  'usage: artium-axi admin tools <list|show|schema|enable|disable|settings|write-access|user-grants|raw-api|raw-api-routes|test> [options]',
-  'commands[11]{command,purpose}:',
+  'purpose: Manage Artium tools, schemas, enablement, native settings, write access, raw API, and health checks.',
+  'usage: artium-axi admin tools <list|show|schema|enable|disable|settings|write-access|raw-api|raw-api-routes|test> [options]',
+  'commands[10]{command,purpose}:',
   '  list,"List all tools with admin status, health, writes, and raw API mode."',
   '  show,"Show admin configuration for a tool."',
-  '  schema,"Show credential fields, secret fields, write operations, and user grant policies for a tool."',
+  '  schema,"Show credential fields, secret fields, and write operations for a tool."',
   '  enable,"Enable a tool (idempotent no-op if already enabled)."',
   '  disable,"Disable a tool (idempotent no-op if already disabled)."',
   '  settings,"Update tool native settings JSON."',
   '  write-access,"Configure tool write access and allowed write operations."',
-  '  user-grants,"Configure per-user tool grants for a policy."',
   '  raw-api,"Set tool Raw API mode (off, read, read-writes)."',
   '  raw-api-routes,"Set tool Raw API get and write route allowlists."',
   '  test,"Test tool credentials (supports --retest)."',
@@ -90,7 +88,7 @@ export async function adminToolsCommand(
 ): Promise<void> {
   if (handleGroupHelp(args, {
     helpText: toolsHelpText,
-    usage: 'artium-axi admin tools <list|show|schema|enable|disable|settings|write-access|user-grants|raw-api|raw-api-routes|test> [options]',
+    usage: 'artium-axi admin tools <list|show|schema|enable|disable|settings|write-access|raw-api|raw-api-routes|test> [options]',
   }, guard)) return
 
   const action = args[0]!
@@ -179,11 +177,6 @@ export async function adminToolsCommand(
         supportsAllowDeletes: schema.writePolicy.supportsAllowDeletes,
         supportsAllowSecurityAdministration: schema.writePolicy.supportsAllowSecurityAdministration,
       },
-      ...(Object.keys(schema.userGrantPolicies).length ? {
-        userGrantPolicies: Object.fromEntries(
-          Object.entries(schema.userGrantPolicies).map(([policyName, policy]) => [policyName, policy.operations.map(op => op.id)]),
-        ),
-      } : {}),
       rawApiModes: schema.rawApiModes,
       nativeSettingsKeys: schema.nativeSettingsKeys,
     }, false)
@@ -365,74 +358,6 @@ export async function adminToolsCommand(
     return
   }
 
-  if (action === 'user-grants') {
-    const parsed = parseCommandArgs(rest, {
-      flags: {
-        '--policy': 'string',
-        '--add': 'repeatable',
-        '--remove': 'repeatable',
-        '--set': 'repeatable',
-        '--clear': 'boolean',
-        '--dry-run': 'boolean',
-      },
-      minPositionals: 2,
-      maxPositionals: 2,
-      usage: 'artium-axi admin tools user-grants <tool> <user> --policy <name> (--add <op> | --remove <op> | --set <op> | --clear) [--dry-run] [--json]',
-    })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin tools user-grants <tool> <user> --policy <name> (--add <op> | --remove <op> | --set <op> | --clear) [--dry-run] [--json]\n'); return }
-    const tool = parseToolName(parsed.positionals[0]!)
-    const userSelector = parsed.positionals[1]!
-    const policyRaw = parsed.strings.get('--policy')
-    const policyParsed = userGrantPolicyNameSchema.safeParse(policyRaw)
-    if (!policyParsed.success) {
-      throw new ArtiumError('INVALID_INPUT', `Invalid or missing --policy ${JSON.stringify(policyRaw ?? '')}.`, `Valid policies: ${userGrantPolicyNameSchema.options.join(', ')}.`)
-    }
-    const policy = policyParsed.data
-    const clearing = parsed.booleans.has('--clear')
-    if (clearing && (parsed.repeatables.has('--add') || parsed.repeatables.has('--remove') || parsed.repeatables.has('--set'))) {
-      throw new ArtiumError('INVALID_INPUT', '--clear cannot be combined with --add, --remove, or --set.', 'Use either --clear or --add/--remove/--set.')
-    }
-    const { client, ticket, headers } = authed()
-    const [current, user] = await Promise.all([
-      readAdminTool(client, headers, tool),
-      resolveUser(client, ticket, userSelector),
-    ])
-    const savedPolicy = current.nativeSettings[policy] as { grants?: Record<string, string[]> } | undefined
-    const existingOps = savedPolicy?.grants?.[user.id] ?? []
-    const delta = clearing
-      ? { next: [] as string[], changed: existingOps.length > 0 }
-      : computeListDelta(existingOps, {
-        add: parsed.repeatables.get('--add'),
-        remove: parsed.repeatables.get('--remove'),
-        set: parsed.repeatables.get('--set'),
-      })
-    if (!delta.changed) {
-      emitNoOp(guard, { action: 'tools.user-grants', target: `${tool}:${user.username}`, message: 'User grants already match.', json: parsed.json })
-      return
-    }
-    const changes = computeChanges({ [policy]: [...existingOps].sort() }, { [policy]: delta.next })
-    if (parsed.booleans.has('--dry-run')) {
-      emitDryRun(guard, {
-        action: 'tools.user-grants',
-        target: `${tool}:${user.username}`,
-        changes,
-        next: `artium-axi admin tools user-grants ${tool} ${user.username} --policy ${policy}${delta.next.length ? delta.next.map(op => ` --set ${op}`).join('') : ' --clear'}`,
-        json: parsed.json,
-      })
-      return
-    }
-    const updated = adminToolRoutes.userGrants.response.parse(
-      await client.authenticated(`/v1/admin/tools/${encodeURIComponent(tool)}/user-grants`, 'PUT', {
-        policy,
-        userId: user.id,
-        operations: delta.next,
-        expectedRevision: current.revision,
-      }, undefined, headers),
-    )
-    emitStructured(guard, { status: 'updated', tool: updated.name, user: user.username, policy, operations: delta.next, revision: updated.revision }, parsed.json)
-    return
-  }
-
   if (action === 'raw-api') {
     const parsed = parseCommandArgs(rest, {
       flags: { '--mode': 'string', '--dry-run': 'boolean' },
@@ -566,6 +491,6 @@ export async function adminToolsCommand(
   throw new ArtiumError(
     'INVALID_INPUT',
     `Unknown tools subcommand ${JSON.stringify(token)}.`,
-    'Valid subcommands: list, show, schema, enable, disable, settings, write-access, user-grants, raw-api, raw-api-routes, test.',
+    'Valid subcommands: list, show, schema, enable, disable, settings, write-access, raw-api, raw-api-routes, test.',
   )
 }

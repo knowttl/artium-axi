@@ -28,6 +28,8 @@ const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32,
 const db = openStore(join(directory, 'artium.db'), key)
 await seedToolUser(db)
 db.exec('UPDATE users SET administrator = 1, must_change = 1')
+// The access journeys give the administrator only the roles they set, so their fixtures remove the synthetic role that gives every tool.
+const withoutSyntheticRole = () => db.exec("UPDATE users SET role_id = NULL WHERE role_id = 'synthetic-role'; DELETE FROM roles WHERE id = 'synthetic-role'")
 const store = createCredentialStore(db, key)
 const profile = loadCredentialProfile('vectra-axi', join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi/axi-credential.schema.json'))
 const source = new EmbeddedSecretSource(store)
@@ -47,7 +49,7 @@ for (const adapter of adapters) {
     limits: { timeoutMs: 5000 },
   })
 }
-// The access journey's fixture (proposal section 2.3): a local user on a role that gives Vectra production Read/write and lab Read only, in the trial.
+// The access journey's fixture (proposal section 2.3): a local user on a role that gives Vectra production Read/write and lab Read only.
 // No role gives the restricted instance, so the person must never see its name.
 if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') {
   const hash = db.prepare("SELECT password_hash FROM users WHERE id = 'synthetic-development-user'").get().password_hash
@@ -62,9 +64,8 @@ if (process.env.ARTIUM_BROWSER_FIXTURE === 'access') {
   replaceRoleAccess(db, 'responder', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi: true, instances: { [id('production')]: 'write', [id('lab')]: 'write', [id('eu-prod')]: 'read' } } }, sshHosts: {} }, null, now)
   setPersonRole(db, 'synthetic-maya', { roleId: 'soc-analyst', ruleId: null })
   setPersonRole(db, 'synthetic-development-user', { roleId: 'responder', ruleId: null })
-  db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
+  withoutSyntheticRole()
 }
-// The role editor journeys run in the access trial, where the role page is the live editor (proposal section 7.3).
 const roleEditor = process.env.ARTIUM_BROWSER_FIXTURE === 'role-editor'
 if (roleEditor) {
   const repo = name => store.createInstance('gh-axi', { name, description: `Synthetic ${name} repositories` }, { origin: 'https://github.com', auth: 'token', token: `CANARY-github-${name}` }, 'synthetic-development-user', 1000).id
@@ -78,9 +79,9 @@ if (roleEditor) {
     db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(id, id, displayName)
   replaceRoleAccess(db, 'soc-analyst', { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: Object.fromEntries(Object.values(ids).map(id => [id, 'read'])) } }, sshHosts: {} }, null, Date.now())
   for (const id of ['maya', 'tessa', 'lee']) setPersonRole(db, id, { roleId: 'soc-analyst', ruleId: null })
-  db.exec("UPDATE access_settings SET access_model = 'trial'")
+  withoutSyntheticRole()
 }
-// The role editor closeout journeys (proposal section 8, phase 2) run in the trial on every tool with three instances each, three SSH hosts of which two have a sudo account,
+// The role editor closeout journeys (proposal section 8, phase 2) run on every tool with three instances each, three SSH hosts of which two have a sudo account,
 // and Operations, a role of 500 synthetic people.
 const roleEditorScale = process.env.ARTIUM_BROWSER_FIXTURE === 'role-editor-scale'
 if (roleEditorScale) {
@@ -95,21 +96,9 @@ if (roleEditorScale) {
     INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic', 'ssh-key', 0), ('bastion-01', 'synthetic-root', 'ssh-sudo-key', 1), ('build-02', 'synthetic', 'ssh-key', 0), ('jump-03', 'synthetic', 'ssh-key', 0), ('jump-03', 'synthetic-root', 'ssh-sudo-key', 1)`)
   const person = db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change, role_id) VALUES (?, ?, ?, 'CANARY-hash', 0, 'operations')")
   db.transaction(() => { for (let n = 1; n <= 500; n++) { const id = String(n).padStart(3, '0'); person.run(`member-${id}`, `member-${id}`, `Synthetic Member ${id}`) } })()
-  db.exec("UPDATE access_settings SET access_model = 'trial'")
+  withoutSyntheticRole()
 }
-// The access migration journey adds a second person, a writable Gitea instance, a per-person Kubernetes session grant for its decision card, and a backup directory outside the data directory.
-const accessMigration = process.env.ARTIUM_BROWSER_FIXTURE === 'access-migration'
-const backupDirectory = accessMigration ? mkdtempSync(join(tmpdir(), 'artium-browser-backups-')) : undefined
-if (accessMigration) {
-  const { oldRecords } = await import('../../dist/test/fixtures/access-migration.js'), origin = 'https://gitea.example.test'
-  db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-member', 'synthetic-member', 'Synthetic Member', 'CANARY-hash', 0)").run()
-  db.prepare("INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-member', 'synthetic-role')").run()
-  const gitea = store.createInstance('gitea-axi', { name: 'ga', description: '' }, { origin, tokenOrigin: origin, token: 'CANARY-gitea-a' }, 'synthetic-development-user', 1000)
-  db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(gitea.id)
-  db.prepare("UPDATE tools SET enabled = 1, native_settings = ? WHERE name = 'gitea-axi'").run(JSON.stringify({ writes: { allowWrites: true, operations: ['issueCreateIssue'] } }))
-  oldRecords(db).kubernetesSessions({ 'synthetic-member': ['logs'] })
-}
-// The local-user acceptance journeys (proposal sections 2.3, 5.2 to 5.5 and 7.5) run in the trial on Hybrid Analysis and Tenable, whose fake tool exits 0.
+// The local-user acceptance journeys (proposal sections 2.3, 5.2 to 5.5 and 7.5) run on Hybrid Analysis and Tenable, whose fake tool exits 0.
 // The administrator creates the journey's own local user, and Noor Haddad is a local user on Night Shift whose access each journey sets first.
 if (accessE2e) {
   const hash = db.prepare("SELECT password_hash FROM users WHERE id = 'synthetic-development-user'").get().password_hash
@@ -124,9 +113,9 @@ if (accessE2e) {
     INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('bastion-01', 'synthetic', 'ssh-key', 0)`)
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES ('synthetic-noor', 'noor.haddad', 'Noor Haddad', ?, 0)").run(hash)
   setPersonRole(db, 'synthetic-noor', { roleId: 'night-shift', ruleId: null })
-  db.exec("UPDATE access_settings SET access_model = 'trial'")
+  withoutSyntheticRole()
 }
-// The tool template journeys (proposal sections 2.5 and 8, phase 3) run in the trial on Vectra, an ordinary tool, on SSH and on Kubernetes.
+// The tool template journeys (proposal sections 2.5 and 8, phase 3) run on Vectra, an ordinary tool, on SSH and on Kubernetes.
 // lab and build-02 are locked. SOC Analyst gives Read/write and gets new Vectra instances at Read/write, Readers gives lab Read only.
 const toolTemplate = process.env.ARTIUM_BROWSER_FIXTURE === 'tool-template'
 if (toolTemplate) {
@@ -145,21 +134,10 @@ if (toolTemplate) {
     sshHosts: { 'bastion-01': { sudo: true }, 'build-02': { sudo: false } } }, null, Date.now())
   replaceRoleAccess(db, 'readers', { tools: { 'vectra-axi': { laterLevel: 'read', rawApi: false, instances: { [v.lab]: 'read' } }, 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [k['cluster-b']]: 'read' } } }, sshHosts: {} }, null, Date.now())
   setPersonRole(db, 'maya', { roleId: 'soc-analyst', ruleId: null }); setPersonRole(db, 'lee', { roleId: 'readers', ruleId: null })
-  db.exec("UPDATE access_settings SET access_model = 'trial'")
+  withoutSyntheticRole()
 }
 const server = createApp({ db, audit: new Audit(db), runner: await Runner.create(join(directory, 'calls')), adapters,
-  credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' },
-  ...(accessMigration ? { accessBackup: { databaseFile: join(directory, 'artium.db'), keyProvider: key } } : {}) })
-if (accessMigration) {
-  const { readRoleAccess, replaceRoleAccess } = await import('../../dist/src/server/store/role-access.js')
-  const { writeOldModelCopy } = await import('../../dist/src/server/access-migration/copy.js')
-  // Stands in for an administrator lowering the role on the role editor during the trial: Read only on a writable instance, which the old model's copy cannot hold.
-  server.post('/test/lower-role', async () => {
-    const access = readRoleAccess(db, 'synthetic-role'), gitea = access.tools['gitea-axi'], id = Object.keys(gitea.instances)[0]
-    db.transaction(() => { replaceRoleAccess(db, 'synthetic-role', { ...access, tools: { ...access.tools, 'gitea-axi': { ...gitea, instances: { ...gitea.instances, [id]: 'read' } } } }, 'synthetic-development-user', Date.now()); writeOldModelCopy(db) })()
-    return { lowered: id }
-  })
-}
+  credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: { ARTIUM_AXI_TRUSTED_PROXIES: '127.0.0.1' } })
 const realNow = Date.now.bind(Date)
 let offset = 0
 let denyGithub = false
@@ -201,13 +179,12 @@ server.post('/test/trust-ca', async () => {
 })
 // Stands for another administrator changing the role's people while a review is open.
 if (roleEditor || accessE2e) server.post('/test/role-member', async request => { setPersonRole(db, request.body.userId, request.body.roleId ? { roleId: request.body.roleId, ruleId: null } : null); return { ok: true } })
-// Each journey sets the role access and the access model it starts from, so it passes on its own.
+// Each journey sets the role access it starts from, so it passes on its own.
 if (roleEditor || accessE2e || roleEditorScale) server.post('/test/role-access', async request => {
   const { roleId, tools = {}, sshHosts = {} } = request.body, byName = (tool, levels) => Object.fromEntries(Object.entries(levels).map(([name, level]) => [store.findInstance(tool, name).id, level]))
   replaceRoleAccess(db, roleId, { tools: Object.fromEntries(Object.entries(tools).map(([tool, t]) => [tool, { laterLevel: 'none', rawApi: false, ...t, instances: byName(tool, t.instances ?? {}) }])), sshHosts }, null, Date.now())
   return { ok: true }
 })
-if (roleEditor || accessE2e) server.post('/test/access-model', async request => { db.prepare('UPDATE access_settings SET access_model = ?').run(request.body.model); return { ok: true } })
 // Each access journey sets the locks, switches and call count it starts from.
 if (accessE2e) {
   server.post('/test/instance', async request => {
@@ -232,7 +209,7 @@ const proxy = createServer({ key: readFileSync(join(directory, 'server.key')),
   request.pipe(upstream)
 })
 proxy.listen(0, '127.0.0.1', () => {
-  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}`, ca: join(directory, 'ca.crt'), ...(backupDirectory ? { backupDirectory } : {}) }))
+  console.log(JSON.stringify({ url: `https://localhost:${proxy.address().port}`, ca: join(directory, 'ca.crt') }))
 })
 const connections = new Set()
 proxy.on('connection', socket => {
@@ -246,7 +223,6 @@ async function close() {
   await server.close()
   db.close()
   rmSync(directory, { recursive: true, force: true })
-  if (backupDirectory) rmSync(backupDirectory, { recursive: true, force: true })
 }
 process.once('SIGTERM', () => { void close() })
 process.once('SIGINT', () => { void close() })

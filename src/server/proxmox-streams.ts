@@ -53,7 +53,7 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
   const authorize = (l: Lease) => {
     if (l.controller.signal.aborted || l.expiresAt <= Date.now() || !access.valid(l.owner)) throw new ArtiumError('TOKEN_INVALID')
     if (l.selection.write && !l.selection.preview) {
-      checkInstanceChange(db, l.owner.userId, 'proxmox-axi', l.owner.credential.id, !!(stmt(db, 'SELECT read_only FROM credentials WHERE id = ?').get(l.owner.credential.id) as { read_only: number }).read_only, () => true)
+      checkInstanceChange(db, l.owner.userId, 'proxmox-axi', l.owner.credential.id, () => true)
       const settings = JSON.parse((stmt(db, "SELECT native_settings FROM tools WHERE name = 'proxmox-axi'").get() as { native_settings: string }).native_settings)
       checkToolWriteSwitch(db, 'proxmox-axi', settings)
       checkOperationLimit(db, adapter, classifyDelegatedCommand(adapter, l.input.args, { stdin: l.input.stdin }).command, settings)
@@ -73,12 +73,12 @@ export function registerProxmoxStreams(app: PluginApp, db: Database.Database, re
   app.post(prefix, async (req, reply) => {
     const owner = caller(req), input = parseInput(proxmoxStreamStart, req.body), op = classifyDelegatedCommand(adapter, input.args, { stdin: input.stdin })
     if (owner.delegation) authorizeDelegatedOperation(db, owner.userId, owner.delegation, adapter, op)
-    const { reference: cred, readOnly } = await resolver.resolveForRun(owner.userId, 'proxmox-axi', input.instance, owner.delegation, op.command)
+    const { reference: cred } = await resolver.resolveForRun(owner.userId, 'proxmox-axi', input.instance, owner.delegation, op.command)
     if (owner.delegation) authorizeDelegatedOperation(db, owner.userId, owner.delegation, adapter, op, cred.id)
     const instance = (stmt(db, 'SELECT name FROM credentials WHERE id = ?').get(cred.id) as { name: string } | undefined)?.name
     admitted.set(req, { credentialId: cred.id, instance })
     const selection = adapter.inspectStream(input.args, cred, { stdin: input.stdin })
-    checkInstanceChange(db, owner.userId, 'proxmox-axi', cred.id, readOnly, () => selection.write && !selection.preview)
+    checkInstanceChange(db, owner.userId, 'proxmox-axi', cred.id, () => selection.write && !selection.preview)
     if (selection.upload !== !!input.source || (input.source && input.source.bytes > limits.uploadBytes)) throw new ArtiumError('INVALID_INPUT')
     await initialized
     const all = [...mgr.values()], sourceBytes = all.reduce((s, l) => s + (l.input.source?.bytes ?? 0), 0), owned = all.filter(l => l.owner.userId === owner.userId)

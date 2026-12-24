@@ -4,7 +4,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Adapter } from '../adapters/types.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { ToolName } from '../store/credential-store.js'
-import { roleModelDecides, toolLimitError } from './policy.js'
+import { toolLimitError } from './policy.js'
 
 /**
  * Adapters whose Safety limits are only partly decided from the request and the tool settings.
@@ -59,19 +59,16 @@ export function toolLimits(adapter: Adapter<unknown>, args: readonly string[], i
   return { change, command, nested, ...(change && refusal !== undefined ? { refusal } : {}), ...(change && toolLimitsDecidedLive[adapter.name] ? { dependsOn: toolLimitsDecidedLive[adapter.name] } : {}) }
 }
 
-/**
- * The error to throw for a refusal from `toolLimits`. Every `FLAG_BLOCKED` there comes from the Safety limits step,
- * so when the role model decides it is reported with the tool-limit text. In the old model it is thrown unchanged.
- */
-export const toolLimitRefusal = (db: Database.Database, refusal: unknown): unknown =>
-  refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' && roleModelDecides(db) ? toolLimitError() : refusal
+/** The error to throw for a refusal from `toolLimits`. Every `FLAG_BLOCKED` there comes from the Safety limits step, so it is reported with the tool-limit text. */
+export const toolLimitRefusal = (refusal: unknown): unknown =>
+  refusal instanceof ArtiumError && refusal.code === 'FLAG_BLOCKED' ? toolLimitError() : refusal
 
 /** The tool-wide write switch, for callers that classify the call themselves. */
 export function checkToolWriteSwitch(db: Database.Database, tool: ToolName, settings: Record<string, unknown>): void {
-  if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(db, new ArtiumError('FLAG_BLOCKED'))
+  if (!toolAllowsWrites(tool, settings)) throw toolLimitRefusal(new ArtiumError('FLAG_BLOCKED'))
 }
 
 /** The adapter's own Safety limits step for an already classified operation, for callers that classify the call themselves. */
 export function checkOperationLimit(db: Database.Database, adapter: Adapter<unknown>, command: string, settings: Record<string, unknown>, args?: readonly string[], input?: RunnerInput): void {
-  try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(db, e) }
+  try { adapter.authorizeOperation?.(command, settings, args, input) } catch (e) { throw toolLimitRefusal(e) }
 }

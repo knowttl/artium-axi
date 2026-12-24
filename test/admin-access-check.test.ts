@@ -11,10 +11,9 @@ import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.j
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
-import { replaceRoleAccess, setPersonRole, type AccessModel, type RoleAccess } from '../src/server/store/role-access.js'
+import { replaceRoleAccess, setPersonRole, type RoleAccess } from '../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
-import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
@@ -40,7 +39,7 @@ beforeAll(async () => {
     INSERT INTO ssh_credentials (id, tool, schema_version, key_id, nonce, ciphertext, authentication_tag, updated_at) VALUES ('ssh-key', 'ssh-axi', 1, 'k', zeroblob(12), x'00', zeroblob(16), 0);
     INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('build-host', '192.0.2.10', 22, '[]', '[]', 1, 0);
     INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('build-host', 'synthetic', 'ssh-key', 0)`)
-  keepShadowRebuildCurrent(db); setPersonRole(db, person, { roleId: 'checked-role', ruleId: null })
+  setPersonRole(db, person, { roleId: 'checked-role', ruleId: null })
   const source = new EmbeddedSecretSource(store), writeLog = join(directory, 'writes.log')
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment,
     adapters: [createHybridAdapter(source, writeLog), createTenableAdapter(source, writeLog), createGhAdapter(source)], sshHosts: new SshHosts(db, key) }).app
@@ -51,10 +50,9 @@ beforeAll(async () => {
   headers = { authorization, 'x-artium-reauth-ticket': reauth.json().ticket as string }
   reset = createStoreSnapshot(db)
 })
-beforeEach(() => { reset(); setModel('trial'); delete environment.SSH_AXI_READ_ONLY })
+beforeEach(() => { reset(); delete environment.SSH_AXI_READ_ONLY })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const setModel = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 const give = (access: Partial<RoleAccess>) => replaceRoleAccess(db, 'checked-role', { tools: {}, sshHosts: {}, ...access }, null, 1000)
 const hybridLevel = (level: 'read' | 'write') => give({ tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.lab]: level } } } })
 const settings = (tool: string, value: unknown) => db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(value), tool)

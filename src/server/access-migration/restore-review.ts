@@ -4,9 +4,8 @@ import { toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { revokeUserSessions } from '../auth/tokens.js'
 import { stmt, type ToolName } from '../store/db.js'
-import { accessModel, accessModels, setPersonRole } from '../store/role-access.js'
-import { writeCheckedOldModelCopy } from './copy.js'
-import { enforcedAccess, type AccessMigrationDependencies } from './report.js'
+import { setPersonRole } from '../store/role-access.js'
+import { allowedAccessKeys } from './access-calls.js'
 
 // The restore procedure of proposal section 7.3. A restore cannot trust the audit log to say what was removed since the backup, so it works from an export of the store being replaced.
 // With an export, the restored server lets in administrators only until every line the restore gives beyond the export is reduced or accepted by name.
@@ -14,7 +13,8 @@ import { enforcedAccess, type AccessMigrationDependencies } from './report.js'
 
 const personStates = ['enabled', 'disabled', 'archived'] as const, invitationStates = ['pending', 'expired', 'claimed', 'revoked'] as const
 export const accessExportSchema = z.strictObject({
-  format: z.literal('artium-access-export'), version: z.literal(1), exportedAt: z.string(), accessModel: z.enum(accessModels),
+  // Exports from earlier releases name the access model their store was in. This release writes `final` only.
+  format: z.literal('artium-access-export'), version: z.literal(1), exportedAt: z.string(), accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']),
   people: z.array(z.strictObject({ id: z.string(), username: z.string(), state: z.enum(personStates), administrator: z.boolean() })),
   invitations: z.array(z.strictObject({ id: z.string(), state: z.enum(invitationStates) })),
   targets: z.array(z.strictObject({ tool: toolSchema, id: z.string(), name: z.string(), enabled: z.boolean(), locked: z.boolean() })),
@@ -25,10 +25,10 @@ export const accessExportSchema = z.strictObject({
 export type AccessExport = z.infer<typeof accessExportSchema>
 
 /** What every person can reach per target and kind of call, who is disabled or archived, every invitation's state, and every lock and on-or-off switch. */
-export function buildAccessExport(db: Database.Database, deps: AccessMigrationDependencies): AccessExport {
+export function buildAccessExport(db: Database.Database, environment: NodeJS.ProcessEnv): AccessExport {
   const now = Date.now()
   return {
-    format: 'artium-access-export', version: 1, exportedAt: new Date(now).toISOString(), accessModel: accessModel(db),
+    format: 'artium-access-export', version: 1, exportedAt: new Date(now).toISOString(), accessModel: 'final',
     people: (stmt(db, 'SELECT id, username, disabled, archived_at, administrator FROM users ORDER BY id').all() as { id: string; username: string; disabled: number; archived_at: number | null; administrator: number }[])
       .map(p => ({ id: p.id, username: p.username, state: p.archived_at !== null ? 'archived' : p.disabled ? 'disabled' : 'enabled', administrator: p.administrator === 1 })),
     invitations: (stmt(db, 'SELECT id, claimed_at, revoked_at, expires_at FROM invitations ORDER BY id').all() as { id: string; claimed_at: number | null; revoked_at: number | null; expires_at: number }[])
@@ -37,7 +37,7 @@ export function buildAccessExport(db: Database.Database, deps: AccessMigrationDe
       ...(stmt(db, "SELECT 'ssh-axi' AS tool, id, id AS name, enabled, read_only FROM ssh_hosts ORDER BY id").all() as { tool: ToolName; id: string; name: string; enabled: number; read_only: number }[])]
       .map(t => ({ tool: t.tool, id: t.id, name: t.name, enabled: t.enabled === 1, locked: t.read_only === 1 })),
     tools: (stmt(db, 'SELECT name, enabled FROM tools ORDER BY name').all() as { name: ToolName; enabled: number }[]).map(t => ({ name: t.name, enabled: t.enabled === 1 })),
-    access: enforcedAccess(db, deps),
+    access: allowedAccessKeys(db, environment),
   }
 }
 
@@ -73,8 +73,8 @@ const line = (kind: RestoreLineKind, reduction: RestoreReduction, key: string, c
   ({ key: `${kind}:${key}`, kind, reduction, confirmName, subject, tool: rest.tool ?? null, target: rest.target ?? null, call: rest.call ?? null, detail: rest.detail ?? null, ...(rest.members ? { members: rest.members } : {}) })
 const open = (state: string) => state === 'pending' || state === 'expired'
 
-function exportLines(db: Database.Database, deps: AccessMigrationDependencies, exported: AccessExport): RestoreLine[] {
-  const now = buildAccessExport(db, deps), lines: RestoreLine[] = []
+function exportLines(db: Database.Database, environment: NodeJS.ProcessEnv, exported: AccessExport): RestoreLine[] {
+  const now = buildAccessExport(db, environment), lines: RestoreLine[] = []
   const tools = new Map(exported.tools.map(t => [t.name, t])), targets = new Map(exported.targets.map(t => [`${t.tool}\0${t.id}`, t])), people = new Map(exported.people.map(p => [p.id, p])), invitations = new Map(exported.invitations.map(i => [i.id, i]))
   for (const t of now.tools) if (t.enabled && !tools.get(t.name)?.enabled) lines.push(line('tool-on', 'turn-off-tool', t.name, t.name, t.name, { tool: t.name }))
   for (const t of now.targets) {
@@ -96,36 +96,34 @@ function exportLines(db: Database.Database, deps: AccessMigrationDependencies, e
   return lines
 }
 function roleLines(db: Database.Database): RestoreLine[] {
-  const sql = accessModel(db) === 'shadow'
-    ? 'SELECT r.id, r.name, u.username FROM user_roles m JOIN roles r ON r.id = m.role_id JOIN users u ON u.id = m.user_id WHERE u.archived_at IS NULL AND r.id NOT IN (SELECT role_id FROM access_restore_confirmed_roles) GROUP BY r.id, u.id ORDER BY r.name, u.username'
-    : 'SELECT r.id, r.name, u.username FROM users u JOIN roles r ON r.id = u.role_id WHERE u.archived_at IS NULL AND r.id NOT IN (SELECT role_id FROM access_restore_confirmed_roles) ORDER BY r.name, u.username'
+  const sql = 'SELECT r.id, r.name, u.username FROM users u JOIN roles r ON r.id = u.role_id WHERE u.archived_at IS NULL AND r.id NOT IN (SELECT role_id FROM access_restore_confirmed_roles) ORDER BY r.name, u.username'
   const roles = new Map<string, { name: string; members: string[] }>()
   for (const r of stmt(db, sql).all() as { id: string; name: string; username: string }[]) (roles.get(r.id) ?? roles.set(r.id, { name: r.name, members: [] }).get(r.id)!).members.push(r.username)
   return [...roles].map(([id, r]) => line('role-members', null, id, r.name, r.name, { members: r.members }))
 }
 
 /** The open review with what is still left, or null when no review is open. Reading it changes nothing, so a review whose list is empty stays open until an administrator closes it. */
-export function restoreReview(db: Database.Database, deps: AccessMigrationDependencies): RestoreReview | null {
+export function restoreReview(db: Database.Database, environment: NodeJS.ProcessEnv): RestoreReview | null {
   const r = reviewRow(db); if (!r) return null
   const accepted = new Set((stmt(db, 'SELECT line FROM access_restore_accepted').all() as { line: string }[]).map(a => a.line))
-  const lines = r.mode === 'export' ? exportLines(db, deps, accessExportSchema.parse(JSON.parse(r.access_export!))).filter(l => !accepted.has(l.key)) : roleLines(db)
+  const lines = r.mode === 'export' ? exportLines(db, environment, accessExportSchema.parse(JSON.parse(r.access_export!))).filter(l => !accepted.has(l.key)) : roleLines(db)
   return { mode: r.mode, startedAt: r.started_at, lines }
 }
 function closeRestoreReview(db: Database.Database): void {
   for (const table of ['access_restore_accepted', 'access_restore_confirmed_roles', 'access_restore_review']) stmt(db, `DELETE FROM ${table}`).run()
 }
 /** Closes an open review whose list is empty, in the caller's transaction, so the server serves everyone again. A review with lines left is refused. */
-export function closeEmptyRestoreReview(db: Database.Database, deps: AccessMigrationDependencies): void {
-  const review = restoreReview(db, deps)
-  if (!review) throw new ArtiumError('NOT_FOUND', 'No restore review is open.', 'Reload the access migration state.')
+export function closeEmptyRestoreReview(db: Database.Database, environment: NodeJS.ProcessEnv): void {
+  const review = restoreReview(db, environment)
+  if (!review) throw new ArtiumError('NOT_FOUND', 'No restore review is open.', 'Reload the restore review page.')
   if (review.lines.length) throw new ArtiumError('INVALID_INPUT', `The restore review still has ${review.lines.length} line${review.lines.length === 1 ? '' : 's'} to resolve.`, 'Reduce, accept or confirm every line first.')
   closeRestoreReview(db)
 }
 
 export type RestoreAction = 'reduce' | 'accept' | 'confirm'
 /** Applies the offered reduction to one line, or accepts or confirms it by its typed name. Every reduction only takes access away. Returns the line it resolved. */
-export function resolveRestoreLine(db: Database.Database, deps: AccessMigrationDependencies, key: string, action: RestoreAction, confirmName: string | undefined, actor: string, now: number): RestoreLine {
-  const found = restoreReview(db, deps)?.lines.find(l => l.key === key)
+export function resolveRestoreLine(db: Database.Database, environment: NodeJS.ProcessEnv, key: string, action: RestoreAction, confirmName: string | undefined, actor: string, now: number): RestoreLine {
+  const found = restoreReview(db, environment)?.lines.find(l => l.key === key)
   if (!found) throw new ArtiumError('NOT_FOUND', 'This restore review line is no longer open.', 'Reload the restore review.')
   if (action !== 'reduce' && confirmName !== found.confirmName) throw new ArtiumError('CONFIRMATION_REQUIRED', `Type ${found.confirmName} to ${action} this line.`, 'Repeat the request with confirmName set to the exact name shown on the line.')
   if (action === 'confirm' ? found.kind !== 'role-members' : found.kind === 'role-members' || (action === 'reduce' && found.reduction === null)) throw new ArtiumError('INVALID_INPUT', `This line cannot be resolved with ${action}.`)
@@ -133,8 +131,7 @@ export function resolveRestoreLine(db: Database.Database, deps: AccessMigrationD
     if (action === 'accept') stmt(db, 'INSERT INTO access_restore_accepted (line, accepted_by, accepted_at) VALUES (?, ?, ?)').run(found.key, actor, now)
     else if (action === 'confirm') stmt(db, 'INSERT INTO access_restore_confirmed_roles (role_id, confirmed_by, confirmed_at) VALUES (?, ?, ?)').run(found.key.slice('role-members:'.length), actor, now)
     else reduce(db, found, actor, now)
-    const model = accessModel(db); if (action === 'reduce' && (model === 'trial' || model === 'trial-paused')) writeCheckedOldModelCopy(db, deps)
-    if (!restoreReview(db, deps)!.lines.length) closeRestoreReview(db)
+    if (!restoreReview(db, environment)!.lines.length) closeRestoreReview(db)
   }).immediate()
   return found
 }
@@ -149,8 +146,7 @@ function reduce(db: Database.Database, l: RestoreLine, actor: string, now: numbe
     case 'revoke-invitation': stmt(db, 'UPDATE invitations SET revoked_at = ?, revision = revision + 1 WHERE id = ? AND revoked_at IS NULL AND claimed_at IS NULL').run(now, id); return
     case 'remove-role': {
       const person = id.split('\0')[0]!
-      if (accessModel(db) === 'shadow') { stmt(db, 'DELETE FROM user_roles WHERE user_id = ?').run(person); stmt(db, 'DELETE FROM ssh_grants WHERE user_id = ?').run(person) }
-      else setPersonRole(db, person, null)
+      setPersonRole(db, person, null)
       stmt(db, 'UPDATE users SET revision = revision + 1, updated_at = ?, updated_by = ? WHERE id = ?').run(now, actor, person)
       return
     }

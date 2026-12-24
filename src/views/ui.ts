@@ -221,15 +221,6 @@ export function withConfirmations<T>(tokens: ConfirmationTokens, fn: () => T): T
   activeConfirmations = tokens
   try { return fn() } finally { activeConfirmations = prev }
 }
-export type AccessModelName = 'shadow' | 'trial' | 'trial-paused' | 'final'
-let activeAccessModel: AccessModelName | undefined
-/** Renders with the access model the server read for this page. In `shadow` the old model decides, so access forms save as they did before previews. */
-export function withAccessModel<T>(model: AccessModelName | undefined, fn: () => T): T {
-  const prev = activeAccessModel
-  activeAccessModel = model
-  try { return fn() } finally { activeAccessModel = prev }
-}
-
 interface ActionFormBase {
   action: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf: string, confirmation?: Confirmation, successUrl?: string, successMessage?: string
   trackChanges?: boolean, claimLink?: boolean, bodyMode?: 'token-settings' | 'create-token', createdToken?: boolean, saveTool?: string, retestUrl?: string
@@ -255,8 +246,8 @@ export function actionForm(p: ActionFormProps): RawHtml {
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)
-  // Outside shadow the save needs the fingerprint of a preview that only the page script fetches, so the form stays gated until scripts load.
-  const previewInDialog = access && !p.previewedOnPage && activeAccessModel !== 'shadow', native = Boolean(route?.native) && !previewInDialog
+  // The save needs the fingerprint of a preview that only the page script fetches, so the form stays gated until scripts load.
+  const previewInDialog = access && !p.previewedOnPage, native = Boolean(route?.native) && !previewInDialog
   const token = confirmation && mintToken(method, action, confirmation.typedName)
   return html`<form${attrs({
     class: className, 'data-api': '', 'data-method': method, action, method: 'post',

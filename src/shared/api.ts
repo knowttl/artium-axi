@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { shodanAllowedOperations, shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from './shodan-stream.js'
 import { kubernetesSessionKind, kubernetesSessionPolicy } from './kubernetes.js'
 import { shodanWriteCommands } from './shodan-write.js'
-import { userGrantPolicies, userGrantPolicyNameSchema } from './user-grants.js'
+import { shodanOperationCatalogues } from './shodan-operations.js'
 import { giteaWriteOperations } from './gitea-writes.js'
 import { instanceNameSchema } from './instance.js'
 import { keyVaultInputSchema, keyVaultSchema } from './key-vault.js'
@@ -51,7 +51,6 @@ export const adminUserRoutes = {
   list: adminRoute('GET', '/v1/admin/users', adminUsersQuerySchema, adminUsersResponseSchema, null), get: adminRoute('GET', '/v1/admin/users/:id', emptyInput, adminUserDetailSchema, null),
   create: adminRoute('POST', '/v1/admin/users', adminUserCreateSchema, adminUserSchema, 'create-user'), patch: adminRoute('PATCH', '/v1/admin/users/:id', adminUserPatchSchema, adminUserSchema, 'update-user'),
   unlock: adminRoute('POST', '/v1/admin/users/:id/unlock', adminUserUnlockSchema, adminUserSchema, 'unlock-user'), reset: adminRoute('POST', '/v1/admin/users/:id/password-reset', adminUserResetSchema, adminUserSchema, 'reset-user-password'),
-  roles: adminRoute('PUT', '/v1/admin/users/:id/roles', obj({ roleIds: uniqueArr(accountId), expectedRevision: posInt() }), adminUserSchema, 'assign-user-roles'),
 } as const
 
 const auditCursorSchema = str().max(50).regex(/^\d{1,16}:\d{1,16}:\d{1,16}$/).refine(v => { const [c, t, id] = v.split(':').map(Number) as [number, number, number]; return [c, t, id].every(Number.isSafeInteger) && c > 0 && id > 0 && id <= c && t <= 8_640_000_000_000_000 }), auditStr = str().min(1).max(100).optional()
@@ -66,10 +65,9 @@ export const falconRtrSettingsSchema = obj({ enabled: bool(), commands: z.array(
 export const ghWriteOperations = ghInventory.commands.filter(r => r.effect === 'write').map(r => r.command), falconWriteOperations = falconInventory.commands.filter(r => r.effect === 'write').map(r => r.command)
 export const unifiWriteOperations = unifiInventory.writeOperations, proxmoxWriteOperations = proxmoxInventory.writeOperations, technitiumWriteOperations = technitiumInventory.writeOperations, haWriteOperations = haInventory.writeOperations
 const opRegex = /^[a-z][A-Za-z0-9_.-]{0,255}$/
-const shodanCataloguePolicy = { streams: 'sessions', scans: 'scans', writes: 'writes', exports: 'exports' } as const
 const shodanWriteGrantCodes: ReadonlySet<string> = new Set(Object.values(shodanWriteCommands).flatMap(c => c.grants))
-const inShodanCatalogues = (list: z.infer<typeof shodanAllowedOperations>) => Object.entries(shodanCataloguePolicy).every(([category, policy]) => (list[category as keyof typeof shodanCataloguePolicy] ?? []).every(op =>
-  userGrantPolicies['shodan-axi']![policy]!.operations.some(o => o.id === op) || (category === 'writes' && shodanWriteGrantCodes.has(op))))
+const inShodanCatalogues = (list: z.infer<typeof shodanAllowedOperations>) => Object.entries(shodanOperationCatalogues).every(([category, catalogue]) => (list[category as keyof typeof shodanOperationCatalogues] ?? []).every(op =>
+  catalogue.some(o => o.id === op) || (category === 'writes' && shodanWriteGrantCodes.has(op))))
 export const nativeSettingsSchemas = {
   'ssh-axi': obj({ allowWrites: bool().optional() }), 'gitea-axi': writesSchema(giteaWriteOperations as [string, ...string[]]), 'kubernetes-axi': obj({ allowWrites: bool().optional(), collectionDelete: bool().optional(), acquireCredential: bool().optional(), sessions: kubernetesSessionPolicy.optional(), allowedSessionKinds: uniqueArr(kubernetesSessionKind).optional() }),
   'unifi-axi': writesSchema(unifiWriteOperations as [string, ...string[]]), 'gh-axi': writesSchema(ghWriteOperations as [string, ...string[]]), 'ha-axi': writesSchema(haWriteOperations as [string, ...string[]]),
@@ -135,7 +133,6 @@ export const githubDeviceRoutes = {
 } as const
 export const adminToolRoutes = {
   get: adminRoute('GET', '/v1/admin/tools/:tool', emptyInput, adminToolSchema, null), writeAccess: adminRoute('PATCH', '/v1/admin/tools/:tool/write-access', writeAccessInputSchema, adminToolSchema, 'tool-write-access'),
-  userGrants: adminRoute('PUT', '/v1/admin/tools/:tool/user-grants', obj({ policy: userGrantPolicyNameSchema, userId: str().min(1).max(128), operations: z.array(str().min(1).max(32)).max(32), expectedRevision: posInt() }), adminToolSchema, 'update-tool-user-grants'),
   rawApi: adminRoute('PATCH', '/v1/admin/tools/:tool/raw-api', obj({ mode: rawApiModeSchema, expectedRevision: posInt() }), adminToolSchema, null), rawApiRoutes: adminRoute('PUT', '/v1/admin/tools/:tool/raw-api/routes', rawApiRoutesSchema.extend({ expectedRevision: posInt() }), adminToolSchema, 'set-tool-raw-api-routes'),
   list: adminRoute('GET', '/v1/admin/tools', emptyInput, obj({ tools: z.array(adminToolSchema) }), null), patch: adminRoute('PATCH', '/v1/admin/tools/:tool', obj({ enabled: bool().optional(), nativeSettings: z.record(str(), z.unknown()).optional(), expectedRevision: posInt() }).refine(i => i.enabled !== undefined || i.nativeSettings !== undefined), adminToolSchema, 'update-tool'),
   credential: adminRoute('GET', '/v1/admin/tools/:tool/credential', emptyInput, adminCredentialSchema, null), saveOrigin: adminRoute('PUT', '/v1/admin/tools/awx-axi/origin', originInput, z.union([adminCredentialSchema, adminInstanceSchema]), 'save-awx-origin'),
@@ -177,14 +174,10 @@ export const adminInvitationRoutes = {
   resend: auditRoute('POST', '/v1/admin/sso/invitations/:id/resend', obj({ expectedRevision: posInt(), expiresInDays: invitationLifetimeSchema }), invitationLinkSchema, 'invite-resend'), revoke: auditRoute('POST', '/v1/admin/sso/invitations/:id/revoke', revInput, adminInvitationSchema, 'invite-revoke'),
 } as const
 export const adminRoleSchema = obj({ id: accountId, name: str().min(1), tools: z.array(toolSchema), instanceGrants: z.array(obj({ tool: toolSchema, instances: z.array(instanceNameSchema) })), rawApiTools: z.array(toolSchema), writeTools: z.array(toolSchema), ...revMeta }), adminRolesResponseSchema = obj({ roles: z.array(adminRoleSchema), nextCursor: accountId.nullable() })
-const toggleRev = obj({ enabled: bool(), expectedRevision: posInt() })
 export const adminRoleRoutes = {
   list: adminRoute('GET', '/v1/admin/roles', adminPageQuerySchema, adminRolesResponseSchema, null), get: adminRoute('GET', '/v1/admin/roles/:id', emptyInput, adminRoleSchema, null), members: adminRoute('GET', '/v1/admin/roles/:id/members', adminPageQuerySchema, adminUsersResponseSchema, null),
   delete: adminRoute('DELETE', '/v1/admin/roles/:id', revInput, obj({ id: accountId, deleted: z.literal(true) }), 'delete-role'), create: adminRoute('POST', '/v1/admin/roles', obj({ name: str().min(1) }), adminRoleSchema, 'create-role'), patch: adminRoute('PATCH', '/v1/admin/roles/:id', obj({ name: str().min(1), expectedRevision: posInt() }), adminRoleSchema, 'rename-role'),
-  tools: adminRoute('PUT', '/v1/admin/roles/:id/tools', obj({ tools: uniqueArr(toolSchema), expectedRevision: posInt() }), adminRoleSchema, 'replace-role-tools'), instances: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/instances', obj({ scope: z.enum(['all', 'selected']), instances: uniqueArr(instanceNameSchema).default([]), expectedRevision: posInt() }).refine(i => i.scope === 'all' || i.instances.length > 0), adminRoleSchema, 'replace-role-tool-instances'),
-  rawApi: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/raw-api', toggleRev, adminRoleSchema, null), writes: adminRoute('PUT', '/v1/admin/roles/:id/tools/:tool/writes', toggleRev, adminRoleSchema, null),
 } as const
-export const adminRoleToolParamsSchema = adminUserParamsSchema.extend({ tool: toolSchema })
 
 export const accessLevels = ['none', 'read', 'write'] as const
 export const roleToolAccessSchema = obj({ laterLevel: z.enum(accessLevels), rawApi: bool(), instances: z.record(accountId, z.enum(['read', 'write'])) })
@@ -192,7 +185,7 @@ export const roleToolAccessSchema = obj({ laterLevel: z.enum(accessLevels), rawA
 export const roleAccessSchema = obj({ tools: z.partialRecord(toolSchema.exclude(['ssh-axi']), roleToolAccessSchema), sshHosts: z.record(accountId, obj({ sudo: bool() })) })
 const roleAccessVersionSchema = obj({ revision: posInt(), actor: accountId.nullable(), savedAt: int(), access: roleAccessSchema })
 export const effectiveAccessTargetSchema = obj({ tool: toolSchema, targetId: accountId, targetName: str(), access: z.record(str(), z.unknown()) })
-const accessDeciderSchema = z.enum(['role', 'instance-lock', 'tool-limit', 'instance-off', 'tool-off', 'no-role', 'person-disabled', 'no-sudo-account', 'no-ordinary-account', 'trial-paused'])
+const accessDeciderSchema = z.enum(['role', 'instance-lock', 'tool-limit', 'instance-off', 'tool-off', 'no-role', 'person-disabled', 'no-sudo-account', 'no-ordinary-account'])
 export const accessCheckKinds = ['read', 'change', 'raw-read', 'raw-change'] as const, sshAccessCheckKinds = ['list', 'connect', 'command', 'sudo-command'] as const
 /** The four answers of "Check a call" (proposal section 2.2). `decidedBy` is set where the gate that answers names it. */
 export const accessCheckAnswerSchema = z.discriminatedUnion('answer', [
@@ -205,35 +198,7 @@ export const accessCheckAnswerSchema = z.discriminatedUnion('answer', [
 const rawMethods = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'] as const
 /** A kind of call, the exact command with its input, or a raw method and path. Nothing is run. */
 export const accessCheckCallSchema = z.union([obj({ kind: z.enum([...accessCheckKinds, ...sshAccessCheckKinds]) }), runRequestSchema.omit({ instance: true }), obj({ method: z.enum(rawMethods), path: str().min(1).max(4096) })])
-export const adminAccessCheckRoute = adminRoute('POST', '/v1/admin/access-check', obj({ userId: accountId, tool: toolSchema, target: accountId, call: accessCheckCallSchema }), obj({
-  accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']), answeredBy: z.enum(['old-model', 'role-model']), result: accessCheckAnswerSchema, roleGives: accessCheckAnswerSchema.optional(),
-}), null)
-const accessModelSchema = z.enum(['shadow', 'trial', 'trial-paused', 'final']), accessMoveSchema = z.enum(['trial', 'pause', 'resume', 'finish'])
-const moveInput = obj({ accessFingerprint: str().regex(/^[A-Za-z0-9_-]{43}$/) })
-const moveChangeSchema = obj({ tool: toolSchema, target: accountId.nullable(), targetName: nullStr, call: str(), detail: str() })
-/** What a move between access models would do (proposal section 7.3). `effect` lists who loses access on going back, and who gets it back on resuming. */
-export const accessMovePreviewSchema = obj({
-  move: accessMoveSchema, from: accessModelSchema, to: accessModelSchema, allowed: bool(), blockers: z.array(obj({ code: z.enum(['decisions', 'gains', 'backup-directory', 'backup-unavailable', 'copy']), message: str() })),
-  report: obj({ fingerprint: str(), summary: obj({ gains: nonNegInt(), losses: nonNegInt(), later: nonNegInt(), chosen: nonNegInt() }) }).nullable(),
-  effect: obj({ direction: z.enum(['lose', 'regain']), peopleAffected: nonNegInt(), people: z.array(obj({ id: accountId, username: str(), changes: z.array(moveChangeSchema) })) }),
-  backupDirectory: nullStr, backupRequired: bool(), fingerprint: str(),
-})
-const accessBackupSchema = obj({ file: str(), manifest: str(), sha256: sha256Schema, bytes: posInt(), keyId: str(), accessModel: accessModelSchema })
-const accessMoveResultSchema = obj({ accessModel: accessModelSchema, revision: posInt(), backup: accessBackupSchema.nullable(), copyChecked: bool(), startedOver: nonNegInt() })
-export const accessMigrationStateSchema = obj({
-  accessModel: accessModelSchema, revision: posInt(), backupDirectory: nullStr, backupDirectoryProblem: nullStr, held: z.enum(['trial', 'finish']).nullable(), moves: z.array(accessMoveSchema),
-  restoreReview: obj({ mode: z.enum(['export', 'no-export']), startedAt: int() }).nullable(),
-})
-/** The access migration state machine. Each move has a preview twin, `POST <path>/preview/post`, that takes no input and answers with `accessMovePreviewSchema`. */
-export const adminAccessMigrationRoutes = {
-  state: adminRoute('GET', '/v1/admin/access-migration/state', emptyInput, accessMigrationStateSchema, null),
-  backupDirectory: adminRoute('PUT', '/v1/admin/access-migration/backup-directory', obj({ directory: str().min(2).max(4096).nullable(), expectedRevision: posInt() }), accessMigrationStateSchema, 'set-access-backup-directory'),
-  decision: adminRoute('PUT', '/v1/admin/access-migration/decisions', obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str().min(1).max(64), choice: z.enum(['on', 'off']).nullable(), confirmName: str().max(64).optional() }), obj({ tool: z.enum(['kubernetes-axi', 'shodan-axi']), operation: str(), choice: z.enum(['on', 'off']).nullable() }), 'set-access-migration-decision'),
-  trial: adminRoute('POST', '/v1/admin/access-migration/trial', moveInput, accessMoveResultSchema, 'access-trial-start'),
-  pause: adminRoute('POST', '/v1/admin/access-migration/pause', moveInput, accessMoveResultSchema, 'access-trial-pause'),
-  resume: adminRoute('POST', '/v1/admin/access-migration/resume', moveInput, accessMoveResultSchema, 'access-trial-resume'),
-  finish: adminRoute('POST', '/v1/admin/access-migration/finish', moveInput, accessMoveResultSchema, 'access-trial-finish'),
-} as const
+export const adminAccessCheckRoute = adminRoute('POST', '/v1/admin/access-check', obj({ userId: accountId, tool: toolSchema, target: accountId, call: accessCheckCallSchema }), obj({ result: accessCheckAnswerSchema }), null)
 const restoreLineSchema = obj({
   key: str(), kind: z.enum(['tool-on', 'target-on', 'target-unlocked', 'person-enabled', 'administrator', 'invitation-open', 'access', 'role-members']),
   reduction: z.enum(['turn-off-tool', 'turn-off-target', 'lock-target', 'disable-person', 'demote-administrator', 'revoke-invitation', 'remove-role']).nullable(), confirmName: str(), subject: str(),
@@ -246,14 +211,13 @@ export const adminAccessRestoreRoutes = {
   resolve: adminRoute('POST', '/v1/admin/access-restore/review/resolve', obj({ line: str().min(1).max(2000), action: z.enum(['reduce', 'accept', 'confirm']), confirmName: str().max(512).optional() }), restoreReviewSchema, 'resolve-access-restore-line'),
   close: adminRoute('POST', '/v1/admin/access-restore/review/close', emptyInput, restoreReviewSchema, 'close-access-restore-review'),
 } as const
-/** The role model's own routes. All but `effectiveAccess` are refused while `access_model` is `shadow`. */
+/** The role model's own routes. */
 export const adminRoleAccessRoutes = {
   access: adminRoute('PUT', '/v1/admin/roles/:id/access', obj({ access: roleAccessSchema, expectedRevision: posInt() }), obj({ roleId: accountId, revision: posInt(), version: posInt(), access: roleAccessSchema }), 'replace-role-access'),
   members: adminRoute('PUT', '/v1/admin/roles/:id/members', obj({ add: uniqueArr(accountId).refine(a => a.length <= 1000), remove: uniqueArr(accountId).refine(a => a.length <= 1000), expectedRevision: posInt() }).refine(i => i.add.length + i.remove.length > 0 && !i.add.some(id => i.remove.includes(id))), obj({ roleId: accountId, revision: posInt(), memberCount: nonNegInt() }), 'replace-role-members'),
   history: adminRoute('GET', '/v1/admin/roles/:id/history', obj({ beforeRevision: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().min(1).max(100).default(20) }), obj({ versions: z.array(roleAccessVersionSchema), nextBeforeRevision: posInt().nullable() }), null),
   personRole: adminRoute('PUT', '/v1/admin/users/:id/role', obj({ roleId: accountId.nullable(), expectedRevision: posInt() }), obj({ userId: accountId, roleId: accountId.nullable(), roleRuleId: accountId.nullable(), revision: posInt() }), 'set-user-role'),
   effectiveAccess: adminRoute('GET', '/v1/admin/users/:id/effective-access', emptyInput, obj({
-    accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']), answeredBy: z.literal('role-model'), enforcedBy: z.enum(['old-model', 'role-model']),
     role: obj({ id: accountId, name: str(), roleRuleId: accountId.nullable() }).nullable(), targets: z.array(effectiveAccessTargetSchema),
   }), null),
 } as const

@@ -11,21 +11,20 @@ import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.j
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore, type MutableCredentialStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
-import { replaceRoleAccess, setPersonRole, type AccessModel, type RoleAccess } from '../src/server/store/role-access.js'
+import { replaceRoleAccess, setPersonRole, type RoleAccess } from '../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
 import { effectLines, roleAccessChanges, type AccessNames } from '../src/views/role-access-changes.js'
-import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { $, $$, attr, byId, contains, follows, has, parseHtml, text, type Node } from './fixtures/html-tree.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 // Expected pages come from the proposal: section 2.2 (the role page rows), 2.5 (reading before scripts load, radio groups named for
-// their instance, levels as words), 6.1 (SSH "added later" is No access) and 7.3 (who sees what in each access_model state).
+// their instance, levels as words) and 6.1 (SSH "added later" is No access).
 
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 8).toString('base64') })
 const admin = 'synthetic-development-user'
-let directory: string, release: () => void, db: ReturnType<typeof openStore>, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], cookie: string, reset: () => void
+let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, app: ReturnType<typeof createAppShell>['app'], cookie: string, reset: () => void
 let ids: { production: string; lab: string; euProd: string; scanner: string; falcon: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-role-editor-'))
@@ -44,7 +43,6 @@ beforeAll(async () => {
     INSERT INTO generated_role_sources (role_id, source_role_id) VALUES ('soc-gen', 'soc'), ('soc-gen', 'platform')`)
   for (const [id, name] of [['maya', 'Maya Okafor'], ['tessa', 'Tessa Brandt'], ['lee', 'Lee Tanaka'], ['noor', 'Noor Haddad']] as const)
     db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(id, id, name)
-  release = keepShadowRebuildCurrent(db)
   const source = new EmbeddedSecretSource(store)
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {},
     adapters: [createGhAdapter(source), createHybridAdapter(source, join(directory, 'writes.log'))], sshHosts: new SshHosts(db, key) }).app
@@ -53,14 +51,13 @@ beforeAll(async () => {
   reset = createStoreSnapshot(db)
 })
 beforeEach(() => {
-  reset(); model('trial')
+  reset()
   give('soc', { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'read', [ids.lab]: 'read', [ids.euProd]: 'read' } } }, sshHosts: { 'bastion-01': { sudo: true } } })
   for (const id of ['maya', 'tessa']) setPersonRole(db, id, { roleId: 'soc', ruleId: null })
   setPersonRole(db, 'lee', { roleId: 'soc', ruleId: 'rule-soc' }); setPersonRole(db, 'noor', { roleId: 'platform', ruleId: null })
 })
-afterAll(async () => { release(); await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
+afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const model = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 const give = (role: string, access: RoleAccess) => replaceRoleAccess(db, role, access, admin, 2000)
 async function page(url: string) {
   const res = await app.inject({ url, headers: { cookie } })
@@ -72,7 +69,7 @@ const groupFor = (doc: Node, legend: string) => $$(doc, 'fieldset.level').find(f
 const target = (scope: Node, name: string) => $$(scope, '[data-target]').find(r => text($(r, 'strong')) === name)!
 const checked = (scope: Node, name: string) => attr($(scope, `input[name="${name}"]:checked`), 'value')
 
-describe('the Access tab in the trial', () => {
+describe('the Access tab', () => {
   test('each instance is a radio group named for it with the three levels, the saved level chosen and read as words before scripts load', async () => {
     const doc = await page('/admin/roles/soc')
     expect($$(doc, 'nav.tabs a').map(text)).toEqual(['Access', 'People 3', 'SSO rules 1', 'History'])
@@ -154,37 +151,12 @@ describe('the Access tab in the trial', () => {
   })
 })
 
-describe('each access model state', () => {
-  test('in shadow today’s role page stays, and the new screens are a read-only preview labelled After the move', async () => {
-    model('shadow')
-    const today = await page('/admin/roles/soc')
-    expect($(today, 'form[action="/v1/admin/roles/soc/tools"]')).toBeDefined()
-    expect($(today, 'form[data-role-editor]')).toBeUndefined()
-    const link = $$(today, 'a').find(a => text(a) === 'After the move')!
-    expect(attr(link, 'href')).toBe('/admin/roles/soc?view=after-move')
-    const preview = await page(attr(link, 'href')!)
-    expect(text($(preview, '.banner'))).toContain('After the move')
-    expect($(preview, 'form[data-role-editor], #sheet-review, [data-save-bar], input[type=radio], input[name^="sudo."]')).toBeUndefined()
-    expect($$(preview, 'nav.tabs a').every(a => attr(a, 'href')!.includes('view=after-move'))).toBe(true)
-    const people = await page('/admin/roles/soc?view=after-move&tab=people')
-    expect($$(people, 'a, button').some(b => /^(Add people|Remove)$/.test(text(b)))).toBe(false)
-  })
+describe('the role page', () => {
 
-  test('the After the move preview shows why Read/write gives less on an instance saved at Read/write, without level controls', async () => {
-    model('shadow'); give('soc', { tools: { 'gh-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'read', [ids.euProd]: 'write' } } }, sshHosts: {} })
-    db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'gh-axi'").run(JSON.stringify({ writes: { allowWrites: false, operations: [] } }))
-    const gh = tool(await page('/admin/roles/soc?view=after-move'), 'gh-axi'), shown = (i: string) => $$(target(gh, i), '.lock-reason').filter(r => attr(r, 'class')!.split(' ').includes('shown')).map(text)
-    expect(shown('production')).toEqual(['Read/write works as Read only here until the tool’s write settings turn a change on.'])
-    expect(shown('eu-prod')).toEqual(['Read/write works as Read only here until the instance is unlocked.'])
-    expect(shown('lab')).toEqual([])
-  })
-
-  test('in trial and final the editor is live, and in a paused trial only the trial bar says that the old model decides from its copy', async () => {
-    for (const m of ['trial', 'final'] as const) { model(m); const doc = await page('/admin/roles/soc'); expect($(doc, 'form[data-role-editor]')).toBeDefined(); expect(text(doc)).not.toContain('The trial is paused') }
-    model('trial-paused')
-    const paused = await page('/admin/roles/soc')
-    expect($(paused, 'form[data-role-editor]')).toBeDefined()
-    expect($$(paused, '.banner-warning').filter(n => !has(n, 'hidden')).map(text)).toEqual(['Trial paused: the old access model is decidingThe old model decides from its copy of the new records. Some people have less than their role gives until the trial resumes.Open trial controls'])
+  test('the editor is live, with no banner about the move', async () => {
+    const doc = await page('/admin/roles/soc')
+    expect($(doc, 'form[data-role-editor]')).toBeDefined()
+    expect($$(doc, '.banner-warning').filter(n => !has(n, 'hidden'))).toEqual([])
   })
 
   test('the SSO rules tab shows only the not-supported notice', async () => {

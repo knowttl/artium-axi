@@ -11,6 +11,7 @@ import { SharedIdentityResolver } from '../../src/server/policy/identity-resolve
 import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { replaceRoleAccess } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { loadTrustedCa } from '../../src/server/trusted-ca.js'
 import { withFakeService } from '../fake-service/fixture.js'
@@ -105,16 +106,11 @@ test('instance selection reaches the service and invalid selections fail closed'
         store.deleteInstance('gitea-axi', name, instance.id, instance.revision)
       }
       const unconfigured = await run({})
-      expect(unconfigured.json().error.code).toBe('CREDENTIAL_NOT_CONFIGURED')
-      expect(db.prepare("SELECT event, outcome, credential_id, instance FROM audit WHERE tool = 'gitea-axi' AND event IN ('run-start', 'run-terminal') ORDER BY id DESC LIMIT 2").all()).toEqual([
-        { event: 'run-terminal', outcome: 'CREDENTIAL_NOT_CONFIGURED', credential_id: null, instance: null },
-        { event: 'run-start', outcome: 'started', credential_id: null, instance: null },
+      expect(unconfigured.json().error.code).toBe('TOOL_NOT_GRANTED')
+      expect(db.prepare("SELECT event, outcome, credential_id, instance FROM audit WHERE tool = 'gitea-axi' ORDER BY id DESC LIMIT 1").all()).toEqual([
+        { event: 'denial', outcome: 'TOOL_NOT_GRANTED', credential_id: null, instance: null },
       ])
-      expect((await run({ instance: 'lab' })).json().error.code).toBe('INSTANCE_NOT_FOUND')
-      const missing = await discover({ instance: 'lab' })
-      expect(missing.statusCode).toBe(404)
-      expect(missing.json().error.code).toBe('INSTANCE_NOT_FOUND')
-      expect((await discover({})).statusCode).toBe(200)
+      for (const reply of [await run({ instance: 'lab' }), await discover({ instance: 'lab' }), await discover({})]) expect([reply.statusCode, reply.json().error?.code]).toEqual([403, 'TOOL_NOT_GRANTED'])
     } finally {
       await app.close(); db.close()
       Object.assign(toolPaths, { 'gitea-axi': previous.gitea, 'falcon-axi': previous.falcon })
@@ -122,7 +118,7 @@ test('instance selection reaches the service and invalid selections fail closed'
   }) } finally { vi.useRealTimers() }
 }, 60000)
 
-test('a raw API grant on one role does not extend to instances only another role grants', async () => {
+test('the role Raw API switch decides raw calls on every instance the role gives, before contacting the service', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   try { await withFakeService(async ({ directory, port, send }) => {
     const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
@@ -144,20 +140,16 @@ test('a raw API grant on one role does not extend to instances only another role
     const identities = async () => (JSON.parse(await send('/__evidence')) as { requests: { identity: string }[] }).requests.map(request => request.identity)
     try {
       const lab = store.findInstance('gitea-axi', 'lab')!, production = store.findInstance('gitea-axi', 'production')!
-      db.exec(`UPDATE role_tools SET all_instances = 0, raw_api = 0 WHERE role_id = 'synthetic-role' AND tool = 'gitea-axi';
-        INSERT INTO roles (id, name) VALUES ('synthetic-lab-role', 'Lab Role');
-        INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-development-user', 'synthetic-lab-role');
-        INSERT INTO role_tools (role_id, tool, all_instances, raw_api) VALUES ('synthetic-lab-role', 'gitea-axi', 0, 1)`)
-      db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('synthetic-role', 'gitea-axi', ?)").run(production.id)
-      db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('synthetic-lab-role', 'gitea-axi', ?)").run(lab.id)
+      const give = (rawApi: boolean) => replaceRoleAccess(db, 'synthetic-role', { tools: { 'gitea-axi': { laterLevel: 'none', rawApi, instances: { [lab.id]: 'write', [production.id]: 'write' } } }, sshHosts: {} }, null, 1000)
+      give(false)
       const refused = await run('production')
       expect(refused.statusCode).toBe(403)
       expect(refused.json().error.code).toBe('RAW_API_DENIED')
       expect(await identities()).toEqual([])
       expect(db.prepare("SELECT outcome, credential_id FROM audit WHERE event = 'denial'").all())
         .toEqual([{ outcome: 'RAW_API_DENIED', credential_id: production.id }])
+      give(true)
       expect((await run('lab')).json()).toMatchObject({ instance: 'lab', exitCode: 0 })
-      db.prepare("UPDATE role_tools SET all_instances = 1 WHERE role_id = 'synthetic-lab-role'").run()
       expect((await run('production')).json()).toMatchObject({ instance: 'production', exitCode: 0 })
       expect(await identities()).toEqual(['lab', 'production'])
     } finally {
@@ -188,9 +180,8 @@ test('a role limited to one instance runs it without a flag and is refused on th
       payload: { args: ['api', 'version'], ...payload } })
     const identities = async () => (JSON.parse(await send('/__evidence')) as { requests: { identity: string }[] }).requests.map(request => request.identity)
     try {
-      db.prepare("UPDATE role_tools SET all_instances = 0 WHERE role_id = 'synthetic-role' AND tool = 'gitea-axi'").run()
-      const lab = store.findInstance('gitea-axi', 'lab')!
-      db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('synthetic-role', 'gitea-axi', ?)").run(lab.id)
+      const lab = store.findInstance('gitea-axi', 'lab')!, production = store.findInstance('gitea-axi', 'production')!
+      db.prepare("DELETE FROM role_instance_levels WHERE role_id = 'synthetic-role' AND credential_id = ?").run(production.id)
       expect((await run({})).json(), 'no flag').toMatchObject({ instance: 'lab', exitCode: 0 })
       expect((await run({ instance: 'lab' })).json()).toMatchObject({ instance: 'lab', exitCode: 0 })
       const refused = await run({ instance: 'production' })
@@ -200,9 +191,9 @@ test('a role limited to one instance runs it without a flag and is refused on th
       expect(db.prepare("SELECT event, outcome, instance FROM audit WHERE outcome = 'INSTANCE_NOT_FOUND'").all())
         .toEqual([{ event: 'run-terminal', outcome: 'INSTANCE_NOT_FOUND', instance: 'production' }])
       store.deleteInstance('gitea-axi', 'lab', lab.id, lab.revision)
-      expect(db.prepare('SELECT COUNT(*) AS n FROM role_tool_instances').get()).toEqual({ n: 0 })
-      expect((await run({})).json().error.code).toBe('CREDENTIAL_NOT_CONFIGURED')
-      db.prepare("UPDATE role_tools SET all_instances = 1 WHERE role_id = 'synthetic-role'").run()
+      expect(db.prepare("SELECT COUNT(*) AS n FROM role_instance_levels WHERE tool = 'gitea-axi'").get()).toEqual({ n: 0 })
+      expect((await run({})).json().error.code).toBe('TOOL_NOT_GRANTED')
+      db.prepare("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('synthetic-role', 'gitea-axi', ?, 'write')").run(production.id)
       expect((await run({})).json()).toMatchObject({ instance: 'production', exitCode: 0 })
     } finally {
       await app.close(); db.close()

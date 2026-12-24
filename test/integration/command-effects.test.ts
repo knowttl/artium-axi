@@ -27,10 +27,11 @@ beforeEach(async () => {
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   db = openStore(join(directory, 'artium.db'), provider)
   await seedToolUser(db)
-  db.exec("DELETE FROM role_tools WHERE tool NOT IN ('gitea-axi', 'az-axi'); UPDATE tools SET enabled = 1")
+  db.exec('UPDATE tools SET enabled = 1')
   const source = { getCredential: async () => ({}) } as never, log = join(directory, 'writes.log')
   app = createApp({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), environment: {},
     adapters: [createGiteaAdapter(source, log), createAzAdapter(source, log)], resolver: new SharedIdentityResolver(store = createCredentialStore(db, provider), db) })
+  for (const tool of ['gitea-axi', 'az-axi'] as const) store.createInstance(tool, { name: 'default', description: '' }, {}, 'synthetic-development-user', 1000)
   headers = { authorization: `Bearer ${issueTestAccessToken(db, 'synthetic-development-user')}` }
 })
 
@@ -73,7 +74,7 @@ test('a delegated session gets effects only for its delegated commands', async (
 })
 
 test('an ungranted, disabled or unknown tool is not disclosed', async () => {
-  db.exec("DELETE FROM role_tools WHERE tool = 'az-axi'")
+  db.exec("DELETE FROM role_instance_levels WHERE tool = 'az-axi'")
   expect((await effects('az-axi')).body.error.code).toBe('TOOL_NOT_GRANTED')
   db.exec("UPDATE tools SET enabled = 0 WHERE name = 'gitea-axi'")
   expect((await effects('gitea-axi')).body.error.code).toBe('TOOL_NOT_GRANTED')

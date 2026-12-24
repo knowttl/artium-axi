@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { clientBundle, useAdminBrowser } from './harness.mjs'
 
-// The local-user acceptance case for the role model, in the trial.
+// The local-user acceptance case for the role model.
 // An administrator works only through the admin pages, and the person calls through the real CLI with a session from their own password.
 // Expected behaviour comes from the proposal: section 2.3 (the requested demonstration), 2.1 (levels, locks, a tool turned off), 2.2 (denied messages, Check a call, the Account page) and 2.4 (Raw API).
 // The expected error codes and sentences are the ones docs/errors.md and the proposal's denied-message table give.
@@ -300,9 +300,9 @@ test('the Account page shows the signed-in local user their own role and what th
   }
 })
 
-// Proposal sections 6.3 and 7.3: during the trial every admin edit works, and a change that can alter access is saved with its preview's fingerprint.
+// Proposal sections 6.3 and 7.3: every admin edit works, and a change that can alter access is saved with its preview's fingerprint.
 // The shared confirmation previews the change, so the Add user sheet is not refused with ACCESS_PREVIEW_REQUIRED.
-test('the Add user sheet creates a local user in the trial, and its confirmation says plainly that nobody\'s access changes', () => {
+test('the Add user sheet creates a local user, and its confirmation says plainly that nobody\'s access changes', () => {
   browser(`${helpers}
     await start();
     await page.open(base + '/admin/users?sheet=add-user');
@@ -399,76 +399,6 @@ test('when the people a change affects change after its preview, the confirmatio
     check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The second confirmation did not save');
     await post('/test/role-member', { userId: 'synthetic-development-user', roleId: null });
   `)
-})
-
-// Proposal line 129: in shadow the old model still decides, so a save confirms exactly as it did before previews: no preview request, no effect, nothing that can block it.
-test('in shadow, Add user and turning an instance off open the plain confirmation without a preview, and save', () => {
-  try {
-    browser(`${helpers}
-      await start();
-      await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
-      await post('/test/access-model', { model: 'shadow' });
-      const previews = () => page.eval(() => performance.getEntriesByType('resource').filter(e => e.name.includes('/preview/')).length);
-      // A save in shadow reloads the page as soon as it is confirmed, so a check that the reload interrupts runs again on the new page.
-      const confirmSaved = async () => {
-        await page.click('#confirmation [data-confirm-button]');
-        for (let i = 0; i < 50; i++) {
-          if (await page.eval(() => document.querySelector('#reauth-dialog')?.open === true)) {
-            await page.fill('#reauth-dialog [name=password]', 'CANARY-browser-password');
-            await page.click('#reauth-dialog button[type=submit]');
-            break;
-          }
-          if (!(await page.eval(() => document.querySelector('#confirmation')?.open === true))) break;
-          await page.wait(100);
-        }
-      };
-      const plain = async () => {
-        await page.wait('#confirmation[open] [data-confirm-button]:enabled');
-        return page.eval(() => document.querySelector('#confirmation [data-access-effect]').hidden);
-      };
-      await page.open(base + '/admin/users?sheet=add-user');
-      await page.wait('#sheet-add-user[open] [name=displayName]');
-      check(await page.eval(() => !document.querySelector('form[data-access-preview]')), 'A form on the people page previews access in shadow');
-      await page.fill('#sheet-add-user [name=displayName]', 'Mara Lind');
-      await page.fill('#sheet-add-user [name=username]', 'mara.lind');
-      await page.fill('#sheet-add-user [name=temporaryPassword]', 'CANARY-temporary-password');
-      await page.click('#sheet-add-user .sheet-foot button[type=submit]');
-      check(await plain(), 'The Add user confirmation shows an access effect in shadow');
-      check(await previews() === 0, 'Add user requested a preview in shadow');
-      await confirmSaved();
-      const listed = () => page.eval(() => [...document.querySelectorAll('a.row-link')].some(a => a.textContent.trim() === 'Mara Lind'));
-      for (let i = 0; i < 20; i++) { await page.wait(250); await page.open(base + '/admin/users?q=mara.lind'); if (await listed()) break; }
-      check(await listed(), 'The new user was not saved in shadow');
-
-      await page.open(base + '/admin/tools/hybrid-axi/instances/production');
-      await page.wait('form[data-api] fieldset:enabled [role=switch]');
-      check(await page.eval(() => !document.querySelector('form[data-access-preview]')), 'A form on the instance page previews access in shadow');
-      await page.click('form[data-api] fieldset:enabled [role=switch]');
-      check(await plain(), 'The turn-off confirmation shows an access effect in shadow');
-      check(await previews() === 0, 'Turning the instance off requested a preview in shadow');
-      await confirmSaved();
-      for (let i = 0; i < 50 && !(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false))); i++) await page.wait(100);
-      check(await page.eval(() => fetch('/v1/admin/tools/hybrid-axi/instances/production').then(r => r.json()).then(i => i.enabled === false)), 'The instance was not turned off in shadow');
-    `)
-  } finally { browser(`${helpers} await post('/test/access-model', { model: 'trial' }); await post('/test/instance', { tool: 'hybrid-axi', name: 'production' });`) }
-})
-
-// Proposal line 127: while the trial is paused every access screen shows what is enforced, with what the role gives beside it.
-test('while the trial is paused, the confirmation says its effect is what the role gives and that the old model decides', () => {
-  try {
-    browser(`${helpers}
-      await start();
-      await post('/test/role-access', { roleId: 'night-shift', tools: { 'hybrid-axi': { instances: { production: 'write' } } } });
-      await post('/test/access-model', { model: 'trial-paused' });
-      await page.open(base + '/admin/users/synthetic-noor');
-      await page.wait('form[data-access-preview] fieldset:enabled');
-      await press('Disable…');
-      const shown = await previewed();
-      check(shown.startsWith('This is what the role gives. While the trial is paused, the old model decides from its copy.'), 'The paused confirmation is not labelled: ' + shown);
-      check(shown.includes('lose access to Hybrid Analysis production'), 'The paused confirmation does not show the effect: ' + shown);
-      await page.eval(() => document.querySelector('#confirmation [data-confirm-cancel]').click());
-    `)
-  } finally { browser(`${helpers} await post('/test/access-model', { model: 'trial' });`) }
 })
 
 test('cancelling the confirmation while its preview is still loading releases the form at once, and the late answer shows nothing', () => {

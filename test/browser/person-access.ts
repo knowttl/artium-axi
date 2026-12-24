@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { useAdminBrowser } from './harness.mjs'
 
 // The journey from proposal section 2.2: an administrator changes a person's role after seeing what changes, reads what the person can use and why, checks calls, and the person then sees only what they can use.
-// It runs on the access fixture: Maya Okafor on SOC Analyst (production Read/write, lab Read only) in the trial, with eu-prod and restricted given by no role.
+// It runs on the access fixture: Maya Okafor on SOC Analyst (production Read/write, lab Read only), with eu-prod and restricted given by no role.
 const { browser, resize } = useAdminBrowser('person-access', 'access')
 const person = '/admin/users/synthetic-maya'
 const helpers = `

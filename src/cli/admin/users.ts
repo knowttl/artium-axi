@@ -11,14 +11,13 @@ type AdminUserDetail = z.infer<typeof adminUserRoutes.get.response>
 type AdminRole = z.infer<typeof adminRoleRoutes.get.response>
 
 const usersHelpText = [
-  'purpose: Manage Artium users, direct role assignments, passwords, and user sessions.',
-  'usage: artium-axi admin users <list|show|create|update|roles|unlock|reset-password|archive|sessions|revoke-session|revoke-sessions> [options]',
-  'commands[11]{command,purpose}:',
+  'purpose: Manage Artium users, passwords, and user sessions. Change the role of a person on their page in the admin pages.',
+  'usage: artium-axi admin users <list|show|create|update|unlock|reset-password|archive|sessions|revoke-session|revoke-sessions> [options]',
+  'commands[10]{command,purpose}:',
   '  list,"List and filter users."',
   '  show,"Show one user and effective tool grants."',
   '  create,"Create a local user with a temporary password."',
   '  update,"Update display name, enabled, administrator, or break-glass flags."',
-  '  roles,"Add, remove, or set direct roles for a user."',
   '  unlock,"Clear lockout state for a user."',
   '  reset-password,"Reset a local user password."',
   '  archive,"Archive a user (Tier-3 destructive; requires --confirm <username>)."',
@@ -128,7 +127,7 @@ export async function adminUsersCommand(
 ): Promise<void> {
   if (handleGroupHelp(args, {
     helpText: usersHelpText,
-    usage: 'artium-axi admin users <list|show|create|update|roles|unlock|reset-password|archive|sessions|revoke-session|revoke-sessions> [options]',
+    usage: 'artium-axi admin users <list|show|create|update|unlock|reset-password|archive|sessions|revoke-session|revoke-sessions> [options]',
   }, guard)) return
   const action = args[0]!
   const rest = args.slice(1)
@@ -323,61 +322,6 @@ export async function adminUsersCommand(
     return
   }
 
-  if (action === 'roles') {
-    const parsed = parseCommandArgs(rest, {
-      flags: {
-        '--add': 'repeatable',
-        '--remove': 'repeatable',
-        '--set': 'repeatable',
-        '--clear': 'boolean',
-        '--dry-run': 'boolean',
-      },
-      minPositionals: 1,
-      maxPositionals: 1,
-      usage: 'artium-axi admin users roles <user> (--add <role>... | --remove <role>... | --set <role>... | --clear) [--dry-run] [--json]',
-    })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users roles <user> (--add <role>... | --remove <role>... | --set <role>... | --clear) [--dry-run] [--json]\n'); return }
-    const addRaw = parsed.repeatables.get('--add')
-    const removeRaw = parsed.repeatables.get('--remove')
-    const setRaw = parsed.booleans.has('--clear') ? [] : parsed.repeatables.get('--set')
-    if (parsed.booleans.has('--clear') && parsed.repeatables.has('--set')) {
-      throw new ArtiumError('INVALID_INPUT', '--clear cannot be combined with --set.')
-    }
-    computeListDelta([], { add: addRaw, remove: removeRaw, set: setRaw })
-    const { client, ticket, headers } = authed()
-    const current = await resolveUser(client, ticket, parsed.positionals[0]!)
-    const allRoles = await fetchAllRoles(client, ticket)
-    const resolveList = (items?: readonly string[]) => items?.map(item => resolveRoleId(allRoles, item))
-    const delta = computeListDelta(current.directRoleIds, {
-      add: resolveList(addRaw),
-      remove: resolveList(removeRaw),
-      set: resolveList(setRaw),
-    })
-    if (!delta.changed) {
-      emitNoOp(guard, { action: 'assign-user-roles', target: current.username, message: 'Direct roles already match requested state.', json: parsed.json })
-      return
-    }
-    const nameOfRole = (id: string) => allRoles.find(r => r.id === id)?.name ?? id
-    if (parsed.booleans.has('--dry-run')) {
-      emitDryRun(guard, {
-        action: 'assign-user-roles',
-        target: current.username,
-        changes: computeChanges({ directRoles: current.directRoleIds.map(nameOfRole).sort() }, { directRoles: delta.next.map(nameOfRole).sort() }),
-        next: `artium-axi admin users roles ${current.username} ${rest.filter(a => a !== '--dry-run').join(' ')}`.trim(),
-        json: parsed.json,
-      })
-      return
-    }
-    const updated = adminUserRoutes.roles.response.parse(
-      await client.authenticated(`/v1/admin/users/${encodeURIComponent(current.id)}/roles`, 'PUT', {
-        roleIds: delta.next,
-        expectedRevision: current.revision,
-      }, undefined, headers),
-    )
-    emitStructured(guard, { status: 'updated', user: updated }, parsed.json)
-    return
-  }
-
   if (action === 'unlock') {
     const parsed = parseCommandArgs(rest, {
       flags: { '--dry-run': 'boolean' },
@@ -551,6 +495,6 @@ export async function adminUsersCommand(
   throw new ArtiumError(
     'INVALID_INPUT',
     `Unknown admin users subcommand ${JSON.stringify(action.split('=')[0])}.`,
-    'Valid subcommands: list, show, create, update, roles, unlock, reset-password, archive, sessions, revoke-session, revoke-sessions.',
+    'Valid subcommands: list, show, create, update, unlock, reset-password, archive, sessions, revoke-session, revoke-sessions.',
   )
 }

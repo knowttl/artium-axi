@@ -9,8 +9,8 @@ import { ArtiumError } from '../../shared/errors.js'
 import { Audit } from '../audit/audit.js'
 import { serverDefaults } from '../config.js'
 import type { KeyVaultSecrets } from '../key-vault.js'
-import { ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
-import { accessModel, copyLaterLevels } from './role-access.js'
+import { ACCESS_FINAL_SQL, ACCESS_FINAL_VERSION, ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, OLD_ACCESS_MODEL_SQL, OLD_ACCESS_SETTINGS_SQL, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
+import { copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
 
 export type ToolName = z.infer<typeof toolSchema>
@@ -151,7 +151,7 @@ function baselineSchemaEntries(): SchemaEntry[] {
   const mem = new Database(':memory:')
   try { mem.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); mem.exec(BASELINE_SCHEMA); return (cachedSchema = mem.prepare('SELECT name, type, sql FROM sqlite_master').all() as SchemaEntry[]) } finally { mem.close() }
 }
-const migrationsAfterBaseline = [ACCESS_MODEL_SQL, ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_RESTORE_REVIEW_SQL, COMMAND_RESTRICTIONS_SQL]
+const migrationsAfterBaseline = [ACCESS_MODEL_SQL, ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_RESTORE_REVIEW_SQL, COMMAND_RESTRICTIONS_SQL, ACCESS_FINAL_SQL]
 function upgradedSchemaEntries(applied: number): SchemaEntry[] {
   const cached = cachedUpgradedSchemas.get(applied); if (cached) return cached
   const mem = new Database(':memory:')
@@ -163,6 +163,37 @@ function upgradedSchemaEntries(applied: number): SchemaEntry[] {
 function applyAccessModel(db: Database.Database): void {
   if (stmt(db, 'SELECT 1 FROM identities GROUP BY user_id HAVING COUNT(*) > 1 LIMIT 1').get()) throw new ArtiumError('STORE_SCHEMA_INVALID', 'A person has two linked SSO identities, which the role-based access model cannot carry over.', 'Keep one linked identity per person with the earlier image, then start this image again.')
   db.exec(ACCESS_MODEL_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_MODEL_VERSION)
+}
+/**
+ * Migration 48 removes the old access model, so it runs only on a store that has finished the move to the role model (proposal section 7.3).
+ * Anything else is refused before any migration runs, and the store is left as it was.
+ */
+function requireFinishedMove(db: Database.Database): void {
+  const settings = stmt(db, OLD_ACCESS_SETTINGS_SQL).get() ? stmt(db, OLD_ACCESS_MODEL_SQL).get() as { access_model: string } | undefined : undefined
+  if (settings?.access_model === 'final') return
+  throw new ArtiumError('STORE_SCHEMA_INVALID', settings ? `This store has not finished the move to the role-based access model. Its access model is ${settings.access_model}.` : 'This store is from a release before the role-based access model.',
+    'Start release 0.0.70 with this store, finish the move to the role-based access model on its Access migration page, then start this image again.')
+}
+/**
+ * In the role model the first rule by position wins, so a later rule for the same provider, claim and value gives nothing (proposal section 6.1).
+ * Before the unique rule constraint is added those leftover duplicates are removed, each with an audit record. A duplicate that a person's role still names is refused instead,
+ * because removing it would take that role away, and turning the role into one set by hand would keep it past the identity provider.
+ */
+function removeLeftoverDuplicateRules(db: Database.Database): void {
+  const duplicates = stmt(db, `SELECT id, roleId, EXISTS (SELECT 1 FROM users u WHERE u.role_rule_id = ranked.id) AS named FROM (SELECT id, role_id AS roleId,
+    row_number() OVER (PARTITION BY provider_id, claim, value ORDER BY position IS NULL, position, rowid) AS rank FROM role_rules) ranked WHERE rank > 1 ORDER BY id`).all() as { id: string; roleId: string; named: number }[]
+  const named = duplicates.filter(d => d.named)
+  if (named.length) throw new ArtiumError('STORE_SCHEMA_INVALID', `SSO rule${named.length === 1 ? '' : 's'} ${named.map(d => d.id).join(', ')} repeat${named.length === 1 ? 's' : ''} an earlier rule for the same claim value, and people still have the role ${named.length === 1 ? 'it' : 'they'} set.`,
+    'Start release 0.0.70 with this store, delete or change those rules in Sign-in settings, then start this image again.')
+  const now = Date.now()
+  for (const d of duplicates) {
+    stmt(db, 'DELETE FROM role_rules WHERE id = ?').run(d.id)
+    stmt(db, "INSERT INTO audit (occurred_at, event, action, target_id, outcome, request_id, arguments) VALUES (?, 'admin-change', 'delete-role-rule', ?, 'success', ?, ?)").run(now, d.id, randomUUID(), JSON.stringify({ settings: [{ path: ['duplicateOf'], before: d.roleId, after: null }] }))
+  }
+}
+function applyAccessFinal(db: Database.Database): void {
+  removeLeftoverDuplicateRules(db)
+  db.exec(ACCESS_FINAL_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_FINAL_VERSION)
 }
 export function validateSchema(db: Database.Database, directory?: string): void {
   const applied = stmt(db, 'SELECT version FROM migrations ORDER BY version').all() as { version: number }[]
@@ -265,7 +296,7 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
       const rows = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ? LIMIT 2').all(tool) as { id: string, revision: number }[]; if (rows.length > 1) throw new ArtiumError('INVALID_INPUT')
       const cur = rows[0]; if ((cur?.revision ?? 0) !== expectedRevision || (expectedId !== undefined && cur?.id !== expectedId)) throw new ArtiumError('REVISION_CONFLICT')
       if (cur) upsertEncryptedRow(db, 'credentials', cur.id, tool, value, key, cur.revision + 1, now, actor)
-      else insertInstance(tool, { name: 'default', description: '' }, value, accessModel(db) !== 'shadow', actor, now)
+      else insertInstance(tool, { name: 'default', description: '' }, value, true, actor, now)
       nativeSettingsMigrated.delete(db); const row = stmt(db, 'SELECT id, revision FROM credentials WHERE tool = ?').get(tool) as { id: string, revision: number }; return { id: row.id, tool, revision: row.revision }
     },
     listInstances: tool => (stmt(db, `${instanceSelect} WHERE tool = ? ORDER BY name`).all(tool) as InstanceRow[]).map(toInstance),
@@ -304,6 +335,7 @@ export function migrate(db: Database.Database, directory?: string): number[] {
         const supported = new Set<number>(SCHEMA_VERSIONS); if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')
         if (applied.size === 0) { db.exec(BASELINE_SCHEMA); upgraded.push(...BASELINE_VERSIONS) }
         else {
+          if (!applied.has(ACCESS_FINAL_VERSION)) requireFinishedMove(db)
           if (!applied.has(41)) throw new ArtiumError('STORE_SCHEMA_INVALID')
           if (!applied.has(42)) { db.exec(PERF_INDEXES_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (42)').run(); upgraded.push(42) }
         }
@@ -312,6 +344,7 @@ export function migrate(db: Database.Database, directory?: string): number[] {
         if (!applied.has(ACCESS_MISMATCHES_VERSION)) { db.exec(ACCESS_MISMATCHES_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_MISMATCHES_VERSION); upgraded.push(ACCESS_MISMATCHES_VERSION) }
         if (!applied.has(ACCESS_RESTORE_REVIEW_VERSION)) { db.exec(ACCESS_RESTORE_REVIEW_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(ACCESS_RESTORE_REVIEW_VERSION); upgraded.push(ACCESS_RESTORE_REVIEW_VERSION) }
         if (!applied.has(COMMAND_RESTRICTIONS_VERSION)) { db.exec(COMMAND_RESTRICTIONS_SQL); stmt(db, 'INSERT INTO migrations (version) VALUES (?)').run(COMMAND_RESTRICTIONS_VERSION); upgraded.push(COMMAND_RESTRICTIONS_VERSION) }
+        if (!applied.has(ACCESS_FINAL_VERSION)) { applyAccessFinal(db); upgraded.push(ACCESS_FINAL_VERSION) }
       } else {
         const files = loadDirMigrations(directory), supported = new Set(files.map(m => m.version))
         if ([...applied].some(v => !supported.has(v))) throw new ArtiumError('STORE_SCHEMA_INVALID')

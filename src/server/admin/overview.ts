@@ -7,6 +7,7 @@ import { describe, toolProducts, toolState, toolWrites } from './design/status.j
 import { initials } from './chrome.js'
 import type { AdminReaders } from './forms.js'
 import { getAdminReaders, iso, plural, stmt } from './forms.js'
+import { toolRoleCounts } from './tool-page.js'
 import { renderPage } from './render-page.js'
 
 const changeWords: Record<string, string> = {
@@ -37,14 +38,15 @@ export interface AdminOverviewData extends OverviewProps {
 
 export function computeAdminOverview(db: Database.Database, tools: AdminToolList, now = Date.now()): AdminOverviewData {
   const credentials = db.prepare('SELECT id, tool FROM credentials').all() as { id: string, tool: string }[]
-  const grants = new Map((db.prepare('SELECT tool, COUNT(*) AS roles FROM role_tools GROUP BY tool').all() as { tool: string, roles: number }[]).map(row => [row.tool, row.roles]))
+  const grants = toolRoleCounts(db)
   const count = (sql: string, ...values: unknown[]) => (db.prepare(sql).get(...values) as { n: number }).n
   const people = count('SELECT COUNT(*) AS n FROM users WHERE archived_at IS NULL')
-  const withRoles = count('SELECT COUNT(DISTINCT users.id) AS n FROM users JOIN user_roles ON user_roles.user_id = users.id WHERE archived_at IS NULL')
-  const withAccess = count(`SELECT COUNT(DISTINCT users.id) AS n FROM users JOIN user_roles ON user_roles.user_id = users.id
-    JOIN role_tools ON role_tools.role_id = user_roles.role_id JOIN tools ON tools.name = role_tools.tool WHERE users.disabled = 0 AND users.archived_at IS NULL AND tools.enabled = 1`)
+  const withRoles = count('SELECT COUNT(*) AS n FROM users WHERE role_id IS NOT NULL AND archived_at IS NULL')
+  const withAccess = count(`SELECT COUNT(*) AS n FROM users u WHERE u.disabled = 0 AND u.archived_at IS NULL AND (
+    EXISTS (SELECT 1 FROM role_instance_levels l JOIN tools t ON t.name = l.tool AND t.enabled = 1 WHERE l.role_id = u.role_id)
+    OR EXISTS (SELECT 1 FROM role_ssh_hosts g JOIN tools t ON t.name = 'ssh-axi' AND t.enabled = 1 WHERE g.role_id = u.role_id))`)
   const disabled = count('SELECT COUNT(*) AS n FROM users WHERE disabled = 1 AND archived_at IS NULL')
-  const rolesWithTools = count('SELECT COUNT(DISTINCT role_id) AS n FROM role_tools')
+  const rolesWithTools = count('SELECT COUNT(*) AS n FROM roles r WHERE EXISTS (SELECT 1 FROM role_instance_levels l WHERE l.role_id = r.id) OR EXISTS (SELECT 1 FROM role_ssh_hosts g WHERE g.role_id = r.id)')
   const breakGlass = count('SELECT COUNT(*) AS n FROM users WHERE break_glass = 1 AND disabled = 0 AND archived_at IS NULL')
   const ssoOn = count('SELECT COUNT(*) AS n FROM sso_providers WHERE enabled = 1')
   const pending = db.prepare(`SELECT invitations.id, display_name AS name, sso_providers.name AS provider, sso_providers.enabled FROM invitations JOIN sso_providers ON sso_providers.id = provider_id

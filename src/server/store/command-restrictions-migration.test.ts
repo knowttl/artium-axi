@@ -1,6 +1,6 @@
 import Database from 'better-sqlite3'
 import { afterEach, beforeAll, beforeEach, expect, test } from 'vitest'
-import { accessMigrationAdapters, oldRecords } from '../../../test/fixtures/access-migration.js'
+import { accessAdapters, accessRecords } from '../../../test/fixtures/access-records.js'
 import { toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
@@ -12,20 +12,21 @@ import { checkRawApiCall, checkSshCommand, checkToolPolicy, effectiveAccess, ins
 import { kubernetesSessionKind } from '../../shared/kubernetes.js'
 import { toolLimits } from '../policy/tool-limits.js'
 import { migrate, validateSchema, type ToolName } from './db.js'
-import { accessModels, type InstanceTool } from './role-access.js'
-import { ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_MODEL_SQL, ACCESS_RESTORE_REVIEW_SQL, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_VERSION } from './schema.js'
+import type { InstanceTool } from './role-access.js'
+import { ACCESS_MIGRATION_SQL, ACCESS_MISMATCHES_SQL, ACCESS_MODEL_SQL, ACCESS_FINAL_VERSION, ACCESS_RESTORE_REVIEW_SQL, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_VERSION } from './schema.js'
 import { hasSshConfiguration, SshHosts } from './ssh-hosts.js'
 
 let adapters: Adapter<unknown>[], db: Database.Database
-beforeAll(async () => { adapters = [...await accessMigrationAdapters(), createSshAdapter({} as never, '/tmp/unused.log')] })
+beforeAll(async () => { adapters = [...await accessAdapters(), createSshAdapter({} as never, '/tmp/unused.log')] })
 afterEach(() => db.close())
 
-/** A store at the last version before "Restrict commands", with every tool enabled. */
+/** A store at the last version before "Restrict commands", with every tool enabled and the move to the role model finished. */
 function storeAtVersion46() {
   const d = new Database(':memory:'); d.pragma('foreign_keys = ON')
   d.exec('CREATE TABLE migrations (version INTEGER PRIMARY KEY)'); d.exec(BASELINE_SCHEMA)
   for (const [version, sql] of [[43, ACCESS_MODEL_SQL], [44, ACCESS_MIGRATION_SQL], [45, ACCESS_MISMATCHES_SQL], [46, ACCESS_RESTORE_REVIEW_SQL]] as const) { d.exec(sql); d.prepare('INSERT INTO migrations (version) VALUES (?)').run(version) }
   for (const tool of toolSchema.options) d.prepare("INSERT INTO tools (name, enabled, pinned_version) VALUES (?, 1, 'v')").run(tool)
+  d.exec("UPDATE access_settings SET access_model = 'final'")
   d.exec("INSERT INTO users (id, username, display_name, password_hash, administrator, must_change) VALUES ('admin', 'admin', 'Admin', 'h', 1, 0); INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test')")
   return d
 }
@@ -35,11 +36,11 @@ const people = [...roles.map(r => `has-${r}`), 'no-role', 'disabled-writer'] as 
 /**
  * A generated matrix of every instance tool, each with an unlocked, a locked and a turned-off instance, and settings that differ by tool:
  * writes off, one allowed operation or every allowed operation, each Raw API mode, with and without routes, and the tool itself on or off.
- * Roles are given in both models: Read only, Read/write with Raw API, Read/write on one instance and Read on the others, and Read with Raw API.
- * Kubernetes session kinds, Shodan streams and scans and SSH hosts with and without sudo, locked, off and without a sudo account are given in both models too.
+ * Roles give Read only, Read/write with Raw API, Read/write on one instance and Read on the others, and Read with Raw API.
+ * Kubernetes session kinds, Shodan streams and scans and SSH hosts with and without sudo, locked, off and without a sudo account are given too.
  */
 function seedMatrix(d: Database.Database) {
-  const seed = oldRecords(d), run = (sql: string, ...args: unknown[]) => d.prepare(sql).run(...args)
+  const seed = accessRecords(d), run = (sql: string, ...args: unknown[]) => d.prepare(sql).run(...args)
   for (const p of people) { seed.person(p, { disabled: p === 'disabled-writer' }); run('INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES (?, ?, 0, 9999999999999)', `family-${p}`, p) }
   for (const r of roles) seed.role(r)
   const tools = adapters.map(a => a.name).filter((t): t is InstanceTool => t !== 'ssh-axi' && t !== 'rest-axi')
@@ -50,24 +51,19 @@ function seedMatrix(d: Database.Database) {
     if (policy && state?.capable && i % 3 !== 0) seed.settings(tool, policy.update({}, { enabled: true, operations: ops ? (i % 3 === 1 ? ops.slice(0, 1) : ops.slice(0, 64)) : undefined, expectedRevision: 1 }))
     seed.rawApi(tool, (['off', 'read', 'read-writes'] as const)[i % 3]!, i % 2 ? { get: ['x/*'], write: ['POST x/*', 'DELETE x/*'] } : undefined)
     if (i % 7 === 6) seed.toolOff(tool)
-    seed.roleTool('reader', tool); seed.roleTool('writer', tool, { rawApi: true, writes: true }); seed.roleTool('mixed', tool, { instances: [ids.open], writes: true }); seed.roleTool('raw-reader', tool, { rawApi: true })
     for (const [role, level, raw] of [['reader', 'read', 0], ['writer', 'write', 1], ['raw-reader', 'read', 1], ['mixed', 'read', 0]] as const) {
       run('INSERT INTO role_tool_access (role_id, tool, later_level, raw_api) VALUES (?, ?, ?, ?)', role, tool, level, raw)
       for (const id of Object.values(ids)) run('INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES (?, ?, ?, ?)', role, tool, id, role === 'mixed' && id === ids.open ? 'write' : level)
     }
   })
-  // The Kubernetes session kinds and Shodan operations: the old model's per-person grants and the role model's tool-wide lists.
-  seed.settings('kubernetes-axi', { allowedSessionKinds: ['logs', 'exec'], sessions: { grants: { 'has-writer': ['logs', 'exec'], 'has-reader': ['logs'], 'has-mixed': ['exec'] }, lifetimeSeconds: 60, outputBytes: 1024 } })
-  seed.shodanGrants({ streams: { 'has-writer': ['OP-046'], 'has-reader': ['OP-046'] }, scans: { 'has-writer': ['OP-009'], 'has-mixed': ['OP-009'] } })
+  seed.settings('kubernetes-axi', { allowedSessionKinds: ['logs', 'exec'], sessions: { lifetimeSeconds: 60, outputBytes: 1024 } })
   seed.settings('shodan-axi', { allowedOperations: { streams: ['OP-046'], scans: ['OP-009'] } })
-  seed.roleTool('writer', 'ssh-axi'); seed.roleTool('mixed', 'ssh-axi')
   for (const [host, options] of [['h-open', {}], ['h-locked', { locked: true }], ['h-off', { enabled: false }], ['h-ordinary-only', { sudoAccount: false }]] as const) {
     seed.host(host, options)
-    seed.sshGrant('has-writer', host, true); seed.sshGrant('has-mixed', host, false)
     for (const [role, sudo] of [['writer', 1], ['mixed', 0]] as const) run('INSERT INTO role_ssh_hosts (role_id, host_id, sudo) VALUES (?, ?, ?)', role, host, sudo)
   }
-  for (const r of roles) { seed.hold(`has-${r}`, r); run('UPDATE users SET role_id = ? WHERE id = ?', r, `has-${r}`) }
-  seed.hold('disabled-writer', 'writer'); run("UPDATE users SET role_id = 'writer' WHERE id = 'disabled-writer'")
+  for (const r of roles) seed.hold(`has-${r}`, r)
+  seed.hold('disabled-writer', 'writer')
   return tools
 }
 
@@ -99,20 +95,19 @@ const tokenOperations: [ToolName, string, 'read' | 'write', string | undefined][
   ['technitium-axi', 'user create-token', 'write', undefined], ['kubernetes-axi', 'create token', 'write', undefined], ['awx-axi', 'user token-create', 'write', undefined], ['proxmox-axi', 'get /version', 'read', 'proxmox-axi-locked'],
 ]
 
-/** Every access answer the matrix covers: per person and instance or host, per tool and command, and per delegated token, in each access model. */
+/** Every access answer the matrix covers: per person and instance or host, per tool and command, and per delegated token. */
 function accessMatrix(d: Database.Database, tools: readonly InstanceTool[], persons: readonly string[] = people, holders: readonly string[] = tokenHolders) {
   const answers: Record<string, unknown> = {}, adapterOf = new Map(adapters.map(a => [a.name, a]))
   for (const tool of [...tools, 'ssh-axi' as const]) {
     const adapter = adapterOf.get(tool)!, settings = settingsOf(d, tool)
     for (const command of commandSample(tool)) answers[`${tool} ${command}`] = outcome(() => { const l = toolLimits(adapter, command.split(' '), undefined, settings); return { change: l.change, refusal: l.refusal instanceof ArtiumError ? l.refusal.code : l.refusal === undefined ? null : 'other', dependsOn: l.dependsOn ?? null } })
   }
-  for (const model of accessModels) {
-    d.prepare('UPDATE access_settings SET access_model = ?').run(model);
+  {
     for (const tool of tools) {
       const adapter = adapterOf.get(tool)!
       for (const person of persons) {
-        answers[`${model} ${person} ${tool}`] = outcome(() => checkToolPolicy(d, person, tool))
-        for (const id of [`${tool}-open`, `${tool}-locked`, `${tool}-off`]) answers[`${model} ${person} ${id}`] = {
+        answers[`${person} ${tool}`] = outcome(() => checkToolPolicy(d, person, tool))
+        for (const id of [`${tool}-open`, `${tool}-locked`, `${tool}-off`]) answers[`${person} ${id}`] = {
           effective: effectiveAccess(d, person, tool, id), instance: outcome(() => instanceGranted(d, person, tool, id)), rawApi: outcome(() => rawApiGranted(d, person, tool, id)), roleWrite: outcome(() => roleWriteGranted(d, person, tool, id)),
           policy: outcome(() => checkToolPolicy(d, person, tool, id)),
           rawRead: outcome(() => checkRawApiCall(d, person, adapter, 'read', false, id, rawCall('GET', 'x/y'))),
@@ -124,8 +119,8 @@ function accessMatrix(d: Database.Database, tools: readonly InstanceTool[], pers
     }
     for (const person of persons) {
       const sshHosts = new SshHosts(d, {} as never)
-      answers[`${model} ${person} ssh-axi`] = { policy: outcome(() => checkToolPolicy(d, person, 'ssh-axi')), configured: hasSshConfiguration(d, person), listed: sshHosts.list(person).map(h => h.id) }
-      for (const host of ['h-open', 'h-locked', 'h-off', 'h-ordinary-only']) answers[`${model} ${person} ${host}`] = {
+      answers[`${person} ssh-axi`] = { policy: outcome(() => checkToolPolicy(d, person, 'ssh-axi')), configured: hasSshConfiguration(d, person), listed: sshHosts.list(person).map(h => h.id) }
+      for (const host of ['h-open', 'h-locked', 'h-off', 'h-ordinary-only']) answers[`${person} ${host}`] = {
         effective: effectiveAccess(d, person, 'ssh-axi', host), policy: outcome(() => checkToolPolicy(d, person, 'ssh-axi', host)), reached: [false, true].map(sudo => sshHostReached(d, person, host, sudo)),
         changeable: sshHostChangeable(d, person, host), binding: [false, true].map(sudo => outcome(() => sshHosts.executionBinding(person, host, sudo).username)), command: [false, true].map(sudo => outcome(() => checkSshCommand(d, person, host, sudo, {}))),
       }
@@ -133,55 +128,38 @@ function accessMatrix(d: Database.Database, tools: readonly InstanceTool[], pers
     for (const person of holders) for (const [name, scope, readOnly, only] of tokenScopes(tools)) {
       if (only && !only.includes(person)) continue
       const delegation = { scopeJson: JSON.stringify(scope), readOnly }
-      answers[`${model} ${person} token ${name}`] = {
+      answers[`${person} token ${name}`] = {
         discovery: outcome(() => delegatedDiscovery(d, person, delegation, adapters.filter(a => scope.tools.some(t => t.tool === a.name)))),
         operations: tokenOperations.map(([tool, command, effect, instance]) => outcome(() => authorizeDelegatedOperation(d, person, delegation, adapterOf.get(tool)!, { command, effect }, instance))),
       }
     }
   }
-  d.prepare("UPDATE access_settings SET access_model = 'shadow'").run()
   return answers
 }
-const tablesOf = (d: Database.Database) => (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('migrations', 'access_mismatches') ORDER BY name").all() as { name: string }[]).map(r => r.name)
-const rows = (d: Database.Database) => Object.fromEntries(tablesOf(d).map(t => [t, d.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all().map(r => { const { restrict_commands: _, ...rest } = r as Record<string, unknown>; return rest })]))
+// The tables the role model keeps. The upgrade drops the old model's tables, so only these are compared.
+const tablesOf = (d: Database.Database) => (d.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'migrations' ORDER BY name").all() as { name: string }[]).map(r => r.name)
+const rows = (d: Database.Database, tables = tablesOf(d)) => Object.fromEntries(tables.map(t => [t, d.prepare(`SELECT * FROM "${t}" ORDER BY rowid`).all().map(r => { const { restrict_commands: _, ...rest } = r as Record<string, unknown>; return rest })]))
 
 beforeEach(() => { db = storeAtVersion46() })
 
-test('the migration turns "Restrict commands" on for every existing tool and changes no access answer, gaining or losing nothing', () => {
+test('the upgrade turns "Restrict commands" on for every existing tool and changes no access answer, gaining or losing nothing', () => {
   const tools = seedMatrix(db), before = accessMatrix(db, tools), stored = rows(db)
   const levels = new Set(Object.values(before).flatMap(v => { const e = (v as { effective?: { level?: string; rawApi?: { level: string } } }).effective; return e?.rawApi ? [`${e.level}/${e.rawApi.level}`] : [] }))
-  expect(Object.keys(before).length).toBeGreaterThan(2000)
+  expect(Object.keys(before).length).toBeGreaterThan(1000)
   expect(levels).toEqual(new Set(['none/none', 'read/none', 'read/read', 'write/none', 'write/read', 'write/write']))
-  expect(migrate(db)).toEqual([COMMAND_RESTRICTIONS_VERSION])
+  expect(migrate(db)).toEqual([COMMAND_RESTRICTIONS_VERSION, ACCESS_FINAL_VERSION])
   expect(db.prepare('SELECT name, restrict_commands FROM tools ORDER BY name').all()).toEqual([...toolSchema.options].sort().map(name => ({ name, restrict_commands: 1 })))
-  expect(rows(db)).toEqual(stored)
+  expect(rows(db)).toEqual(Object.fromEntries(tablesOf(db).map(t => [t, stored[t]])))
   const after = accessMatrix(db, tools), changed = Object.keys(before).filter(k => JSON.stringify(before[k]) !== JSON.stringify(after[k]))
   expect(changed).toEqual([])
   expect(() => validateSchema(db)).not.toThrow()
 }, 120_000)
 
-test('the saved access migration fixture keeps every answer through the migration', () => {
-  const seed = oldRecords(db)
-  seed.person('p'); seed.role('r'); seed.hold('p', 'r'); seed.instance('gitea-axi-open', 'gitea-axi'); seed.instance('gitea-axi-locked', 'gitea-axi', { locked: true }); seed.instance('gitea-axi-off', 'gitea-axi', { enabled: false }); seed.roleTool('r', 'gitea-axi', { instances: ['gitea-axi-open'], rawApi: true, writes: true })
-  seed.settings('gitea-axi', { writes: { allowWrites: true, operations: ['issueCreateIssue'] } }); seed.rawApi('gitea-axi', 'read-writes', { get: ['repos/*/*'], write: ['DELETE repos/*/*'] })
-  for (const tool of ['kubernetes-axi', 'shodan-axi'] as const) { seed.instance(`${tool}-open`, tool); seed.instance(`${tool}-locked`, tool, { locked: true }); seed.instance(`${tool}-off`, tool, { enabled: false }); seed.roleTool('r', tool) }
-  seed.kubernetesSessions({ p: ['logs'] }); seed.shodanGrants({ streams: { p: ['OP-046'] } })
-  db.prepare("INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family-p', 'p', 0, 9999999999999)").run()
-  const tools: InstanceTool[] = ['gitea-axi', 'kubernetes-axi', 'shodan-axi'], before = accessMatrix(db, tools, ['p'], ['p'])
-  expect(before['shadow p gitea-axi-open']).toMatchObject({ instance: true, rawApi: true })
-  expect((before['shadow p kubernetes-axi-open'] as { sessions: unknown[] }).sessions[kubernetesSessionKind.options.indexOf('logs')]).toEqual(expect.any(String))
-  expect((before['shadow p shodan-axi-open'] as { stream: unknown }).stream).toEqual(expect.any(String))
-  migrate(db)
-  const after = accessMatrix(db, tools, ['p'], ['p'])
-  expect(Object.keys(before).filter(k => JSON.stringify(before[k]) !== JSON.stringify(after[k]))).toEqual([])
-  expect(Object.keys(after)).toEqual(Object.keys(before))
-})
-
 test('the migration runs once: a second run changes nothing', () => {
   migrate(db); const after = rows(db)
   expect(migrate(db)).toEqual([])
   expect(rows(db)).toEqual(after)
-  expect(db.prepare('SELECT MAX(version) AS v FROM migrations').get()).toEqual({ v: COMMAND_RESTRICTIONS_VERSION })
+  expect(db.prepare('SELECT MAX(version) AS v FROM migrations').get()).toEqual({ v: ACCESS_FINAL_VERSION })
 })
 
 test('a failed upgrade leaves the store at the old version with no restriction column', () => {

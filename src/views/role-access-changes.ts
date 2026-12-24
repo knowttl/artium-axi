@@ -47,12 +47,12 @@ export interface EffectTarget { tool: string, targetName: string, before: Answer
 export interface LaterEffect { tool: string, before: Level, after: Level }
 export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
-export interface AccessEffectShape { accessModel: 'shadow' | 'trial' | 'trial-paused' | 'final', peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], fingerprint: string }
+export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
 const deciderWords: Record<string, string> = {
   'instance-lock': 'the lock', 'tool-limit': 'the tool’s safety limits', 'instance-off': 'the instance being turned off', 'tool-off': 'the tool being turned off',
-  'person-disabled': 'the person being disabled', 'no-sudo-account': 'the host having no sudo account', 'no-ordinary-account': 'the host having no account', 'trial-paused': 'the paused trial',
+  'person-disabled': 'the person being disabled', 'no-sudo-account': 'the host having no sudo account', 'no-ordinary-account': 'the host having no account',
 }
 const rank = (l: Level | undefined) => levelRank[l ?? 'none']
 
@@ -107,7 +107,6 @@ export const laterInstanceLines = (later: readonly RoleLaterEffect[], toolNames:
 
 export const peopleAffectedText = (n: number) => n === 1 ? '1 person affected' : `${n} people affected`
 export const nobodyAffectedText = 'Nobody’s access changes now.'
-export const pausedEffectText = 'This is what the role gives. While the trial is paused, the old model decides from its copy.'
 const lineHtml = (l: EffectLine) => `<li class="effect-${l.kind}">${l.kind === 'note' ? '' : `<strong>${l.kind}</strong> `}${esc(l.kind === 'note' ? l.text : l.text.replace(/^(gain|lose) /, ''))}</li>`
 export const effectLinesHtml = (lines: readonly EffectLine[]) => `<ul class="effect-lines">${lines.length ? lines.map(lineHtml).join('') : '<li class="effect-note">No tool access changes</li>'}</ul>`
 
@@ -130,7 +129,6 @@ function mergedGroups(groups: readonly EffectGroup[], toolNames: Record<string, 
 /** What an access change does, as the shared confirmation shows it: the people affected and what changes for them, then the levels for instances added later. */
 export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
   const later = laterInstanceLines(effect.laterInstances, toolNames), { groups, lines } = mergedGroups(effect.groups, toolNames)
-  return (effect.accessModel === 'trial-paused' ? `<p class="supporting" data-access-paused="">${pausedEffectText}</p>` : '')
-    + (groups.length ? effectSectionHtml({ peopleAffected: effect.peopleAffected, groups }, lines) : `<p class="supporting">${nobodyAffectedText}</p>`)
+  return (groups.length ? effectSectionHtml({ peopleAffected: effect.peopleAffected, groups }, lines) : `<p class="supporting">${nobodyAffectedText}</p>`)
     + (later.length ? `<section class="stack gap-2"><h3>Instances added later</h3>${effectLinesHtml(later)}</section>` : '')
 }

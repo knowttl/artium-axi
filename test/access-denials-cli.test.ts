@@ -18,7 +18,7 @@ import { runInProcessCli } from './fixtures/in-process-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 // Proposal section 2.2, "Denied messages say what decided": a blocked change names what blocked it and the right next step.
-// The expected words come from that table. Each call goes through the real CLI client to a real server in the trial, where the role model decides.
+// The expected words come from that table. Each call goes through the real CLI client to a real server, where the role model decides.
 
 const user = 'synthetic-development-user'
 const write = ['hybrid-axi', 'submit', 'url', '--url', 'https://example.com/synthetic', '--environment-id', '160', '--execute', '--confirm', 'synthetic']
@@ -34,7 +34,6 @@ beforeAll(async () => {
   for (const name of ['lab', 'production', 'restricted'] as const) store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, user, 1000)
   ids = { lab: store.findInstance('hybrid-axi', 'lab')!.id, production: store.findInstance('hybrid-axi', 'production')!.id, restricted: store.findInstance('hybrid-axi', 'restricted')!.id }
   setPersonRole(db, user, { roleId: 'analyst', ruleId: null })
-  db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
   const adapter = createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [adapter], credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {} }).app
   await app.ready()

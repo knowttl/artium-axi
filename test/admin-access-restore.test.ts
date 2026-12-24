@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import argon2 from 'argon2'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
-import { accessMigrationAdapters, oldRecords } from './fixtures/access-migration.js'
-import { trialKey, trialStore, type TrialStore } from './fixtures/access-trial.js'
+import { accessAdapters, accessRecords } from './fixtures/access-records.js'
+import { storeKey, accessStore, type AccessStore } from './fixtures/access-store.js'
 import { readAccessExport, writeAccessExport } from '../src/server/access-migration/access-export.js'
 import { openRestoreReview } from '../src/server/access-migration/restore-review.js'
 import { hashToken } from '../src/server/auth/tokens.js'
@@ -25,23 +25,23 @@ import { adminAccessRestoreRoutes as routes } from '../src/shared/api.js'
 
 const password = 'CANARY-local-password'
 interface Line { key: string; kind: string; reduction: string | null; confirmName: string; subject: string; members?: string[] }
-let adapters: Adapter<unknown>[], s: TrialStore | undefined, restored: Database.Database | undefined, close: (() => Promise<void>) | undefined
-beforeAll(async () => { adapters = await accessMigrationAdapters() })
+let adapters: Adapter<unknown>[], s: AccessStore | undefined, restored: Database.Database | undefined, close: (() => Promise<void>) | undefined
+beforeAll(async () => { adapters = await accessAdapters() })
 afterEach(async () => { await close?.(); restored?.close(); s?.db.close(); if (s) rmSync(s.directory, { recursive: true, force: true }); s = restored = close = undefined })
 
 /** Backs up the fixture store, lets `after` change it, then restores the backup into a new volume as the maintenance command does, with or without an export of the changed store. */
-async function restoredApp(after: (s: TrialStore) => void, withExport: boolean, before: (s: TrialStore) => void = () => {}) {
-  s = trialStore(); const hash = await argon2.hash(password, { type: argon2.argon2id, memoryCost: 1024, timeCost: 1, parallelism: 1 })
+async function restoredApp(after: (s: AccessStore) => void, withExport: boolean, before: (s: AccessStore) => void = () => {}) {
+  s = accessStore(); const hash = await argon2.hash(password, { type: argon2.argon2id, memoryCost: 1024, timeCost: 1, parallelism: 1 })
   s.db.prepare("UPDATE users SET password_hash = ? WHERE source = 'local'").run(hash)
-  s.db.exec("INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test')"); oldRecords(s.db).invitation('inv', ['r1']); before(s)
-  const backup = join(s.backups, 'before.db'); await backupStore(s.file, backup, trialKey)
+  s.db.exec("INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test')"); accessRecords(s.db).invitation('inv', 'r1'); before(s)
+  const backup = join(s.backups, 'before.db'); await backupStore(s.file, backup, storeKey)
   after(s)
   const exported = join(s.backups, 'access-export.json')
-  if (withExport) { expect(await writeAccessExport(s.file, exported, trialKey)).toBe(5); expect(statSync(exported).mode & 0o777).toBe(0o600) }
+  if (withExport) { expect(await writeAccessExport(s.file, exported, storeKey)).toBe(5); expect(statSync(exported).mode & 0o777).toBe(0o600) }
   const file = join(s.directory, 'restored', 'artium.db')
-  restoreStore(backup, file, trialKey, db => openRestoreReview(db, readAccessExport(withExport ? exported : undefined)))
-  const db = restored = openStore(file, trialKey), store = createCredentialStore(db, trialKey)
-  const { app } = createAppShell({ db, runner: await Runner.create(join(s.directory, 'calls')), audit: new Audit(db), adapters, credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts: new SshHosts(db, trialKey) })
+  restoreStore(backup, file, storeKey, db => openRestoreReview(db, readAccessExport(withExport ? exported : undefined)))
+  const db = restored = openStore(file, storeKey), store = createCredentialStore(db, storeKey)
+  const { app } = createAppShell({ db, runner: await Runner.create(join(s.directory, 'calls')), audit: new Audit(db), adapters, credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts: new SshHosts(db, storeKey) })
   await app.ready(); close = () => app.close()
   const login = (username: string) => app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username, password } })
   const signed = await login('admin'); expect(signed.statusCode, signed.body).toBe(200)
@@ -56,7 +56,7 @@ const code = (r: { statusCode: number, json: () => { error: { code: string } } }
 
 describe('restoring a backup', () => {
   test('with an export, only administrators sign in until every line the export did not have is reduced or accepted by name', async () => {
-    const t = await restoredApp(s => { s.db.exec("DELETE FROM user_roles WHERE user_id = 'p1'; UPDATE users SET disabled = 1 WHERE id = 'p2'") }, true)
+    const t = await restoredApp(s => { s.db.exec("UPDATE users SET role_id = NULL WHERE id = 'p1'; UPDATE users SET disabled = 1 WHERE id = 'p2'") }, true)
     expect(code(await t.login('p1'))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
     expect(code(await t.login('p4'))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
     const first = await t.review()
@@ -65,7 +65,7 @@ describe('restoring a backup', () => {
 
     const p1 = first.lines.find(l => l.kind === 'access')!
     expect((await t.resolve(p1.key, 'reduce')).statusCode).toBe(200)
-    expect(t.db.prepare("SELECT role_id FROM user_roles WHERE user_id = 'p1'").all()).toEqual([])
+    expect(t.db.prepare("SELECT role_id FROM users WHERE id = 'p1'").get()).toEqual({ role_id: null })
     expect(checkToolPolicy.bind(null, t.db, 'p1', 'gitea-axi', s!.instances.a)).toThrow()
     const p2 = (await t.review()).lines.find(l => l.kind === 'person-enabled')!
     expect(code(await t.resolve(p2.key, 'accept', 'p1'))).toEqual([428, 'CONFIRMATION_REQUIRED'])
@@ -85,7 +85,7 @@ describe('restoring a backup', () => {
     expect(t.db.prepare("SELECT revoked_at IS NOT NULL FROM invitations WHERE id = 'inv'").pluck().get()).toBe(1)
     expect(code(await t.login('p1'))).toEqual([503, 'ACCESS_RESTORE_REVIEW'])
     const first = await t.review()
-    expect(first.lines.map(l => [l.kind, l.subject, l.members])).toEqual([['role-members', 'r1', ['p1', 'p3']], ['role-members', 'r2', ['p2', 'p3']]])
+    expect(first.lines.map(l => [l.kind, l.subject, l.members])).toEqual([['role-members', 'r1', ['p1']], ['role-members', 'r2', ['p2']], ['role-members', 'r3', ['p3']]])
     expect(code(await t.resolve(first.lines[0]!.key, 'reduce'))).toEqual([400, 'INVALID_INPUT'])
     expect(code(await t.resolve(first.lines[0]!.key, 'confirm', 'r2'))).toEqual([428, 'CONFIRMATION_REQUIRED'])
     for (const line of first.lines) expect((await t.resolve(line.key, 'confirm', line.confirmName)).statusCode).toBe(200)

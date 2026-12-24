@@ -95,29 +95,18 @@ export function renderPeople({ filters, people, empty, pager, addUser }: PeopleP
 interface Link { href: string, label: string }
 export interface PersonProps {
   identity: { initials: string, username: string, signIn: Status, state: Status, administrator: boolean }
-  changed: { actor: string | null, at: string | null, revision: number }, ruleGrants: { role: string, provider: string, rule: string }[]
+  changed: { actor: string | null, at: string | null, revision: number }
   archived: { at: string, roles: Link[] } | null
   active: {
     csrf: string, path: string, revision: number, displayName: string, administrator: boolean, enabled: boolean, linkToSso: string | null
-    menu: { auditHref: string, breakGlass: { designated: boolean } | null }, roles: RoleOption[], directRoleIds: string[]
-    tools: { name: string, product: string, mark: string, access: Status, failing: boolean, grantedBy: Link[] }[], sessions: SessionsProps
+    menu: { auditHref: string, breakGlass: { designated: boolean } | null }, sessions: SessionsProps
     facts: { method: string, failedAttempts: number, lockedUntil: string | null, password: string | null }, reset: { open: boolean, closeHref: string } | null
     access: PersonAccessProps
   } | null
 }
 
-export function renderPerson({ identity, changed, ruleGrants, archived, active }: PersonProps): RawHtml {
+export function renderPerson({ identity, changed, archived, active }: PersonProps): RawHtml {
   const { username } = identity
-  const chips = (links: Link[]) => html`<div class="row wrap gap-1">${links.map(l => tokenChip(l.label, { href: l.href, className: 'row-chip' }))}</div>`
-  const grants = ruleGrants.length ? html`<ul class="item-list">${ruleGrants.map(g => html`<li class="list-row">${badge('SSO rule', 'info')}<div class="grow"><strong>${g.role}</strong><p class="supporting">From ${g.provider} rule <code>${g.rule}</code></p></div></li>`)}</ul>` : ''
-  const legacy = (active: NonNullable<PersonProps['active']>) => html`${panel({ title: 'Roles', description: 'Direct roles are set here. Roles from SSO rules sync at each sign-in.',
-          children: trackedForm({ action: active.path + '/roles', method: 'PUT', csrf: active.csrf, confirmation: { consequence: `Replace ${username}’s direct roles with this selection? Tool access changes on the next call.`, title: `Save ${username}’s roles?`, action: 'Save roles' },
-            children: html`<div class="stack gap-3">${roleOptions('Direct roles', active.roles, active.directRoleIds)}${grants}<span class="supporting">Saving replaces direct roles and keeps rule grants. Changes apply on their next tool call.</span>${revisionInput(active.revision)}</div>` }) })}
-        ${panel({ title: 'What can they use?', description: 'All tools from all their roles. A disabled person or tool cannot run calls.',
-          children: active.tools.length ? tbl('Tools they can use', ['Tool', 'Can run calls', 'Granted by'], active.tools.map(t => html`<tr>
-            <td><div class="row center gap-2"><span class="tool-ico" aria-hidden="true">${t.mark}</span><div class="stack gap-0"><span class="label-text">${t.product}</span><span class="supporting">${t.name}</span></div></div></td>
-            <td><div class="row wrap center gap-1">${statusBadge(t.access)}${t.failing ? html`<span class="supporting">(currently failing)</span>` : ''}</div></td><td>${chips(t.grantedBy)}</td>
-          </tr>`)) : html`<p class="supporting">No tools granted. Assign a role that grants tools.</p>` })}`
   const dangerRow = (title: string, text: string, control: HtmlPart) => html`<div class="row between center gap-3"><div class="stack gap-0"><span class="label-text">${title}</span><span class="supporting">${text}</span></div>${control}</div>`
   return html`<div class="stack gap-4">
     <div class="person-identity row between center wrap gap-3">
@@ -137,7 +126,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
     ${archived ? banner({ status: 'info', title: 'Archived person', description: html`Archived at ${timeEl(archived.at)}. Sign-in is blocked, all sessions are revoked, and history is retained. This page is read-only.` }) : ''}
     <div class="grid2">
       ${active ? html`<div class="stack gap-4">
-        ${active.access.roleCard ? html`${renderRoleCard(active.access.roleCard)}${renderAccessTable(active.access.table)}` : html`${legacy(active)}${renderAccessTable(active.access.table)}`}
+        ${renderRoleCard(active.access.roleCard)}${renderAccessTable(active.access.table)}
         ${renderSessions(active.sessions)}
         ${panel({ title: 'Danger zone', children: html`<div class="stack gap-3">
           ${dangerRow(active.enabled ? 'Disable access' : 'Enable access', active.enabled ? 'Blocks sign-in and ends all their sessions now. You can enable them again later.' : 'Lets them sign in again. Revoked sessions stay signed out.',
@@ -149,7 +138,7 @@ export function renderPerson({ identity, changed, ruleGrants, archived, active }
               confirmation: { title: `Archive ${username}?`, action: 'Archive', typedName: username, consequence: `All browser and CLI sessions are revoked, sign-in is blocked, and history is retained. This cannot be undone here.` },
               children: html`${revisionInput(active.revision)}${btn({ type: 'submit', label: 'Archive…', variant: 'destructive', size: 'sm' })}` }))}
         </div>` })}
-      </div>` : archived ? html`<div class="stack gap-4">${panel({ title: 'Roles', description: 'Membership is retained. This account stays archived.', children: html`${archived.roles.length ? chips(archived.roles) : html`<p class="supporting">No retained roles remain.</p>`}${grants}` })}</div>` : ''}
+      </div>` : archived ? html`<div class="stack gap-4">${panel({ title: 'Roles', description: 'Membership is retained. This account stays archived.', children: html`${archived.roles.length ? html`<div class="row wrap gap-1">${archived.roles.map(l => tokenChip(l.label, { href: l.href, className: 'row-chip' }))}</div>` : html`<p class="supporting">No retained roles remain.</p>`}` })}</div>` : ''}
       <div class="stack gap-4">
         ${active ? html`
           ${renderCheckCall(active.access.check)}
@@ -194,44 +183,11 @@ export function renderRoles({ roles, filters, pager, newRole }: RolesProps): Raw
   </div>`
 }
 
-export interface RoleProps {
-  csrf: string, path: string, name: string, changed: { actor: string | null, at: string | null, revision: number }
-  tools: { name: string, product: string, mark: string, granted: boolean, state: Status, note: string | null }[]
-  rawApi: { name: string, product: string, mode: string, off: boolean, allowed: boolean }[]
-  writes?: { name: string, product: string, enabled: boolean, operations: number, allowed: boolean }[]
-  members: { people: { href: string, name: string, initials: string, username: string, grants: Status[], state: Status }[], pager: { summary: string, first: string | null, next: string | null } }
-  blocked: string | null, rename: { open: boolean, closeHref: string }, afterMove?: string
-}
-
-export function renderRole({ csrf, path, name, changed, tools, rawApi, writes = [], members, blocked, rename, afterMove }: RoleProps): RawHtml {
-  const accessRow = (tool: string, product: string, desc: string, action: string, ariaLabel: string, part: string, allowed: boolean) => subrequest({ action, method: 'PUT', legend: ariaLabel, part, tool,
-    children: html`<div class="row between center wrap gap-3"><div class="stack gap-0"><span class="label-text">${product}</span><span class="supporting">${desc}</span></div><label class="check"><input type="checkbox" name="enabled" data-type="boolean" aria-label="${ariaLabel}"${allowed ? raw(' checked') : ''} /><span>Allow</span></label></div>` })
-  return html`<div class="stack gap-4">${afterMove ? banner({ status: 'info', role: 'note', title: 'The access model is moving to roles with levels', description: 'Today’s settings below still decide. See what this role gives after the move, as a read-only preview.', endContent: btn({ href: afterMove, label: 'After the move', variant: 'secondary', size: 'sm' }) }) : ''}${lastChange(changed.actor, changed.at)}
-    ${trackedForm({ action: path + '/tools', method: 'PUT', csrf, attributes: { 'data-part': 'tool access' }, confirmation: { title: `Save changes to ${name}?`, action: 'Save changes', consequence: 'They apply to every member on their next call.' },
-      children: html`<div class="stack gap-4">${revisionInput(changed.revision)}
-        ${panel({ title: 'Tools this role grants', description: 'Changes apply to every member on their next call. A tool must also be enabled before members can run it.',
-          children: html`<fieldset class="tiles"><legend class="sr-only">Granted tools</legend><input name="tools" type="hidden" disabled data-type="array" />${tools.map(t => html`<label class="tile"><input type="checkbox" name="tools" value="${t.name}"${t.granted ? raw(' checked') : ''} /><span class="tool-ico" aria-hidden="true">${t.mark}</span><span class="tile-text"><strong>${t.product}</strong><span class="status"><span class="dot ${t.state.tone}" aria-hidden="true"></span>${t.state.word}${t.note ? html`<span class="hint">· ${t.note}</span>` : ''}</span></span></label>`)}</fieldset>` })}
-        ${writes.length ? panel({ title: 'Dedicated write access', description: 'Lets members execute administrator-enabled dedicated writes on instances granted to this role.',
-          children: html`<div class="stack gap-3">${writes.map(t => accessRow(t.name, t.product, t.enabled ? `Tool writes: On (${t.operations} ${t.operations === 1 ? 'operation' : 'operations'}).` : 'Tool writes: Off. Members cannot run dedicated writes until an administrator enables them.', `${path}/tools/${t.name}/writes`, `Allow writes for ${t.product}`, `write access for ${t.product}`, t.allowed))}</div>` }) : ''}
-        ${panel({ title: 'Raw API access', description: 'Lets members make raw API calls through the tools below. The tool’s Raw API mode sets what those calls may do.',
-          children: rawApi.length ? html`<div class="stack gap-3">${rawApi.map(t => accessRow(t.name, t.product, `Tool mode: ${t.mode}.${t.off ? ' Members cannot make raw calls until an administrator changes it.' : ''}`, `${path}/tools/${t.name}/raw-api`, `Allow Raw API for ${t.product}`, `raw API access for ${t.product}`, t.allowed))}</div>` : html`<p class="supporting">Grant a tool with raw API routes to offer this.</p>` })}
-      </div>` })}
-    ${panel({ title: 'Members', description: 'Give or remove this role on a person’s page, or map it from SSO groups with a role rule.',
-      children: members.people.length ? html`<div class="stack gap-3">${tbl(`Members of ${name}`, ['Name', 'How', 'Status'], members.people.map(p => html`<tr>
-        <th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><div class="stack gap-0"><a class="row-link" href="${p.href}"><strong>${p.name}</strong></a><span class="supporting">${p.username}</span></div></div></th>
-        <td><div class="row wrap gap-1">${p.grants.map(statusBadge)}</div></td><td>${statusBadge(p.state)}</td>
-      </tr>`), 'link-rows people-list')}${pagerFooter(members.pager.summary, { href: members.pager.first, label: 'First' }, { href: members.pager.next, label: 'Next' }, false)}</div>` : html`<p class="supporting">No members yet. Give this role to people on their page in People.</p>` })}
-    ${panel({ title: 'Delete role', description: blocked ?? 'Deletes the role and its tool grants. This cannot be undone.',
-      actions: blocked ? btn({ label: 'Delete…', variant: 'destructive', size: 'sm', disabled: true }) : actionForm({ action: path, method: 'DELETE', csrf, successUrl: '/admin/roles', successMessage: 'Role deleted.', confirmation: { title: `Delete ${name}?`, consequence: 'Its tool grants will be removed. This cannot be undone.', action: 'Delete role', typedName: name }, children: html`${revisionInput(changed.revision)}${btn({ type: 'submit', label: 'Delete…', variant: 'destructive', size: 'sm' })}` }) })}
-    ${sheet({ name: 'rename-role', open: rename.open, closeHref: rename.closeHref, title: 'Rename role', description: 'Renaming keeps its members and grants.', submit: 'Rename', action: path, method: 'PATCH', csrf, trackChanges: true, successMessage: 'Role renamed.', children: html`${revisionInput(changed.revision)}${textInput({ label: 'Role name', name: 'name', value: name, autoComplete: 'off', required: true })}` })}
-  </div>`
-}
-
 export interface InvitationsProps {
   csrf: string, path: string, banner: { status: 'info' | 'warning', title: string, text: string, link: { href: string, label: string } } | null
   invitations: { id: string, name: string, initials: string, detail: string, username: string, provider: string, roles: string[], status: Status, expiresAt: string, actions: { resend: { open: boolean, closeHref: string, href: string }, revision: number } | null }[]
   pager: { summary: string, first: string | null, next: string | null }
-  create: { open: boolean, closeHref: string, title: string, description: string, providers: { id: string, name: string, enabled: boolean }[], roles: RoleOption[], userId: string | null, displayName: string, roleMappingDeferred: boolean } | null
+  create: { open: boolean, closeHref: string, title: string, description: string, providers: { id: string, name: string, enabled: boolean }[], roles: RoleOption[], userId: string | null, displayName: string } | null
 }
 
 export function renderInvitations({ csrf, path, banner: b, invitations, pager, create }: InvitationsProps): RawHtml {
@@ -253,7 +209,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
       children: html`${fieldWrap({ label: 'Provider', inputId: 'invite-provider', children: html`<select class="select" id="invite-provider" name="providerId" required>${create.providers.map(p => html`<option value="${p.id}">${p.name}${p.enabled ? '' : ' (not enabled yet)'}</option>`)}</select>` })}
         ${create.userId ? hid('userId', create.userId) : ''}${textInput({ label: 'Display name', name: 'displayName', value: create.displayName, required: true, maxLength: 256 })}
         ${textInput({ label: 'Expected username', name: 'expectedUsername', description: 'The exact preferred_username claim the provider sends: the Entra ID sign-in name, or the OpenID Connect username. It must match when the link is claimed. Accounts are never linked by email.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true, maxLength: 256 })}
-        ${create.roleMappingDeferred ? ssoRoleMappingNotice() : ''}${roleOptions('Roles to add when claimed', create.roles, [])}${lifetime()}`,
+        ${ssoRoleMappingNotice()}${roleOptions('Roles to add when claimed', create.roles, [])}${lifetime()}`,
     }) : ''}
     ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'Replace this invitation link? The old link immediately stops working. Send the new link securely yourself.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
     ${claimLinkDialog()}

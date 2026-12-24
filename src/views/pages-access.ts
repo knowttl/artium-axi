@@ -19,10 +19,10 @@ const emptyStateOpenerId = 'add-provider-empty-state', addProviderQuery = ['add'
 export interface SignInProps {
   summaries: { label: string, value: string, detail: string, warning: boolean, action: { href: string, label: string } | null }[]
   providers: { href: string, name: string, initials: string, kind: string, issuer: string, configured: boolean, enabled: boolean }[]
-  addHref: string, add: { open: 'choose' | 'entra' | 'oidc' | null, fromEmptyState?: boolean, closeHref: string, csrf: string }, roleMappingDeferred: boolean
+  addHref: string, add: { open: 'choose' | 'entra' | 'oidc' | null, fromEmptyState?: boolean, closeHref: string, csrf: string }
 }
 
-export function renderSignIn({ summaries, providers, addHref, add, roleMappingDeferred }: SignInProps): RawHtml {
+export function renderSignIn({ summaries, providers, addHref, add }: SignInProps): RawHtml {
   const returnFocusId = add.fromEmptyState ? emptyStateOpenerId : addProviderOpenerId
   const kinds = [
     { value: 'entra', name: 'Microsoft Entra ID', detail: 'Single-tenant app registration. Uses the directory tenant ID. Roles map from app roles.' },
@@ -39,7 +39,7 @@ export function renderSignIn({ summaries, providers, addHref, add, roleMappingDe
     submit: 'Add provider', action: '/v1/admin/sso/providers', csrf: add.csrf,
     confirmation: { title: 'Add this provider?', action: 'Add provider', consequence: 'It starts disabled.' }, successUrl: add.closeHref, children: renderProviderFields({ kind: add.open, name: '', identifier: '' }),
   })
-  return html`<div class="stack gap-4">${roleMappingDeferred ? ssoRoleMappingNotice() : ''}
+  return html`<div class="stack gap-4">${ssoRoleMappingNotice()}
     <section aria-labelledby="sign-in-summary"><h2 class="sr-only" id="sign-in-summary">Summary</h2><div class="stat-grid">
       ${summaries.map(s => html`<div class="card" role="region" aria-label="${s.label}"><div class="card-body stack gap-1"><span class="label-text">${s.label}</span><p class="large-text">${s.warning ? badge(s.value, 'warning') : html`<strong>${s.value}</strong>`}</p><p class="supporting">${s.detail}</p>${s.action ? html`<div class="row">${btn({ href: s.action.href, label: s.action.label, variant: 'secondary', size: 'sm' })}</div>` : ''}</div></div>`)}
     </div></section>
@@ -53,9 +53,9 @@ export function renderSignIn({ summaries, providers, addHref, add, roleMappingDe
   </div>`
 }
 
-export interface SignInMatchesProps { people: { href: string, name: string, initials: string, claimsAt: string }[], note: string, roleMappingDeferred: boolean }
-export function renderSignInMatches({ people, note, roleMappingDeferred }: SignInMatchesProps): RawHtml {
-  return html`<div class="stack gap-4">${roleMappingDeferred ? ssoRoleMappingNotice() : ''}
+export interface SignInMatchesProps { people: { href: string, name: string, initials: string, claimsAt: string }[], note: string }
+export function renderSignInMatches({ people, note }: SignInMatchesProps): RawHtml {
+  return html`<div class="stack gap-4">${ssoRoleMappingNotice()}
     <div class="card${people.length ? ' card-flush' : ''}" role="region" aria-label="Matching people"><h2 class="sr-only">Matching people</h2>
       ${people.length ? tbl(`${people.length} matching ${people.length === 1 ? 'person' : 'people'}`, ['Person', 'Claims recorded'], people.map(p => html`<tr><th scope="row"><div class="row center gap-2"><span class="avatar" aria-hidden="true">${p.initials}</span><a href="${p.href}">${p.name}</a></div></th><td><span class="supporting">${timeEl(p.claimsAt)}</span></td></tr>`)) : html`<div class="card-body"><p>No one matches this rule in the saved sign-in claims.</p></div>`}
     </div>${banner({ status: 'info', role: 'status', title: 'Where matches come from', description: note })}
@@ -98,10 +98,9 @@ export interface ProviderProps {
   csrf: string, page: string, api: string, tab: 'setup' | 'settings' | 'rules' | 'credential', tabs: TabLink[], rules: RoleRulesProps | null, credential: ProviderCredentialProps | null
   initials: string, kind: 'entra' | 'oidc', kindLabel: string, name: string, issuer: string, tenantId: string | null, enabled: boolean, revision: number
   changed: { actor: string | null, at: string | null, revision: number }, credentialConfigured: boolean, breakGlass: boolean, problems: string[], activationConsequence: string, redirectUri: string, logoutUri: string
-  roleMappingDeferred: boolean
 }
 
-export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri, roleMappingDeferred }: ProviderProps): RawHtml {
+export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, initials, kind, kindLabel, name, issuer, tenantId, enabled, revision, changed, credentialConfigured, breakGlass, problems, activationConsequence, redirectUri, logoutUri }: ProviderProps): RawHtml {
   const activation = !enabled && problems.length
     ? btn({ type: 'button', label: 'Enable sign-in', variant: 'primary', disabled: true })
     : actionForm({ action: `${api}/activation`, method: 'PATCH', csrf, confirmation: { title: `${enabled ? 'Disable' : 'Enable'} sign-in with ${name}?`, action: enabled ? 'Disable sign-in' : 'Enable sign-in', consequence: activationConsequence }, children: html`${revisionInput(revision)}${hid('enabled', String(!enabled), 'boolean')}${btn({ type: 'submit', label: enabled ? 'Disable sign-in' : 'Enable sign-in', variant: enabled ? 'secondary' : 'primary' })}` })
@@ -143,7 +142,7 @@ export function renderProvider({ csrf, page, api, tab, tabs, rules, credential, 
     children: panel({ title: 'Provider settings', description: 'Saving disables this provider until you enable it again.', children: html`<div class="stack gap-3">${lastChange(changed.actor, changed.at)}${revisionInput(revision)}${renderProviderFields({ kind, name, identifier: kind === 'entra' ? tenantId ?? '' : issuer })}</div>` }) })
   return html`<div class="stack gap-4">
     <div class="row between center wrap gap-3"><div class="row center gap-3"><span class="tool-ico lg" aria-hidden="true">${initials}</span><div class="row center wrap gap-2"><span>${kindLabel} · <code>${issuer}</code></span>${badge(enabled ? 'Enabled' : 'Disabled', enabled ? 'success' : 'neutral')}</div></div>${activation}</div>
-    ${tabsNav('Sections', tabs)}${roleMappingDeferred ? ssoRoleMappingNotice() : ''}${body}
+    ${tabsNav('Sections', tabs)}${ssoRoleMappingNotice()}${body}
   </div>`
 }
 
