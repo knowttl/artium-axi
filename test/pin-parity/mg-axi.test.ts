@@ -7,15 +7,25 @@ import { CredentialProfile } from '../../src/server/adapters/credential-profile.
 import { createMgAdapter } from '../../src/server/adapters/mg.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Vendor } from './harness.js'
-import { controlSurfaces, earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, newlyShown, recordHiddenFields } from './hidden-fields.js'
+import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 // Production loads the profile from the installed package's schema, so the test does too.
 const pkg = process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi')
 const profile = new CredentialProfile(JSON.parse(readFileSync(join(pkg, 'axi-credential.schema.json'), 'utf8')), 'mg-axi')
-const hiddenChunks = hiddenFieldChunks('G', 600)
+// The vendor fake adds two values to every chunk: `control` is ordinary text and `code` stands where Graph puts its own error code. Both are counted like the generated values.
+const hiddenChunks = hiddenFieldChunks('G', 600).map((chunk, i) => {
+  const at = String(i).padStart(3, '0'), control = `Gshown${at}vendorcontrol`, code = `Gcode${at}vendorcontrol`
+  return { ...chunk, control, code, canaries: [...chunk.canaries, { key: 'control', type: 'control', value: control }, { key: 'code', type: 'code', value: code }] }
+})
 const alice = '11111111-1111-4111-8111-111111111111', group = '22222222-2222-4222-8222-222222222222', policy = '33333333-3333-4333-8333-333333333333', roleGroup = '55555555-5555-4555-8555-555555555555', mailbox = 'alice@example.test'
 const hiddenId = (i: number) => `44444444-4444-4444-8444-${String(i).padStart(12, '0')}`
 const hiddenOf = (path: string) => { const m = /44444444-4444-4444-8444-(\d{12})/.exec(path); return m ? hiddenChunks[Number(m[1])] : undefined }
+// Graph repeats the client secret or the access token of the call in the form its path names.
+const own = { secret: 'CANARY-mg-secret', token: 'CANARY-graph-token' }
+const forms: Record<string, (value: string) => string> = { plain: value => value, base64: value => Buffer.from(value).toString('base64'), base64url: value => Buffer.from(value).toString('base64url'),
+  escaped: value => encodeURIComponent(Buffer.from(value).toString('base64')), basic: value => Buffer.from(`synthetic-client:${value}`).toString('base64') }
+const echoes = Object.keys(own).flatMap(value => Object.keys(forms).map(form => `/users/echo-${value}-${form}`))
+const echoOf = (path: string) => { const m = /^\/users\/echo-(secret|token)-(\w+)$/.exec(path); return m ? `note ${forms[m[2]!]!(own[m[1] as keyof typeof own])} end` : undefined }
 const user = { id: alice, displayName: 'Alice', userPrincipalName: mailbox, mail: mailbox, accountEnabled: true }
 const message = { id: 'AAMkSynthetic', subject: 'Synthetic', from: { emailAddress: { address: 'sender@example.test' } }, receivedDateTime: '2026-01-01T00:00:00Z', hasAttachments: true,
   body: { contentType: 'text', content: 'Synthetic body with CANARY-vendor-mail-token=abcdefgh' } }
@@ -29,17 +39,18 @@ const rules: Record<string, unknown> = { forwarding: { id: 'forwarding', isReadO
 // The first page of a list that asks for one row or filters. Half of the lists link on normally, the others with an expansion 0.1 refused.
 const nextLinks: Record<string, string> = { '/groups': '$skiptoken=next', [`/users/${mailbox}/messages`]: '$skiptoken=next', '/applications': '$expand=drive&$skiptoken=next', [`/users/${mailbox}/mailFolders`]: '$expand=messages&$skiptoken=next' }
 const json = (res: Parameters<Vendor>[1], status: number, body?: unknown) => { res.statusCode = status; res.end(body === undefined ? undefined : JSON.stringify(body)) }
-// While set, raw reads answer the next generated chunk.
-const hiddenRaw = { next: -1 }
-// The status a generated chunk answers with, so refusals show their error bodies too.
-const hiddenStatus = { read: 200, write: 400 }
-const vendor: Vendor = ({ method, path }, res) => {
+/** From `next` on, raw reads answer the generated chunks in turn. `read` and `write` are the status a generated chunk answers with, so refusals show their error bodies too. */
+type Answers = { next: number, read: number, write: number }
+const ordinary: Answers = { next: -1, read: 200, write: 400 }
+const vendor = (answers: Answers): Vendor => ({ method, path }, res) => {
   const url = new URL(path, 'https://vendor.invalid'), p = decodeURIComponent(url.pathname).replace(/^\/(?:v1\.0|beta)/, ''), chunk = hiddenOf(p)
   const shown = chunk && `${chunk.control} ${JSON.stringify(chunk.body)}`
-  if (chunk && method === 'GET' && hiddenStatus.read === 200) return json(res, 200, { ...chunk.body, ...user, id: hiddenId(hiddenChunks.indexOf(chunk)), displayName: shown, subject: chunk.control, isRead: false, body: { contentType: 'text', content: shown } })
-  if (chunk && hiddenStatus.write === 201) return json(res, 201, { ...chunk.body, displayName: chunk.control })
-  if (chunk) return json(res, method === 'GET' ? hiddenStatus.read : hiddenStatus.write, { error: { code: chunk.code, message: shown, innerError: chunk.body } })
-  if (hiddenRaw.next >= 0 && method === 'GET') { const next = hiddenChunks[hiddenRaw.next++]!; return json(res, 200, { value: [{ ...next.body, id: alice, displayName: next.control }] }) }
+  if (chunk && method === 'GET' && answers.read === 200) return json(res, 200, { ...chunk.body, ...user, id: hiddenId(hiddenChunks.indexOf(chunk)), displayName: shown, subject: chunk.control, isRead: false, body: { contentType: 'text', content: shown } })
+  if (chunk && answers.write === 201) return json(res, 201, { ...chunk.body, displayName: chunk.control })
+  if (chunk) return json(res, method === 'GET' ? answers.read : answers.write, { error: { code: chunk.code, message: shown, innerError: chunk.body } })
+  if (answers.next >= 0 && method === 'GET') { const next = hiddenChunks[answers.next++]!; return json(res, 200, { value: [{ ...next.body, id: alice, displayName: next.control }] }) }
+  const echo = echoOf(p)
+  if (echo) return json(res, method === 'GET' ? 200 : 201, { id: 'echo', displayName: echo })
   const link = method === 'GET' ? nextLinks[p] : undefined
   if (link && (url.searchParams.get('$top') === '1' || url.searchParams.has('$filter') || url.searchParams.has('$skiptoken'))) return json(res, 200, { value: [{ ...message, id: 'row', displayName: 'Row' }], ...url.searchParams.has('$skiptoken') ? {} : { '@odata.nextLink': `https://graph.microsoft.com${url.pathname}?${link}` } })
   if (method === 'GET' && p === '/users') return json(res, 200, { value: [user] })
@@ -161,15 +172,28 @@ const cases: ParityCase[] = [
   { name: 'hunting without the security pack', access: { settings: {} }, steps: [hunt(huntingAdmitted[0]!)] },
   { name: 'blocked flags and commands', access: { settings: mail }, steps: [{ args: ['mail', 'message', 'list', '--mailbox', mailbox, '--scopes', 'Mail.Read'] }, { args: ['entra', 'user', 'list', '--profile', 'other'] },
     { args: ['update'] }, { args: saveArgs }] },
+  { name: 'own credential returned to a read', access: { settings: {}, rawApi: 'read', rawRoutes: { get: ['**'], write: [] } }, steps: echoes.map(path => ({ args: ['api', 'get', path] })) },
+  { name: 'own credential returned to a write', access: { settings: {}, rawApi: 'read-writes' }, steps: echoes.map(path => ({ args: ['api', 'post', path, '--body', '{}'] })) },
   { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['entra', 'group', 'member', 'add', '--help'] }, { args: ['api', 'get', '--help'] }, { args: ['api', 'post', '--help'] },
     { args: ['entra', 'conditional-access', 'policy', 'update', '--help'] }] },
 ]
 
+// How each form reads once the tool hid it. Base64 packs three bytes into four characters, so up to four bits beside the hidden part can stay.
+const mark = '***redacted***', prefix = 'c3ludGhldGljLWNsaWVudDp'
+const shownEchoes = [mark, `${mark}A==`, `${mark}A`, `${mark}A%3D%3D`, prefix + mark, mark, mark, mark, mark, `${prefix}${mark}4=`]
+const hiddenEchoes = (recorded: Observation[], code: string): Observation[] => {
+  expect(recorded.flatMap((o, i) => o.outcome === 'refused' ? [[echoes[i], o.code]] : [])).toEqual(['base64', 'base64url', 'escaped'].map(form => [`/users/echo-secret-${form}`, code]))
+  const answer = recorded[0] as Extract<Observation, { outcome: 'ran' }>
+  return recorded.map((o, i) => ({ ...answer, requests: o.requests, stdout: answer.stdout.replace(mark, shownEchoes[i]!) }))
+}
 /** Each case where the re-pinned tool may differ from the recorded one. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // 0.1 sent these. The re-pinned tool refuses them before sign-in, which is the one accepted tightening.
   'hunting with code the 0.1 grammar did not see': recorded => recorded.map(o => { expect(o).toMatchObject({ outcome: 'ran', exitCode: 0, requests: [{ method: 'POST' }] })
     return { ...o, exitCode: 2, requests: [], stdout: expect.stringMatching(/are unsupported outside quoted strings.*\ncode: VALIDATION_ERROR\n/s) as string } as Observation }),
+  // Artium knows the client secret and ended a call that printed it in base64, but it does not know the access token, so base64 forms of the token were shown. The tool now hides both itself, and the call returns its answer.
+  'own credential returned to a read': recorded => hiddenEchoes(recorded, 'SECRET_IN_OUTPUT'),
+  'own credential returned to a write': recorded => hiddenEchoes(recorded, 'UNKNOWN_OUTCOME'),
 }
 
 // 0.2 allows everything a profile leaves out unless the run is hosted, so Artium now passes the 0.1 defaults whenever the settings have none.
@@ -179,19 +203,30 @@ const withDefaults = (o: Observation): Observation => o.outcome !== 'ran' ? o : 
   return [name, profiles ? { ...(file as object), profiles: Object.fromEntries(Object.entries(profiles).map(([key, profile]) => [key, { ...defaults, ...profile }])) } : file]
 })) })) }
 
-// The tool prints its own start command in help suggestions. Recordings keep the command name, not this machine's paths.
-const local = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: o.stdout.replace(/\S+ '[^']*\/dist\/bin\/mg-axi\.js'/g, 'mg-axi'), stderr: o.stderr.replace(/\S+ '[^']*\/dist\/bin\/mg-axi\.js'/g, 'mg-axi') }
-const localAll = (observed: Record<string, Observation[]>) => Object.fromEntries(Object.entries(observed).map(([name, steps]) => [name, steps.map(local)]))
+// The tool prints its own start command in help suggestions. Recordings keep the command name, not this machine's paths, and no transfer number, because it depends on the lane.
+const named = (text: string) => text.replace(/\S+ '[^']*\/dist\/bin\/mg-axi\.js'/g, 'mg-axi')
+const local = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: named(o.stdout), stderr: named(o.stderr), handed: JSON.parse(JSON.stringify(o.handed).replace(/synthetic-transfer-\d+/g, 'synthetic-transfer-<n>')) as typeof o.handed }
 
-const credential = { mode: 'application', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', auth: 'client-secret', clientSecret: 'CANARY-mg-secret' }
-let harness: Awaited<ReturnType<typeof parityHarness>>
+const credential = { mode: 'application', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', auth: 'client-secret', clientSecret: own.secret }
+// Each lane has its own fake Graph, database and adapter, and all of them take their cases from one queue.
+const lanes: { answers: Answers, harness: Awaited<ReturnType<typeof parityHarness>> }[] = []
+async function observe(all: ParityCase[], answersOf: (c: ParityCase) => Partial<Answers> = () => ({})): Promise<Record<string, Observation[]>> {
+  const seen: Record<string, Observation[]> = {}, queue = [...all]
+  await Promise.all(lanes.map(async lane => {
+    for (let c = queue.shift(); c; c = queue.shift()) { Object.assign(lane.answers, ordinary, answersOf(c)); Object.assign(seen, await lane.harness.observe([c])) }
+  }))
+  return Object.fromEntries(all.map(c => [c.name, seen[c.name]!.map(local)]))
+}
 beforeAll(async () => {
-  harness = await parityHarness({ tool: 'mg-axi', adapter: (source, writeLog) => createMgAdapter(source, writeLog, profile), bin: 'dist/bin/mg-axi.js', transport: 'test/fake-service/mg-transport.mjs', vendor, credential })
-}, 30_000)
-afterAll(() => harness?.close())
+  for (let lane = 0; lane < 4; lane++) {
+    const answers = { ...ordinary }
+    lanes.push({ answers, harness: await parityHarness({ tool: 'mg-axi', adapter: (source, writeLog) => createMgAdapter(source, writeLog, profile), bin: 'dist/bin/mg-axi.js', transport: 'test/fake-service/mg-transport.mjs', vendor: vendor(answers), credential }) })
+  }
+}, 60_000)
+afterAll(async () => { await Promise.all(lanes.map(lane => lane.harness.close())) })
 
 test('re-pinned mg-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const observed = localAll(await harness.observe(cases)), earlier = earlierRecording('mg-axi')
+  const observed = await observe(cases), earlier = earlierRecording('mg-axi')
   if (record('mg-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(withDefaults))])))
@@ -215,24 +250,20 @@ test('re-pinned mg-axi prints no returned value the earlier version hid', async 
     surfaces[`mail write error ${status}`] = { ...surfaces['mail write error']!, name: `hidden mail write error ${status}` }
     surfaces[`raw write error ${status}`] = { ...surfaces['raw write error']!, name: `hidden raw write error ${status}` }
   }
-  const observed: Record<string, Observation[]> = {}
-  for (const [surface, c] of Object.entries(surfaces)) {
-    hiddenRaw.next = surface === 'raw read' ? 0 : -1
-    const status = Number(/ (40[13])$/.exec(surface)?.[1] ?? 0)
-    hiddenStatus.read = status && surface.includes('read') ? status : 200
-    hiddenStatus.write = surface === 'raw write answer' ? 201 : status && surface.includes('write') ? status : 400
-    const steps = localAll(await harness.observe([c]))[c.name]!
-    observed[surface] = surface.startsWith('write error') ? steps.filter((_, i) => i % 2) : steps
-  }
-  hiddenRaw.next = -1
-  Object.assign(hiddenStatus, { read: 200, write: 400 })
+  const answers = Object.fromEntries(Object.entries(surfaces).map(([surface, c]) => {
+    const refusal = Number(/ (40[13])$/.exec(surface)?.[1] ?? 0), write = surface.includes('write')
+    return [c.name, { next: surface === 'raw read' ? 0 : -1, read: refusal && !write ? refusal : 200, write: surface === 'raw write answer' ? 201 : refusal && write ? refusal : 400 }]
+  })), seen = await observe(Object.values(surfaces), c => answers[c.name]!)
+  const observed = Object.fromEntries(Object.entries(surfaces).map(([surface, c]) => [surface, surface.startsWith('write error') ? seen[c.name]!.filter((_, i) => i % 2) : seen[c.name]!]))
   const counts = hiddenFieldCounts(observed, hiddenChunks), runs = hiddenFieldRuns(observed), earlier = earlierRecording('mg-axi')
   if (!earlier) { recordHiddenFields('mg-axi', { version: JSON.parse(readFileSync(join(process.env.ARTIUM_PARITY_RECORD_PACKAGE!, 'package.json'), 'utf8')).version as string, runs, counts }); return }
   const before = earlierHiddenFields('mg-axi')
   expect(before.version).toBe(earlier.recording.version)
   expect(runs).toEqual(before.runs)
   expect(newlyShown(before.counts, counts, hiddenChunks)).toEqual([])
-  expect(controlSurfaces(counts, hiddenChunks)).toEqual(controlSurfaces(before.counts, hiddenChunks))
+  // The refusals of a write print nothing from Graph in either version, so their control text must stay away, which the line above checks.
+  const showing = Object.keys(observed).filter(surface => !surface.includes('write error'))
+  expect(missingControls(Object.fromEntries(showing.map(surface => [surface, observed[surface]!])), (_, i) => hiddenChunks[i]!.control)).toEqual([])
 }, 600_000)
 
 test('re-pinned mg-axi keeps the credential form and saved-value checks of the recorded earlier version', () => {

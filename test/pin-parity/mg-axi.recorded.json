@@ -1349,134 +1349,14 @@
     ],
     "write for a role without writes": [
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "membership:\n  group: \"https://graph.microsoft.com/v1.0/groups/<uuid>\"\n  user: \"https://graph.microsoft.com/v1.0/directoryObjects/11111111-1111-4111-8111-111111111111\"\n  status: preview\npreview:\n  operation: mg.entra.group.member.add\n  method: POST\n  url: \"https://graph.microsoft.com/v1.0/groups/<uuid>/members/$ref\"\n  effect: disruptive\n  target: <uuid>\n  noop: false\n  currentState: \"{\\\"group\\\":{\\\"id\\\":\\\"<uuid>\\\",\\\"displayName\\\":\\\"Staff\\\"},\\\"membersChecked\\\":0,\\\"membersComplete\\\":true,\\\"alreadyMember\\\":false}\"\n  proposedChange: \"{\\\"@odata.id\\\":\\\"https://graph.microsoft.com/v1.0/directoryObjects/11111111-1111-4111-8111-111111111111\\\"}\"\nhelp[2]: mg-axi entra group member add --group <uuid> --user 11111111-1111-4111-8111-111111111111 --profile artium --execute --confirm mg-axi entra group member list --group <uuid> --profile artium\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222?%24select=id%2CdisplayName%2CisAssignableToRole%2CsecurityEnabled%2CgroupTypes%2CmailEnabled%2CmembershipRule%2CmembershipRuleProcessingState",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/users/11111111-1111-4111-8111-111111111111?%24select=id",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222/members?%24select=id",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "MG_AXI_HOSTED": "1",
-              "MG_AXI_READ_ONLY": "false",
-              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
-            },
-            "files": {
-              "mg-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "mode": "application",
-                    "tenantId": "<uuid>",
-                    "clientId": "<uuid>",
-                    "auth": "client-secret",
-                    "clientSecret": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "mg.entra.group.member.add"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       },
       {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "membership:\n  group: \"https://graph.microsoft.com/v1.0/groups/<uuid>\"\n  user: \"https://graph.microsoft.com/v1.0/directoryObjects/11111111-1111-4111-8111-111111111111\"\n  status: added\nauditId: <uuid>\nhelp[1]: mg-axi entra group member list --group <uuid> --profile artium\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222?%24select=id%2CdisplayName%2CisAssignableToRole%2CsecurityEnabled%2CgroupTypes%2CmailEnabled%2CmembershipRule%2CmembershipRuleProcessingState",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/users/11111111-1111-4111-8111-111111111111?%24select=id",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222/members?%24select=id",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222?%24select=id%2CdisplayName%2CisAssignableToRole%2CsecurityEnabled%2CgroupTypes%2CmailEnabled%2CmembershipRule%2CmembershipRuleProcessingState",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/users/11111111-1111-4111-8111-111111111111?%24select=id",
-            "body": ""
-          },
-          {
-            "method": "GET",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222/members?%24select=id",
-            "body": ""
-          },
-          {
-            "method": "POST",
-            "path": "/v1.0/groups/22222222-2222-4222-8222-222222222222/members/$ref",
-            "body": "{\"@odata.id\":\"https://graph.microsoft.com/v1.0/directoryObjects/11111111-1111-4111-8111-111111111111\"}"
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "MG_AXI_HOSTED": "1",
-              "MG_AXI_READ_ONLY": "false",
-              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
-            },
-            "files": {
-              "mg-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "mode": "application",
-                    "tenantId": "<uuid>",
-                    "clientId": "<uuid>",
-                    "auth": "client-secret",
-                    "clientSecret": {
-                      "env": "ARTIUM_SECRET_0"
-                    },
-                    "writes": {
-                      "allowWrites": true,
-                      "operations": [
-                        "mg.entra.group.member.add"
-                      ]
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
+        "outcome": "refused",
+        "code": "READ_ONLY_ACCESS",
+        "requests": []
       }
     ],
     "downloads": [
@@ -1496,7 +1376,7 @@
             "environment": {
               "MG_AXI_HOSTED": "1",
               "MG_AXI_READ_ONLY": "false",
-              "MG_AXI_WRITE_LOG": "<dir>/writes.log.synthetic-transfer-32"
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.synthetic-transfer-<n>"
             },
             "files": {
               "mg-axi/config.json": {
@@ -1555,7 +1435,7 @@
             "environment": {
               "MG_AXI_HOSTED": "1",
               "MG_AXI_READ_ONLY": "false",
-              "MG_AXI_WRITE_LOG": "<dir>/writes.log.synthetic-transfer-32"
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.synthetic-transfer-<n>"
             },
             "files": {
               "mg-axi/config.json": {
@@ -1600,7 +1480,7 @@
             "environment": {
               "MG_AXI_HOSTED": "1",
               "MG_AXI_READ_ONLY": "false",
-              "MG_AXI_WRITE_LOG": "<dir>/writes.log.synthetic-transfer-32"
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.synthetic-transfer-<n>"
             },
             "files": {
               "mg-axi/config.json": {
@@ -11858,6 +11738,650 @@
         "outcome": "refused",
         "code": "FLAG_BLOCKED",
         "requests": []
+      }
+    ],
+    "own credential returned to a read": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note ***redacted*** end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-secret-plain",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-secret-base64",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-secret-base64url",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "SECRET_IN_OUTPUT",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-secret-escaped",
+            "body": ""
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note c3ludGhldGljLWNsaWVudDpDQU5BUlktbWctc2VjcmV0 end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-secret-basic",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note ***redacted*** end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-token-plain",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note Q0FOQVJZLWdyYXBoLXRva2Vu end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-token-base64",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note Q0FOQVJZLWdyYXBoLXRva2Vu end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-token-base64url",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note Q0FOQVJZLWdyYXBoLXRva2Vu end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-token-escaped",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: echo\ndisplayName: note c3ludGhldGljLWNsaWVudDpDQU5BUlktZ3JhcGgtdG9rZW4= end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/echo-token-basic",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "own credential returned to a write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note ***redacted*** end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-secret-plain",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-secret-base64",
+            "body": "{}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-secret-base64url",
+            "body": "{}"
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "UNKNOWN_OUTCOME",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-secret-escaped",
+            "body": "{}"
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note c3ludGhldGljLWNsaWVudDpDQU5BUlktbWctc2VjcmV0 end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-secret-basic",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note ***redacted*** end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-token-plain",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note Q0FOQVJZLWdyYXBoLXRva2Vu end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-token-base64",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note Q0FOQVJZLWdyYXBoLXRva2Vu end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-token-base64url",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note Q0FOQVJZLWdyYXBoLXRva2Vu end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-token-escaped",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: echo\n  displayName: note c3ludGhldGljLWNsaWVudDpDQU5BUlktZ3JhcGgtdG9rZW4= end\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/echo-token-basic",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ],
     "agent-visible help": [
