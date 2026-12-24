@@ -68,8 +68,8 @@
     "integrity": "sha512-wZ4+8CWdKID/B3UxfoUX5SPSTYFhHhvXJuXkYXboZXE4qLd6BfHa9quoFH5pfm6x7UmgzVhu7AdZ5YTwviGQHA=="
   },
   "@knowttl/az-axi": {
-    "version": "0.1.18",
-    "integrity": "sha512-Qz7+2O5WPPq4LHfLWdCgXvoYEzfyEci7rqNXzmQrgT9nZxehkFMgdSqIOKYsmzOZsewgj7B6QK70zYDqBsOORg=="
+    "version": "0.2.0",
+    "integrity": "sha512-ajJYJ7bD+WZF+LVbwDYI1vFGBY4ynYZL+zPFsPvcOuFiPCs5utBeQMasCr2w2Qe2u+XpplMOU4r8+gWh0UvDtA=="
   },
   "@knowttl/vectra-axi": {
     "version": "0.1.15",

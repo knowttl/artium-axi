@@ -1,11 +1,11 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "az-axi",
-  "version": "0.1.18",
-  "integrity": "sha512-Qz7+2O5WPPq4LHfLWdCgXvoYEzfyEci7rqNXzmQrgT9nZxehkFMgdSqIOKYsmzOZsewgj7B6QK70zYDqBsOORg==",
+  "version": "0.2.0",
+  "integrity": "sha512-ajJYJ7bD+WZF+LVbwDYI1vFGBY4ynYZL+zPFsPvcOuFiPCs5utBeQMasCr2w2Qe2u+XpplMOU4r8+gWh0UvDtA==",
   "parserEvidence": "Installed pinned catalogue exports, provisional until adapter acceptance",
-  "packageManifestSha256": "e8143055a4831e8610eb5d9913c229fafab658f1eecbf6693b9178f3a5cd822e",
-  "skillSha256": "dc57e7780a5b90215c7c5a45e53f39673e10d08f425842430a12644881961f50",
+  "packageManifestSha256": "8e3e9580a6016210587e4c9ad730531cb4941bd533432bf4b8464ee7c63947ad",
+  "skillSha256": "4aaba953ea67f38a087b9686ed5dccc811f4f4229220ff0c535f501fa3c580a7",
   "environment": [
     {
       "name": "AZ_AXI_CONFIG",
@@ -105,15 +105,15 @@
   "environmentSources": [
     {
       "path": "dist/lib/config.js",
-      "sha256": "fda256f786caa717a261b6455a17b88a25c0551de052e6783ba07fddfa341a71"
+      "sha256": "9a0406f27d38e2b3ff5aab05656068235afc42dd4d72c2ff0a56ba17d8480da1"
     },
     {
       "path": "dist/lib/auth.js",
-      "sha256": "f98f65921eb79fb1847e9af62717aa144cd92877eb1b043bde2c007b43b3cebe"
+      "sha256": "63a132222428a4118fa0af6f27fcc6e37276323eb406b0056932dfaf09f30441"
     },
     {
       "path": "dist/lib/writeLog.js",
-      "sha256": "7a7314a6daee5f7dde290268c142cd91a9c6b415c7eb5d73d48e592cd213ccd0"
+      "sha256": "58f540271539c9506c45f6223df53cbb11ccf455ac28aacd3d4c62d004a77b54"
     }
   ],
   "nativeWriteSettings": {
@@ -131,11 +131,11 @@
     "sources": [
       {
         "path": "dist/lib/config.js",
-        "sha256": "fda256f786caa717a261b6455a17b88a25c0551de052e6783ba07fddfa341a71"
+        "sha256": "9a0406f27d38e2b3ff5aab05656068235afc42dd4d72c2ff0a56ba17d8480da1"
       },
       {
         "path": "dist/lib/gates.js",
-        "sha256": "887cf91a70ead0e1a6275631c838a880cd9ac55bcd162779ad7a42aa68508a9b"
+        "sha256": "5d1c9274d1de83fbb3b6db115c642d2eb682f50eb9968b64b230203ee73dc75b"
       }
     ]
   },
@@ -248,6 +248,170 @@
     "activation": "Enabled in runtime registry. Unknown write outcomes are not retried; native settings and gates remain enforced.",
     "parserSources": [
       {
+        "path": "dist/bin/az-axi-hook.js",
+        "sha256": "2093d08c5f4061cd4fa1231acf3fa4778a1dee34f744787db16b31a42bfed76a"
+      },
+      {
+        "path": "dist/bin/az-axi.js",
+        "sha256": "8de3f60717938d98fac0b14b44f561f96301b9fc843f43cceb8239be2be9b237"
+      },
+      {
+        "path": "dist/cli.js",
+        "sha256": "ab0fff0686d7d60784113a67b16d11ecceaf75d4066f8634eaee24ca1d0e5ec5"
+      },
+      {
+        "path": "dist/commands/account.js",
+        "sha256": "0ad9a1faad918f5dc05afbf18298807b62232c62233af30689ce98f552dd694a"
+      },
+      {
+        "path": "dist/commands/acr.js",
+        "sha256": "86b89f024ab294bfeb2f44e0a68468c1cfbdaf1af880261396732de8ade5ca92"
+      },
+      {
+        "path": "dist/commands/activity.js",
+        "sha256": "79eb9a4d671d34d3690f802932d35d07c6f8ad64b8c6d1f157f330bcd7d997bf"
+      },
+      {
+        "path": "dist/commands/api.js",
+        "sha256": "95acadc7bc59f8e6e0ee496f979e241742386c18eee16b8b4e0a9e2c38f1e074"
+      },
+      {
+        "path": "dist/commands/auth.js",
+        "sha256": "ecd98bf5406e44b4919e0eaa3c7ab5a191133c1b82a9f15b0f1302739626c1b6"
+      },
+      {
+        "path": "dist/commands/az.js",
+        "sha256": "a985225f8f2c2dc6661ebd53f11b1a1066b904f28bc731d8bab48d1548c05a09"
+      },
+      {
+        "path": "dist/commands/compute.js",
+        "sha256": "49734a175ad4aedccbafac6adbfb8db087416ec941d04a06b5ddd71855ed4bea"
+      },
+      {
+        "path": "dist/commands/config.js",
+        "sha256": "6448a1347fd100b4599e6950ec2129a2d1fae62ac2629fdbe798f56a78ba86ba"
+      },
+      {
+        "path": "dist/commands/defender.js",
+        "sha256": "bf107a2b8f7a513d1da93a0645c87878222ca2865dc62910108d6715bb27e768"
+      },
+      {
+        "path": "dist/commands/denyAssignment.js",
+        "sha256": "4f427324c1a05ee37e16c8e078c48df78746b6580e2de112a3b51cc98358b8dc"
+      },
+      {
+        "path": "dist/commands/disk.js",
+        "sha256": "96c7baa651a8047cdeb80a11b5b450a3a8ead7babcdcc706f75ff933b724707d"
+      },
+      {
+        "path": "dist/commands/doctor.js",
+        "sha256": "d50c8c8188eae248882a894cee608b0ad8d700d9bbb8311a2861eff5fbd81899"
+      },
+      {
+        "path": "dist/commands/exposure.js",
+        "sha256": "f4a6a94be7b63faaad955d167c3a7dac69d7556846c5503f16a2527263484d0b"
+      },
+      {
+        "path": "dist/commands/group.js",
+        "sha256": "57e80c9821ff4bf96f7d00b9d02e61c2673030eaec466bc13c0d8677e8790855"
+      },
+      {
+        "path": "dist/commands/home.js",
+        "sha256": "e335222ad12d2a02b220f45c69bf5f901547758789da6d327a2cc5f2d43e86b0"
+      },
+      {
+        "path": "dist/commands/keyvault.js",
+        "sha256": "194d8567d0adf7da653ecf8abf8355a22e7fe04e34c9e72be2e21fdd8fdd00ad"
+      },
+      {
+        "path": "dist/commands/lock.js",
+        "sha256": "9ed22398dce3735c01c2b03cc6b1e5eeb3bcb2d81e8cf3a719ded50d0917aebe"
+      },
+      {
+        "path": "dist/commands/logs.js",
+        "sha256": "1cfd781bd88e13ba1c70537263220c6bdd6932586e53edd6fc22fc75202bd938"
+      },
+      {
+        "path": "dist/commands/monitor.js",
+        "sha256": "a806bd10a2e2390836e29d13ad7ddf50b86ca3f40929e92c6b50602106dba648"
+      },
+      {
+        "path": "dist/commands/network.js",
+        "sha256": "9afbe2bfcc15cf48a0673ef25aa1d77d9f0f853c0a3a87e37241193408372903"
+      },
+      {
+        "path": "dist/commands/op.js",
+        "sha256": "b0c89057f8e482932b869c680073d84784162b1013b8ac05884c16f05af984f8"
+      },
+      {
+        "path": "dist/commands/policy.js",
+        "sha256": "97fd2403bfddf94ddd3c305415df8878c35b01d2b7c3f44123748d4f619bf75d"
+      },
+      {
+        "path": "dist/commands/rbac.js",
+        "sha256": "a0b5d0e92d47b78be10ef210b657399b3386ca67d0869d466913b31451dcdcaa"
+      },
+      {
+        "path": "dist/commands/resource.js",
+        "sha256": "23b6c38ba6e89d992885250c4e6e1db4f21872272dcc0ced0586958ce9ff29ef"
+      },
+      {
+        "path": "dist/commands/rg.js",
+        "sha256": "c8ef204eb888a558563373251117fb4274ef82dd9abd4a9afce83c8bc42a8c6e"
+      },
+      {
+        "path": "dist/commands/role.js",
+        "sha256": "504db8d9b7487a5e1df95a41f2dea4cc0741b7b22808dadac4505b210af6ff0a"
+      },
+      {
+        "path": "dist/commands/security.js",
+        "sha256": "09fe38bb782484a34b48cda3106be0224bc97a11f6208971e4dd4eeeedde777d"
+      },
+      {
+        "path": "dist/commands/sentinel.js",
+        "sha256": "6dfe0fe55487b4dc18063cfaae74b4d8076e088949eb0932a5d62167a0687032"
+      },
+      {
+        "path": "dist/commands/setup.js",
+        "sha256": "a42a7cf6442fa5f58e3a30939798fd15970fc443c7c4465171662f911521b0d9"
+      },
+      {
+        "path": "dist/commands/storage.js",
+        "sha256": "e6d0dd29ae278b899ed40b62bdb34377c270931064e17311d10fe9851e2adf11"
+      },
+      {
+        "path": "dist/commands/sub.js",
+        "sha256": "f6275ca726b8149eabb4fa71442dbbb702fad9d7a2eb1e0c22c865f38ee528ab"
+      },
+      {
+        "path": "dist/commands/tag.js",
+        "sha256": "0a1e5b91697890ad856687d9818fab2dff4bb6c443b03b041affaf1dbea169ff"
+      },
+      {
+        "path": "dist/commands/vm.js",
+        "sha256": "968c0e0afe26975a617e7c230b0f745f19155191b885856f9bd4b31d3d7b8e8f"
+      },
+      {
+        "path": "dist/commands/vmss.js",
+        "sha256": "1fa155076642c4b485ed5c0dcf41a38d66f6ddce0ba094825ab7f1f3c95f6680"
+      },
+      {
+        "path": "dist/help.js",
+        "sha256": "a7e4353c75ffdd370731154bc612281d9f28c088387c40b401c0871c678c587c"
+      },
+      {
+        "path": "dist/lib/acrHelp.js",
+        "sha256": "14a9b2dc99cdf2dc3bd981122fb30b4c3210fbf951056f531ef4582f8a481d56"
+      },
+      {
+        "path": "dist/lib/acrMetadata.js",
+        "sha256": "fbfca1c29fe03b6e49c631b1f0951505d5302d254cc55da6e1e120c4ded698ed"
+      },
+      {
+        "path": "dist/lib/apiVersions.js",
+        "sha256": "07e04b19bddd27e933ad7f7e4bde209e789940a5f26623ab9f6627110f5c1874"
+      },
+      {
         "path": "dist/lib/args.js",
         "sha256": "adf0392a9a6aca805a2e1b448456926a0b29da74ce6596a42c76028466346a0d"
       },
@@ -256,19 +420,223 @@
         "sha256": "d8774be7b8f9565675f550004b77ee80e817a60f0ced24cff45450c946ea1832"
       },
       {
+        "path": "dist/lib/auth.js",
+        "sha256": "63a132222428a4118fa0af6f27fcc6e37276323eb406b0056932dfaf09f30441"
+      },
+      {
+        "path": "dist/lib/azHelp.js",
+        "sha256": "f01e8971afbb2106c35862d8c78eee4853dbaa809ea7e9a2b45d425c5e34a3a6"
+      },
+      {
+        "path": "dist/lib/azReadCatalogue.js",
+        "sha256": "8a0bd7a135dfeac94362b147742d38e27cf95d5e29a44a56e590dd508a111338"
+      },
+      {
+        "path": "dist/lib/claudeGuard.js",
+        "sha256": "aa18fcfa7785ff1f6a561ba8508226dd810f756064760b57e428725b70237f79"
+      },
+      {
+        "path": "dist/lib/client.js",
+        "sha256": "513d6b8e2568c056d1735dffd95d863ecd560cbd7255372691a5f5f7585d61f3"
+      },
+      {
+        "path": "dist/lib/computeHelp.js",
+        "sha256": "c159fc4c8038f8172bce9c829556666f62aa5e9ff467c09124c4701cea267079"
+      },
+      {
+        "path": "dist/lib/config.js",
+        "sha256": "9a0406f27d38e2b3ff5aab05656068235afc42dd4d72c2ff0a56ba17d8480da1"
+      },
+      {
+        "path": "dist/lib/context.js",
+        "sha256": "b47c6772789dc2d06dd4f3ca52048ff554c273abdd1fdee622bf80ea83672ad0"
+      },
+      {
+        "path": "dist/lib/diff.js",
+        "sha256": "49de49610ed838ca60d2caa3746952ec70ac182fa2d4134c66262427eb3d68f5"
+      },
+      {
+        "path": "dist/lib/discovery.js",
+        "sha256": "cd2672e6cfcb8a3114e25a4b52a04f5acba19761a32060bd2b345e1231e7a915"
+      },
+      {
+        "path": "dist/lib/dryRun.js",
+        "sha256": "06406f04789e7048028c8e85372f22e8c83b06c54c2fa57c0e6982147ab98bff"
+      },
+      {
+        "path": "dist/lib/errors.js",
+        "sha256": "55d7160fc7783306af01c189890148f6871f0961d48d0e856a22b9a1cb7e63f4"
+      },
+      {
+        "path": "dist/lib/execute.js",
+        "sha256": "32448341e19cbc4c488fa1544adef43a930bc2c6ee507d3e324fa8e59f857696"
+      },
+      {
+        "path": "dist/lib/format.js",
+        "sha256": "c81c9d7ee278c01277ee94f5a2b1f86dd9a41cf85abb54797f5bd22bec728019"
+      },
+      {
+        "path": "dist/lib/gates.js",
+        "sha256": "5d1c9274d1de83fbb3b6db115c642d2eb682f50eb9968b64b230203ee73dc75b"
+      },
+      {
+        "path": "dist/lib/governance.js",
+        "sha256": "223efb2901956a33d294d68581520fee7fa61aa26c3fd5fad932a0cacfa634e3"
+      },
+      {
+        "path": "dist/lib/governanceHelp.js",
+        "sha256": "6092771b68bdfc0d570b5ef65ebf653e62f741fe4e6ed37ba5a8ea3c3779f26a"
+      },
+      {
+        "path": "dist/lib/hook.js",
+        "sha256": "6aa2a47aed3ed7480213bbe0648306880b4c78249058909910fc6ff846678602"
+      },
+      {
+        "path": "dist/lib/hookInstall.js",
+        "sha256": "a37697e3ac14ebb0389846310605d24124e7e6727f25be23077a77f1b527efcc"
+      },
+      {
+        "path": "dist/lib/hookTarget.js",
+        "sha256": "e3b91e27af7e30dfc4f9f32aa7940e8450b6481713ae687ff7bff608055ccc24"
+      },
+      {
+        "path": "dist/lib/keyvaultHelp.js",
+        "sha256": "339f3b2c10848879eea90132a1c7229890ad1998a467703f58aa3d36eee4a799"
+      },
+      {
+        "path": "dist/lib/keyvaultMetadata.js",
+        "sha256": "397d309cfc45445ca7bcae776c440ab8172f6f3f2f6462a7cb638abc1d4949ae"
+      },
+      {
+        "path": "dist/lib/kusto.js",
+        "sha256": "1327da373f807657fa85ac707e8d2f75022c14ec1f0bc347c93c2ccb5b1ad744"
+      },
+      {
+        "path": "dist/lib/lro.js",
+        "sha256": "37753d482d4aa99cb123a8691d433211cc26b4482700fb5948ceb115c18b9848"
+      },
+      {
+        "path": "dist/lib/monitorHelp.js",
+        "sha256": "3980d20c9749c9e0d10c6a2057e27d64e6b1dcdf171c05da7d770ef59efe9a39"
+      },
+      {
+        "path": "dist/lib/nativeGraph.js",
+        "sha256": "bc3681e52474fe01e42d9dc8bc9121c964846ce2262de6137b16973e92548fe2"
+      },
+      {
+        "path": "dist/lib/nativePaging.js",
+        "sha256": "9d7d03d12012d69e4e923e13a7e3b7363e6edc94bfd9b421380beb3ad78db334"
+      },
+      {
+        "path": "dist/lib/networkHelp.js",
+        "sha256": "56aaffff8771c8a631a9266cfb9fd640b9b70f1fae2b75606696de063968f17a"
+      },
+      {
+        "path": "dist/lib/paths.js",
+        "sha256": "89e8c40042e376eb193768525d7723999f62e68a28fba23fe0a85a8cde944505"
+      },
+      {
+        "path": "dist/lib/policy.js",
+        "sha256": "21a516a7ff18f3de46621320d358a5941195d2050abb086ea088f834ab96b72a"
+      },
+      {
+        "path": "dist/lib/principals.js",
+        "sha256": "2116f1b83228356cde237e2512dabf0395cdc816bf1c48974073cbb28165a6e7"
+      },
+      {
+        "path": "dist/lib/privateFile.js",
+        "sha256": "030fbb298a8633c2ec40b6a05dad13511d006354e92dcd2b8b3391c79c304ebe"
+      },
+      {
+        "path": "dist/lib/queries.js",
+        "sha256": "5697d3ac65814109b4955703d464c4b453621864fa7dab36e0ee4e20d2ef4ad1"
+      },
+      {
+        "path": "dist/lib/redact.js",
+        "sha256": "5d106aac8902196825a2a0d1bd3fd013384dfeb80b41b15029df0fd29731072a"
+      },
+      {
+        "path": "dist/lib/registry.js",
+        "sha256": "3cbe8edc72368881ae207e23ae7ff89d98315f18e9172bfba169de31ddd974e8"
+      },
+      {
+        "path": "dist/lib/requestPath.js",
+        "sha256": "f384b9acb1024929a638528fc126ab13378dd12b4f4f16087fe93f127cfbcf39"
+      },
+      {
+        "path": "dist/lib/roleHelp.js",
+        "sha256": "4267902a2275f760264556d8edb2b68232f60db4193c2e21a772a67d7304804c"
+      },
+      {
+        "path": "dist/lib/roles.js",
+        "sha256": "67f1b4938998020682fbd4f354414e75e711bff5b0819cd6ebe4088231f5f849"
+      },
+      {
         "path": "dist/lib/router.js",
         "sha256": "aa3c51e9e6a1ed72b75e020836ab700d9d1b8a18b46b5bba6b580b535668ceb2"
+      },
+      {
+        "path": "dist/lib/runtime.js",
+        "sha256": "92b3e66c942d4b63837eb4dbaf173d459f8820d6b2feb005b7b4ebc38e49c5ee"
+      },
+      {
+        "path": "dist/lib/scope.js",
+        "sha256": "cbf67a70bfa6298e0e7661fb0b045c27e3afeae7fa15ad8ee9f09f263034702e"
+      },
+      {
+        "path": "dist/lib/securityHelp.js",
+        "sha256": "aee9326240555ba8d24cdd47e107ed4d16f7dd0d6023538b72fc78b9b926f5f0"
+      },
+      {
+        "path": "dist/lib/shell.js",
+        "sha256": "bfa78bff7cdaa03fefc3c3f02f98f173fd4f28c174be0315920cd706d3ea480b"
+      },
+      {
+        "path": "dist/lib/skill.js",
+        "sha256": "651b213368f0f6a915e07c8f13ff121bfaeaa8cb9b27c36775e86701ddfb1581"
+      },
+      {
+        "path": "dist/lib/skillHint.js",
+        "sha256": "d7f735abdb438eea55e399c44b6f8a8b6bfb2bae514e0df83484a1d355dbbba9"
+      },
+      {
+        "path": "dist/lib/stdin.js",
+        "sha256": "241d38e290793db788f65fb52f68c403559fa4e3c6fa6b9db2ea5d3b033b1385"
+      },
+      {
+        "path": "dist/lib/storageHelp.js",
+        "sha256": "ee421e5ecde4a3e89c2fb10517a41c16aa4edc66c66bc18e54eed4385ababebb"
+      },
+      {
+        "path": "dist/lib/storageMetadata.js",
+        "sha256": "81c0d56f93081db812cb693682f1e88653647f877d073ad84c8c46ee3b90469e"
+      },
+      {
+        "path": "dist/lib/time.js",
+        "sha256": "71f6458f421dbc6f68b8ca48e488ed4a02adaa5b4068382ae225db1c288cb123"
+      },
+      {
+        "path": "dist/lib/version.js",
+        "sha256": "73dd83c8804656c73d030060050be9c68b5f2a5f01dafea34bfef47b5440016f"
+      },
+      {
+        "path": "dist/lib/writeLog.js",
+        "sha256": "58f540271539c9506c45f6223df53cbb11ccf455ac28aacd3d4c62d004a77b54"
+      },
+      {
+        "path": "dist/response-diagnostics.js",
+        "sha256": "8bb941f0511e32952707cda6330ddf458642fe33c286085562fe55fc49b58918"
       }
     ]
   },
   "tokenResourceSources": [
     {
       "path": "dist/lib/registry.js",
-      "sha256": "d5aa376c6982315d580c5f10701c2f30f5ce5ddc833ded3cb129521cca05ff70"
+      "sha256": "3cbe8edc72368881ae207e23ae7ff89d98315f18e9172bfba169de31ddd974e8"
     },
     {
       "path": "dist/lib/client.js",
-      "sha256": "66c63b8049c21562ea31e9ab442342e675b3d2dc8f0b5190dbf0ef963d5fe434"
+      "sha256": "513d6b8e2568c056d1735dffd95d863ecd560cbd7255372691a5f5f7585d61f3"
     },
     {
       "path": "dist/lib/principals.js",
@@ -296,11 +664,11 @@
     },
     {
       "path": "dist/commands/doctor.js",
-      "sha256": "02f26a4af30ed142b4187394c356e2204ad80f03fee52f65c2daf5c312150b06"
+      "sha256": "d50c8c8188eae248882a894cee608b0ad8d700d9bbb8311a2861eff5fbd81899"
     },
     {
       "path": "dist/commands/api.js",
-      "sha256": "e864414726cc7d8f3cd2885232335787700250e0b695860738ed4385141fa719"
+      "sha256": "95acadc7bc59f8e6e0ee496f979e241742386c18eee16b8b4e0a9e2c38f1e074"
     }
   ],
   "flags": [
@@ -514,6 +882,10 @@
     },
     {
       "name": "name",
+      "disposition": "passthrough candidate"
+    },
+    {
+      "name": "no-truncate",
       "disposition": "passthrough candidate"
     },
     {
@@ -1455,6 +1827,7 @@
         "limit": "value",
         "skip-token": "value",
         "file": "value",
+        "no-truncate": "boolean",
         "graph-query": "value",
         "subscriptions": "list",
         "management-groups": "list"
@@ -1490,7 +1863,8 @@
         "fields": "list",
         "limit": "value",
         "skip-token": "value",
-        "file": "value"
+        "file": "value",
+        "no-truncate": "boolean"
       },
       "flagAliases": {},
       "shortFlags": {

@@ -24,7 +24,7 @@ test('positional KQL redaction, unknown flag diagnostics, and hosted discovery f
     .toEqual(['--full', 'rg', 'query', '[redacted]'])
   expect(() => adapter.validateArgs(['rg', 'query', '--graph-query', 'Resources | count']))
     .toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: 'Unknown flag --graph-query for az-axi rg query.', next: expect.stringContaining('--file') }))
-  const view = toolView({ name: 'az-axi', status: 'ok', version: '0.1.18', instances: [] })
+  const view = toolView({ name: 'az-axi', status: 'ok', version: '0.2.0', instances: [] })
   const help = JSON.parse(view.split('upstreamHelp: ')[1]) as string
   const flags = help.split('\n').find(l => l.startsWith('Flags: '))!.slice(7).split(', ')
   expect(flags).not.toEqual(expect.arrayContaining(['--config', '--profile', '--tenant']))
