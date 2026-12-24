@@ -138,7 +138,7 @@ Both use `renderToString` and `hoistInlineStyles()` to move emitted `style` attr
 `src/client/hydrate.tsx` first writes each hoisted declaration back onto its element through `element.style`, which the policy allows because it is not markup, then reads the root's view name, its theme mode from `data-mode`, and the data block to hydrate the same tree.
 The React root passes that mode to `Frame` or `Auth` for the shared `ThemeSwitch`, whose serialized props contain only the form's return path.
 React therefore finds the markup it rendered and owns later style changes.
-Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/role.tsx`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx`, `src/views/tool-writes.tsx` and `src/views/tool-access.tsx`) is the eighth.
+Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/pages-role.ts`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx` and `src/views/tool-writes.tsx`) is the eighth.
 The Tools list offers no action of its own: enabling and disabling a tool is on the tool page.
 The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` alone in an `ActionForm`, which applies at once after a "Turn on" or "Turn off" confirmation), the shared tab links (see [Navigation](#navigation)) and one panel per tab.
 The tool panels are rendered in `src/views/pages-tools.ts`, with the shared tab structure described in [Browser administration](admin-guide.md#browser-administration).
@@ -149,8 +149,6 @@ The Instances and Hosts tabs use `tbl` and the shared `moreMenu` disclosure with
 Their row props carry displayed target details and status, action paths, identity and revision, but no credential values or raw metadata.
 The Access grid uses `roleEffectiveAccess` through `accessGrid` in `src/server/admin/tool-page.ts`, so it evaluates the role as a person's role with the same locks and limits.
 The Check a call picker uses a GET form, and the tool page route checks that the selected person and target exist before redirecting to the person page.
-The legacy role scopes and per-person grant sheets still render in shadow, keeping their `instances-<role>` and `grants-<policy>-<person or add>` names and `?sheet=` open state.
-Their props contain the people, role scopes and grants an administrator already sees, and no credential values.
 The Add instance sheet uses the shared `sheet` and `actionForm` helpers in `src/views/ui.ts` and `renderCredentialEditor` in `src/views/credentials.ts`.
 `credentialEditor()` in `src/server/admin/credential-form.ts` builds the editor's props once from the credential profile, for the Add instance sheet and the instance page's Connection card, so the profile alone decides which fields are secret and the view never infers it from a name.
 The sign-in provider's Credential tab renders the same `CredentialEditor`, built by `credentialEditor()` from the provider credential profile.
@@ -200,9 +198,7 @@ See [Sign-in settings](admin-guide.md#sign-in-settings) for copying and dismissi
 The provider choice stays a native `select` inside an Astryx `Field`, and the lifetime in days is sent as a number.
 The Roles list opens its New role sheet from `?sheet=new-role`, and the earlier `?dialog=new-role` link redirects there.
 The role detail page opens its Rename role sheet from `?sheet=rename-role`.
-In shadow, its legacy tool tiles, dedicated write and Raw API checkboxes stay native checkboxes in one tracked form, with per-tool `subrequest` saves.
-The new role editor (`src/views/pages-role.ts`) appears outside shadow and as the read-only After the move preview in shadow.
-It uses native radio controls for access levels and native checkboxes for raw API and SSH sudo, with a shared save bar labelled Review and save.
+The role editor (`src/views/pages-role.ts`) uses native radio controls for access levels and native checkboxes for raw API and SSH sudo, with a shared save bar labelled Review and save.
 Its review sheet uses a server preview and submits the fingerprint with the single role access update.
 The edit controls remain disabled before scripts load while the page and tab links remain readable.
 `renderPage()` takes an optional heading that replaces the page title in the `h1` and the breadcrumb while the document title and help topic keep the section name.
@@ -216,8 +212,8 @@ The provider page (`Provider` in `src/views/provider.tsx`, route `/admin/setting
 It shows the provider's identity, its status and the Enable or Disable sign-in control, the shared `Tabs` strip, and either the setup checklist with its readiness banner and copy fields, the credential form, the role rules or the Provider settings form.
 For the setup checklist, the server sends state (whether a credential is saved, whether a break-glass administrator is ready, the readiness problems and the redirect URIs) and the view owns the checklist copy.
 Enable and Disable sign-in is an `ActionForm` that patches `/activation` with `expectedRevision` and the opposite `enabled` value; a provider that is not ready shows a disabled button and no form, and the server still refuses activation without a usable credential and break-glass administrator.
-Outside shadow, the Sign-in & SSO list, provider and who-matches pages display the deferred role mapping notice.
-In shadow, the Role rules tab (`?tab=rules`, `renderRoleRules` in `src/views/pages-access.ts`) lists each rule with its role, the tools that role grants and its match count, which links to the who-matches page.
+The Sign-in & SSO list, provider and who-matches pages display the deferred role mapping notice.
+The Role rules tab (`?tab=rules`, `renderRoleRules` in `src/views/pages-access.ts`) lists each rule with its role and its match count, which links to the who-matches page.
 Its row menu holds Edit rule, a link to `?tab=rules&rule=<id>`, and Remove rule, an `ActionForm` that sends `DELETE` with `expectedRevision` and needs the rule's value typed to confirm.
 Add rule opens the `add-rule` sheet in place and uses `?tab=rules&rule=new` for navigation without JavaScript.
 Dismiss Edit rule to return focus to the edited row's menu summary.
@@ -416,7 +412,7 @@ API forms choose their tier:
 `data-success-url` sends the person to another page after success; `{id}` in it is replaced with the created record's id.
 Recent-auth confirmation and CSRF apply to every tier; revision-checked mutations also include `expectedRevision`.
 Confirmed browser requests carry a server-issued confirmation token.
-For access mutations, `src/shared/access-change-routes.ts` owns the list of routes and `actionForm` derives the shared dialog preview from that list outside shadow.
+For access mutations, `src/shared/access-change-routes.ts` owns the list of routes and `actionForm` derives the shared dialog preview from that list.
 A form with its own preview supplies `previewedOnPage` and `staleUrl`, and a `subrequest` cannot use a listed access-changing route.
 See [Browser administration](admin-guide.md#browser-administration) for what the preview displays and how stale effects are handled.
 
@@ -433,8 +429,7 @@ See [sheet behavior](#patterns) for server-rendered add and edit views and [brow
 
 ## Navigation
 
-The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Key Vaults, Access tokens, Audit log and, while pending, Access migration).
-The frame shows the access trial bar to administrators during trial and paused trial.
+The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Key Vaults, Access tokens, Audit log and, while pending, Restore review and Needs review).
 Shared `tabsNav` links in `src/views/ui.ts` mark the current tab with `aria-current="page"` and a contrasting underline, and continue to work without JavaScript.
 The current section is derived from the request path.
 In the render-seam page frame, the sidebar is an Astryx `SideNav` that gives way to a navigation disclosure in the header at the viewport width listed in [Layout breakpoints](#layout-breakpoints).

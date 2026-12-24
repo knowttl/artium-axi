@@ -507,11 +507,9 @@ Follow the [scripted administrator session procedure](#scripted-administrator-se
 The [API contract](../src/shared/api.ts) (`adminToolRoutes.writeAccess`) owns the input and response fields and allow-list update semantics.
 For scripted [Raw API access](safety.md#raw-api-access) administration, read `rawApi.mode` and the settable `rawApi.modes` from `GET /v1/admin/tools/:tool`, then use `PATCH /v1/admin/tools/:tool/raw-api` to set the mode.
 Read `rawApi.routes` from the same response and use `PUT /v1/admin/tools/:tool/raw-api/routes` to replace the tool's GET and write route patterns.
-In shadow mode, use `PUT /v1/admin/roles/:id/tools/:tool/raw-api` to allow or refuse raw calls on a role's existing grant.
-`GET /v1/admin/roles/:id` lists those legacy grants with raw access enabled in `rawApiTools`.
-Once the trial starts, use `PUT /v1/admin/roles/:id/access` to set the role's Raw API checkbox as part of its whole access configuration, including during a paused trial.
-These requests need the same administrator session as above plus the current tool or role revision.
-The contracts in `adminToolRoutes.rawApi`, `adminToolRoutes.rawApiRoutes`, `adminRoleRoutes.rawApi` and `adminRoleAccessRoutes.access` own their fields.
+Use `PUT /v1/admin/roles/:id/access` to set the role's Raw API checkbox as part of its whole access configuration.
+These requests need the same administrator session as above plus the current tool or role revision, and each saves only with the fingerprint of its [preview](admin-guide.md#access-change-previews).
+The contracts in `adminToolRoutes.rawApi`, `adminToolRoutes.rawApiRoutes` and `adminRoleAccessRoutes.access` own their fields.
 See the [AWX supported boundary](safety.md#write-gates-by-tool) before enabling its write switch or migrating saved legacy settings.
 See [GitHub setup and limitations](tool-credentials.md#github) before activation.
 See the [Tenable One supported boundary](tool-credentials.md#tenable-one) before enabling its operation allow-list, including export jobs.
@@ -601,7 +599,7 @@ Any credential revision change fences its bindings, closes their live connection
 For server-key rotation, independently verify the replacement, save it alongside the old key in the host's Edit sheet on the SSH tool page, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
 At most two approved server keys may overlap, and all resolved addresses must remain approved.
 Reload after each save to obtain the current revision; a stale edit must be reviewed against the latest state before resubmission.
-Deleting a credential removes every host account that uses it. Deleting a host removes its accounts, every level a role gives it and its per-person grants from before the move.
+Deleting a credential removes every host account that uses it. Deleting a host removes its accounts and every level a role gives it.
 Recreating either ID advances its retired revision, so old drafts remain stale.
 Local fake-service checks do not establish live host acceptance; upstream key installation and retirement remain owner operations.
 
@@ -1049,7 +1047,7 @@ The source backup is unchanged.
 Start the matching image with the new volume and key, sign in again, complete any restore review, and check credentials, roles and retained audit data before switching traffic.
 Do not assume a restored login still works.
 
-Every restore with this version opens the restore review in Access migration, and only administrators can sign in or keep a session until the review is closed.
+Every restore with this version opens the restore review at `/admin/access-restore`, and only administrators can sign in or keep a session until the review is closed.
 Before restoring over a store that is being replaced, stop its server and run `artium-axi-server access-export --out /backups/access-export.json` against that store with its master key.
 Use an existing protected directory for the new mode-0600 JSON file.
 The export contains no secrets, but lists people, invitations, targets, tools and what each person can reach, so keep it protected with the backup.
@@ -1058,13 +1056,8 @@ The review then lists every enabled tool, enabled target, unlocked target, enabl
 Use the offered reduction to remove a line or type its name to accept it.
 Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
 A person who is an administrator in the backup but not in the export gets a line that can demote them, and the last enabled administrator can never be demoted or disabled.
-The review closes when its last line is resolved, and a review that starts with no lines is closed by an administrator from Access migration.
-
-Starting the access trial and finishing it each write a verified backup to the backup directory set in Access migration.
-That directory must be an existing, writable directory with an absolute path on a separate mount outside the data volume.
-The check compares resolved directory paths, with no device comparison, and rejects overlapping backup and data directories.
-Mount the backup directory separately from the data volume so losing the data volume cannot destroy the backups.
-Each backup has a mode-0600 manifest beside it with its SHA-256 hash, size, key ID, server version, the access model it holds and `ARTIUM_AXI_IMAGE_DIGEST` when the container sets it.
+The review closes when its last line is resolved, and a review that starts with no lines is closed by an administrator from that page.
+A restore refuses a backup that has not finished the move to the role-based access model with `STORE_SCHEMA_INVALID` and publishes nothing; restore it with release 0.0.70 and finish the move there first.
 
 Before every upgrade, stop the server, take a pre-upgrade backup, and record the previous immutable image digest and matching key ID.
 Restore that backup into a separate rehearsal volume using the candidate image and matching key to test its migration before touching the live volume.
@@ -1113,12 +1106,17 @@ If migration or acceptance fails, stop the candidate, restore the pre-upgrade ba
 Rollback loses changes made since the pre-upgrade backup; keep the failed-upgrade volume for investigation until the owner approves its disposal.
 Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
-The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that already applied migration 41, which shipped in 0.0.66.
-It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that finished the move to the role-based access model on release 0.0.70.
+It refuses any other store with `STORE_SCHEMA_INVALID` and changes nothing.
+To upgrade an unfinished store, start release 0.0.70 with it (upgrading to 0.0.66 first if the store is older), finish the move on its Access migration page, then start the current image.
+Migration 48 removes the old access model: the old role grant, instance scope, person role, invitation role and SSH grant tables, the move's own records, and the per-person `grants` lists in the Kubernetes and Shodan settings.
+It also makes each SSO role rule unique for its provider, claim name and value.
+A later duplicate rule that no person's role came from is deleted with an `admin-change` audit record naming the rule it duplicated.
+A duplicate that set someone's role stops the upgrade with `STORE_SCHEMA_INVALID` naming the rules, so nobody's access is given or taken by the upgrade; delete or change those rules on 0.0.70 and start the current image again.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
 This release has no way to turn the setting off, and tools added later also start with it on.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
-Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
+Migration 43 added the role-based access model in shadow mode, preserving existing role grants and enforcement until the move finished.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
 Keep one linked identity per person using the previous image before retrying the upgrade.
 The SSO identity migration preserves local accounts, credentials, grants, sessions and audit history, and marks existing role grants as direct.

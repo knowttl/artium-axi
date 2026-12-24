@@ -505,10 +505,17 @@ See the [connection capability boundary](safety.md#ssh-reads) for idle-timeout b
 ## Administration and account sessions
 
 Use `artium-axi admin --help` and each subcommand's help for required arguments and flags.
-Administrator groups include `overview`, `reauth`, `users` (list, show, create, update, roles, unlock, reset-password, archive, sessions, revoke-session, revoke-sessions), `roles` (list, show, members, create, rename, delete, tools, instances, raw-api, writes), `tools` (list, show, schema, enable, disable, settings, write-access, user-grants, raw-api, raw-api-routes, test), and `instances` (list, show, create, update, credential, delete, test, awx-origin, gh-connect).
-The remaining groups are `certs` (list, inspect, trust, use-name, remove), `sso providers` (list, schema, create, update, credential, enable, disable), `sso rules` (list, create, update, delete, matches), `sso invitations` (list, create, resend, revoke), `tokens` (settings, list, revoke, revoke-all), `ssh hosts` and `ssh credentials` (list, save, delete), `ssh bindings save`, `ssh grants save`, `ssh audit` (list, export), and `audit` (list, export).
-The legacy `users roles`, `roles tools`, `roles instances`, `roles raw-api`, `roles writes`, `tools user-grants` and `ssh grants save` mutations are available only in shadow mode.
-Once the trial starts, use the role editor, person role controls and [access administration](admin-guide.md#access-migration).
+Administrator groups include `overview`, `reauth`, `users` (list, show, create, update, unlock, reset-password, archive, sessions, revoke-session, revoke-sessions), `roles` (list, show, members, create, rename, delete), `tools` (list, show, schema, enable, disable, settings, write-access, raw-api, raw-api-routes, test), and `instances` (list, show, create, update, credential, delete, test, awx-origin, gh-connect).
+The remaining groups are `certs` (list, inspect, trust, use-name, remove), `sso providers` (list, schema, create, update, credential, enable, disable), `sso rules` (list, create, update, delete, matches), `sso invitations` (list, create, resend, revoke), `tokens` (settings, list, revoke, revoke-all), `ssh hosts` and `ssh credentials` (list, save, delete), `ssh bindings save`, `ssh audit` (list, export), and `audit` (list, export).
+Set a role's access in the role editor and a person's role on their page.
+A command that changes access saves only with the fingerprint of its preview, as the [access change contract](admin-guide.md#access-change-previews) requires.
+These are `users create`, `update` and `archive`, `roles delete`, `tools enable`, `disable`, `settings`, `write-access`, `raw-api` and `raw-api-routes`, `instances create`, `update`, `credential`, `delete`, `awx-origin` and `gh-connect`, `sso rules create`, `update` and `delete`, `sso invitations create` and `resend`, `ssh hosts save` and `delete`, `ssh credentials delete`, and `ssh bindings save`.
+Run the command with `--dry-run` first.
+It sends the same request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people and targets, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
+A dry run sends the same input as the save, including secrets read from `--secret-file`, and runs the same checks, so a delete's dry run also needs its `--confirm` value.
+Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
+If who the change affects has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
+`instances gh-connect --cancel` and commands run with `--browser-secret-intake` need no fingerprint, because the browser page shows the preview before it saves.
 `instances create` and `credential`, `sso providers credential`, `ssh credentials save`, and `users create` and `reset-password` accept `--browser-secret-intake`, which collects their secrets on the server's [one-time browser page](admin-guide.md#browser-secret-intake).
 The command prints `open:` and `code:` on stderr, waits for the submission and never receives the secret.
 It cannot be combined with another secret source, and `--dry-run` creates no intake.
