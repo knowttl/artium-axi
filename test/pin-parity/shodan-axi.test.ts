@@ -31,9 +31,6 @@ const allPolicies = {
   sessions: { perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 },
   allowedOperations: { streams: ['OP-046'], scans: ['OP-009'], writes: ['OP-013'], exports: ['CLI-005'] },
 }
-// A credential saved before the role model may still hold the grants per person that the settings had then.
-const userGrants = (operations: string[]) => ({ grants: { 'synthetic-development-user': operations } })
-const savedPolicies = { ...allPolicies, writes: { ...userGrants(['OP-013', 'OP-015']), ...allPolicies.writes }, scans: { ...userGrants(['OP-009']), ...allPolicies.scans }, exports: { ...userGrants(['CLI-005']), ...allPolicies.exports }, sessions: { ...userGrants(['OP-046']), ...allPolicies.sessions } }
 const mixed = steps(['info'], ['notifier', 'list'], search('1', '--limit', '1'), ['alert', 'create', 'synthetic', '192.0.2.0/24'], ['scan', 'submit', '192.0.2.7'])
 const secret = (value: string) => ({ apiKey: value })
 const cases: ParityCase[] = [
@@ -43,12 +40,10 @@ const cases: ParityCase[] = [
     search('2', '--limit', '201', '--max-pages', '5', '--max-requests', '5'), ['search', 'port:443', '--allow-operation', 'OP-040', '--query-credit-budget', '1'], ['search', 'port:443', '--query-credit-budget', '1'], ['search', 'port:443', '--allow-operation', 'OP-003'],
     ['domain', 'example.test'], domain('0'), domain('1'), domain('1', '--details'), domain('2', '--limit', '3', '--max-pages', '9', '--max-requests', '9'), ['domain', 'example.test', '--allow-operation', 'OP-003', '--query-credit-budget', '1']) },
   { name: 'credit reads under a ceiling', access: { settings: { queries: { maxQueryCredits: 2 } } }, steps: steps(search('2', '--limit', '2'), search('3', '--limit', '2'), ['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget=3'], ['search', 'port:443', '--allow-operation', 'OP-003', '--query-credit-budget=2', '--limit', '2'], domain('2'), domain('3'), ['info']) },
-  { name: 'credit reads with the ceiling only in the stored credential', access: { settings: {}, credential: { queries: { maxQueryCredits: 1 } } }, steps: steps(search('2', '--limit', '2'), domain('2')) },
   { name: 'stored credential without settings', access: { settings: {} }, steps: mixed },
-  { name: 'stored credential with every policy', access: { settings: allPolicies, credential: savedPolicies }, steps: mixed },
-  { name: 'stored credential with some policies', access: { settings: {}, credential: { writes: savedPolicies.writes, allowedOperations: { writes: ['OP-013'] } } }, steps: mixed },
-  { name: 'policies with empty lists', access: { settings: { writes: allPolicies.writes, allowedOperations: { writes: [] } }, credential: { allowedOperations: {} } }, steps: mixed },
-  { name: 'policies removed from the settings', access: { settings: {}, credential: savedPolicies }, steps: mixed },
+  { name: 'every policy in the settings', access: { settings: allPolicies }, steps: mixed },
+  { name: 'some policies in the settings', access: { settings: { writes: allPolicies.writes, allowedOperations: { writes: ['OP-013'] } } }, steps: mixed },
+  { name: 'policies with empty lists', access: { settings: { writes: allPolicies.writes, allowedOperations: { writes: [] } } }, steps: mixed },
   { name: 'read-only credential', access: { settings: allPolicies, readOnlyCredential: true }, steps: mixed },
   { name: 'role without writes', access: { settings: allPolicies, roleWrites: false }, steps: mixed },
   { name: 'raw calls off', access: { settings: {} }, steps: steps(['api', 'get', '/api-info'], ['raw', '/api-info']) },
@@ -87,7 +82,7 @@ const hiddenAnswers = nowPrinted(0, '"User-Agent": "shown text [REDACTED] after"
 const hiddenError = nowPrinted(1, 'error: UPSTREAM_ERROR\nmessage: "Request to api.shodan.io failed with HTTP 401: shown text [REDACTED] after"\nhelp: Check access and retry later\n')
 /** Each place where the re-pinned output may differ from the recorded output. None changes a request to Shodan or what Artium hands the tool, and only the whole key in base64 changes a refusal. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
-  'credit reads without a ceiling': cutKey, 'credit reads under a ceiling': cutKey, 'credit reads with the ceiling only in the stored credential': cutKey,
+  'credit reads without a ceiling': cutKey, 'credit reads under a ceiling': cutKey,
   'whole key in base64': hiddenAnswers, 'whole key in base64url': hiddenAnswers, 'whole key in base64 in an error': hiddenError, 'whole key in base64url in an error': hiddenError,
   // The tool's own version.
   'commands and flags outside the inventory': recorded => printed(recorded, text => text.replace(/^0\.1\.2\n$/, `${shInv.version}\n`)),

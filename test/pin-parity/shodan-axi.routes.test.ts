@@ -163,8 +163,6 @@ const settings = {
   sessions: { perUser: 10, perCredential: 10, total: 10, sessionEvents: 1000, totalEvents: 1000000, sessionBytes: 1048576, totalBytes: 1073741824, retentionSeconds: 60, leaseSeconds: 60 },
   allowedOperations: { streams: ['OP-046', 'OP-067'], scans: ['OP-009'], writes: writeOperations, exports: ['CLI-005', 'CLI-020'] },
 }
-// A credential saved before the role model may still hold the grants per person that the settings had then.
-const savedSettings = { ...settings, writes: { grants: { [user]: writeOperations }, ...settings.writes }, scans: { grants: { [user]: ['OP-009'] }, ...settings.scans }, exports: { grants: { [user]: ['CLI-005', 'CLI-020'] }, ...settings.exports }, sessions: { grants: { [user]: ['OP-046', 'OP-067'] }, ...settings.sessions } }
 const open: Access = { settings }
 const write = (command: string, args: string[] = [], more: Json = {}, step: Partial<Step> = {}): Step => ({ route: 'writes', input: { command, arguments: args, queryCreditBudget: 20, maxRequests: 100, ...more }, ...step })
 const addresses = (count: number) => Array.from({ length: count }, (_, i) => `10.0.${Math.floor(i / 250)}.${i % 250}`).join(',')
@@ -208,8 +206,7 @@ const cases: RouteCase[] = [
   { name: 'streams', access: open, steps: [session('OP-046'), session('OP-067'), session('OP-047', { selector: { flag: '--asn', value: 'AS64496' } }), session('OP-046', { bounds: { limit: 2, maxBytes: 1048576, timeout: 60000, idleTimeout: 30000 } }), session('OP-046', { selector: { flag: '--execute', value: 'x' } }), session('OP-046', {}, { streamStatus: 401 }), session('OP-046', {}, { streamStatus: 429 }),
     session('OP-046', {}, { events: ['not JSON'] }), session('OP-046', {}, { events: ['{"error":"shown text"}'] })] },
   { name: 'credential without settings', access: { settings: {} }, steps: one },
-  { name: 'policies only in the stored credential', access: { settings: {}, credential: savedSettings }, steps: one },
-  { name: 'policies in the settings and the stored credential', access: { settings, credential: savedSettings }, steps: one },
+  { name: 'policies in the settings', access: open, steps: one },
   { name: 'policies without grants', access: open, steps: one },
   { name: 'policies without allowed operations', access: { settings: { ...settings, allowedOperations: { streams: [], scans: [], writes: [], exports: [] } } }, steps: one },
   { name: 'some allowed operations', access: { settings: { ...settings, allowedOperations: { writes: ['OP-013'] } } }, steps: [...one, write('alert remove', ['synthetic-alert'])] },
@@ -226,9 +223,12 @@ const cases: RouteCase[] = [
   { name: 'preview whose read fails', access: open, steps: [401, 403, 500].map(status => create({ failRead: { status, shape: 'json' } })) },
 ]
 
-const readOnlyAccess: Outcome = { answers: [{ step: 'preview', status: 403, body: { error: { code: 'READ_ONLY_ACCESS', source: 'artium-axi', message: 'Your role gives Read only on this instance.',
-  next: 'Ask an administrator for Read/write on this instance through your role.', requestId: '<uuid>' } } }], requests: [], handed: [], processes: 0 }
-/** Each place where the re-pinned answers may differ from the recorded ones. None changes a request to Shodan or what Artium hands the tool, except the role model's Read only. */
+const recordedCases = () => (JSON.parse(readFileSync(recordedPath, 'utf8')) as { cases: Record<string, Outcome[]> }).cases
+const refused = (status: number, code: string, message: string, next: string): Outcome => ({ answers: [{ step: 'preview', status, body: { error: { code, source: 'artium-axi', message, next, requestId: '<uuid>' } } }], requests: [], handed: [], processes: 0 })
+const readOnlyAccess = refused(403, 'READ_ONLY_ACCESS', 'Your role gives Read only on this instance.', 'Ask an administrator for Read/write on this instance through your role.')
+const lockedInstance = refused(400, 'FLAG_BLOCKED', 'This instance is locked read only, so no change can be made on it.', 'Ask an administrator. A role change will not help.')
+const outsideLimits = refused(400, 'FLAG_BLOCKED', "The tool's Safety limits do not allow this action.", 'Ask an administrator. The tool does not allow this action for anyone.')
+/** Each place where the re-pinned answers may differ from the recorded ones. None changes a request to Shodan or what Artium hands the tool, except where the role model of #788 decides now. */
 const expectedDifferences: Record<string, (recorded: Outcome[]) => Outcome[]> = {
   // Shodan's own JSON answer of 401 or 403 to the first write now says that nothing changed, where the outcome used to be unknown. The reason names only the HTTP status.
   'first write answered 401 as json': recorded => settled(recorded, 'REFUSED', { upstreamStatus: 401, reason: 'HTTP 401' }),
@@ -249,6 +249,16 @@ const expectedDifferences: Record<string, (recorded: Outcome[]) => Outcome[]> = 
       }),
       changed(exported!, (body, step) => step === 'retrieve' ? String(body).replace(wholeKeyText(), hidden) : body)]
   },
+  // #788 removed the grants per person, so a missing policy or an operation outside `allowedOperations` is now a limit of the tool and no longer a missing grant.
+  streams: recorded => recorded.map((o, i) => i === 2 ? outsideLimits : o),
+  'credential without settings': recorded => recorded.map(() => outsideLimits),
+  // #788 removed the grants per person, so a role with Read/write decides alone and the calls run as with any other policies in the settings.
+  'policies without grants': () => hidesEncodedKey(recordedCases()['policies in the settings']!, apiKey),
+  // #788 made `allowedOperations` the only list that opens an operation. An empty or missing list used to leave the decision to the grants.
+  'policies without allowed operations': recorded => recorded.map(() => outsideLimits),
+  'some allowed operations': ([listed, ...others]) => [listed!, ...others.map(() => outsideLimits)],
+  // #788 names the lock of the instance in the refusal. The code and the refusal are the same.
+  'read-only credential': ([, , , stream]) => [...Array.from({ length: 3 }, () => lockedInstance), stream!],
   // The recording is from the old access model, where a role without writes still changed Shodan. In the role model Read refuses the write, the scan and the export before any request. A stream needs no Read/write.
   'role without writes': ([, , , stream]) => [...Array.from({ length: 3 }, () => readOnlyAccess), stream!],
 }

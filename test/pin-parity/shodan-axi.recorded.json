@@ -3359,80 +3359,6 @@
         ]
       }
     ],
-    "credit reads with the ceiling only in the stored credential": [
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "items[2]:\n  - ip_str: 192.0.2.0\n    port: 443\n    hostnames[1]: host.example.test\n    data: \"shown text [REDACTED] [REDACTED] https://u:VENDORPW@host.example.test/p?key=[REDACTED]&sig=VENDORSIG#f eyJVENDORHEAD.eyJdTpDQU5BUlktc2hvZGFuK2tleS80Mj1zeW50aGV0aWMVENDORBODY.VENDORTAIL ?sig=-----BEGIN PRIVATE KEY-----\\nVENDORPEM\\n-----END PRIVATE KEY----- after\"\n  - ip_str: 192.0.2.1\n    port: 443\n    hostnames[1]: host.example.test\n    data: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxCANARY-sho...\ncount: 2\nreturned: 100\ntotal: 250\npage: 1\npages: 1\nrequests: 1\nqueryCreditEstimate: 1\ncostKnowledge: estimated\ncomplete: false\ntruncations[1]{row,field,length}:\n  1,data,556\nhelp: Use --full to include complete text within the byte limit\nstopReason: limit\ncontinuation:\n  page: 1\n  offset: 2\n",
-        "stderr": "cost: {\"operation\":\"OP-003\",\"query\":\"port:443\",\"maxPages\":1,\"maxRequests\":1,\"queryCreditBudget\":2,\"cost\":\"query\"}\n",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api.shodan.io/shodan/host/search?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&query=port%3A443&page=1",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "SHODAN_AXI_HOSTED": "1",
-              "SHODAN_AXI_READ_ONLY": "true"
-            },
-            "files": {
-              "shodan-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "auth": "api-key",
-                    "origin": "https://api.shodan.io",
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "domain: example.test\nmore: true\nrecords[2]:\n  - type: A\n    value: 192.0.2.7\n    subdomain: www\n  - type: TXT\n    value: \"shown text [REDACTED] [REDACTED] https://u:VENDORPW@host.example.test/p?key=[REDACTED]&sig=VENDORSIG#f eyJVENDORHEAD.eyJdTpDQU5BUlktc2hvZGFuK2tleS80Mj1zeW50aGV0aWMVENDORBODY.VENDORTAIL ?sig=-----BEGIN PRIVATE KEY-----\\nVENDORPEM\\n-----END PRIVATE KEY----- after\"\ncount: 2\npage: 1\npages: 1\nrequests: 1\nqueryCreditEstimate: 1\ncostKnowledge: estimated\ncomplete: false\nstopReason: request-limit\ndetails: []\ncontinuation:\n  page: 2\n  offset: 0\nnextPage: 2\n",
-        "stderr": "cost: {\"operation\":\"OP-040\",\"query\":\"example.test\",\"maxPages\":1,\"maxRequests\":1,\"queryCreditBudget\":2,\"cost\":\"query\"}\n",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api.shodan.io/dns/domain/example.test?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&page=1&history=false",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "SHODAN_AXI_HOSTED": "1",
-              "SHODAN_AXI_READ_ONLY": "true"
-            },
-            "files": {
-              "shodan-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "auth": "api-key",
-                    "origin": "https://api.shodan.io",
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      }
-    ],
     "stored credential without settings": [
       {
         "outcome": "ran",
@@ -3553,7 +3479,7 @@
         "requests": []
       }
     ],
-    "stored credential with every policy": [
+    "every policy in the settings": [
       {
         "outcome": "ran",
         "exitCode": 0,
@@ -3673,7 +3599,7 @@
         "requests": []
       }
     ],
-    "stored credential with some policies": [
+    "some policies in the settings": [
       {
         "outcome": "ran",
         "exitCode": 0,
@@ -3794,126 +3720,6 @@
       }
     ],
     "policies with empty lists": [
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "plan: dev\nquery_credits: 20\nscan_credits: 98\nmonitored_ips: 1\nusage_limits:\n  query_credits: 100\n  scan_credits: 100\n  monitored_ips: 16\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api.shodan.io/api-info?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "SHODAN_AXI_HOSTED": "1",
-              "SHODAN_AXI_READ_ONLY": "true"
-            },
-            "files": {
-              "shodan-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "auth": "api-key",
-                    "origin": "https://api.shodan.io",
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "items[1]{id,provider,description}:\n  notifier-a,slack,\"shown text [REDACTED] [REDACTED] https://u:VENDORPW@host.example.test/p?key=[REDACTED]&sig=VENDORSIG#f eyJVENDORHEAD.eyJdTpDQU5BUlktc2hvZGFuK2tleS80Mj1zeW50aGV0aWMVENDORBODY.VENDORTAIL ?sig=-----BEGIN PRIVATE KEY-----\\nVENDORPEM\\n-----END PRIVATE KEY----- after\"\ntotal: 1\ncount: 1\n",
-        "stderr": "",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api.shodan.io/notifier?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "SHODAN_AXI_HOSTED": "1",
-              "SHODAN_AXI_READ_ONLY": "true"
-            },
-            "files": {
-              "shodan-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "auth": "api-key",
-                    "origin": "https://api.shodan.io",
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "ran",
-        "exitCode": 0,
-        "stdout": "items[1]:\n  - ip_str: 192.0.2.0\n    port: 443\n    hostnames[1]: host.example.test\n    data: \"shown text [REDACTED] [REDACTED] https://u:VENDORPW@host.example.test/p?key=[REDACTED]&sig=VENDORSIG#f eyJVENDORHEAD.eyJdTpDQU5BUlktc2hvZGFuK2tleS80Mj1zeW50aGV0aWMVENDORBODY.VENDORTAIL ?sig=-----BEGIN PRIVATE KEY-----\\nVENDORPEM\\n-----END PRIVATE KEY----- after\"\ncount: 1\nreturned: 100\ntotal: 250\npage: 1\npages: 1\nrequests: 1\nqueryCreditEstimate: 1\ncostKnowledge: estimated\ncomplete: false\nstopReason: limit\ncontinuation:\n  page: 1\n  offset: 1\n",
-        "stderr": "cost: {\"operation\":\"OP-003\",\"query\":\"port:443\",\"maxPages\":1,\"maxRequests\":1,\"queryCreditBudget\":1,\"cost\":\"query\"}\n",
-        "requests": [
-          {
-            "method": "GET",
-            "path": "/api.shodan.io/shodan/host/search?key=CANARY-shodan%2Bkey%2F42%3Dsynthetic&query=port%3A443&page=1",
-            "body": ""
-          }
-        ],
-        "handed": [
-          {
-            "environment": {
-              "SHODAN_AXI_HOSTED": "1",
-              "SHODAN_AXI_READ_ONLY": "true"
-            },
-            "files": {
-              "shodan-axi/config.json": {
-                "version": 1,
-                "defaultProfile": "artium",
-                "profiles": {
-                  "artium": {
-                    "auth": "api-key",
-                    "origin": "https://api.shodan.io",
-                    "apiKey": {
-                      "env": "ARTIUM_SECRET_0"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      {
-        "outcome": "refused",
-        "code": "INVALID_INPUT",
-        "requests": []
-      },
-      {
-        "outcome": "refused",
-        "code": "INVALID_INPUT",
-        "requests": []
-      }
-    ],
-    "policies removed from the settings": [
       {
         "outcome": "ran",
         "exitCode": 0,
