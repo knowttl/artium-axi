@@ -26,8 +26,9 @@ test('the administrator changes the role by keyboard after seeing what changes, 
     await page.eval(() => document.getElementById('change-role-opener').focus());
     await page.press('Enter');
     await page.wait('#sheet-change-role[open]');
-    check(await page.eval(() => document.activeElement.name === 'role' && document.activeElement.value === 'responder'), 'Opening the sheet did not focus the first role');
-    await page.press('Space');
+    check(await page.eval(() => document.activeElement.name === 'role' && document.activeElement.value === 'soc-analyst' && document.activeElement.checked), 'Opening the sheet did not focus the current role');
+    await page.press('ArrowUp');
+    check(await page.eval(() => document.activeElement.value === 'responder' && document.activeElement.checked), 'The arrow key did not go from the current role to its neighbour');
     await page.press('Tab');
     check(await focused() === 'Show what changes', 'Tab after the role did not reach Show what changes: ' + await focused());
     await page.press('Enter');

@@ -253,9 +253,15 @@ function initCreatedTokenDialog(rootEl: HTMLElement) {
   return (token: string) => { field.value = token; if (!dlg.open) dlg.showModal(); field.focus() }
 }
 
+/** The control a sheet starts on. A radio group starts on its chosen option, because an arrow key on any other one would change the choice. */
+function firstControl(d: HTMLElement) {
+  const first = $(d, 'input:not([type=hidden]), select, textarea, button')
+  return first instanceof HTMLInputElement && first.type === 'radio' ? $(d, `input[type=radio][name="${CSS.escape(first.name)}"]:checked`) ?? first : first
+}
+
 function initSheets(rootEl: HTMLElement) {
   const openers = new WeakMap<HTMLDialogElement, HTMLElement>()
-  const show = (d: HTMLDialogElement) => { if (d.open && !d.matches(':modal')) d.removeAttribute('open'); d.showModal(); $(d, 'input:not([type=hidden]), select, textarea, button')?.focus() }
+  const show = (d: HTMLDialogElement) => { if (d.open && !d.matches(':modal')) d.removeAttribute('open'); d.showModal(); firstControl(d)?.focus() }
   for (const d of $$<HTMLDialogElement>(rootEl, 'dialog.sheet')) {
     d.addEventListener('close', () => {
       const op = openers.get(d) ?? (d.dataset.returnFocus ? document.getElementById(d.dataset.returnFocus) : $(document, `[data-sheet="${CSS.escape(d.id)}"]`))
