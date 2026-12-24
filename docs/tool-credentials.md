@@ -201,7 +201,7 @@ The owner commissions all capabilities together through Artium after the build, 
 
 See the [Check Point command reference](commands.md#check-point-email-security) for detail expansion and bounded task waiting.
 
-Every write and download defaults off behind the administrator write switch and exact operation allow-list.
+While [Restrict commands](safety.md#restrict-commands) is on, every write and download needs the administrator write switch and its exact entry in the operation allow-list.
 The [reviewed inventory](../tools/inventories/checkpoint-axi.json) owns static operation IDs.
 For an event action offered by `event show`, add its exact `event.action.<name>` entry through native settings or the write-access API; wildcards are refused.
 Parameterized event actions remain unverified.
@@ -423,7 +423,8 @@ Artium acquires and caches an Azure DevOps access token with client credentials 
 The stand-in answers only the pinned tool's Azure DevOps token request; no Azure CLI sign-in or device flow is used.
 Save, run **Test connection**, enable the tool, grant it to a role, then run `artium-axi ado-axi project list --limit 1`.
 
-Named writes are off by default. See [write-access administration](runbook.md#roles-credentials-and-health).
+While [Restrict commands](safety.md#restrict-commands) is on, named writes need **Allow writes**.
+See [write-access administration](runbook.md#roles-credentials-and-health).
 Artium classifies every command using the reviewed [ADO inventory](../tools/inventories/ado-axi.json), which binds the routing review to upstream source digests.
 Artium manages `--org`, `--profile` and `--config`; those overrides and the top-level `config` and `update` commands are refused.
 Use `--project` to select another project within the managed organization.
@@ -474,8 +475,8 @@ That test guards only the groups listed in [scripts/gh-inventory.mjs](../scripts
 When regenerating the inventory for a new pinned gh-axi release, review the upstream command groups and add any new group to that list.
 `api` accepts `[GET] <relative-path>` with optional output shaping; GraphQL, other methods, request fields, headers and input bodies are refused.
 
-GitHub writes default off.
-An administrator enables exact operations on **Safety limits**, persisted as `{"writes":{"allowWrites":true,"operations":["issue comment"]}}` in native settings.
+While [Restrict commands](safety.md#restrict-commands) is on, a GitHub write runs only when an administrator selected its exact operation.
+The selection is made on **Safety limits** and persisted as `{"writes":{"allowWrites":true,"operations":["issue comment"]}}` in native settings.
 The collaboration and repository tiers describe capabilities; selecting one operation never enables its siblings.
 For exact operation names and tier membership, use the `effect: "write"` command entries and their `tier` fields in the [reviewed inventory](../tools/inventories/gh-axi.json).
 
@@ -589,7 +590,7 @@ See the [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) fo
 Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assistant administrator account in the managed credential editor.
 Artium encrypts the token and supplies a private SecretRef for each invocation.
 To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
-Dedicated writes default off and use native settings `writes.allowWrites` and `writes.operations`, configured on the tool's **Safety limits** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
+While [Restrict commands](safety.md#restrict-commands) is on, dedicated writes need the native settings `writes.allowWrites` and `writes.operations`, configured on the tool's **Safety limits** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
 Set the selected instance to **Read/write** in the role editor.
 Raw `api` and `ws` writes follow [Raw API access](safety.md#raw-api-access).
 

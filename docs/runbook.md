@@ -498,9 +498,12 @@ Users with no tool access receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
-Administrator switches for named writes default to off independently of whether the tool is enabled.
+The stored administrator switches for named writes start off, independently of whether the tool is enabled.
+They decide a tool's named writes while its [Restrict commands](safety.md#restrict-commands) setting is on, which is how every tool an upgraded store already had starts.
+A new install starts with that setting off, so there the vendor's own permissions decide, and the stored switches limit only what that section lists, every guarded Kubernetes write included.
 Follow [browser administration](admin-guide.md#browser-administration) to use **Safety limits** or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
+`writeAccess` describes the stored settings, and `restrictCommands` in the same response says whether the tool's setting is on.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
 Saving write access, even without changing it, or saving native settings advances every instance's credential revision and invalidates revision-bound work.
 Follow the [scripted administrator session procedure](#scripted-administrator-sessions); the request requires administrator capability, recent confirmation and the current tool revision.

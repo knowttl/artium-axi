@@ -299,6 +299,25 @@ describe('Restrict commands', () => {
     expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
   })
 
+  test('the write settings and the Advanced tab claim to decide every write only while Restrict commands is on', async () => {
+    const texts = async () => {
+      const limits = await toolPage('/admin/tools/vectra-axi?tab=limits'), advanced = await toolPage('/admin/tools/vectra-axi?tab=advanced')
+      const form = limits.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')!
+      return { save: attribute(form, 'data-confirm')!, limits: words(limits.all.find(e => e.tagName === 'main')!), advanced: words(advanced.all.find(e => e.tagName === 'main')!) }
+    }
+    const on = await texts()
+    expect(on.save).toContain('Passthrough writes follow their own access rules.')
+    expect(on.limits).toContain('No operations are enabled by this setting.')
+    expect(on.advanced).toContain('Omitting write settings disables the permissions those settings control.')
+    expect(on.advanced).toContain('Current: named write permissions off.')
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'vectra-axi'").run()
+    const off = await texts()
+    expect(off.save).toBe('These settings decide only the commands and operations listed under Limits that still apply. Other native settings stay unchanged. This change is audited.')
+    expect(off.limits).not.toContain('No operations are enabled by this setting.')
+    expect(off.advanced).toContain('omitting them disables only those permissions. The vendor\'s own permissions decide the rest.')
+    expect(off.advanced).toContain('Current: Restrict commands off.')
+  })
+
   test('Shodan has no write settings but its allowed operations change, so it gets the switch, and its notifier operations that set secrets stay refused', async () => {
     db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'shodan-axi'").run(JSON.stringify({ writes: { maxRequests: 10 } }))
     const p = await toolPage('/admin/tools/shodan-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!

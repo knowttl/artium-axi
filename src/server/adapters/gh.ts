@@ -13,7 +13,7 @@ import { GithubAppTokenCache } from './github-app-tokens.js'
 import { createInventoryAdapter, indexInventory, loadCheckedCredential, matchPrefixRoute, memoizeParse } from './factory.js'
 
 export const ghManifest = { ...inventory, ...inventory.adapterBoundary }
-export const ghWritePolicy = writePolicy({ supportedOperations: ghWriteOperations, unlocks: 'Exact collaboration and repository operations, each off by default. Preview first, then repeat the same request with its --confirm value.', blocked: 'Deletes, secret set, merge --admin, API non-GET, local git commands, downloads and server file paths remain unavailable. Release upload accepts only files read by the client.' })
+export const ghWritePolicy = writePolicy({ supportedOperations: ghWriteOperations, unlocks: 'Exact collaboration and repository operations, each selected on its own. Preview first, then repeat the same request with its --confirm value.', blocked: 'Deletes, secret set, merge --admin, API non-GET, local git commands, downloads and server file paths remain unavailable. Release upload accepts only files read by the client.' })
 const index = indexInventory(inventory.commands, ghManifest.unsafeOverrides), sensitiveFlags = index.allFlagNames.filter(n => n !== '--repo'), allFlagKeys = Object.keys(index.allFlags), repoNameRe = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const authorizeOperation = (cmd: string, s: Record<string, unknown>) => { const st = ghWritePolicy.read(s); if (!st.enabled || !st.allowedOperations.includes(cmd)) throw new ArtiumError('FLAG_BLOCKED') }
 export const ghProfile = new CredentialProfile({ type: 'object', additionalProperties: false, required: ['origin', 'auth'], properties: {

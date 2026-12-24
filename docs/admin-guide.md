@@ -324,11 +324,16 @@ For reads it names the roles that hold Read only or Read/write, and for writes t
 A new install starts with **Restrict commands** off, so the vendor's own permissions decide which commands a Read/write role can run, and Artium still enforces roles, levels, instance locks and the commands that handle credentials.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
 Use the limits on the tab to change writes without replacing other native settings.
-Write permissions governed by **Allow writes** default to off.
+The stored **Allow writes** setting starts off for every tool.
+While **Restrict commands** is on, that blocks the tool's named writes until you turn it on and select operations.
+While it is off, the stored write settings, an empty operations list included, limit only what [Restrict commands](safety.md#restrict-commands) lists.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
 Review the current grant, actions enabled by the setting and actions that always stay blocked.
-For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**, each off by default; raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access). Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
+For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**.
+Each starts off and decides while **Restrict commands** is on.
+Raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access).
+Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection, and Save says so next to the operations before any confirmation.
 Once the picker is interactive, search and view changes apply live and open matching groups while a filter is active.
 If **Apply** is still visible, it reloads the page with the search and view you entered.
@@ -347,7 +352,8 @@ Choose **Save** in the save bar that appears after a change and confirm it, comp
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
 The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 **Replace settings** replaces native settings.
-Omitting write settings disables the permissions those settings control.
+While **Restrict commands** is on, omitting write settings disables the permissions those settings control.
+While it is off, omitting them disables only the permissions listed under **Limits that still apply**.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save, including when replacing its single credential.
 The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).

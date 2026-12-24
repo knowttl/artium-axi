@@ -271,7 +271,7 @@ Cancellation, expiry or relevant revocation closes delivery and the provider pro
 ### Check Point email and attachment saving
 
 Use `artium-axi download` after the [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) and the [Check Point administrator selections](tool-credentials.md#check-point-email-security) pass.
-All operations are off by default and require the write switch plus their exact operation ID.
+While [Restrict commands](safety.md#restrict-commands) is on, every operation requires the write switch plus its exact operation ID.
 
 | Operation | Selector | Type |
 | --- | --- | --- |
