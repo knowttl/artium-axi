@@ -52,7 +52,7 @@ export interface RoleLaterLevelEffect extends LaterLevelEffect { roleId: string;
 /**
  * Commands a save opens or closes on a tool without any instance changing level, the ones whose answer then needs the request, and who holds the level they need:
  * Read only or Read/write for reads, and Read/write for writes, one entry for each level that changes.
- * `settingChanges` are commands whose answer stays the same while a setting they also need changes, such as Tenable raw-write.
+ * `settingChanges` are commands whose answer stays the same while a setting they also need changes, such as Falcon's rtr run.
  * `notes` explains a listed command: the setting it also needs, or why it depends on the request. `unavailable` says why the commands could not be worked out.
  */
 export interface OperationEffect { tool: ToolName; opened: string[]; closed: string[]; depends: string[]; settingChanges: string[]; notes: Record<string, string>; unavailable?: string; holders: { level: 'read' | 'write'; roles: string[]; people: number }[] }

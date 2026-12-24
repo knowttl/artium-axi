@@ -34,8 +34,10 @@ const shodanOperationCode = /^OP-\d{3}$/
 /** Every command the tool offers through Artium, by name, and for Shodan every operation its sessions, scans, writes and exports offer. */
 export function offeredCommands(tool: ToolName): string[] {
   const rows = manifestRows(tool).filter(r => !(tool === 'shodan-axi' && r.stream && shodanOperationCode.test(r.operation ?? '')))
-  return [...new Set([...rows.map(r => r.command), ...shodanEntries(tool).map(e => e.command)])]
+  return [...new Set([...rows.map(r => r.command || 'home'), ...shodanEntries(tool).map(e => e.command)])]
 }
+// Some tools list their dashboard as the bare tool name, which a run also calls home.
+const bareHome = (tool: ToolName, command: string) => command === 'home' && !manifestRows(tool).some(r => r.command === 'home')
 const shodanKinds: Record<string, keyof ShodanOperations> = { sessions: 'streams', scans: 'scans', writes: 'writes', exports: 'exports' }
 const shodanEntries = (tool: ToolName) => tool !== 'shodan-axi' ? [] : Object.entries(userGrantPolicies['shodan-axi']!).flatMap(([policy, p]) => p.operations.map(o => ({ command: `${o.label} (${o.id})`, kind: shodanKinds[policy]!, operation: o.id })))
 
@@ -44,7 +46,7 @@ const stepOf = (check: () => void): 'allowed' | 'refused' | undefined => { try {
 const fromName = 'Artium checks it with the request\'s arguments.'
 /** How the run answers the command from its name alone with the settings, through the adapter's own classify, limit and prepare steps. */
 function decide(adapter: Adapter<unknown>, command: string, settings: ToolSettings): Omit<CommandDecision, 'kept' | 'note' | 'settings'> {
-  const args = command ? command.split(' ') : [], dependent = adapter.argumentDependentCommands
+  const args = bareHome(adapter.name, command) ? [] : command.split(' '), dependent = adapter.argumentDependentCommands
   let cls: { command: string; effect: 'read' | 'write' }
   try { cls = adapter.classify(args) } catch (e) { return limitRefusal(e) ? { command, effect: 'write', answer: 'refused', open: false } : { command, effect: 'write', answer: 'depends', reason: 'Artium classifies it only with the request\'s arguments.', open: false } }
   const open = !!adapter.openPassthroughs?.includes(cls.command), base = { command, effect: cls.effect, open }
@@ -69,7 +71,7 @@ function decide(adapter: Adapter<unknown>, command: string, settings: ToolSettin
 const onOff = (on: boolean) => on ? 'on' : 'off'
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
- * the Microsoft Graph pack, Falcon's RTR switch and command list, Tenable's raw-write operation and the Check Point event actions.
+ * the Microsoft Graph pack, Falcon's RTR switch and command list, and the Check Point event actions.
  */
 function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
   if (tool === 'mg-axi') {
@@ -80,14 +82,12 @@ function noteFor(tool: ToolName, command: string, settings: ToolSettings): Setti
     const rtr = settings.rtr as { enabled?: unknown; commands?: unknown } | undefined, commands = Array.isArray(rtr?.commands) ? rtr.commands.length : 0
     return { label: 'Falcon also needs RTR on and the command in its RTR command list', value: `RTR ${onOff(rtr?.enabled === true)}, ${commands === 1 ? '1 command' : `${commands} commands`}` }
   }
-  if (tool === 'tenable-axi' && command === 'raw write') return { label: 'Tenable also needs raw-write on its write list with writes on', value: onOff(toolAllowsWrites(tool, settings) && listed(settings).includes('raw-write')) }
   if (tool === 'checkpoint-axi' && command === 'event action') {
     const actions = toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)) : []
     return { label: 'Allowed event actions', value: actions.length ? actions.join(', ') : 'none' }
   }
   return undefined
 }
-const listed = (settings: ToolSettings) => { const o = (settings.writes as { operations?: unknown } | undefined)?.operations; return Array.isArray(o) ? o as unknown[] : [] }
 
 /**
  * The run's answer for every command the tool offers, with the settings `settingsFor` gives each call.
@@ -116,7 +116,7 @@ export interface RestrictPreview {
   lists: Record<PreviewList, PreviewEntry[]>
   /** Whether a Read/write holder can change something after the switch, beyond the tool's open passthroughs. */
   writableAfter: boolean
-  /** Commands whose answer stays the same but a setting they also need changes, such as Tenable raw-write. Each is also in its own list. */
+  /** Commands whose answer stays the same but a setting they also need changes, such as Falcon's rtr run. Each is also in its own list. */
   settingChanges: PreviewEntry[]
   /** Whether anything opens, closes, may change with the request, or changes a setting a command also needs. */
   changes: boolean

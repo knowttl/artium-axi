@@ -40,11 +40,13 @@ type Answer = 'allowed' | 'refused' | 'depends'
 const limit = (e: unknown) => e instanceof ArtiumError && e.code === 'FLAG_BLOCKED'
 const alone = (a: Adapter<unknown>, command: string, s: ToolSettings) => { try { a.authorizeOperation!(command, s); return 'allowed' } catch (e) { return limit(e) ? 'refused' : 'unknown' } }
 const shodanOperations = new Map<string, { kind: 'streams' | 'scans' | 'writes' | 'exports'; id: string }>(Object.entries(userGrantPolicies['shodan-axi']!).flatMap(([policy, p]) => p.operations.map(o => [`${o.label} (${o.id})`, { kind: ({ sessions: 'streams', scans: 'scans', writes: 'writes', exports: 'exports' } as const)[policy as 'sessions']!, id: o.id }] as const)))
+/** Whether the tool lists home as a command. The others list their dashboard as the bare tool name, which runs without arguments. */
+const namesHome = (tool: ToolName) => (toolManifests[tool] as { commands?: readonly { command: string }[] }).commands?.some(r => r.command === 'home') ?? false
 /** The run's answer for the command's name alone, asked of its own steps. */
 function oracle(a: Adapter<unknown>, command: string, s: ToolSettings): Answer {
   const shodan = a.name === 'shodan-axi' ? shodanOperations.get(command) : undefined
   if (shodan) return shodanOperationsAllowed(s, shodan.kind, [shodan.id]) ? 'allowed' : 'refused'
-  const args = command ? command.split(' ') : []
+  const args = command === 'home' && !namesHome(a.name) ? [] : command.split(' ')
   let cls: { command: string; effect: string }
   try { cls = a.classify(args) } catch (e) { return limit(e) ? 'refused' : 'depends' }
   if (a.argumentDependentCommands === 'all' || a.argumentDependentCommands.includes(command) || a.argumentDependentCommands.includes(cls.command)) return 'depends'
@@ -186,11 +188,18 @@ describe('the cases the hand-written preview got wrong', () => {
     expect(listOf(preview('checkpoint-axi', {}), 'event action')).toEqual(['refused'])
   })
 
-  test('Tenable raw-write stored under a write switch that is off becomes active, while raw write stays an open passthrough that never opens', () => {
-    const stored = { writes: { allowWrites: false, operations: ['raw-write'] } }, p = preview('tenable-axi', stored)
+  test.each([false, true])('Tenable raw write is an open passthrough, and the retired raw-write selection changes and explains nothing with writes %s', allowWrites => {
+    const stored = { writes: { allowWrites, operations: ['raw-write'] } }, p = preview('tenable-axi', stored)
     expect(listOf(p, 'raw write')).toEqual(['unchanged'])
-    expect(entry(p, 'raw write')!.note).toBe('Tenable also needs raw-write on its write list with writes on: off before, on after.')
-    expect(limitsThatStillApply(adapter('tenable-axi'), 'tenable-axi', stored).storedSettings.map(e => e.command)).toEqual(['raw write'])
+    expect(entry(p, 'raw write')!.note).toBeUndefined()
+    expect(p.settingChanges).toEqual([])
+    expect(limitsThatStillApply(adapter('tenable-axi'), 'tenable-axi', stored).storedSettings).toEqual([])
+  })
+
+  test('the bare tool name is listed as home, never as an empty command that keeps its limits', () => {
+    for (const tool of Object.keys(toolManifests) as ToolName[]) expect(offeredCommands(tool), tool).not.toContain('')
+    expect(listOf(preview('technitium-axi', {}), 'home')).toEqual(['unchanged'])
+    for (const tool of ['unifi-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi'] as const) expect(limitsThatStillApply(adapter(tool), tool, {}).keptCommands.map(c => JSON.stringify(c)).join(), tool).not.toMatch(/""|"home"/)
   })
 
   test('a Technitium write needs both write lists, so one list alone opens nothing before the switch', () => {

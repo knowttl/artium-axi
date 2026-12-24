@@ -385,7 +385,7 @@ describe('Restrict commands', () => {
     expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], people: 1 }])
   })
 
-  test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions, Tenable raw-write and both Technitium write lists', async () => {
+  test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Technitium write lists', async () => {
     const preview = async (tool: string, settings: unknown) => {
       db.prepare('UPDATE tools SET native_settings = ?, enabled = 1 WHERE name = ?').run(JSON.stringify(settings), tool)
       const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
@@ -403,8 +403,8 @@ describe('Restrict commands', () => {
     expect(checkpoint.opened).not.toContain('event.action.synthetic')
     const tenable = await preview('tenable-axi', { writes: { allowWrites: false, operations: ['raw-write'] } })
     expect(tenable.opened).not.toContain('raw write')
-    expect(tenable.settingChanges).toEqual(['raw write'])
-    expect(tenable.notes['raw write']).toBe('Tenable also needs raw-write on its write list with writes on: off before, on after.')
+    expect(tenable.settingChanges).toEqual([])
+    expect(tenable.notes['raw write']).toBeUndefined()
     // One write list on its own opens nothing today, and the command is named, not its operation code.
     const technitium = await preview('technitium-axi', { writes: { allowWrites: true, operations: ['OP-003'] }, hostWrites: { allowWrites: false, operations: [] } })
     expect(technitium.depends.length).toBeGreaterThan(0)
