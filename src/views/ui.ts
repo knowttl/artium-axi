@@ -120,8 +120,7 @@ export function chk(name: string, title: string, o?: { desc?: string, value?: st
 export const asSwitch = (h: RawHtml) => new SwitchHtml(h.value)
 
 /**
- * The one menu of the admin UI: a native `details`, so it opens and its links work before scripts load. An action that needs a preview stays disabled until then.
- * `initMenus` in menu-client.ts then lifts the open panel above the page, keeps it inside the screen, and closes it on Escape or a click elsewhere.
+ * The shared admin menu. See the menu pattern in docs/design-system.md.
  */
 export function menu(o: { button: HtmlPart, buttonClass: string, buttonAttrs?: Record<string, string | undefined>, panelClass?: string, children: HtmlPart }): RawHtml {
   return html`<details class="menu"><summary class="${o.buttonClass}"${attrs(o.buttonAttrs)}>${o.button}</summary><div class="menu-panel ${o.panelClass ?? 'menu-items'}">${o.children}</div></details>`

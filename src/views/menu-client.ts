@@ -5,7 +5,6 @@ const liftable = 'popover' in HTMLElement.prototype
 const button = (menu: HTMLDetailsElement) => menu.querySelector<HTMLElement>(':scope > summary')!
 const panel = (menu: HTMLDetailsElement) => menu.querySelector<HTMLElement>(':scope > .menu-panel')!
 
-/** Puts the panel under its button, or above it when there is more room, and always inside the screen. */
 function place(menu: HTMLDetailsElement) {
   const el = panel(menu), at = button(menu).getBoundingClientRect(), { clientWidth: width, clientHeight: height } = document.documentElement
   const below = height - at.bottom - gap - edge, above = at.top - gap - edge, needed = el.scrollHeight + el.offsetHeight - el.clientHeight
@@ -18,8 +17,7 @@ function place(menu: HTMLDetailsElement) {
 
 /**
  * Makes each `menu` of ui.ts one that no table, card or drawer can clip, by lifting its open panel into the browser's top layer.
- * Opening a menu closes the others, and Escape, a press elsewhere or focus moving elsewhere closes it.
- * A confirmation opened from a menu leaves the menu open, so focus can return to its item. A sheet closes it, and focus returns to the menu's button.
+ * See the menu pattern in docs/design-system.md for dismissal and focus behavior.
  */
 export function initMenus(root: HTMLElement) {
   const menus = Array.from(root.querySelectorAll<HTMLDetailsElement>('details.menu'))
