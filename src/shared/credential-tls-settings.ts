@@ -44,9 +44,9 @@ export function canonicalUrl(value: string, protocols: readonly string[]): strin
 /** The non-secret fields as a save stores them. Every tool with certificate settings normalises its address, and only the same address keeps the saved trust. */
 export function savedFields(tool: ToolName, stored: Record<string, unknown>, value: Record<string, unknown>, replace = false): Record<string, unknown> {
   if (!tlsCredentialRoots(tool).length) return value
-  const address = Object.fromEntries(['origin', 'url'].flatMap(k => {
-    const typed = value[k]
-    return typeof typed === 'string' ? [[k, canonicalUrl(typed.trim(), ['https:', 'ldap:', 'ldaps:'])] as const] : []
-  }))
-  return replace ? { ...value, ...address } : retainCredentialTls(tool, stored, { ...value, ...address })
+  const next = { ...value }
+  if (typeof value.origin === 'string') next.origin = canonicalUrl(value.origin.trim(), ['https:'])
+  // A save keeps a valid LDAP address as it was typed, even when it is written another way.
+  if (typeof value.url === 'string' && !/^ldaps?:\/\//.test(value.url)) next.url = canonicalUrl(value.url.trim(), ['ldap:', 'ldaps:'])
+  return replace ? next : retainCredentialTls(tool, stored, next)
 }

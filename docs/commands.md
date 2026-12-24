@@ -525,7 +525,7 @@ A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if
 The dry runs of `users reset-password`, `ssh credentials save` and `sso providers credential` read no secret either and use the same markers.
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
 A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
-The dry run of `sso invitations create` or `resend` without a claim URL destination adds `--claim-url-file '<path>'` to its `next` command, which is refused until you replace `<path>`.
+When its output is not a terminal, the dry run of `sso invitations create` or `resend` without a claim URL destination adds `--claim-url-file '<path>'` to its `next` command, which is refused until you replace `<path>`.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
 If who the change affects, or where, has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` needs no fingerprint because it leaves access unchanged.

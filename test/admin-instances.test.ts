@@ -412,6 +412,22 @@ test.each<[string, string[], object[]]>([
   expect(shown).toHaveLength(changes.length); expect(shown).toEqual(expect.arrayContaining(changes))
 })
 
+// The server keeps a valid LDAP address as it was typed, so only one it has to rewrite counts as the same address.
+test.each([
+  ['the same address', 'ldaps://directory.example.test', true], ['an address it rewrites to the saved one', 'LDAPS://directory.example.test', true],
+  ['a valid address written another way', 'ldaps://DIRECTORY.example.test:636/', false],
+])('an LDAP dry run and its save agree on the saved certificate for %s', async (_what, url, kept) => {
+  const secretFile = join(directory, 'ldap.txt'), store = createCredentialStore(db, key)
+  writeFileSync(secretFile, 'CANARY-ldap-password\n', { mode: 0o600 })
+  store.createInstance('ldap-axi', { name: 'lab', description: '' }, { auth: 'simple', url: 'ldaps://directory.example.test', bindDn: 'cn=reader', bindPassword: 'CANARY-ldap-password', caFile: 'synthetic-ca' }, 'synthetic-development-user', Date.now())
+  const save = ['instances', 'credential', 'ldap-axi', 'lab', '--field', `url=${url}`, '--secret-file', `bindPassword=${secretFile}`]
+  const plan = JSON.parse((await runAdmin([...save, '--dry-run', '--json'])).stdout) as { changes: { field: string }[], accessFingerprint: string }
+  expect(plan.changes.filter(c => c.field === 'caFile')).toEqual(kept ? [] : [{ field: 'caFile', before: 'synthetic-ca', after: null }])
+  await runAdmin([...save, '--access-fingerprint', plan.accessFingerprint])
+  const { caFile } = store.readCredential(store.findInstance('ldap-axi', 'lab')!) as { caFile?: string }
+  expect(caFile).toBe(kept ? 'synthetic-ca' : undefined)
+})
+
 test('a certificate setting given with --field is saved as the object that was checked, and null removes it', async () => {
   const secretFile = join(directory, 's6.txt'), sha256 = 'a'.repeat(64), origin = 'https://pve.example.test'
   writeFileSync(secretFile, 'CANARY-proxmox-token\n', { mode: 0o600 })
