@@ -6,7 +6,8 @@ import type { Observation } from './harness.js'
 // Each value is unique, so its occurrences in the output say whether it was hidden. Long values also appear inside a text field, so an echo is checked too.
 
 export type Canary = { key: string, type: string, value: string }
-export type Chunk = { body: Record<string, unknown>, canaries: Canary[] }
+/** `control` is ordinary text and `code` stands where a vendor puts its own error code. The vendor fake places both, and they are counted like the generated values. */
+export type Chunk = { body: Record<string, unknown>, canaries: Canary[], control: string, code: string }
 
 const words = ['password', 'passwd', 'passphrase', 'pass_phrase', 'passcode', 'secret', 'token', 'key', 'otp', 'code', 'authorization', 'credential',
   'cookie', 'jwt', 'bearer', 'cert', 'pem', 'auth', 'api_key', 'access_key', 'secret_key', 'private_key', 'client_secret', 'access_token', 'refresh_token',
@@ -36,7 +37,8 @@ export function hiddenFieldChunks(prefix: string, size = 600, base: Record<strin
     }
     body.deep = { inner: [deep] }
     body.summary = `echo ${part.filter(f => f.type === 'long').map(f => f.value).join(' ')}`
-    chunks.push({ body, canaries: part.map(({ key, type, value }) => ({ key, type, value })) })
+    const at = String(chunks.length).padStart(3, '0'), control = `${prefix}shown${at}vendorcontrol`, code = `${prefix}code${at}vendorcontrol`
+    chunks.push({ body, control, code, canaries: [...part.map(({ key, type, value }) => ({ key, type, value })), { key: 'control', type: 'control', value: control }, { key: 'code', type: 'code', value: code }] })
   }
   return chunks
 }
@@ -76,4 +78,9 @@ export function newlyShown(earlier: Record<string, Record<string, number>>, now:
     return Object.entries(counts).filter(([value, count]) => count > (earlier[surface]![value] ?? Infinity))
       .map(([value, count]) => { const c = byValue.get(value)!; return `${surface} ${c.key} ${c.type} ${value} ${earlier[surface]![value]}->${count}` })
   })
+}
+
+/** The surfaces that printed the control text of at least one chunk. On any other surface a comparison of hidden values proves nothing by itself. */
+export function controlSurfaces(counts: Record<string, Record<string, number>>, chunks: Chunk[]): string[] {
+  return Object.entries(counts).filter(([, values]) => chunks.some(chunk => (values[chunk.control] ?? 0) > 0)).map(([surface]) => surface)
 }

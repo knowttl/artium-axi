@@ -30,12 +30,12 @@ const azConfig = await load('az-axi', 'lib/config.js')
 const azReads = await load('az-axi', 'lib/azReadCatalogue.js')
 const vectra = await load('vectra-axi', 'src/catalogue.js')
 const vectraWrites = await load('vectra-axi', 'src/writes.js')
+// Artium runs mg-axi hosted, and its catalogue reads that marker when it loads, so the inventory holds the flags a hosted run has.
+process.env.MG_AXI_HOSTED = '1'
 const mg = await load('mg-axi', 'catalogue.js')
-// mg-axi 0.2 lets an acknowledged risk through where 0.1 refused: role-assignable groups, forwarding mail rules and full-lockout policies.
-// The flag stays out of hosted runs until that access is decided.
-const mgHeldFlag = 'acknowledge-risk'
-if (!['entra group member add', 'entra conditional-access policy update', 'mail rule create', 'mail rule update'].every(path => mg.LEAVES.find(leaf => leaf.path === path)?.flags?.[mgHeldFlag])
-  || mg.LEAVES.filter(leaf => leaf.flags?.[mgHeldFlag]).length !== 4) throw new Error('mg-axi acknowledge-risk commands changed')
+// A flag that acknowledges a risk lets through what the tool otherwise refuses, so a new one needs a decision before it reaches a role.
+const mgRiskFlags = mg.LEAVES.flatMap(leaf => Object.keys(leaf.flags ?? {}).filter(name => /acknowledge|risk/i.test(name)).map(name => `${leaf.path} --${name}`))
+if (mgRiskFlags.join() !== 'entra conditional-access policy update --acknowledge-lockout-risk') throw new Error(`mg-axi risk flags changed: ${mgRiskFlags.join(', ')}`)
 const mgWrites = await load('mg-axi', 'mutations.js')
 const mgWriteOperations = await Promise.all([
   ['entra-group-member-add.js', 'GROUP_MEMBER_ADD_OPERATION'],
@@ -92,7 +92,7 @@ const inventories = {
   'vectra-axi': Object.entries(vectra.catalogue).map(([command, leaf]) => ({ command,
     flags: Object.fromEntries(Object.entries(leaf.flags).map(([name, flag]) => [name, flag.kind])) })),
   'mg-axi': mg.LEAVES.map(leaf => ({ command: leaf.path,
-    flags: { help: 'boolean', ...Object.fromEntries(Object.entries(leaf.flags ?? {}).filter(([name]) => name !== mgHeldFlag)
+    flags: { help: 'boolean', ...Object.fromEntries(Object.entries(leaf.flags ?? {})
       .map(([name, flag]) => [name, flag.value ? 'value' : 'boolean'])) },
     positionalInput: leaf.positional ? { ...leaf.positional, required: true } : false })),
 }

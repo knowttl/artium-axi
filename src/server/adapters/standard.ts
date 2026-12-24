@@ -40,7 +40,6 @@ import { CredentialProfile, isCanonicalHttpsOrigin, loadCredentialProfile } from
 import { createInventoryAdapter, hostWritePolicy, indexInventory, isReadOnlyCall, loadCheckedCredential, matchPrefixRoute, memoizeParse, parseStandardArgs, prepareArtifactCall, stageUploads } from './factory.js'
 import { invalidCommand, unknownFlag } from './input-diagnostics.js'
 import { mgReadCommands, vectraReadCommands } from './reviewed-reads.js'
-import { assertNoSensitiveExpand, assertReadOnlyHunting } from './mg-hosted-rules.js'
 import { verifyShodanPackage } from './shodan-package.js'
 import type { Adapter, PreparedCall } from './types.js'
 import { writePolicy } from './write-policy.js'
@@ -442,9 +441,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
     const settings = source.getSettings?.(ref) ?? parsed.data
     mgLimits(norm, settings)
     if (artifact) { const st = mgWritePolicy.read(settings); if (!st.enabled || !st.allowedOperations.includes(norm.invocation.command.replaceAll(' ', '.'))) throw new ArtiumError('FLAG_BLOCKED') }
-    const kql = norm.invocation.command === 'security hunting query' && input?.files?.[0] ? Buffer.from(input.files[0].contentBase64, 'base64').toString('utf8') : undefined, query = kql?.trim()
-    if (kql !== undefined && !norm.invocation.help) assertReadOnlyHunting(kql)
-    if (!norm.invocation.help) assertNoSensitiveExpand(norm.args)
+    const query = norm.invocation.command === 'security hunting query' && input?.files?.[0] ? Buffer.from(input.files[0].contentBase64, 'base64').toString('utf8').trim() : undefined
     const rawW = !norm.invocation.help && apiOpen4Set.has(norm.invocation.command), rawLift = rawReadWrites && !norm.invocation.help && norm.invocation.command.startsWith('api '), effect = rawW ? { effect: 'write' as const } : {}
     if (profile) {
       const prep = profile.prepare('mg-axi', parsed.data, writeLog, !rawW && (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true, rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {}, mgHostedDefaults)

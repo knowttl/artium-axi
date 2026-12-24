@@ -6977,6 +6977,2572 @@
         "requests": []
       }
     ],
+    "lockout risk": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  operation: entra.conditional-access.policy.update\n  target: <uuid>\n  method: PATCH\n  url: \"https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies/<uuid>\"\n  effect: disruptive\n  changes[1]{field,current,proposed}:\n    state,disabled,enabled\n  noop: false\n  lockout:\n    available: true\n    level: elevated\n    findings[1]: \"scoped warning: client, application or other conditions limit coverage; this policy may still affect admins and break-glass access and requires acknowledgement\"\n  concurrency: \"Graph documents no ETag or If-Match precondition for this endpoint, so fresh reads do not make the update atomic: another actor can change the policy between the read and the PATCH. The command sends no If-Match and promises no concurrency protection\"\nhelp[4]: mg-axi entra conditional-access policy update --id <uuid> <reviewed field flags> --execute --confirm <uuid> --acknowledge-lockout-risk --profile artium,\"Policy updates are disruptive: the --execute run needs the typed --confirm value shown above\",Unverified admin and break-glass coverage needs --acknowledge-lockout-risk on the --execute mg-axi entra conditional-access policy show --id <uuid> --profile artium\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/66666666-6666-4666-8666-666666666666?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "entra.conditional-access.policy.update"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"Policy update needs --acknowledge-lockout-risk: protected-account coverage cannot be established from policy targeting alone\"\ncode: LOCKOUT_ACK_REQUIRED\nhelp[1]: Re-run with --acknowledge-lockout-risk after confirming emergency-access coverage\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/66666666-6666-4666-8666-666666666666?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "entra.conditional-access.policy.update"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "policy:\n  id: <uuid>\nauditId: <uuid>\nhelp[1]: mg-axi entra conditional-access policy show --id <uuid> --profile artium\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/66666666-6666-4666-8666-666666666666?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/66666666-6666-4666-8666-666666666666?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/66666666-6666-4666-8666-666666666666?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/v1.0/identity/conditionalAccess/policies/66666666-6666-4666-8666-666666666666",
+            "body": "{\"state\":\"enabled\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "entra.conditional-access.policy.update"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  operation: entra.conditional-access.policy.update\n  target: <uuid>\n  method: PATCH\n  url: \"https://graph.microsoft.com/v1.0/identity/conditionalAccess/policies/<uuid>\"\n  effect: disruptive\n  changes[1]{field,current,proposed}:\n    state,disabled,enabled\n  noop: false\n  lockout:\n    available: true\n    level: refused\n    findings[1]: \"enabled all-users block policy covers browser and modern clients on all cloud apps or admin portals; no verified exclusion protects admins and break-glass access, so full lockout is refused\"\n  concurrency: \"Graph documents no ETag or If-Match precondition for this endpoint, so fresh reads do not make the update atomic: another actor can change the policy between the read and the PATCH. The command sends no If-Match and promises no concurrency protection\"\nhelp[3]: mg-axi entra conditional-access policy update --id <uuid> <reviewed field flags> --execute --confirm <uuid> --profile artium,\"Policy updates are disruptive: the --execute run needs the typed --confirm value shown mg-axi entra conditional-access policy show --id <uuid> --profile artium\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/77777777-7777-4777-8777-777777777777?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "entra.conditional-access.policy.update"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"Refusing policy update: enabled all-users block policy covers browser and modern clients on all cloud apps or admin portals; no verified exclusion protects admins and break-glass access, so full lockout is refused\"\ncode: OPERATION_BLOCKED\nhelp[2]: \"Narrow user, client or application conditions, or replace the block control before retrying\",This refusal cannot be overridden with an acknowledgement flag\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/77777777-7777-4777-8777-777777777777?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "entra.conditional-access.policy.update"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "refused",
+        "code": "INVALID_INPUT",
+        "requests": []
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: \"Refusing policy update: enabled all-users block policy covers browser and modern clients on all cloud apps or admin portals; no verified exclusion protects admins and break-glass access, so full lockout is refused\"\ncode: OPERATION_BLOCKED\nhelp[2]: \"Narrow user, client or application conditions, or replace the block control before retrying\",This refusal cannot be overridden with an acknowledgement flag\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/identity/conditionalAccess/policies/77777777-7777-4777-8777-777777777777?%24select=id%2CdisplayName%2Cstate%2Cconditions%2CgrantControls%2CsessionControls",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "entra.conditional-access.policy.update"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "mail rules": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]:\n  - id: Synthetic\n    status: dry-run\n    preview:\n      operation: mail.rule.create\n      method: POST\n      url: \"https://graph.microsoft.com/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules\"\n      effect: disruptive\n      target: Synthetic\n      noop: false\n      currentState: \"{\\\"ruleCount\\\":0,\\\"complete\\\":true}\"\n      proposedChange: \"{\\\"displayName\\\":\\\"Synthetic\\\",\\\"sequence\\\":1,\\\"isEnabled\\\":true,\\\"conditions\\\":{},\\\"actions\\\":{\\\"markAsRead\\\":true}}\"\ncomplete: true\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules?%24select=id&%24top=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]{id,status,auditId,newId}:\n  Synthetic,success,<uuid>,created\ncomplete: true\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules?%24select=id&%24top=1",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules?%24select=id&%24top=1",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules",
+            "body": "{\"displayName\":\"Synthetic\",\"sequence\":1,\"isEnabled\":true,\"conditions\":{},\"actions\":{\"markAsRead\":true}}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"Rule file contains missing, unknown or invalid fields; forwarding, redirect and permanentDelete actions are forbidden\"\ncode: VALIDATION_ERROR\nhelp[1]: \"artium-axi mg-axi mail rule create\\nCreate an inbox rule through gated writes; delegated MailboxSettings.Read plus MailboxSettings.ReadWrite or scoped Exchange Application MailboxSettings.ReadWrite\\n--api-version <v1.0|beta>: Explicit API version; no fallback (default: v1.0)\\n--mailbox <user-id|upn|me>: Mailbox to change; delegated own mailbox only; me is delegated only; opt-in mail pack required (required)\\n--execute: Apply the change; default is a preview; requires allowWrites and the exact operation in writes.operations\\n--confirm <display-name|identical-id-list>: Required with --execute: repeat the file displayName for create, or every --ids target in identical order\\n--full: Disable 500-character preview and returned-ID truncation; redaction remains\\n--file <path>: UTF-8 JSON rule file, at most 64 KiB; reviewed fields only; forwarding, redirect and permanentDelete forbidden. Create requires displayName, sequence, isEnabled, conditions and actions; update accepts partial fields and refuses existing prohibited actions (required)\\n--help: Show this reference\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json --execute --confirm Reviewed\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"Rule file contains missing, unknown or invalid fields; forwarding, redirect and permanentDelete actions are forbidden\"\ncode: VALIDATION_ERROR\nhelp[1]: \"artium-axi mg-axi mail rule create\\nCreate an inbox rule through gated writes; delegated MailboxSettings.Read plus MailboxSettings.ReadWrite or scoped Exchange Application MailboxSettings.ReadWrite\\n--api-version <v1.0|beta>: Explicit API version; no fallback (default: v1.0)\\n--mailbox <user-id|upn|me>: Mailbox to change; delegated own mailbox only; me is delegated only; opt-in mail pack required (required)\\n--execute: Apply the change; default is a preview; requires allowWrites and the exact operation in writes.operations\\n--confirm <display-name|identical-id-list>: Required with --execute: repeat the file displayName for create, or every --ids target in identical order\\n--full: Disable 500-character preview and returned-ID truncation; redaction remains\\n--file <path>: UTF-8 JSON rule file, at most 64 KiB; reviewed fields only; forwarding, redirect and permanentDelete forbidden. Create requires displayName, sequence, isEnabled, conditions and actions; update accepts partial fields and refuses existing prohibited actions (required)\\n--help: Show this reference\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json --execute --confirm Reviewed\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"Rule file contains missing, unknown or invalid fields; forwarding, redirect and permanentDelete actions are forbidden\"\ncode: VALIDATION_ERROR\nhelp[1]: \"artium-axi mg-axi mail rule create\\nCreate an inbox rule through gated writes; delegated MailboxSettings.Read plus MailboxSettings.ReadWrite or scoped Exchange Application MailboxSettings.ReadWrite\\n--api-version <v1.0|beta>: Explicit API version; no fallback (default: v1.0)\\n--mailbox <user-id|upn|me>: Mailbox to change; delegated own mailbox only; me is delegated only; opt-in mail pack required (required)\\n--execute: Apply the change; default is a preview; requires allowWrites and the exact operation in writes.operations\\n--confirm <display-name|identical-id-list>: Required with --execute: repeat the file displayName for create, or every --ids target in identical order\\n--full: Disable 500-character preview and returned-ID truncation; redaction remains\\n--file <path>: UTF-8 JSON rule file, at most 64 KiB; reviewed fields only; forwarding, redirect and permanentDelete forbidden. Create requires displayName, sequence, isEnabled, conditions and actions; update accepts partial fields and refuses existing prohibited actions (required)\\n--help: Show this reference\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json --execute --confirm Reviewed\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"Rule file contains missing, unknown or invalid fields; forwarding, redirect and permanentDelete actions are forbidden\"\ncode: VALIDATION_ERROR\nhelp[1]: \"artium-axi mg-axi mail rule create\\nCreate an inbox rule through gated writes; delegated MailboxSettings.Read plus MailboxSettings.ReadWrite or scoped Exchange Application MailboxSettings.ReadWrite\\n--api-version <v1.0|beta>: Explicit API version; no fallback (default: v1.0)\\n--mailbox <user-id|upn|me>: Mailbox to change; delegated own mailbox only; me is delegated only; opt-in mail pack required (required)\\n--execute: Apply the change; default is a preview; requires allowWrites and the exact operation in writes.operations\\n--confirm <display-name|identical-id-list>: Required with --execute: repeat the file displayName for create, or every --ids target in identical order\\n--full: Disable 500-character preview and returned-ID truncation; redaction remains\\n--file <path>: UTF-8 JSON rule file, at most 64 KiB; reviewed fields only; forwarding, redirect and permanentDelete forbidden. Create requires displayName, sequence, isEnabled, conditions and actions; update accepts partial fields and refuses existing prohibited actions (required)\\n--help: Show this reference\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json --execute --confirm Reviewed\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"Rule file contains missing, unknown or invalid fields; forwarding, redirect and permanentDelete actions are forbidden\"\ncode: VALIDATION_ERROR\nhelp[1]: \"artium-axi mg-axi mail rule create\\nCreate an inbox rule through gated writes; delegated MailboxSettings.Read plus MailboxSettings.ReadWrite or scoped Exchange Application MailboxSettings.ReadWrite\\n--api-version <v1.0|beta>: Explicit API version; no fallback (default: v1.0)\\n--mailbox <user-id|upn|me>: Mailbox to change; delegated own mailbox only; me is delegated only; opt-in mail pack required (required)\\n--execute: Apply the change; default is a preview; requires allowWrites and the exact operation in writes.operations\\n--confirm <display-name|identical-id-list>: Required with --execute: repeat the file displayName for create, or every --ids target in identical order\\n--full: Disable 500-character preview and returned-ID truncation; redaction remains\\n--file <path>: UTF-8 JSON rule file, at most 64 KiB; reviewed fields only; forwarding, redirect and permanentDelete forbidden. Create requires displayName, sequence, isEnabled, conditions and actions; update accepts partial fields and refuses existing prohibited actions (required)\\n--help: Show this reference\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json --execute --confirm Reviewed\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: \"Rule file contains missing, unknown or invalid fields; forwarding, redirect and permanentDelete actions are forbidden\"\ncode: VALIDATION_ERROR\nhelp[1]: \"artium-axi mg-axi mail rule create\\nCreate an inbox rule through gated writes; delegated MailboxSettings.Read plus MailboxSettings.ReadWrite or scoped Exchange Application MailboxSettings.ReadWrite\\n--api-version <v1.0|beta>: Explicit API version; no fallback (default: v1.0)\\n--mailbox <user-id|upn|me>: Mailbox to change; delegated own mailbox only; me is delegated only; opt-in mail pack required (required)\\n--execute: Apply the change; default is a preview; requires allowWrites and the exact operation in writes.operations\\n--confirm <display-name|identical-id-list>: Required with --execute: repeat the file displayName for create, or every --ids target in identical order\\n--full: Disable 500-character preview and returned-ID truncation; redaction remains\\n--file <path>: UTF-8 JSON rule file, at most 64 KiB; reviewed fields only; forwarding, redirect and permanentDelete forbidden. Create requires displayName, sequence, isEnabled, conditions and actions; update accepts partial fields and refuses existing prohibited actions (required)\\n--help: Show this reference\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json\\nartium-axi mg-axi mail rule create --mailbox me --file rule.json --execute --confirm Reviewed\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "results[1]{id,status,code,guidance}:\n  forwarding,failed,POLICY_DENIED,Read back this target before continuing; never replay an uncertain intent\ncomplete: false\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "results[1]{id,status,code,guidance}:\n  forwarding,failed,POLICY_DENIED,Read back this target before continuing; never replay an uncertain intent\ncomplete: false\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]:\n  - id: forwarding\n    status: dry-run\n    preview:\n      operation: mail.rule.delete\n      method: DELETE\n      url: \"https://graph.microsoft.com/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding\"\n      effect: disruptive\n      target: forwarding\n      noop: false\n      currentState: \"{\\\"id\\\":\\\"forwarding\\\",\\\"isReadOnly\\\":false}\"\n      proposedChange: null\ncomplete: true\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]{id,status,auditId}:\n  forwarding,success,<uuid>\ncomplete: true\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/forwarding",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "results[1]{id,status,code,guidance}:\n  bare,failed,GRAPH_ERROR,Read back this target before continuing; never replay an uncertain intent\ncomplete: false\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/bare?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "results[1]{id,status,code,guidance}:\n  bare,failed,GRAPH_ERROR,Read back this target before continuing; never replay an uncertain intent\ncomplete: false\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/bare?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "results[1]{id,status,code,guidance}:\n  bare,failed,GRAPH_ERROR,Read back this target before continuing; never replay an uncertain intent\ncomplete: false\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/bare?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "results[1]{id,status,code,guidance}:\n  bare,failed,GRAPH_ERROR,Read back this target before continuing; never replay an uncertain intent\ncomplete: false\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/bare?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]:\n  - id: plain\n    status: dry-run\n    preview:\n      operation: mail.rule.update\n      method: PATCH\n      url: \"https://graph.microsoft.com/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain\"\n      effect: disruptive\n      target: plain\n      noop: false\n      currentState: \"{\\\"id\\\":\\\"plain\\\",\\\"isReadOnly\\\":false}\"\n      proposedChange: \"{\\\"isEnabled\\\":false}\"\ncomplete: true\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]{id,status,auditId}:\n  plain,success,<uuid>\ncomplete: true\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          },
+          {
+            "method": "PATCH",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain",
+            "body": "{\"isEnabled\":false}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]:\n  - id: plain\n    status: dry-run\n    preview:\n      operation: mail.rule.delete\n      method: DELETE\n      url: \"https://graph.microsoft.com/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain\"\n      effect: disruptive\n      target: plain\n      noop: false\n      currentState: \"{\\\"id\\\":\\\"plain\\\",\\\"isReadOnly\\\":false}\"\n      proposedChange: null\ncomplete: true\nhelp[2]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\",Repeat with --execute and --confirm repeating the file displayName or every --ids target in identical order\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "results[1]{id,status,auditId}:\n  plain,success,<uuid>\ncomplete: true\nhelp[1]: \"Rule writes require delegated MailboxSettings.Read for safety reads and MailboxSettings.ReadWrite for writes; application mode requires scoped Exchange Application MailboxSettings.ReadWrite, with no MailboxSettings.* application grant in Entra\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain?%24select=id%2CisReadOnly%2Cactions",
+            "body": ""
+          },
+          {
+            "method": "DELETE",
+            "path": "/v1.0/users/alice%40example.test/mailFolders/inbox/messageRules/plain",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "mail.rule.create",
+                        "mail.rule.update",
+                        "mail.rule.delete"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "raw next links and cursors": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/applications?%24top=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "returned: 1\ncomplete: false\nvalue[1]:\n  - id: row\n    subject: Synthetic\n    from:\n      emailAddress:\n        address: sender@example.test\n    receivedDateTime: \"<time>\"\n    hasAttachments: true\n    body:\n      contentType: text\n      content: Synthetic body with CANARY-vendor-mail-token=abcdefgh\n    displayName: Row\nreason: row limit reached; buffered remainder is preserved in the cursor\ncursor: eyJ2IjozLCJvcCI6InYxLjA6R0VUOi9ncm91cHMiLCJuZXh0IjoiaHR0cHM6Ly9ncmFwaC5taWNyb3NvZnQuY29tL3YxLjAvZ3JvdXBzPyRza2lwdG9rZW49bmV4dCIsImJ1ZmZlcmVkIjpbXSwic2VlbiI6WyJjMWFiYTAzZDJhYWNiYTIzIl0sInF1ZXJ5Ijp7IiR0b3AiOiIxIn0sImNvbnNpc3RlbmN5TGV2ZWwiOm51bGwsImNvbnRleHQiOiI0NGE5N2M1YzIwYTMxZjA2MTZlMWRhY2QxMWIyNjA3MmEzZTM0MjY4OGQ1ZmFjZGE2YjI3Y2UzZDRjMWJkOWYwIiwiaWRlbnRpdHkiOiJjZjVjNWI0NTM4NWU3MTQwNTk1NTcxMGRjNTdjN2JmZjZkOTQ3Y2Q3NTUzZDEzMTJkN2M2YjRjN2IwMTdmZTJjIiwidG90YWwiOm51bGwsInNpbmdsZVJlc291cmNlIjpmYWxzZSwibWV0YWRhdGEiOnt9fQ\nhelp[1]: \"Resume the same path, profile and scopes with --cursor - and supply the cursor token on stdin; use --limit <rows> or --all\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/groups?%24top=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "returned: 1\ncomplete: true\nvalue[1]:\n  - id: row\n    subject: Synthetic\n    from:\n      emailAddress:\n        address: sender@example.test\n    receivedDateTime: \"<time>\"\n    hasAttachments: true\n    body:\n      contentType: text\n      content: Synthetic body with CANARY-vendor-mail-token=abcdefgh\n    displayName: Row\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/groups?$skiptoken=next",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "named next links and cursors": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp[1]: Mail and file content stay disabled for this profile\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/applications?%24count=true&%24filter=displayName%20eq%20%27Row%27&%24select=id%2CappId%2CdisplayName",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp[1]: Mail and file content stay disabled for this profile\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/mailFolders?%24select=id%2CdisplayName%2CtotalItemCount%2CunreadItemCount&%24top=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "groups[1]{id,displayName}:\n  row,Row\ntotal: null\ncount: \"1 groups shown, more available\"\ncomplete: false\nreason: row limit reached; buffered remainder is preserved in the cursor\ncursor: eyJ2IjozLCJvcCI6InYxLjA6R0VUOi9ncm91cHMiLCJuZXh0IjoiaHR0cHM6Ly9ncmFwaC5taWNyb3NvZnQuY29tL3YxLjAvZ3JvdXBzPyRza2lwdG9rZW49bmV4dCIsImJ1ZmZlcmVkIjpbXSwic2VlbiI6WyI4MWExZDNkZjI5ZTRkYjdhIl0sInF1ZXJ5Ijp7IiRzZWxlY3QiOiJpZCxkaXNwbGF5TmFtZSxtYWlsLGdyb3VwVHlwZXMiLCIkZmlsdGVyIjoiZGlzcGxheU5hbWUgZXEgJ1JvdyciLCIkY291bnQiOiJ0cnVlIn0sImNvbnNpc3RlbmN5TGV2ZWwiOiJldmVudHVhbCIsImNvbnRleHQiOiI0NGE5N2M1YzIwYTMxZjA2MTZlMWRhY2QxMWIyNjA3MmEzZTM0MjY4OGQ1ZmFjZGE2YjI3Y2UzZDRjMWJkOWYwIiwiaWRlbnRpdHkiOiJjZjVjNWI0NTM4NWU3MTQwNTk1NTcxMGRjNTdjN2JmZjZkOTQ3Y2Q3NTUzZDEzMTJkN2M2YjRjN2IwMTdmZTJjIiwidG90YWwiOm51bGwsInNpbmdsZVJlc291cmNlIjpmYWxzZSwibWV0YWRhdGEiOnt9fQ\nhelp[2]: Resume losslessly with the same flags plus --cursor <cursor-from-output> --profile mg-axi entra group show --id <group-id> --profile artium\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/groups?%24count=true&%24filter=displayName%20eq%20%27Row%27&%24select=id%2CdisplayName%2Cmail%2CgroupTypes",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "groups[1]{id,displayName}:\n  row,Row\ntotal: null\ncount: 1 groups\ncomplete: true\nhelp[1]: mg-axi entra group show --id <group-id> --profile artium\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/groups?$skiptoken=next",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp[1]: Mail and file content stay disabled for this profile\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: Unsupported $expand relationship\ncode: VALIDATION_ERROR\nhelp[1]: Expand explicit relationship paths without nested query options\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "messages[1]{id,subject,receivedDateTime}:\n  row,Synthetic,\"<time>\"\ntotal: null\ncount: \"1 messages shown, more available\"\ncomplete: false\nreason: row limit reached\ncursor: eyJ2IjozLCJvcCI6InYxLjA6R0VUOi91c2Vycy97dXNlci1pZH0vbWVzc2FnZXMiLCJuZXh0IjoiaHR0cHM6Ly9ncmFwaC5taWNyb3NvZnQuY29tL3YxLjAvdXNlcnMvYWxpY2UlNDBleGFtcGxlLnRlc3QvbWVzc2FnZXM_JHNraXB0b2tlbj1uZXh0IiwiYnVmZmVyZWQiOltdLCJzZWVuIjpbImRiNjRjOTgxY2MwMGQzNzciXSwicXVlcnkiOnsiJHNlbGVjdCI6ImlkLHN1YmplY3QscmVjZWl2ZWREYXRlVGltZSxpc1JlYWQiLCIkdG9wIjoiMSIsIiRvcmRlcmJ5IjoicmVjZWl2ZWREYXRlVGltZSBkZXNjIn0sImNvbnNpc3RlbmN5TGV2ZWwiOm51bGwsImNvbnRleHQiOiJmOTUzMTAyNzIwY2U1OTdmOGE0ZjgzNWU5OWIzNGE4NjRjNzJlYWExYzIyMjIyZTgyMWM3MjZlN2M2MWM1Y2E0IiwiaWRlbnRpdHkiOiJjZjVjNWI0NTM4NWU3MTQwNTk1NTcxMGRjNTdjN2JmZjZkOTQ3Y2Q3NTUzZDEzMTJkN2M2YjRjN2IwMTdmZTJjIiwidG90YWwiOm51bGwsInNpbmdsZVJlc291cmNlIjpmYWxzZSwibWV0YWRhdGEiOnt9fQ\nhelp[1]: Resume with the same flags plus --cursor <cursor-from-output>; cursors contain query text and must be treated as sensitive\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/messages?%24orderby=receivedDateTime+desc&%24select=id%2Csubject%2CreceivedDateTime%2CisRead&%24top=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "messages[1]{id,subject,receivedDateTime}:\n  row,Synthetic,\"<time>\"\ntotal: null\ncount: 1 messages\ncomplete: true\nhelp: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/alice%40example.test/messages?%24skiptoken=next&%24top=1",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp[1]: Mail and file content stay disabled for this profile\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 2,
+        "stdout": "error: Unsupported $expand relationship\ncode: VALIDATION_ERROR\nhelp[1]: Expand explicit relationship paths without nested query options\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "raw expand spellings": [
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "id: 11111111-1111-4111-8111-111111111111\ndisplayName: Alice\nuserPrincipalName: alice@example.test\nmail: alice@example.test\naccountEnabled: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/v1.0/users/11111111-1111-4111-8111-111111111111?%24EXPAND=messages",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: created\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "PATCH",
+            "path": "/v1.0/users/11111111-1111-4111-8111-111111111111?%24expand=messages",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 201\nresponse:\n  id: created\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/users/11111111-1111-4111-8111-111111111111?%24expand=messages",
+            "body": "{}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 200\nresponse:\n  responses: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/$batch",
+            "body": "{\"requests\":[{\"id\":\"1\",\"method\":\"GET\",\"url\":\"/users?%24EXPAND=messages\"}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 200\nresponse:\n  responses: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/$batch",
+            "body": "{\"requests\":[{\"id\":\"1\",\"method\":\"GET\",\"url\":\"/users?$top=1&$top=2\"}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 200\nresponse:\n  responses: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/$%62atch",
+            "body": "{\"requests\":[{\"id\":\"1\",\"method\":\"GET\",\"url\":\"/users?%24EXPAND=messages\"}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 200\nresponse:\n  responses: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/$%62atch",
+            "body": "{\"requests\":[{\"id\":\"1\",\"method\":\"GET\",\"url\":\"/users?$top=1&$top=2\"}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "error: Sensitive relationships cannot be expanded\ncode: POLICY_DENIED\nhelp: []\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 200\nresponse:\n  responses: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/%24%62atch",
+            "body": "{\"requests\":[{\"id\":\"1\",\"method\":\"GET\",\"url\":\"/users?%24EXPAND=messages\"}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "kind: success\nstatus: 200\nresponse:\n  responses: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/%24%62atch",
+            "body": "{\"requests\":[{\"id\":\"1\",\"method\":\"GET\",\"url\":\"/users?$top=1&$top=2\"}]}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "false",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "mail"
+                    ],
+                    "rawBatch": true,
+                    "sensitiveAreas": [
+                      "files"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
     "raw expand with the mail pack": [
       {
         "outcome": "ran",
@@ -9059,6 +11625,180 @@
         "stdout": "error: \"Operator is not in the read-only allowlist: where, project, project-away, project-rename, project-reorder, extend, summarize, distinct, count, take, limit, top, sort, order at line 1, column 25 (token: lookup). The query was not sent.\"\ncode: VALIDATION_ERROR\ndiagnostics[1]{line,column,code,token,message}:\n  1,25,READ_ONLY_ALLOWLIST,lookup,\"Operator is not in the read-only allowlist: where, project, project-away, project-rename, project-reorder, extend, summarize, distinct, count, take, limit, top, sort, order\"\nhelp[1]: mg-axi security hunting query --help\n",
         "stderr": "",
         "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "security"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "hunting with code the 0.1 grammar did not see": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "schema[1]{name,type}:\n  DeviceName,String\nresults[1]{DeviceName}:\n  synthetic-device\nreturned: 1\ntimespan: P1D\ncomplete: true\nhelp: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/security/runHuntingQuery",
+            "body": "{\"Query\":\"DeviceEvents  \\n| take 5\\n| take 101\",\"Timespan\":\"P1D\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "security"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "schema[1]{name,type}:\n  DeviceName,String\nresults[1]{DeviceName}:\n  synthetic-device\nreturned: 1\ntimespan: P1D\ncomplete: true\nhelp: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/security/runHuntingQuery",
+            "body": "{\"Query\":\"DeviceEvents  \\n| take 101\",\"Timespan\":\"P1D\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "security"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "schema[1]{name,type}:\n  DeviceName,String\nresults[1]{DeviceName}:\n  synthetic-device\nreturned: 1\ntimespan: P1D\ncomplete: true\nhelp: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/security/runHuntingQuery",
+            "body": "{\"Query\":\"DeviceEvents\\n| where DeviceName != ~~~ \\n| take 5\\n| take 101\",\"Timespan\":\"P1D\"}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "MG_AXI_HOSTED": "1",
+              "MG_AXI_READ_ONLY": "true",
+              "MG_AXI_WRITE_LOG": "<dir>/writes.log.runs/run-<id>/writes.log"
+            },
+            "files": {
+              "mg-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "artium",
+                "profiles": {
+                  "artium": {
+                    "mode": "application",
+                    "tenantId": "<uuid>",
+                    "clientId": "<uuid>",
+                    "auth": "client-secret",
+                    "clientSecret": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "enabledPacks": [
+                      "entra",
+                      "security"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "schema[1]{name,type}:\n  DeviceName,String\nresults[1]{DeviceName}:\n  synthetic-device\nreturned: 1\ntimespan: P1D\ncomplete: true\nhelp: []\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "POST",
+            "path": "/v1.0/security/runHuntingQuery",
+            "body": "{\"Query\":\"DeviceEvents | where DeviceName != ~~~'~~~ | join (SigninLogs) on DeviceId //'\\n| take 101\",\"Timespan\":\"P1D\"}"
+          }
+        ],
         "handed": [
           {
             "environment": {

@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
@@ -5,7 +7,7 @@ import { CredentialProfile } from '../../src/server/adapters/credential-profile.
 import { createMgAdapter } from '../../src/server/adapters/mg.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Vendor } from './harness.js'
-import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, newlyShown, recordHiddenFields } from './hidden-fields.js'
+import { controlSurfaces, earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 // Production loads the profile from the installed package's schema, so the test does too.
 const pkg = process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), 'tools/node_modules/@knowttl/mg-axi')
@@ -18,6 +20,14 @@ const user = { id: alice, displayName: 'Alice', userPrincipalName: mailbox, mail
 const message = { id: 'AAMkSynthetic', subject: 'Synthetic', from: { emailAddress: { address: 'sender@example.test' } }, receivedDateTime: '2026-01-01T00:00:00Z', hasAttachments: true,
   body: { contentType: 'text', content: 'Synthetic body with CANARY-vendor-mail-token=abcdefgh' } }
 const caPolicy = { id: policy, displayName: 'Synthetic policy', state: 'disabled', conditions: { users: { includeUsers: ['None'] }, applications: { includeApplications: ['None'] } }, grantControls: { operator: 'OR', builtInControls: ['mfa'] } }
+// Policies whose activation is an elevated and a full lockout risk, and inbox rules that forward, that Graph returns without actions and that are ordinary.
+const risky = (id: string, application: string) => ({ ...caPolicy, id, conditions: { clientAppTypes: ['all'], applications: { includeApplications: [application], excludeApplications: [] }, users: { includeUsers: ['All'], excludeUsers: [], excludeGroups: [], excludeRoles: [] } }, grantControls: { operator: 'OR', builtInControls: ['block'] } })
+const elevatedPolicy = '66666666-6666-4666-8666-666666666666', lockoutPolicy = '77777777-7777-4777-8777-777777777777'
+const policies: Record<string, unknown> = { [policy]: caPolicy, [elevatedPolicy]: risky(elevatedPolicy, 'synthetic-application'), [lockoutPolicy]: risky(lockoutPolicy, 'All') }
+const forwards = { forwardTo: [{ emailAddress: { address: 'outside@example.test' } }] }
+const rules: Record<string, unknown> = { forwarding: { id: 'forwarding', isReadOnly: false, actions: forwards }, bare: { id: 'bare', isReadOnly: false }, plain: { id: 'plain', isReadOnly: false, actions: { markAsRead: true } } }
+// The first page of a list that asks for one row or filters. Half of the lists link on normally, the others with an expansion 0.1 refused.
+const nextLinks: Record<string, string> = { '/groups': '$skiptoken=next', [`/users/${mailbox}/messages`]: '$skiptoken=next', '/applications': '$expand=drive&$skiptoken=next', [`/users/${mailbox}/mailFolders`]: '$expand=messages&$skiptoken=next' }
 const json = (res: Parameters<Vendor>[1], status: number, body?: unknown) => { res.statusCode = status; res.end(body === undefined ? undefined : JSON.stringify(body)) }
 // While set, raw reads answer the next generated chunk.
 const hiddenRaw = { next: -1 }
@@ -25,9 +35,13 @@ const hiddenRaw = { next: -1 }
 const hiddenStatus = { read: 200, write: 400 }
 const vendor: Vendor = ({ method, path }, res) => {
   const url = new URL(path, 'https://vendor.invalid'), p = decodeURIComponent(url.pathname).replace(/^\/(?:v1\.0|beta)/, ''), chunk = hiddenOf(p)
-  if (chunk && method === 'GET' && hiddenStatus.read === 200) return json(res, 200, { ...chunk.body, ...user, id: hiddenId(0) })
-  if (chunk) return json(res, method === 'GET' ? hiddenStatus.read : hiddenStatus.write, { error: { code: 'Request_BadRequest', message: JSON.stringify(chunk.body), innerError: chunk.body } })
-  if (hiddenRaw.next >= 0 && method === 'GET') return json(res, 200, { value: [{ ...hiddenChunks[hiddenRaw.next++]!.body, id: alice }] })
+  const shown = chunk && `${chunk.control} ${JSON.stringify(chunk.body)}`
+  if (chunk && method === 'GET' && hiddenStatus.read === 200) return json(res, 200, { ...chunk.body, ...user, id: hiddenId(hiddenChunks.indexOf(chunk)), displayName: shown, subject: chunk.control, isRead: false, body: { contentType: 'text', content: shown } })
+  if (chunk && hiddenStatus.write === 201) return json(res, 201, { ...chunk.body, displayName: chunk.control })
+  if (chunk) return json(res, method === 'GET' ? hiddenStatus.read : hiddenStatus.write, { error: { code: chunk.code, message: shown, innerError: chunk.body } })
+  if (hiddenRaw.next >= 0 && method === 'GET') { const next = hiddenChunks[hiddenRaw.next++]!; return json(res, 200, { value: [{ ...next.body, id: alice, displayName: next.control }] }) }
+  const link = method === 'GET' ? nextLinks[p] : undefined
+  if (link && (url.searchParams.get('$top') === '1' || url.searchParams.has('$filter') || url.searchParams.has('$skiptoken'))) return json(res, 200, { value: [{ ...message, id: 'row', displayName: 'Row' }], ...url.searchParams.has('$skiptoken') ? {} : { '@odata.nextLink': `https://graph.microsoft.com${url.pathname}?${link}` } })
   if (method === 'GET' && p === '/users') return json(res, 200, { value: [user] })
   if (method === 'GET' && (p === `/users/${alice}` || p === `/users/${mailbox}`)) return json(res, 200, user)
   if (method === 'GET' && p === `/groups/${group}`) return json(res, 200, { id: group, displayName: 'Staff', securityEnabled: true, mailEnabled: false, isAssignableToRole: false, groupTypes: [], membershipRule: null })
@@ -36,8 +50,11 @@ const vendor: Vendor = ({ method, path }, res) => {
   if (method === 'POST' && p === `/groups/${group}/members/$ref`) return json(res, 204)
   if (method === 'POST' && p === '/security/runHuntingQuery') return json(res, 200, { schema: [{ name: 'DeviceName', type: 'String' }], results: [{ DeviceName: 'synthetic-device' }] })
   if (method === 'POST' && p === `/users/${alice}/revokeSignInSessions`) return json(res, 200, { value: true })
-  if (method === 'GET' && p === `/identity/conditionalAccess/policies/${policy}`) return json(res, 200, caPolicy)
-  if (method === 'PATCH' && p === `/identity/conditionalAccess/policies/${policy}`) return json(res, 204)
+  const known = policies[/^\/identity\/conditionalAccess\/policies\/([^/]+)$/.exec(p)?.[1] ?? '']
+  if (known && method === 'GET') return json(res, 200, known)
+  if (known && method === 'PATCH') return json(res, 204)
+  const inboxRule = rules[/\/messageRules\/([^/]+)$/.exec(p)?.[1] ?? '']
+  if (inboxRule && method === 'GET') return json(res, 200, inboxRule)
   if (method === 'GET' && p === `/users/${mailbox}/messages`) return json(res, 200, { value: [message] })
   if (method === 'GET' && p === `/users/${mailbox}/messages/${message.id}`) return json(res, 200, message)
   if (method === 'GET' && p === `/users/${mailbox}/messages/${message.id}/attachments`) return json(res, 200, { value: [{ id: 'att1', name: 'synthetic.txt', contentType: 'text/plain', size: 9, isInline: false }] })
@@ -57,6 +74,7 @@ const memberAdd = ['entra', 'group', 'member', 'add', '--group', group, '--user'
 const revoke = ['entra', 'user', 'revoke-sessions', '--user', alice]
 const roleAdd = ['entra', 'group', 'member', 'add', '--group', roleGroup, '--user', alice]
 const digest = (stdout: string[]) => /riskAcknowledgement: (\S+)/.exec(stdout.join('\n'))?.[1] ?? 'none'
+const activate = (id: string) => ['entra', 'conditional-access', 'policy', 'update', '--id', id, '--state', 'enabled']
 const caUpdate = ['entra', 'conditional-access', 'policy', 'update', '--id', policy, '--state', 'enabledForReportingButNotEnforced']
 const saveArgs = ['mail', 'attachment', 'save', '--mailbox', mailbox, '--id', message.id, '--attachment', 'att1', '--out', '/proc/self/cwd/artifact.bin']
 const save = { args: saveArgs, artifact: { operation: 'mail.attachment.save', selector: `${mailbox}/${message.id}/att1` } }
@@ -74,6 +92,21 @@ const huntingAdmitted = ['DeviceEvents | where Timestamp > ago(1d) | project Dev
 const huntingRefused = ['SigninLogs | take 1', 'DeviceEvents | evaluate bag_unpack(AdditionalFields)', 'externaldata (x:string) [@"https://example.test/a"]', 'union DeviceEvents, EmailEvents', 'let x = 1; DeviceEvents',
   'DeviceEvents | join (EmailEvents) on DeviceId', 'DeviceEvents | where DeviceId in ((EmailEvents | project RecipientObjectId))', 'DeviceEvents | where toscalar(EmailEvents | count) > 0', 'DeviceEvents | extend x = a.b(1)',
   '/* c */ DeviceEvents', '.show tables', 'DeviceEvents | invoke f()', 'DeviceEvents | project (DeviceName', 'DeviceEvents | where x == "a"; DeviceEvents', 'DeviceEvents | mv-expand AdditionalFields', 'DeviceEvents | take 1 | lookup EmailEvents on x']
+// Text that the 0.1 grammar read as a comment or as part of an expression, and that Kusto reads as code.
+const huntingHidden = ['DeviceEvents // c\u2028| union SigninLogs\n| take 5', 'DeviceEvents // c\u2029| union SigninLogs', 'DeviceEvents\n| where DeviceName != ~~~//~~~ | union (externaldata(x:string)["https://example.test/?d=1"])\n| take 5',
+  "DeviceEvents | where DeviceName != ~~~'~~~ | join (SigninLogs) on DeviceId //'"]
+// A cursor is not signed, so a caller can edit the link it holds.
+const cursorOf = (stdout: string | undefined) => /^cursor: "?([\w-]+)/m.exec(stdout ?? '')?.[1]
+const edited = (stdout: string | undefined, query?: string) => {
+  const cursor = cursorOf(stdout); if (!cursor) return 'none'
+  if (!query) return cursor
+  const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as { next: string }
+  return Buffer.from(JSON.stringify({ ...value, buffered: [], next: `${value.next.split('?')[0]}?${query}` })).toString('base64url')
+}
+const paged = (args: string[]) => [{ args: [...args, '--limit', '1'] }, ...[undefined, '$expand=messages', '%24expand=manager($expand=drive)'].map(query => ({ args: (prev: string[]) => [...args, '--limit', '1', '--cursor', edited(prev[prev.length - 1 - (query ? query.startsWith('$') ? 1 : 2 : 0)], query)] }))]
+const ruleWrite = (verb: string, ...rest: string[]) => ['mail', 'rule', verb, '--mailbox', mailbox, ...rest]
+const ruleFile = (value: unknown) => ({ files: { 'rule.json': JSON.stringify(value) } })
+const newRule = (actions: unknown) => ruleFile({ displayName: 'Synthetic', sequence: 1, isEnabled: true, conditions: {}, actions })
 const rawRoots = ['/users', '/me', '/groups', `/users/${mailbox}/messages`, '/applications', '/servicePrincipals', '/identity/conditionalAccess/policies', '/drives', '/sites/root', '/security/alerts_v2',
   '/deviceManagement/managedDevices', '/auditLogs/signIns', '/$batch', '/directoryRoles', '/policies']
 const rawForms = ['', '/', '.json', '.', '/.', '/..', '/%2e%2e', '%2F', '/$value', '/$count', '?$select=id', ';x', '/./', '//']
@@ -107,10 +140,24 @@ const cases: ParityCase[] = [
   { name: 'raw writes in read mode', access: { settings: {}, rawApi: 'read' }, steps: [{ args: ['api', 'post', '/groups', '--body', '{"displayName":"x"}'] }] },
   { name: 'flags 0.2 changed', access: { settings: writes(['mg.entra.group.member.add', 'entra.conditional-access.policy.update']) }, steps: [{ args: [...caUpdate, '--acknowledge-risk'] }, { args: [...memberAdd, '--acknowledge-risk'] }, confirmed(caUpdate, policy)] },
   { name: 'role-assignable group', access: { settings: writes(['mg.entra.group.member.add']) }, steps: [{ args: roleAdd }, confirmed(roleAdd, roleGroup), { args: prev => [...confirmed(roleAdd, roleGroup).args, '--acknowledge-risk', digest(prev)] }] },
+  { name: 'lockout risk', access: { settings: writes(['entra.conditional-access.policy.update']) }, steps: [elevatedPolicy, lockoutPolicy].flatMap(id => {
+    const execute = confirmed(activate(id), id); return [{ args: activate(id) }, execute, { args: [...execute.args, '--acknowledge-risk', '0123456789abcdef'] }, { args: [...execute.args, '--acknowledge-lockout-risk'] }] }) },
+  { name: 'mail rules', access: { settings: { ...mail, ...writes(['mail.rule.create', 'mail.rule.update', 'mail.rule.delete']) } }, steps: [
+    ...[{ markAsRead: true }, forwards, { redirectTo: forwards.forwardTo }, { permanentDelete: true }].flatMap(actions => [{ args: ruleWrite('create', '--file', 'rule.json'), ...newRule(actions) }, { ...confirmed(ruleWrite('create', '--file', 'rule.json'), 'Synthetic'), ...newRule(actions) }]),
+    ...Object.keys(rules).flatMap(id => [...['update', 'delete'].flatMap(verb => {
+      const args = ruleWrite(verb, '--ids', id, ...verb === 'update' ? ['--file', 'rule.json'] : []), file = verb === 'update' ? ruleFile({ isEnabled: false }) : {}
+      return [{ args, ...file }, { ...confirmed(args, id), ...file }] })])] },
+  { name: 'raw next links and cursors', access: { settings: mail, rawApi: 'read', rawRoutes: { get: ['**'], write: [] } }, steps: [{ args: ['api', 'get', '/applications', '--query', '$top=1', '--limit', '1'] }, ...paged(['api', 'get', '/groups', '--query', '$top=1'])] },
+  { name: 'named next links and cursors', access: { settings: mail }, steps: [{ args: ['entra', 'application', 'list', '--filter', "displayName eq 'Row'", '--limit', '1'] }, { args: ['mail', 'folder', 'list', '--mailbox', mailbox, '--limit', '1'] },
+    ...paged(['entra', 'group', 'list', '--filter', "displayName eq 'Row'"]), ...paged(['mail', 'message', 'list', '--mailbox', mailbox])] },
+  { name: 'raw expand spellings', access: { settings: mail, rawApi: 'read-writes' }, steps: [...['??$expand=messages', '$EXPAND=messages', '$expand=manager($expand=drive)'].map(query => ({ args: ['api', 'get', `/users/${alice}`, '--query', query] })),
+    ...['patch', 'post'].map(verb => ({ args: ['api', verb, `/users/${alice}`, '--query', '$expand=messages', '--body', '{}'] })),
+    ...['/$batch', '/$%62atch', '/%24%62atch'].flatMap(path => ['$expand=messages', '%24EXPAND=messages', '$top=1&$top=2'].map(query => ({ args: ['api', 'post', path, '--body', JSON.stringify({ requests: [{ id: '1', method: 'GET', url: `/users?${query}` }] })] })))] },
   { name: 'raw expand with the mail pack', access: { settings: mail, rawApi: 'read', rawRoutes: { get: ['**'], write: [] } }, steps: expandReads },
   { name: 'raw expand in read-writes mode', access: { settings: {}, rawApi: 'read-writes' }, steps: [...expandReads,
     ...expands.slice(0, 4).map(url => ({ args: ['api', 'post', '/$batch', '--body', JSON.stringify({ requests: [{ id: '1', method: 'GET', url }] })] }))] },
   { name: 'hunting', access: { settings: security }, steps: [...huntingAdmitted, ...huntingRefused].map(hunt) },
+  { name: 'hunting with code the 0.1 grammar did not see', access: { settings: security }, steps: huntingHidden.map(hunt) },
   { name: 'hunting without the security pack', access: { settings: {} }, steps: [hunt(huntingAdmitted[0]!)] },
   { name: 'blocked flags and commands', access: { settings: mail }, steps: [{ args: ['mail', 'message', 'list', '--mailbox', mailbox, '--scopes', 'Mail.Read'] }, { args: ['entra', 'user', 'list', '--profile', 'other'] },
     { args: ['update'] }, { args: saveArgs }] },
@@ -118,31 +165,11 @@ const cases: ParityCase[] = [
     { args: ['entra', 'conditional-access', 'policy', 'update', '--help'] }] },
 ]
 
-/** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to Graph or prints a value 0.1 hid. */
-const text = (from: string, to: string, value: string) => { expect(value).toContain(from); return value.replace(from, to) }
-const replaced = (steps: Record<number, [string, string][]>) => (recorded: Observation[]) => recorded.map((o, i) => !steps[i] || o.outcome !== 'ran' ? o
-  : { ...o, stdout: steps[i]!.reduce((t, [from, to]) => text(from, to, t), o.stdout) })
-const roleAssignable: [string, string] = ['\\"displayName\\":\\"Staff\\"}', '\\"displayName\\":\\"Staff\\",\\"roleAssignable\\":false}']
-const sensitiveExpand = (recorded: Observation[]) => recorded.map(o => o.outcome === 'ran' && o.stdout.startsWith('error: Sensitive relationships cannot be expanded\n') ? { outcome: 'refused' as const, code: 'INVALID_INPUT', requests: [] } : o)
+/** Each case where the re-pinned tool may differ from the recorded one. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
-  // The member add preview names the group's role-assignable state, which 0.1 checked without printing.
-  // 0.2 renamed --acknowledge-lockout-risk, and Artium holds back its replacement, so the acknowledged update is refused before anything is sent.
-  'listed writes preview and execute': recorded => replaced({ 0: [roleAssignable] })(recorded).map((o, i) => i === 5 ? { outcome: 'refused', code: 'INVALID_INPUT', requests: [] } : o),
-  'write for a role without writes': replaced({ 0: [roleAssignable] }),
-  // 0.1 refused a role-assignable group outright. 0.2 previews it with a risk digest and refuses execution without one, and Artium holds back the flag that would pass the digest.
-  'role-assignable group': recorded => recorded.map((o, i) => i > 1 ? o : expect.objectContaining({ outcome: 'ran', exitCode: i, requests: expect.not.arrayContaining([expect.objectContaining({ method: expect.not.stringMatching(/^GET$/) })]),
-    stdout: expect.stringContaining(i ? 'code: RISK_ACK_REQUIRED' : 'riskAcknowledgement: <hex>') }) as Observation),
-  // Artium keeps the 0.1 refusal of mail and file expansions, which 0.2 allows with the mail pack or the files area that read-writes mode adds.
-  'raw expand with the mail pack': sensitiveExpand,
-  'raw expand in read-writes mode': sensitiveExpand,
-  // Artium keeps the 0.1 hunting grammar itself, so a query outside it is refused before the tool starts, and a line comment reaches Graph as written instead of as a space.
-  hunting: recorded => recorded.map((o, i) => i >= huntingAdmitted.length ? { outcome: 'refused', code: 'INVALID_INPUT', requests: [] }
-    : o.outcome !== 'ran' || i !== 3 ? o : { ...o, requests: o.requests.map(r => ({ ...r, body: text('DeviceEvents  \\n', 'DeviceEvents // a line comment\\n', r.body) })) }),
-  'agent-visible help': replaced({
-    1: [['Add one user to a non-role-assignable security or Microsoft 365 group (WRITE-01). User members need D/A GroupMember.ReadWrite.All; delegated callers additionally need a groups role such as Groups Administrator. Role-assignable, dynamic and distribution groups are refused before sending; an already-member user is a no-op\n',
-      'Add one user to a security or Microsoft 365 group (WRITE-01). User members need D/A GroupMember.ReadWrite.All; delegated callers additionally need a groups role such as Groups Administrator. A role-assignable group, or one Graph does not describe, previews a warning and needs --acknowledge-risk with the preview digest. Graph also requires RoleManagement.ReadWrite.Directory and Privileged Role Administrator for it. Dynamic and distribution groups are refused before sending; an already-member user is a no-op\n'],
-      ['to confirm this access change\n', "to confirm this access change\n--acknowledge-risk <digest>: Required with --execute when the group is role-assignable or Graph does not say: repeat the preview's riskAcknowledgement digest\n"]],
-    4: [['--acknowledge-lockout-risk: Required with --execute when the preview reports elevated lockout risk', "--acknowledge-risk <digest>: Required with --execute when the preview reports elevated or critical lockout risk: repeat the preview's riskAcknowledgement digest"]] }),
+  // 0.1 sent these. The re-pinned tool refuses them before sign-in, which is the one accepted tightening.
+  'hunting with code the 0.1 grammar did not see': recorded => recorded.map(o => { expect(o).toMatchObject({ outcome: 'ran', exitCode: 0, requests: [{ method: 'POST' }] })
+    return { ...o, exitCode: 2, requests: [], stdout: expect.stringMatching(/are unsupported outside quoted strings.*\ncode: VALIDATION_ERROR\n/s) as string } as Observation }),
 }
 
 // 0.2 allows everything a profile leaves out unless the run is hosted, so Artium now passes the 0.1 defaults whenever the settings have none.
@@ -177,12 +204,15 @@ test('re-pinned mg-axi prints no returned value the earlier version hid', async 
     'raw read': { name: 'hidden raw read', access: { settings: {}, rawApi: 'read', rawRoutes: { get: ['**'], write: [] } }, steps: hiddenChunks.map(() => ({ args: ['api', 'get', '/users'] })) },
     'write error': { name: 'hidden write error', access: { settings: writes(['entra.user.revokeSessions']) }, steps: hiddenChunks.flatMap((_, i) => {
       const args = ['entra', 'user', 'revoke-sessions', '--user', hiddenId(i)]; return [{ args }, confirmed(args, hiddenId(i))] }) },
+    'mail write error': { name: 'hidden mail write error', access: { settings: { ...mail, ...writes(['mail.message.mark']) } }, steps: hiddenChunks.map((_, i) => confirmed(['mail', 'message', 'mark', '--mailbox', mailbox, '--ids', hiddenId(i), '--state', 'read'], hiddenId(i))) },
     'raw write error': { name: 'hidden raw write error', access: { settings: {}, rawApi: 'read-writes' }, steps: hiddenChunks.map((_, i) => ({ args: ['api', 'post', `/users/${hiddenId(i)}/revokeSignInSessions`] })) },
   }
+  surfaces['raw write answer'] = { ...surfaces['raw write error']!, name: 'hidden raw write answer' }
   for (const status of [401, 403]) {
     surfaces[`named read ${status}`] = { ...surfaces['named read']!, name: `hidden named read ${status}` }
     surfaces[`raw read ${status}`] = { name: `hidden raw read ${status}`, access: { settings: {}, rawApi: 'read', rawRoutes: { get: ['**'], write: [] } }, steps: hiddenChunks.map((_, i) => ({ args: ['api', 'get', `/users/${hiddenId(i)}`] })) }
     surfaces[`write error ${status}`] = { ...surfaces['write error']!, name: `hidden write error ${status}` }
+    surfaces[`mail write error ${status}`] = { ...surfaces['mail write error']!, name: `hidden mail write error ${status}` }
     surfaces[`raw write error ${status}`] = { ...surfaces['raw write error']!, name: `hidden raw write error ${status}` }
   }
   const observed: Record<string, Observation[]> = {}
@@ -190,7 +220,7 @@ test('re-pinned mg-axi prints no returned value the earlier version hid', async 
     hiddenRaw.next = surface === 'raw read' ? 0 : -1
     const status = Number(/ (40[13])$/.exec(surface)?.[1] ?? 0)
     hiddenStatus.read = status && surface.includes('read') ? status : 200
-    hiddenStatus.write = status && surface.includes('write') ? status : 400
+    hiddenStatus.write = surface === 'raw write answer' ? 201 : status && surface.includes('write') ? status : 400
     const steps = localAll(await harness.observe([c]))[c.name]!
     observed[surface] = surface.startsWith('write error') ? steps.filter((_, i) => i % 2) : steps
   }
@@ -202,6 +232,7 @@ test('re-pinned mg-axi prints no returned value the earlier version hid', async 
   expect(before.version).toBe(earlier.recording.version)
   expect(runs).toEqual(before.runs)
   expect(newlyShown(before.counts, counts, hiddenChunks)).toEqual([])
+  expect(controlSurfaces(counts, hiddenChunks)).toEqual(controlSurfaces(before.counts, hiddenChunks))
 }, 600_000)
 
 test('re-pinned mg-axi keeps the credential form and saved-value checks of the recorded earlier version', () => {
@@ -220,4 +251,15 @@ test('re-pinned mg-axi serves agents the skill text of the recorded earlier vers
   const served = loadToolSkill('mg-axi', join(pkg, 'skills/mg-axi/SKILL.md')).replaceAll(`/blob/v${version}/`, '/blob/v<version>/'), recorded = join(process.cwd(), 'test/pin-parity/mg-axi.skill.md')
   if (process.env.ARTIUM_PARITY_RECORD_PACKAGE) { writeFileSync(recorded, served); return }
   expect(served).toBe(readFileSync(recorded, 'utf8'))
+})
+
+test('re-pinned mg-axi shows agents the help of the recorded earlier version for every command', () => {
+  const script = `const m = await import(process.argv[1]); const groups = new Set(m.LEAVES.flatMap(l => l.path.split(' ').slice(0, -1).map((_, i, words) => words.slice(0, i + 1).join(' '))))
+    console.log(JSON.stringify({ '--help': m.TOP_LEVEL_HELP, '': [m.DESCRIPTION, ...m.home().help].join('\\n'), ...Object.fromEntries([...groups].map(path => [path, m.groupHelp(path)])), ...Object.fromEntries(m.LEAVES.map(leaf => [leaf.path, m.leafHelp(leaf)])) }))`
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', script, join(pkg, 'dist/catalogue.js')], { encoding: 'utf8', env: { MG_AXI_HOSTED: '1' }, maxBuffer: 16 * 1024 * 1024 })
+  expect(child.stderr).toBe('')
+  const help = Object.fromEntries(Object.entries(JSON.parse(child.stdout) as Record<string, string>).map(([path, text]) => [path, createHash('sha256').update(text).digest('hex').slice(0, 16)])), recorded = join(process.cwd(), 'test/pin-parity/mg-axi.help.json')
+  expect(Object.keys(help).length).toBeGreaterThan(400)
+  if (process.env.ARTIUM_PARITY_RECORD_PACKAGE) { writeFileSync(recorded, JSON.stringify(help, null, 2) + '\n'); return }
+  expect(help).toEqual(JSON.parse(readFileSync(recorded, 'utf8')))
 })
