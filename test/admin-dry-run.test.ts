@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { accessChangingCommands } from '../src/cli/admin/access-change.js'
 import { adminCommand } from '../src/cli/admin/index.js'
 import { writeReauthTicket } from '../src/cli/reauth.js'
 import { SessionStore } from '../src/cli/session.js'
@@ -186,4 +187,24 @@ test('an SSH host address that holds a login is refused before any request and n
     expect(refused.printed).not.toContain('CANARY')
   }
   expect(requests).toEqual([])
+})
+
+// A save without the fingerprint of its dry run is refused, so a printed command that changes access is a dry run or carries one.
+test('every printed command that changes access is a dry run or carries a fingerprint', async () => {
+  const printed = (await Promise.all([
+    ['users', 'create'], ['instances', 'awx-origin', 'ctrl'], ['tools', 'settings', 'falcon-axi', '--config-json', '{"unknown":true}'],
+    ['tools', 'disable', 'falcon-axi'], ['tools', 'disable', 'falcon-axi', '--access-fingerprint', fingerprint],
+    ['tools', 'disable', 'falcon-axi', '--dry-run'], ['tools', 'disable', 'falcon-axi', '--dry-run', '--access-fingerprint', fingerprint],
+    ...accessChangingCommands.flatMap(command => [[], ['a'], ['falcon-axi', 'a']].map(names => [...command.split(' '), ...names])),
+  ].map(run))).map(r => r.printed)
+  printed.push((await save(['instances', 'awx-origin', 'ctrl', '--origin', 'https://awx.example.test'])).printed)
+  const dry = JSON.parse((await run(['instances', 'gh-connect', 'lab', '--dry-run', '--json'])).stdout) as { accessFingerprint: string }
+  onRequest = path => path.endsWith('/gh-axi/device') ? { connectionId: '00000000-0000-4000-8000-000000000099', userCode: 'ABCD-1234', verificationUri: 'https://github.example.test/login/device', expiresAt: 1, interval: 1 } : undefined
+  const expired = await run(['instances', 'gh-connect', 'lab', '--access-fingerprint', dry.accessFingerprint])
+  expect(expired.code, expired.printed).toBe('DEVICE_CODE_EXPIRED')
+  printed.push(expired.printed)
+
+  const lines = printed.flatMap(text => text.split('artium-axi admin ').slice(1)).filter(line => accessChangingCommands.some(c => line === c || line.startsWith(`${c} `)))
+  for (const command of ['users create', 'instances awx-origin', 'instances credential awx-axi ctrl', 'instances credential falcon-axi', 'instances gh-connect']) expect(lines.some(line => line.startsWith(command)), command).toBe(true)
+  expect(lines.filter(line => !/--dry-run|--access-fingerprint/.test(line))).toEqual([])
 })

@@ -373,7 +373,7 @@ export async function adminInstancesCommand(
     const name = parseInstanceName(parsed.positionals[0]!)
     const origin = parsed.strings.get('--origin')
     if (!origin) {
-      throw new ArtiumError('INVALID_INPUT', 'Missing required --origin <https-origin>.', `Usage: artium-axi admin instances awx-origin ${name} --origin <https-origin>`)
+      throw new ArtiumError('INVALID_INPUT', 'Missing required --origin <https-origin>.', `Usage: artium-axi admin instances awx-origin ${name} --origin <https-origin> --dry-run`)
     }
     checkAddress('--origin', origin)
     const { client, headers } = authed()
@@ -397,7 +397,7 @@ export async function adminInstancesCommand(
       name,
       origin,
       revision: saved.revision,
-      next: `artium-axi admin instances credential awx-axi ${name} --field signIn=password --field username=<user> --secret-file password=<path>`,
+      next: `artium-axi admin instances credential awx-axi ${name} --field signIn=password --field username=<user> --secret-file password=<path> --dry-run`,
     }, parsed.json)
     return
   }
@@ -454,7 +454,7 @@ export async function adminInstancesCommand(
     let waitMs = Math.max(50, started.interval * 1000)
     while (true) {
       if (Date.now() > started.expiresAt + 5_000) {
-        throw new ArtiumError('DEVICE_CODE_EXPIRED', 'GitHub device flow expired before authorization completed.', 'Run artium-axi admin instances gh-connect again.')
+        throw new ArtiumError('DEVICE_CODE_EXPIRED', 'GitHub device flow expired before authorization completed.', 'Run artium-axi admin instances gh-connect again, first with --dry-run.')
       }
       await delay(waitMs)
       const polled = githubDeviceRoutes.poll.response.parse(

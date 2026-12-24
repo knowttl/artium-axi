@@ -219,7 +219,7 @@ export async function adminUsersCommand(
     const username = parsed.strings.get('--username')
     const displayName = parsed.strings.get('--display-name')
     if (!username || !displayName) {
-      throw new ArtiumError('INVALID_INPUT', '--username and --display-name are required.', 'Use artium-axi admin users create --username <username> --display-name <name> --secret-file temporaryPassword=<path>.')
+      throw new ArtiumError('INVALID_INPUT', '--username and --display-name are required.', 'Use artium-axi admin users create --username <username> --display-name <name> --secret-file temporaryPassword=<path> --dry-run.')
     }
     const browser = usesBrowserIntake(parsed)
     const password = access.previewing ? undefined : await readTemporaryPassword(parsed, guard)
