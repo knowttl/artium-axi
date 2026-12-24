@@ -106,7 +106,6 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     authorize(req); const input = save.previewing ? { temporaryPassword: '', ...parseBody(adminUserRoutes.create.input.partial({ temporaryPassword: true }), req.body) } : parseBody(adminUserRoutes.create.input, req.body)
     const username = readUsername(input.username), hash = save.previewing ? '' : await hashPassword(input.temporaryPassword), id = randomUUID()
     return reply.code(201).send(accessChange(save, { people: { ids: [id] } }, adminUserRoutes.create.auditEvent, id, readUser, (actor, now) => {
-      if (input.roleIds.length > 1) throw new ArtiumError('INVALID_INPUT', 'A person has one role.', 'Choose one role for this person.')
       stmt(db, 'INSERT INTO users (id, username, display_name, password_hash, administrator, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, username, input.displayName, hash, Number(input.administrator), now, actor)
       if (input.roleIds[0] !== undefined) setPersonRole(db, id, { roleId: input.roleIds[0], ruleId: null })
     }))

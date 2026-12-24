@@ -181,7 +181,7 @@ describe('the person page', () => {
     const p = await personPage('?sheet=change-role&role=responder')
     const button = p.all.find(e => e.tagName === 'button' && words(e) === 'Change role')!
     expect(attribute(button, 'disabled')).toBe('')
-    expect(words(p.byId(attribute(button, 'aria-describedby')!)!)).toBe('An SSO rule sets this role at each sign-in. Change it through the rule in Sign-in & SSO. Rule analyst-rule .')
+    expect(words(p.byId(attribute(button, 'aria-describedby')!)!)).toBe('An SSO rule set this role earlier. Changing or removing the rule in Sign-in & SSO removes the role, and then you can assign another. Rule analyst-rule .')
     expect(p.byId('sheet-change-role')).toBeUndefined()
   })
 })

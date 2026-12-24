@@ -458,20 +458,21 @@ The users table and signed-in account menu identify designated accounts.
 Removing designation revokes that account's browser and CLI sessions; demotion also clears designation, and claiming an SSO link removes it.
 When any SSO provider is enabled, only designated local administrators may use password sign-in, password confirmation or password changes, through either browser or bearer routes.
 Fresh installations designate no accounts automatically and keep providers disabled.
-Use an Entra provider's **Role rules** tab to add, edit or remove role rules mapping an exact, case-sensitive Entra `roles` claim value to an artium role.
+Use an Entra provider's **Role rules** tab to add, edit or remove role rules, each of which saves an artium role for an exact, case-sensitive Entra `roles` claim value.
+A rule is saved for later and gives nothing yet.
 Generic providers offer the same rule editor with a claim-name field.
 Each rule's match-count link opens the enabled, unarchived users whose last successful sign-in claims match that provider, issuer, claim name and value.
 Counts refresh on page reload and include matches for new rules.
 These saved claims are not a live directory query; users without recorded sign-in claims are unknown.
-The target role supplies tool access; rules never grant administrator capability.
-Create roles and grant their tools on **Roles** first.
+Rules never grant administrator capability.
+Create roles on **Roles** first.
 Every rule change requires the [confirmation described under browser administration](admin-guide.md#browser-administration) and is audited atomically; stale edits require reloading the page.
 Deleting a rule or changing its provider, claim name, claim value or target role immediately removes the role from each person whose role that rule set, including archived people.
 Each rule is unique for its provider, claim name and value.
 SSO role mapping is deferred.
 Neither SSO sign-in nor claiming an invitation grants a role or adds tool access.
 A previously assigned role is preserved.
-Assign a role on the person page to grant a new person access.
+A person who claims an invitation needs a role from an administrator, assigned on the person page.
 The **Sign-in & SSO** list, each provider page including its **Role rules** tab, each rule's matches page and the **New invitation** sheet show the notice "Role mapping is not yet supported in the new access model".
 Choose **New invitation** on Invitations, or **Invite with SSO** on People, to prepare an invitation with an Entra ID or OpenID Connect provider, display name, exact expected `preferred_username` (the Entra ID sign-in name or the OpenID Connect username), and an expiry of 1 to 30 days (default 7).
 An invitation keeps at most one selected role, which claiming does not give.

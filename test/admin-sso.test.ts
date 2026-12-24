@@ -223,6 +223,18 @@ test.each(['create', 'update'])('sso providers %s refuses an issuer that holds a
   expect(requestCount).toBe(0)
 })
 
+test('an invitation takes one role, and its help says a claim gives none', async () => {
+  await runAdmin(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test'])
+  const create = ['sso', 'invitations', 'create', '--provider', 'Acme OIDC', '--username', 'new-sso-user', '--display-name', 'New SSO User', '--role', 'soc-analyst']
+  requestCount = 0
+  for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43), '--print-claim-url']]) for (const second of ['soc-analyst', 'another-role']) {
+    await expect(runAdmin([...create, '--role', second, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--role') })
+  }
+  expect(requestCount).toBe(0)
+  expect((await runAdmin(['sso', 'invitations', '--help'])).stdout).toContain('needs a role from an administrator')
+  expect((await runAdmin(['sso', 'rules', '--help'])).stdout).toContain('gives nothing yet')
+})
+
 describe('invitation claim URL destinations without a terminal', () => {
   const commands = [
     ['create', ['sso', 'invitations', 'create', '--provider', 'Synthetic IdP', '--username', 'alice', '--display-name', 'Alice']],

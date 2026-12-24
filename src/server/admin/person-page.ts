@@ -155,7 +155,7 @@ export function personAccessProps(ctx: AccessCheckContext, user: { id: string; d
   const { db } = ctx, page = '/admin/users/' + encodeURIComponent(user.id), csrf = reply.generateCsrf(), withDenied = query.denied === '1'
   const access = personAccess(ctx, user.id, withDenied), { role } = access, first = user.displayName.split(' ')[0]
   const description = role ? (stmt(db, 'SELECT description FROM roles WHERE id = ?').get(role.id) as { description: string }).description : ''
-  const unavailable = role?.roleRuleId ? 'An SSO rule sets this role at each sign-in. Change it through the rule in Sign-in & SSO.' : user.archived ? 'Archived people cannot gain a role.' : null
+  const unavailable = role?.roleRuleId ? 'An SSO rule set this role earlier. Changing or removing the rule in Sign-in & SSO removes the role, and then you can assign another.' : user.archived ? 'Archived people cannot gain a role.' : null
   const targets = checkTargets(db), ssh = targets.some(g => g.options.some(o => o.value.startsWith('ssh-axi:')))
   const chosen = targets.some(g => g.options.some(o => o.value === query.check)) ? query.check! : targets[0]?.options[0]?.value ?? ''
   const deniedHref = `${page}${withDenied ? '' : '?denied=1'}`

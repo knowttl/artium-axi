@@ -82,12 +82,12 @@ export function renderPeople({ filters, people, empty, pager, addUser }: PeopleP
     ${sheet({
       name: 'add-user', open: addUser.open, closeHref: addUser.closeHref, title: 'Add a local user', description: 'For people without SSO, or a break-glass admin.',
       submit: 'Add user', action: '/v1/admin/users', csrf: addUser.csrf,
-      confirmation: { title: 'Add this local user?', action: 'Add user', consequence: 'Create this local account? They can sign in with the temporary password and must replace it first. Tool access comes from the selected roles.' },
+      confirmation: { title: 'Add this local user?', action: 'Add user', consequence: 'Create this local account? They can sign in with the temporary password and must replace it first. Tool access comes from the selected role.' },
       children: html`${textInput({ label: 'Display name', name: 'displayName', required: true })}
         ${textInput({ label: 'Username', name: 'username', description: 'No spaces. It can’t be renamed later.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true })}
         ${textInput({ label: 'Temporary password', name: 'temporaryPassword', type: 'password', description: temporaryPasswordHint, autoComplete: 'new-password', required: true })}
-        ${roleOptions('Roles', addUser.roles, [])}
-        ${chk('administrator', 'Administrator', { desc: 'Can manage people, roles, tools and sign-in. Tool access still comes from roles.', bool: true })}`,
+        ${roleOptions('Role', addUser.roles)}
+        ${chk('administrator', 'Administrator', { desc: 'Can manage people, roles, tools and sign-in. Tool access still comes from the role.', bool: true })}`,
     })}
   </div>`
 }
@@ -194,7 +194,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
   const lifetime = () => textInput({ label: 'Expires in', name: 'expiresInDays', value: '7', inputMode: 'numeric', description: 'Choose 1 to 30 days.', required: true, pattern: '0*([1-9]|[12][0-9]|30)', attrs: { 'data-type': 'number' } })
   return html`<div class="stack gap-4">
     ${b ? banner({ status: b.status, role: 'status', title: b.title, description: b.text, endContent: btn({ href: b.link.href, label: b.link.label, variant: 'secondary', size: 'sm' }) }) : ''}
-    ${invitations.length ? html`<div class="card card-flush"><h2 class="sr-only">Invitations</h2>${tbl('Invitations', ['Person', 'Expected username', 'Provider', 'Roles on claim', 'Status', 'Expires', { label: 'Actions', srOnly: true }], invitations.map(i => html`<tr${attrs({ 'data-invitation': i.id })}>
+    ${invitations.length ? html`<div class="card card-flush"><h2 class="sr-only">Invitations</h2>${tbl('Invitations', ['Person', 'Expected username', 'Provider', 'Saved role', 'Status', 'Expires', { label: 'Actions', srOnly: true }], invitations.map(i => html`<tr${attrs({ 'data-invitation': i.id })}>
       <td><div class="row center gap-2"><span class="avatar" aria-hidden="true">${i.initials}</span><div class="stack gap-0"><span class="label-text">${i.name}</span><span class="supporting">${i.detail}</span></div></div></td>
       <td><code>${i.username}</code></td><td><span class="supporting">${i.provider}</span></td>
       <td>${i.roles.length ? html`<div class="row wrap gap-1">${i.roles.map(r => tokenChip(r))}</div>` : html`<span class="supporting">None</span>`}</td>
@@ -209,7 +209,7 @@ export function renderInvitations({ csrf, path, banner: b, invitations, pager, c
       children: html`${fieldWrap({ label: 'Provider', inputId: 'invite-provider', children: html`<select class="select" id="invite-provider" name="providerId" required>${create.providers.map(p => html`<option value="${p.id}">${p.name}${p.enabled ? '' : ' (not enabled yet)'}</option>`)}</select>` })}
         ${create.userId ? hid('userId', create.userId) : ''}${textInput({ label: 'Display name', name: 'displayName', value: create.displayName, required: true, maxLength: 256 })}
         ${textInput({ label: 'Expected username', name: 'expectedUsername', description: 'The exact preferred_username claim the provider sends: the Entra ID sign-in name, or the OpenID Connect username. It must match when the link is claimed. Accounts are never linked by email.', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', required: true, maxLength: 256 })}
-        ${ssoRoleMappingNotice()}${roleOptions('Roles to add when claimed', create.roles, [])}${lifetime()}`,
+        ${ssoRoleMappingNotice()}${roleOptions('Role to save for later', create.roles)}${lifetime()}`,
     }) : ''}
     ${invitations.filter(i => i.actions).map(i => sheet({ name: `resend-${i.id}`, open: i.actions!.resend.open, closeHref: i.actions!.resend.closeHref, title: 'Resend invitation', description: `A new link for ${i.name}. The old link stops working immediately.`, submit: 'Resend invitation', action: `${path}/${encodeURIComponent(i.id)}/resend`, csrf, claimLink: true, confirmation: { title: 'Resend this invitation?', action: 'Resend', consequence: 'Replace this invitation link? The old link immediately stops working. Send the new link securely yourself.' }, children: html`${revisionInput(i.actions!.revision)}${lifetime()}` }))}
     ${claimLinkDialog()}

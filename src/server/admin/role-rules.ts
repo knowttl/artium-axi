@@ -27,7 +27,7 @@ export function registerRoleRuleAdmin(shell: BrowserShell, db: Database.Database
     return save.adminChange({ people: { rule: id } }, route.auditEvent, id, (actor, now) => {
       const cur = 'expectedRevision' in input ? read(id) : null
       if (cur && 'expectedRevision' in input) requireExpectedRevision(cur.revision, input.expectedRevision)
-      // A changed or deleted rule removes the role it gave at once. The person gets a role again only at their next sign-in (proposal section 7.5).
+      // A changed or deleted rule removes the role it gave at once. The person gets a role again only from an administrator.
       if (cur && (!('providerId' in input) || input.providerId !== cur.providerId || input.roleId !== cur.roleId || input.claim !== cur.claim || input.value !== cur.value)) clearPersonRoles(db, { ruleId: id }, actor, now)
       if (!('providerId' in input)) { stmt(db, 'DELETE FROM role_rules WHERE id = ?').run(id); return { id, deleted: true as const } }
       if (provider(input.providerId).kind === 'entra' && input.claim !== 'roles') throw new ArtiumError('INVALID_INPUT')

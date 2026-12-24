@@ -112,7 +112,7 @@ const providersHelpText = [
 ].join('\n') + '\n'
 
 const rulesHelpText = [
-  'purpose: Manage SSO role-mapping rules.',
+  'purpose: Manage SSO role-mapping rules. A rule is saved for later and gives nothing yet. Changing or deleting one removes a role it set earlier.',
   'usage: artium-axi admin sso rules <list|create|update|delete|matches> [options]',
   'commands[5]{command,purpose}:',
   '  list,"List SSO role rules."',
@@ -127,7 +127,7 @@ const rulesHelpText = [
 ].join('\n') + '\n'
 
 const invitationsHelpText = [
-  'purpose: Manage one-time SSO invitations.',
+  'purpose: Manage one-time SSO invitations. Claiming one gives no role, so a person who claims one needs a role from an administrator.',
   'usage: artium-axi admin sso invitations <list|create|resend|revoke> [options]',
   'commands[4]{command,purpose}:',
   '  list,"List SSO invitations."',
@@ -863,23 +863,23 @@ async function handleInvitations(
         '--username': 'string',
         '--display-name': 'string',
         '--user': 'string',
-        '--role': 'repeatable',
+        '--role': 'string',
         '--expires-in-days': 'string',
         '--claim-url-file': 'string',
         '--claim-url-fd': 'string',
         '--print-claim-url': 'boolean',
       },
-      usage: 'artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>]... [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]',
+      usage: 'artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>] [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>]... [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>] [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]\n')
       return
     }
     const providerSelector = parsed.strings.get('--provider')
     const expectedUsername = parsed.strings.get('--username')
     const displayName = parsed.strings.get('--display-name')
     const userSelector = parsed.strings.get('--user')
-    const roleSelectors = parsed.repeatables.get('--role') ?? []
+    const roleSelector = parsed.strings.get('--role')
     const expiresRaw = parsed.strings.get('--expires-in-days')
     const expiresInDays = expiresRaw !== undefined ? parsePositiveInt(expiresRaw, '--expires-in-days', 1, 30) : 7
 
@@ -892,10 +892,7 @@ async function handleInvitations(
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const provider = await resolveProvider(client, ticket, providerSelector)
     const userId = userSelector ? (await resolveUser(client, ticket, userSelector)).id : undefined
-    const roleIds: string[] = []
-    for (const roleSelector of roleSelectors) {
-      roleIds.push(await resolveRoleId(client, ticket, roleSelector))
-    }
+    const roleIds = roleSelector ? [await resolveRoleId(client, ticket, roleSelector)] : []
     const payload = {
       providerId: provider.id,
       expectedUsername,

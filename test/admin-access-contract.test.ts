@@ -286,9 +286,9 @@ test('a role is deleted once no active person, SSO rule or open invitation uses 
   expect(await refusedBy()).toBe('This role is used by an SSO rule.')
   db.exec(`DELETE FROM role_rules; INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, created_at, created_by, expires_at, role_id)
     VALUES ('inv-1', 'CANARY-hash', 'idp', 'invitee', 'Invitee', 1, '${admin}', ${Date.now() + 86_400_000}, 'ops')`)
-  expect(await refusedBy()).toBe('An invitation that can still be claimed or resent gives this role.')
+  expect(await refusedBy()).toBe('An invitation that can still be claimed or resent names this role.')
   db.exec('UPDATE invitations SET expires_at = 2')
-  expect(await refusedBy()).toBe('An invitation that can still be claimed or resent gives this role.')
+  expect(await refusedBy()).toBe('An invitation that can still be claimed or resent names this role.')
   db.exec('UPDATE invitations SET revoked_at = 3')
   await save('DELETE', '/v1/admin/roles/ops', { expectedRevision: revision('roles', 'ops') }, { 'x-artium-confirm-name': 'Ops' })
   expect([db.prepare("SELECT 1 FROM roles WHERE id = 'ops'").get(), readPersonRole(db, 'ana'), db.prepare("SELECT role_id, role_names FROM invitations WHERE id = 'inv-1'").get()]).toEqual([undefined, null, { role_id: null, role_names: '["Ops"]' }])
@@ -304,6 +304,15 @@ test('a person created with a role is saved with the fingerprint its preview ret
   const { effect, body } = await save('POST', '/v1/admin/users', createBody('carla', ['ops']))
   expect(effect.groups).toMatchObject([{ count: 1, people: [{ username: 'carla' }], role: { before: null, after: 'ops' }, targets: [{ targetId: lab, before: null, after: { level: 'read', decidedBy: 'role' } }] }])
   expect(userNamed('carla')).toEqual({ id: body.id, roleId: 'ops' })
+})
+
+test('a person or an invitation with two roles is refused', async () => {
+  seedTargets(); role('other', 'Other')
+  const invitation = { providerId: 'idp', expectedUsername: 'invitee', displayName: 'Invitee', roleIds: ['ops', 'other'], expiresInDays: 7 }
+  for (const [url, body] of [['/v1/admin/users', createBody('carla', ['ops', 'other'])], ['/v1/admin/sso/invitations', invitation]] as const) for (const [path, input] of [[`${url}/preview/post`, body], [url, { ...body, accessFingerprint: 'A'.repeat(43) }]] as const) {
+    expect(failure(await call('POST', path, input)), path).toEqual([400, 'INVALID_INPUT'])
+  }
+  expect([userNamed('carla'), db.prepare('SELECT count(*) AS n FROM invitations').get()]).toEqual([undefined, { n: 0 }])
 })
 
 test('a person create is refused and saves nothing when the role\'s access changed after the preview', async () => {

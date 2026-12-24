@@ -243,6 +243,14 @@ test('a users create dry run reads and sends no password, quotes its next step, 
   expect(saved).toMatchObject({ status: 'created', user: { username: 'alice', displayName: "Alice O'Brien $1" } })
 })
 
+test('users create takes one role and refuses a second before any request', async () => {
+  const create = ['users', 'create', '--username', 'alice', '--display-name', 'Alice', '--role', 'viewer', '--secret-file', `temporaryPassword=${join(directory, 'unread.txt')}`]
+  for (const second of ['viewer', 'soc-analyst']) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
+    await expect(runAdmin([...create, '--role', second, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--role') })
+  }
+  expect(seenRequests).toEqual([])
+})
+
 test('an archive dry run needs no --confirm and saves nothing, and its next step names the confirmation and archives', async () => {
   db.prepare("INSERT INTO users (id, username, display_name, password_hash, updated_at, updated_by) VALUES ('00000000-0000-4000-8000-000000000030', 'alice', 'Alice', 'x', 0, 'synthetic-development-user')").run()
   const archive = JSON.parse((await runAdmin(['users', 'archive', 'alice', '--dry-run', '--json'])).stdout) as { status: string, accessFingerprint: string, next: string }

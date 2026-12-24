@@ -206,9 +206,10 @@ export function filterRow(o: {
 }
 
 export interface RoleOption { id: string, name: string, detail: string }
-export const roleOptions = (legend: string, roles: RoleOption[], selected: string[]) =>
+/** An optional single choice, because a person has at most one role. The API takes it as a list, which stays empty for "No role". */
+export const roleOptions = (legend: string, roles: RoleOption[]) =>
   html`<fieldset class="options"><legend>${legend}</legend><input type="hidden" name="roleIds" disabled data-type="array" />${roles.length
-    ? roles.map(r => chk('roleIds', r.name, { desc: r.detail, value: r.id, checked: selected.includes(r.id) }))
+    ? [{ id: '', name: 'No role', detail: 'Assign one later on the person page.' }, ...roles].map(r => html`<label class="check"><input type="radio" name="roleIds" value="${r.id}"${attrs({ checked: r.id === '' || undefined })} /><span><strong>${r.name}</strong><span>${r.detail}</span></span></label>`)
     : html`<p class="hint">No roles yet. Create a role on Roles to grant tool access.</p>`}</fieldset>`
 
 /** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. */

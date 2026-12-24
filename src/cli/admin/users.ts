@@ -207,13 +207,13 @@ export async function adminUsersCommand(
         '--username': 'string',
         '--display-name': 'string',
         '--administrator': 'boolean',
-        '--role': 'repeatable',
+        '--role': 'string',
         ...secretFlagSpec,
         ...browserIntakeFlag,
       },
-      usage: 'artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>]... (--secret-file temporaryPassword=<path> | --secret-stdin temporaryPassword | --secret-fd temporaryPassword=<fd> | --prompt-secrets | --browser-secret-intake) [--dry-run | --access-fingerprint <fp>] [--json]',
+      usage: 'artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>] (--secret-file temporaryPassword=<path> | --secret-stdin temporaryPassword | --secret-fd temporaryPassword=<fd> | --prompt-secrets | --browser-secret-intake) [--dry-run | --access-fingerprint <fp>] [--json]',
     })
-    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>]... [--secret-file temporaryPassword=<path>] [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
+    if (parsed.help) { guard.write('stdout', 'usage: artium-axi admin users create --username <username> --display-name <name> [--administrator] [--role <role>] [--secret-file temporaryPassword=<path>] [--browser-secret-intake] [--dry-run | --access-fingerprint <fp>] [--json]\n'); return }
     const username = parsed.strings.get('--username')
     const displayName = parsed.strings.get('--display-name')
     if (!username || !displayName) {
@@ -225,20 +225,19 @@ export async function adminUsersCommand(
       throw new ArtiumError('INVALID_INPUT', 'A temporary password secret is required.', 'Pass --secret-file temporaryPassword=<path>, --secret-stdin temporaryPassword, --secret-fd temporaryPassword=<fd>, or --prompt-secrets.')
     }
     const { client, ticket, headers } = authed()
-    const roleSelectors = parsed.repeatables.get('--role') ?? []
-    const roleIds = roleSelectors.length ? (() => fetchAllRoles(client, ticket).then(all => roleSelectors.map(sel => resolveRoleId(all, sel))))() : Promise.resolve([] as string[])
-    const resolvedRoles = [...new Set(await roleIds)]
+    const roleSelector = parsed.strings.get('--role')
+    const roleIds = roleSelector ? [resolveRoleId(await fetchAllRoles(client, ticket), roleSelector)] : []
     const administrator = parsed.booleans.has('--administrator')
-    if (access.previewing) access.showChanges(computeChanges({}, { username, displayName, administrator, roleIds: resolvedRoles }, { temporaryPassword: temporaryPasswordMarker(parsed) }))
+    if (access.previewing) access.showChanges(computeChanges({}, { username, displayName, administrator, roleIds }, { temporaryPassword: temporaryPasswordMarker(parsed) }))
     const created = adminUserRoutes.create.response.parse(
       browser && !access.previewing
-        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-create' }, nonSecretFields: { username, displayName, administrator, roleIds: resolvedRoles } })
+        ? await browserSecretIntake(client, headers, guard, { target: { kind: 'user-create' }, nonSecretFields: { username, displayName, administrator, roleIds } })
         : await client.authenticated('/v1/admin/users', 'POST', {
           username,
           displayName,
           temporaryPassword: password,
           administrator,
-          roleIds: resolvedRoles,
+          roleIds,
         }, undefined, headers),
     )
     emitStructured(guard, { status: 'created', user: created }, parsed.json)
