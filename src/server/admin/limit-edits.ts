@@ -132,8 +132,8 @@ function withOperations(adapter: Adapter<unknown>, tool: ToolName, preview: Rest
     const [was, is] = answers(alone), list = is ? 'opens' : 'closes'
     if (was !== is) {
       if (alone.some(c => shown[list].has(c))) continue
-      const only = alone.map(c => running.get(c)!.length === 1 ? shown.depends.get(c) : undefined).find(e => e !== undefined)
-      if (only) explain(only, is); else add(list, { command: operation, effect: 'write' })
+      const only = alone.flatMap(c => running.get(c)!.length === 1 ? shown.depends.get(c) ?? [] : [])
+      if (only.length) only.forEach(e => explain(e, is)); else add(list, { command: operation, effect: 'write' })
       continue
     }
     const [batchWas, batchIs] = answers(runners), batch = runners.find(c => !alone.includes(c))

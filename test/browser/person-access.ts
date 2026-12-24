@@ -109,6 +109,26 @@ test('the person page fits 390px in both themes, with each row of the table a st
   }
 })
 
+test('after a restore, the administrator accepts one line by name and applies the reduction of the other', () => {
+  browser(`
+    await page.eval(() => fetch('/test/restore-review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.json()));
+    await page.open(base + '/admin/access-restore');
+    await page.wait('#restore-line-1');
+    const titles = () => page.eval(() => [...document.querySelectorAll('main tbody strong')].map(e => e.textContent.trim()));
+    const both = await titles();
+    check(both.length === 2 && both[0].includes('Vectra has other limits') && both[1].includes('restricted'), 'Wrong lines: ' + JSON.stringify(both));
+    await page.fill('#restore-line-0', 'vectra-axi');
+    await page.eval(() => document.querySelector('#restore-line-0').form.querySelector('button').click());
+    await page.click('#confirmation [value=confirmed]');
+    await page.wait('main tbody tr:only-child');
+    check(JSON.stringify(await titles()) === JSON.stringify([both[1]]), 'Accepting the limits left: ' + JSON.stringify(await titles()));
+    await page.eval(() => [...document.querySelectorAll('main tbody form')].find(f => f.querySelector('[name=action]').value === 'reduce').querySelector('button').click());
+    await page.click('#confirmation [value=confirmed]');
+    for (let i = 0; i < 50 && !(await page.eval(() => document.querySelector('main').innerText)).includes('No restore review is open'); i++) await page.wait(100);
+    check((await page.eval(() => document.querySelector('main').innerText)).includes('No restore review is open'), 'The review did not close');
+  `)
+})
+
 test('signed in as the person, the Account page lists what they can use with the CLI line and never names the hidden instance', () => {
   browser(`${helpers}
     await page.eval(() => document.querySelector('form[action="/logout"]').submit());

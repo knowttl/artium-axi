@@ -57,6 +57,8 @@ async function migrationApp() {
   for (const [id, level] of [[s.instances.a, 'write'], [s.instances.b, 'write'], [s.instances.c, 'read']]) db.prepare("INSERT INTO role_instance_levels (role_id, tool, credential_id, level) VALUES ('built', 'gitea-axi', ?, ?)").run(id, level)
   return { db, s, app, call, view }
 }
+/** The restore review line a form sends. The parser gives the value as a browser reads it, and the form's script parses a JSON field. */
+const sentLine = (within: Element) => { const e = nodes(within).find(e => attr(e, 'name') === 'line')!, value = attr(e, 'value')!; return attr(e, 'data-type') === 'json' ? JSON.parse(value) as string : value }
 const fingerprintIn = (form: Element) => attr(nodes(form).find(e => attr(e, 'name') === 'accessFingerprint')!, 'value')
 
 describe('Needs review', () => {
@@ -154,7 +156,7 @@ describe('the restore review', () => {
     const typed = nodes(rows[0]!).find(e => attr(e, 'name') === 'confirmName')!
     expect([attr(typed, 'required'), attr(typed, 'pattern')]).toEqual(['', 'Built for p3'])
     expect(nodes(rows[0]!).filter(e => attr(e, 'name') === 'action').map(e => attr(e, 'value'))).toEqual(['confirm'])
-    const resolved = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line: attr(nodes(rows[0]!).find(e => attr(e, 'name') === 'line')!, 'value'), action: 'confirm', confirmName: 'Built for p3' })
+    const resolved = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line: sentLine(rows[0]!), action: 'confirm', confirmName: 'Built for p3' })
     expect(resolved.statusCode, resolved.body).toBe(200)
     expect((await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr').slice(1)).toHaveLength(2)
   })
@@ -205,6 +207,20 @@ describe('the restore review', () => {
     expect(words(main)).toContain('or a tool whose limits differ from it or are not recorded in it.')
   })
 
+  test.each(['reduce', 'accept'] as const)('every kind of line is resolved by what its %s form sends', async action => {
+    const t = await migrationApp(), exported = buildAccessExport(t.db, {}), people = exported.people.map(p => ({ ...p, state: p.id === 'p1' ? 'disabled' as const : p.state }))
+    const replaced = { ...exported, people, access: [], tools: exported.tools.map(e => e.name === 'gh-axi' ? { ...e, enabled: false } : e.name === 'gitea-axi' ? { ...e, limits: { ...e.limits!, rawApiMode: 'read' as const } } : e), targets: exported.targets.map(e => e.id === t.s.instances.a ? { ...e, enabled: false } : e.id === t.s.instances.b ? { ...e, locked: true } : e) }
+    openRestoreReview(t.db, replaced)
+    const lines = async () => ((await t.call('GET', '/v1/admin/access-restore/review')).json() as { lines: { key: string; kind: string; confirmName: string }[] }).lines
+    const kinds = new Set((await lines()).map(l => l.kind)); expect([...kinds].sort()).toEqual(['access', 'person-enabled', 'target-on', 'target-unlocked', 'tool-limits', 'tool-on'])
+    for (const kind of kinds) {
+      const before = await lines(), at = before.findIndex(l => l.kind === kind); if (at < 0) continue
+      const row = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr').slice(1)[at]!, form = nodes(row).find(e => e.tagName === 'form' && nodes(e).some(i => attr(i, 'name') === 'action' && attr(i, 'value') === action))!
+      const sent = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line: sentLine(form), action, ...action === 'accept' ? { confirmName: before[at]!.confirmName } : {} })
+      expect(sent.statusCode, `${kind}: ${sent.body}`).toBe(200); expect((await lines()).map(l => l.key)).not.toContain(before[at]!.key)
+    }
+  })
+
   test('a new administrator is offered the demotion, and reducing the last line closes the review', async () => {
     const t = await migrationApp(); openRestoreReview(t.db, buildAccessExport(t.db, {}))
     t.db.prepare("UPDATE users SET administrator = 1 WHERE id = 'p1'").run()
@@ -212,7 +228,7 @@ describe('the restore review', () => {
     expect(row).toHaveLength(1)
     const reduce = nodes(row[0]!).find(e => e.tagName === 'form' && nodes(e).some(i => attr(i, 'name') === 'action' && attr(i, 'value') === 'reduce'))!
     expect(words(reduce)).toContain('Remove administrator from p1')
-    const line = attr(nodes(reduce).find(e => attr(e, 'name') === 'line')!, 'value')
+    const line = sentLine(reduce)
     expect((await t.call('POST', '/v1/admin/access-restore/review/resolve', { line, action: 'reduce' })).statusCode).toBe(200)
     expect(t.db.prepare("SELECT administrator FROM users WHERE id = 'p1'").get()).toEqual({ administrator: 0 })
     expect(words((await t.view('/admin/access-restore')).main)).toContain('No restore review is open')
