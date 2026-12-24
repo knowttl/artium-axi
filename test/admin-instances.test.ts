@@ -355,6 +355,14 @@ test.each<[string, string, string[]]>([
   expect(seenRequests).toEqual([])
 })
 
+test.each([
+  ['checkpoint-axi', 'downloads', '{"allow":"CANARY-first","allow":true}', { allow: true }], ['unifi-axi', 'tls', '{"connectAddress":"CANARY-first","connectAddress":"192.0.2.10"}', { connectAddress: '192.0.2.10' }],
+])('the dry run of a %s field %s that gives a name twice shows only the value it checked', async (tool, field, text, value) => {
+  const { stdout } = await runAdmin(['instances', 'create', tool, 'lab', '--field', `${field}=${text}`, '--dry-run', '--json'])
+  const plan = JSON.parse(stdout) as { changes: object[], next: string }
+  expect(stdout).not.toContain('CANARY'); expect(plan.changes).toContainEqual({ field, before: null, after: value }); expect(plan.next).toContain(`'${field}=${JSON.stringify(value)}'`)
+})
+
 // The server trims text, completes a partial certificate setting and clears one set to null, so a dry run takes them too.
 test.each<[string, Record<string, unknown>]>([
   ['gh-axi', { permissions: { contents: 'read', pull_requests: ' write ' }, repositories: ['notes ', 'app.site'] }], ['mg-axi', { sensitiveAreas: [] }], ['checkpoint-axi', { downloads: { allow: false } }], ['beyondtrust-axi', { downloads: { allow: true } }],

@@ -118,6 +118,11 @@ const addressFields = ['origin', 'tokenOrigin', 'url', 'host', 'org', 'tlsServer
 // The server decides whether http is allowed, so only what every server refuses is refused here.
 const restFields = createRestInstanceConfigSchema({ allowInsecureHttp: true }).shape
 const restFieldTypes = { baseUrl: 'string', defaultHeaders: 'object', allowPatterns: 'array', denyPatterns: 'array', docsUrls: 'array', openApiUrl: 'string', skill: 'string', timeoutMs: 'integer', maxResponseBytes: 'integer' } as const
+/** The fields that hold a JSON object or a list, with their type. */
+export const jsonFields: ReadonlyMap<string, 'object' | 'array'> = new Map([
+  ...Object.values(structuredCredentialFields).flatMap(fields => Object.entries(fields as Record<string, StructuredField>).map(([name, { type }]) => [name, type] as const)),
+  ...Object.entries(restFieldTypes).flatMap(([name, type]) => type === 'object' || type === 'array' ? [[name, type] as const] : []),
+])
 const holdsLogin = (url: string) => { const { username, password } = new URL(url); return username !== '' || password !== '' }
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -135,6 +140,9 @@ function checkStructured(tool: string, key: string, schema: StructuredField, val
   if (!rule.safeParse(trimmed(given)).success) throw refuseValue(key, `It must match the field's description in artium-axi admin tools schema ${tool} --json.`)
 }
 
+export function checkSingleValue(key: string, value: unknown): void {
+  if (value !== null && typeof value === 'object') throw refuseValue(key, 'It must be a single value, not an object or a list.')
+}
 const refuseNull = (key: string) => refuseValue(key, 'It must not be null, because this save has no saved value to clear.')
 
 function checkValue(tool: keyof typeof credentialFields, key: string, value: unknown, flagText: boolean, clears: boolean): void {
@@ -145,10 +153,7 @@ function checkValue(tool: keyof typeof credentialFields, key: string, value: unk
   }
   const structured = (structuredCredentialFields as Record<string, Record<string, StructuredField>>)[tool]?.[key]
   if (structured) return checkStructured(tool, key, structured, flagText ? coerceFieldValue({ type: structured.type }, key, value as string) : value, clears)
-  if (tool !== 'rest-axi') {
-    if (value !== null && typeof value === 'object') throw refuseValue(key, 'It must be a single value, not an object or a list.')
-    return
-  }
+  if (tool !== 'rest-axi') return checkSingleValue(key, value)
   const name = key as keyof typeof restFieldTypes, typed = flagText ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value as string) : value
   if (typed === null && name !== 'baseUrl') {
     if (!clears) throw refuseNull(key)
@@ -260,7 +265,8 @@ function nonSecretInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretField
         'Pass secrets via --secret-file, --secrets-json-file, --secret-stdin, --secret-fd, or --prompt-secrets.',
       )
     }
-    const spec = fieldByName.get(key)
+    // The server lists the members of a certificate setting and not the setting itself.
+    const type = jsonFields.get(key), spec = fieldByName.get(key) ?? (type && { type })
     nonSecretFields[key] = coerceFieldValue(spec, key, rawValue)
   }
   return nonSecretFields

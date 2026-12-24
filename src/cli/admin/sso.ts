@@ -8,7 +8,7 @@ import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
-import { assembleCredentialInput, checkKnownFields, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput } from './fields.js'
+import { assembleCredentialInput, checkKnownFields, checkSingleValue, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput } from './fields.js'
 import {
   computeChanges,
   emitDryRun,
@@ -517,6 +517,7 @@ async function handleProviders(
     const schemaRes = await client.authenticated('/v1/admin/sso/providers/schema', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as SsoProvidersSchemaResponse
     const kindSchema = schemaRes.providers[provider.kind]
     checkKnownFields(input, kindSchema.fields.map(field => field.name))
+    for (const [key, value] of Object.entries(input.configObject)) checkSingleValue(key, value)
     const credentialMode = { mode: 'patch', configured: currentCred.configured } as const
     const tenant = provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}
 
