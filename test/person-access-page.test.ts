@@ -12,16 +12,15 @@ import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.j
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
-import { replaceRoleAccess, setPersonRole, type AccessModel } from '../src/server/store/role-access.js'
+import { replaceRoleAccess, setPersonRole } from '../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../src/server/store/secret-source.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
-import { keepShadowRebuildCurrent } from './fixtures/shadow-rebuild.js'
 import { createStoreSnapshot } from './fixtures/store-reset.js'
 import { seedToolUser } from './fixtures/tokens.js'
 import { restrictEveryTool } from './fixtures/tool-settings.js'
 
 // The person page and the Account page, rendered by the server as a browser gets them before scripts load.
-// Expected words come from the proposal: section 2.2 (the person page, Check a call, the Account page), 6.2 (SSH is never "Read only") and 7.3 (what each state shows).
+// Expected words come from the proposal: section 2.2 (the person page, Check a call, the Account page), and 6.2 (SSH is never "Read only").
 
 type Element = DefaultTreeAdapterMap['element']
 const key = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 8).toString('base64') })
@@ -46,7 +45,6 @@ beforeAll(async () => {
   const create = (name: string) => store.createInstance('hybrid-axi', { name, description: '' }, { apiKey: `CANARY-hybrid-${name}` }, admin, 1000).id
   ids = { lab: create('lab'), production: create('production'), restricted: create('restricted') }
   db.exec('UPDATE credentials SET read_only = 0')
-  keepShadowRebuildCurrent(db)
   const sshHosts = new SshHosts(db, key)
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment, sshHosts }).app
@@ -60,11 +58,10 @@ beforeEach(() => {
   reset()
   replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'read' } } }, sshHosts: { 'build-host': { sudo: true } } }, null, 1000)
   replaceRoleAccess(db, 'responder', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: { [ids.production]: 'write', [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
-  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial'); delete environment.SSH_AXI_READ_ONLY
+  setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); delete environment.SSH_AXI_READ_ONLY
 })
 afterAll(async () => { await app.close(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const setModel = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 const headersFor = (userId: string) => ({ host: 'localhost', origin: 'http://localhost', cookie: `${browserCookie}=${createBrowserSession(db, userId, 'CANARY-csrf').id}; _csrf=CANARY-csrf` })
 const nodes = (node: DefaultTreeAdapterMap['node']): Element[] => [...'tagName' in node ? [node] : [], ...'childNodes' in node ? node.childNodes.flatMap(nodes) : []]
 const attribute = (element: Element, name: string) => element.attrs.find(a => a.name === name)?.value
@@ -83,7 +80,7 @@ async function check(fields: Record<string, string>) {
   return { ...p, answer: answer && words(answer), sentence: answer && attribute(nodes(answer).find(e => e.tagName === 'input')!, 'value') }
 }
 
-describe('the person page in the trial', () => {
+describe('the person page', () => {
   test('the Role card names the one role, and the table lists tool, instance, level, Raw API and why, leaving out what the role does not give', async () => {
     const p = await personPage()
     expect(p.headings).toEqual(expect.arrayContaining(['Role', 'What they can use, and why', 'Check a call']))
@@ -174,7 +171,7 @@ describe('the person page in the trial', () => {
     db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0")
     expect((await personPage()).table('effective-access-title')![2]).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'From role Analyst.'])
     expect((await account()).table('your-access-title')![2]![4]).toBe('artium-axi ssh-axi exec build-host --sudo --command <text> --confirm')
-    reset(); replaceRoleAccess(db, 'analyst', { tools: {}, sshHosts: { 'build-host': { sudo: true } } }, null, 1000); setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); setModel('trial')
+    reset(); replaceRoleAccess(db, 'analyst', { tools: {}, sshHosts: { 'build-host': { sudo: true } } }, null, 1000); setPersonRole(db, maya, { roleId: 'analyst', ruleId: null }); 
     db.exec("DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 1")
     expect((await personPage()).table('effective-access-title')).toEqual([['SH SSH', 'build-host', 'Read/write Without sudo', 'Not offered', 'From role Analyst. Commands run without sudo, because this host has no sudo account.']])
   })
@@ -184,7 +181,7 @@ describe('the person page in the trial', () => {
     const p = await personPage('?sheet=change-role&role=responder')
     const button = p.all.find(e => e.tagName === 'button' && words(e) === 'Change role')!
     expect(attribute(button, 'disabled')).toBe('')
-    expect(words(p.byId(attribute(button, 'aria-describedby')!)!)).toBe('An SSO rule sets this role at each sign-in. Change it through the rule in Sign-in & SSO. Rule analyst-rule .')
+    expect(words(p.byId(attribute(button, 'aria-describedby')!)!)).toBe('An SSO rule set this role earlier. Changing or removing the rule in Sign-in & SSO removes the role, and then you can assign another. Rule analyst-rule .')
     expect(p.byId('sheet-change-role')).toBeUndefined()
   })
 })
@@ -270,36 +267,6 @@ describe('Check a call as a plain form post', () => {
   })
 })
 
-describe('what each access model state shows', () => {
-  test('in shadow the old controls stay, and the new table is a labelled preview with no Change role', async () => {
-    setModel('shadow')
-    const p = await personPage()
-    expect(p.headings).toEqual(expect.arrayContaining(['Roles', 'What can they use?', 'After the move: what they will use, and why']))
-    expect(p.byId('change-role-opener')).toBeUndefined()
-    expect(p.text).toContain('Answered by the current access model, which decides until the trial starts.')
-  })
-
-  test('in a paused trial each row is what the old model enforces, with what the role gives beside it', async () => {
-    setModel('trial-paused')
-    const rows = (await personPage()).table('effective-access-title')!
-    // The old records give this person nothing, so the old model enforces No access where the role gives more.
-    expect(rows[0]).toEqual(['HA Hybrid Analysis', 'lab', 'No access Role gives Read only', 'No', 'Analyst gives read only, but the trial is paused and the old access model, which decides now, gives less.'])
-  })
-
-  test('in a paused trial a row the old model gives without the Raw API reads the role gives is the pause, on both pages', async () => {
-    setModel('trial-paused')
-    replaceRoleAccess(db, 'analyst', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.lab]: 'read' } } }, sshHosts: {} }, null, 1000)
-    db.exec(`UPDATE tools SET raw_api_mode = 'read' WHERE name = 'hybrid-axi'; INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst');
-      INSERT INTO role_tools (role_id, tool, all_instances, raw_api) VALUES ('analyst', 'hybrid-axi', 0, 0)`)
-    db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('analyst', 'hybrid-axi', ?)").run(ids.lab)
-    db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(ids.lab)
-    const row = (await personPage()).table('effective-access-title')!.find(r => r[1] === 'lab')!
-    expect(row.slice(2, 4)).toEqual(['Read only Role gives Read only, Raw API reads only', 'No'])
-    expect(row[4]).toContain('the trial is paused')
-    expect((await account()).table('your-access-title')!.find(r => r[1] === 'lab')![2]).toContain('Your role gives Read only, Raw API reads only')
-  })
-})
-
 const account = async () => { const r = await app.inject({ url: '/account', headers: headersFor(maya) }); expect(r.statusCode, r.body).toBe(200); return { ...page(r.body), body: r.body } }
 
 describe('the Account page', () => {
@@ -314,24 +281,13 @@ describe('the Account page', () => {
     expect(a.body).not.toContain(ids.restricted)
   })
 
-  test('in shadow the list comes from the old model that enforces, and an instance it gives no access to is never named', async () => {
-    setModel('shadow')
-    db.exec(`INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool, all_instances) VALUES ('analyst', 'hybrid-axi', 0)`)
-    db.prepare("INSERT INTO role_tool_instances (role_id, tool, credential_id) VALUES ('analyst', 'hybrid-axi', ?)").run(ids.lab)
-    const a = await account()
-    expect(a.table('your-access-title')!.map(r => r[1])).toEqual(['lab'])
-    expect(a.body).not.toContain('restricted')
-    expect(a.body).not.toContain('production')
-  })
-
   test('a limit, not the role, is named beside the level', async () => {
     db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(ids.production)
     expect((await account()).table('your-access-title')![1]![2]).toBe('Read only Locked read only for everyone')
   })
 
-  test('the token form offers no instance the list leaves out, and the saving guidance follows the role, not the old records', async () => {
+  test('the token form offers no instance the list leaves out, and the saving guidance follows the role', async () => {
     db.prepare('UPDATE credentials SET enabled = 0 WHERE id = ?').run(ids.lab)
-    db.exec(`INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'checkpoint-axi')`)
     const a = await account()
     expect(a.table('your-access-title')!.map(r => r[1])).toEqual(['production', 'build-host'])
     expect(a.all.filter(e => e.tagName === 'input' && attribute(e, 'name') === 'instance:hybrid-axi').map(e => attribute(e, 'value'))).toEqual(['production'])
@@ -349,24 +305,22 @@ describe('the Account page', () => {
 
 describe('a host with only a sudo account', () => {
   // Proposal sections 2.1 and 6.2: such a host is used with sudo, a lock blocks its commands for everyone, and every screen says what Check a call says.
-  const sudoOnlyHost = (m: AccessModel, locked: boolean) => {
-    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0; UPDATE ssh_hosts SET read_only = ${Number(locked)};
-      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
-    setModel(m)
+  const sudoOnlyHost = (locked: boolean) => {
+    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0; UPDATE ssh_hosts SET read_only = ${Number(locked)}`)
   }
   const sshRows = async () => ({ person: (await personPage()).table('effective-access-title')!.find(r => r[0] === 'SH SSH'), account: (await account()).table('your-access-title')!.find(r => r[0] === 'SH SSH') })
   const sudoCheck = async () => (await check({ target: 'ssh-axi:build-host', call: 'sudo-command' })).sentence
 
-  test.each(['trial', 'shadow', 'trial-paused'] as const)('in %s it is Read/write only with sudo on both pages, as Check a call allows a sudo command', async m => {
-    sudoOnlyHost(m, false)
+  test('it is Read/write only with sudo on both pages, as Check a call allows a sudo command', async () => {
+    sudoOnlyHost(false)
     expect(await sudoCheck()).toMatch(/^Maya Okafor, SSH build-host, a command with sudo: Allowed\./)
     const { person, account: own } = await sshRows()
     expect(person).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'From role Analyst.'])
     expect(own).toEqual(['SH SSH', 'build-host', 'Read/write Only with sudo', 'Not offered', 'artium-axi ssh-axi exec build-host --sudo --command <text> --confirm'])
   })
 
-  test.each(['trial', 'shadow', 'trial-paused'] as const)('in %s a locked one has commands blocked by the lock on both pages, as Check a call says', async m => {
-    sudoOnlyHost(m, true)
+  test('a locked one has commands blocked by the lock on both pages, as Check a call says', async () => {
+    sudoOnlyHost(true)
     expect(await sudoCheck()).toBe('Maya Okafor, SSH build-host, a command with sudo: Denied. This host is locked read only, so commands cannot run on it. Ask an administrator. A role change will not help.')
     const { person, account: own } = await sshRows()
     expect(person!.slice(2)).toEqual(['Commands blocked', 'Not offered', 'Analyst gives read/write, but this host is locked for everyone. Connections can still open and no command runs.'])
@@ -377,41 +331,23 @@ describe('a host with only a sudo account', () => {
 describe('a host with only a sudo account that the person is not given', () => {
   // Proposal sections 2.2 and 6.2: a host the person cannot reach is never named to them as usable, and Check a call tells it apart from a host that does not exist no better than the real call does.
   const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'secret-sudo-host'") }
-  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => (Object.keys(blocks) as (keyof typeof blocks)[]).map(b => [m, b] as const))
-  test.each(cases)('in %s with %s nothing about it shows on either page or in Check a call', async (m, block) => {
+  test.each(Object.keys(blocks) as (keyof typeof blocks)[])('with %s nothing about it shows on either page or in Check a call', async block => {
     db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('secret-sudo-host', '192.0.2.20', 22, '[]', '[]', 1, 0);
-      INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('secret-sudo-host', 'root', 'root-key', 1);
-      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
-    blocks[block](); setModel(m)
+      INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('secret-sudo-host', 'root', 'root-key', 1)`)
+    blocks[block]()
     const c = await check({ target: 'ssh-axi:secret-sudo-host', call: 'sudo-command' })
-    // A real call in the old model refuses SSH_AXI_READ_ONLY before it looks for the person's account, the same for every host, so that answer names nothing. Everything else is not found.
-    const limitFirst = m !== 'trial' && block === 'SSH_AXI_READ_ONLY'
-    expect(c.sentence).toBe(limitFirst ? "Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The tool's Safety limits do not allow this action. Ask an administrator. The tool does not allow this action for anyone." : 'Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The endpoint does not exist. Use a supported API endpoint and tool name.')
+    expect(c.sentence).toBe('Maya Okafor, SSH secret-sudo-host, a command with sudo: Denied. The endpoint does not exist. Use a supported API endpoint and tool name.')
     expect((await personPage('?denied=1')).table('effective-access-title')!.find(r => r[1] === 'secret-sudo-host')!.slice(2, 3)).toEqual(['No access'])
     expect((await account()).body).not.toContain('secret-sudo-host')
   })
 })
 
-test('in shadow, reading the Account page with SSH_AXI_READ_ONLY records no comparison for a sudo-only host the two models answer differently', async () => {
-  // Proposal section 7.2: the comparison log holds real calls where the models disagree, and a page that only reads answers is not a call.
-  db.exec(`INSERT INTO ssh_hosts (id, address, port, approved_host_keys, allowed_addresses, enabled, read_only) VALUES ('old-sudo-host', '192.0.2.21', 22, '[]', '[]', 1, 0);
-    INSERT INTO ssh_bindings (host_id, username, credential_id, sudo) VALUES ('old-sudo-host', 'root', 'root-key', 1);
-    INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'old-sudo-host', 1, 1)`)
-  environment.SSH_AXI_READ_ONLY = '1'; setModel('shadow')
-  const mismatches = () => (db.prepare('SELECT COUNT(*) AS n FROM access_mismatches').get() as { n: number }).n
-  const before = mismatches()
-  expect((await account()).table('your-access-title')!.find(r => r[1] === 'old-sudo-host')![2]).toMatch(/^Commands blocked/)
-  expect(mismatches()).toBe(before)
-})
-
 describe('the CLI line for a host with only a sudo account whose commands are blocked', () => {
   // Proposal section 2.2: the Account page gives the exact flag, and such a host is reached only with --sudo.
   const blocks = { 'SSH_AXI_READ_ONLY': () => { environment.SSH_AXI_READ_ONLY = '1' }, 'a host lock': () => db.exec("UPDATE ssh_hosts SET read_only = 1 WHERE id = 'build-host'") }
-  const cases = (['trial', 'shadow', 'trial-paused'] as const).flatMap(m => (Object.keys(blocks) as (keyof typeof blocks)[]).map(b => [m, b] as const))
-  test.each(cases)('in %s with %s still names --sudo', async (m, block) => {
-    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0;
-      INSERT INTO user_roles (user_id, role_id) VALUES ('${maya}', 'analyst'); INSERT INTO role_tools (role_id, tool) VALUES ('analyst', 'ssh-axi'); INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES ('${maya}', 'build-host', 1, 1)`)
-    blocks[block](); setModel(m)
+  test.each(Object.keys(blocks) as (keyof typeof blocks)[])('with %s still names --sudo', async block => {
+    db.exec(`DELETE FROM ssh_bindings WHERE host_id = 'build-host' AND sudo = 0`)
+    blocks[block]()
     const row = (await account()).table('your-access-title')!.find(r => r[0] === 'SH SSH')!
     expect(row[2]).toMatch(/^Commands blocked/)
     expect(row[4]).toBe('artium-axi ssh-axi exec build-host --sudo --command <text> --confirm')

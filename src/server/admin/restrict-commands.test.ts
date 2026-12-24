@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { toolSchema } from '../../shared/cli-api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
-import { userGrantPolicies } from '../../shared/user-grants.js'
+import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
+import { shodanWriteCommands, type ShodanWriteCommand } from '../../shared/shodan-write.js'
 import { createServerAdapters } from '../adapters/all.js'
 import { AzureTokenCache } from '../adapters/azure-token-cache.js'
 import type { Adapter } from '../adapters/types.js'
@@ -16,6 +17,7 @@ import { commandSettings, toolSettings, type ToolSettings } from '../policy/tool
 import { createCredentialStore, openStore } from '../store/db.js'
 import { EnvironmentKeyProvider } from '../store/key-provider.js'
 import { SshHosts } from '../store/ssh-hosts.js'
+import { shodanWriteOperation } from '../shodan-stream.js'
 import type { ToolName } from '../store/credential-store.js'
 import { limitsThatStillApply, offeredCommands, readOnlyAfter, restrictMatters, restrictPreview, type PreviewList, type RestrictPreview } from './restrict-commands.js'
 
@@ -39,13 +41,34 @@ const entry = (p: RestrictPreview, command: string) => Object.values(p.lists).fl
 type Answer = 'allowed' | 'refused' | 'depends'
 const limit = (e: unknown) => e instanceof ArtiumError && e.code === 'FLAG_BLOCKED'
 const alone = (a: Adapter<unknown>, command: string, s: ToolSettings) => { try { a.authorizeOperation!(command, s); return 'allowed' } catch (e) { return limit(e) ? 'refused' : 'unknown' } }
-const shodanOperations = new Map<string, { kind: 'streams' | 'scans' | 'writes' | 'exports'; id: string }>(Object.entries(userGrantPolicies['shodan-axi']!).flatMap(([policy, p]) => p.operations.map(o => [`${o.label} (${o.id})`, { kind: ({ sessions: 'streams', scans: 'scans', writes: 'writes', exports: 'exports' } as const)[policy as 'sessions']!, id: o.id }] as const)))
+type ShodanKind = keyof typeof shodanOperationCatalogues
+const streamSelectors = ['OP-046', 'OP-047', 'OP-048', 'OP-049', 'OP-050', 'OP-051', 'OP-052', 'OP-053', 'OP-065'], importNeeds = ['OP-019', 'OP-021', 'OP-023', 'OP-027']
+// Every session, scan, write and export Artium runs for Shodan, with the operations each run asks for, written out from docs/commands.md. `alert import` may need more, which its file shows.
+const shodanWrites: Record<string, string[]> = {
+  'alert create (OP-013)': ['OP-013'], 'alert update (OP-016)': ['OP-016'], 'alert remove (OP-015)': ['OP-015'], 'alert enable (OP-019)': ['OP-019'], 'alert disable (OP-020)': ['OP-020'],
+  'alert ignore (OP-021)': ['OP-021'], 'alert ignore --vulns (OP-070)': ['OP-070'], 'alert unignore (OP-022)': ['OP-022'], 'alert notifier add (OP-023)': ['OP-023'], 'alert notifier remove (OP-024)': ['OP-024'],
+  'notifier create (OP-027)': ['OP-027'], 'notifier update (OP-030)': ['OP-030'], 'notifier remove (OP-028)': ['OP-028'], 'org add (OP-037)': ['OP-037'], 'org remove (OP-038)': ['OP-038'],
+  'alert clear (OP-015)': ['OP-015'], 'alert domain (OP-040, OP-013, OP-019)': ['OP-040', 'OP-013', 'OP-019'], 'alert import (OP-013)': ['OP-013'],
+}
+const shodanHosted = new Map<string, Partial<Record<ShodanKind, string[]>>>(Object.entries({
+  ...Object.fromEntries(streamSelectors.map(o => [`stream (${o})`, { streams: [o] }])),
+  'threatnet events (OP-067)': { streams: ['OP-067'] }, 'threatnet backscatter (OP-068)': { streams: ['OP-068'] }, 'threatnet ssh (OP-069)': { streams: ['OP-069'] },
+  'scan submit (OP-009)': { scans: ['OP-009'] }, 'scan submit --wait (OP-009, OP-046)': { scans: ['OP-009'], streams: ['OP-046'] },
+  ...Object.fromEntries(Object.entries(shodanWrites).map(([c, writes]) => [c, { writes }])),
+  'download (CLI-005)': { exports: ['CLI-005'] }, 'alert download (CLI-020)': { exports: ['CLI-020'] },
+}))
 /** Whether the tool lists home as a command. The others list their dashboard as the bare tool name, which runs without arguments. */
 const namesHome = (tool: ToolName) => (toolManifests[tool] as { commands?: readonly { command: string }[] }).commands?.some(r => r.command === 'home') ?? false
+// The commands BeyondTrust's own tool counts as deletes, from its deletes.js. It refuses them without Allow deletes, after Artium's own steps.
+const beyondtrustDeletes = ['computer deactivate', 'computer delete', 'domain delete', 'group delete', 'policy app remove', 'policy delete', 'policy discard-draft']
 /** The run's answer for the command's name alone, asked of its own steps. */
 function oracle(a: Adapter<unknown>, command: string, s: ToolSettings): Answer {
-  const shodan = a.name === 'shodan-axi' ? shodanOperations.get(command) : undefined
-  if (shodan) return shodanOperationsAllowed(s, shodan.kind, [shodan.id]) ? 'allowed' : 'refused'
+  const shodan = a.name === 'shodan-axi' ? shodanHosted.get(command) : undefined
+  if (shodan) {
+    if (!(Object.keys(shodan) as ShodanKind[]).every(kind => shodanOperationsAllowed(s, kind, shodan[kind]!))) return 'refused'
+    return command.startsWith('alert import') && !shodanOperationsAllowed(s, 'writes', importNeeds) ? 'depends' : 'allowed'
+  }
+  if (a.name === 'beyondtrust-axi' && beyondtrustDeletes.includes(command) && (s.writes as { allowDeletes?: boolean } | undefined)?.allowDeletes !== true) return 'refused'
   const args = command === 'home' && !namesHome(a.name) ? [] : command.split(' ')
   let cls: { command: string; effect: string }
   try { cls = a.classify(args) } catch (e) { return limit(e) ? 'refused' : 'depends' }
@@ -71,7 +94,7 @@ function checkAgainstRun(tool: ToolName, stored: Record<string, unknown>, contex
   expect(new Set(listed), `${context}: every command once`).toEqual(new Set(offered))
   const wrong = offered.flatMap(c => {
     // A Shodan session, scan, write or export binding takes the tool's settings for no command in particular.
-    const commands = tool === 'shodan-axi' && shodanOperations.has(c) ? [] : [c]
+    const commands = tool === 'shodan-axi' && shodanHosted.has(c) ? [] : [c]
     const want = expectedList(oracle(a, c, commandSettings(tool, stored, false, commands)), oracle(a, c, commandSettings(tool, stored, true, commands))), got = listOf(p, c)
     return got.length === 1 && got[0] === want ? [] : [`${c}: preview ${got.join('+')}, run ${want}`]
   })
@@ -88,6 +111,39 @@ describe('every command the tool offers', () => {
     }
   })
 
+  test('a command Artium never runs is not offered', () => {
+    for (const c of ['auth login', 'auth logout', 'setup', 'config path', 'profile list', 'update']) expect(offeredCommands('awx-axi'), c).not.toContain(c)
+    for (const c of ['work-item attach', 'work-item attachment get', 'config', 'config list', 'config show', 'config path', 'config init', 'config add', 'update']) expect(offeredCommands('ado-axi'), c).not.toContain(c)
+    for (const c of ['config path', 'export attack download', 'export inventory download', 'hook', 'profile list', 'setup hooks']) expect(offeredCommands('tenable-axi'), c).not.toContain(c)
+    expect(offeredCommands('awx-axi')).toEqual(expect.arrayContaining(['job launch', 'auth status'])); expect(offeredCommands('ado-axi')).toContain('work-item get')
+  })
+
+  // The transfers a person can start with `artium-axi download`, and the blocked commands beside them that nothing runs.
+  test.each<[ToolName, string[], string[]]>([
+    ['beyondtrust-axi', ['api-definition download', 'computer log download', 'policy download', 'policy revision download'], ['config path', 'profile list', 'setup hooks']],
+    ['checkpoint-axi', ['attachment download', 'attachment download-all', 'email download'], ['config path', 'exception clear', 'profile list', 'setup hooks']],
+    ['hybrid-axi', ['hash file', 'report file'], ['config path', 'profile list', 'setup', 'setup hooks']],
+  ])('%s offers the blocked commands a transfer runs and no other blocked one, and the switch can open them', (tool, transferred, never) => {
+    const blocked = Object.values(toolManifests[tool]).flatMap(rows => Array.isArray(rows) ? rows as { command?: string; effect?: string }[] : []).filter(r => r.effect === 'blocked').map(r => r.command!)
+    expect(blocked.filter(c => offeredCommands(tool).includes(c)).sort()).toEqual(transferred)
+    for (const c of never) expect(offeredCommands(tool), c).not.toContain(c)
+    // Check Point's own check reads the request, so its downloads depend on it.
+    expect(transferred.map(c => listOf(preview(tool, {}), c))).toEqual(transferred.map(() => [tool === 'checkpoint-axi' ? 'depends' : 'opens']))
+  })
+
+  test('Shodan offers each session, scan, write and export it runs itself, named with the operations it needs', () => {
+    const manifest = new Set(Object.values(toolManifests['shodan-axi']).flatMap(rows => Array.isArray(rows) ? (rows as { command?: string }[]).map(r => r.command || 'home') : []))
+    expect(offeredCommands('shodan-axi').filter(c => !manifest.has(c)).sort()).toEqual([...shodanHosted.keys()].sort())
+  })
+  // The operations the write routes ask the binding for, from the input of a run.
+  test('a Shodan write is run with the operations it is listed with', () => {
+    const bounds = { arguments: [], queryCreditBudget: 1, maxRequests: 1 }, body = { importBody: 'e30=', allowOperations: ['OP-013' as const] }
+    const ran = (Object.keys(shodanWriteCommands) as ShodanWriteCommand[]).flatMap(command => [
+      `${command} (${shodanWriteOperation({ ...bounds, command, ...(command === 'alert import' ? body : {}) }).split(',').join(', ')})`,
+      ...(command === 'alert ignore' ? [`${command} --vulns (${shodanWriteOperation({ ...bounds, command, vulns: 'CVE-2024-0001' })})`] : [])])
+    expect(ran.sort()).toEqual(Object.keys(shodanWrites).sort())
+  })
+
   test('a tool that is not installed has no preview, and says so rather than that nothing changes', () => {
     const p = restrictPreview(undefined, 'hybrid-axi', {})
     expect(p.unavailable).toContain('not installed')
@@ -98,7 +154,6 @@ describe('every command the tool offers', () => {
   test('the settings the preview asks with are the ones toolSettings applies to a call of the command, with the switch on and off', () => {
     const stored = { writes: { allowWrites: false, operations: ['submitUrl'] } }
     db.prepare("UPDATE tools SET native_settings = ? WHERE name = 'hybrid-axi'").run(JSON.stringify(stored))
-    db.prepare("UPDATE access_settings SET access_model = 'trial'").run()
     for (const restrict of [1, 0]) {
       db.prepare("UPDATE tools SET restrict_commands = ? WHERE name = 'hybrid-axi'").run(restrict)
       for (const c of offeredCommands('hybrid-axi')) expect(commandSettings('hybrid-axi', stored, restrict === 0, [c]), `${c} restrict ${restrict}`).toEqual(toolSettings(db, 'hybrid-axi', [c]).native)
@@ -119,10 +174,10 @@ function storedShape(tool: ToolName, r: () => number): Record<string, unknown> {
     case 'mg-axi': return { ...pick([{}, { enabledPacks: ['entra'] }, { enabledPacks: ['entra', 'security'] }, { enabledPacks: ['entra', 'mail'] }, { enabledPacks: ['entra', 'security', 'mail'] }]), ...pick([{}, { preview: true }, { preview: false }]), ...pick([{}, { writes: list() }]) }
     case 'shodan-axi': {
       const s: Record<string, unknown> = {}
-      for (const policy of ['sessions', 'scans', 'writes', 'exports']) if (r() < 0.5) s[policy] = { grants: { 'synthetic-person': userGrantPolicies['shodan-axi']![policy]!.operations.slice(0, 1).map(o => o.id) }, maxRequests: 10, maxScanCredits: 10 }
+      for (const policy of ['sessions', 'scans', 'writes', 'exports']) if (r() < 0.5) s[policy] = { maxRequests: 10, maxScanCredits: 10 }
       if (r() < 0.7) {
-        const codes = (policy: string) => { const all = userGrantPolicies['shodan-axi']![policy]!.operations.map(o => o.id); return pick([[], all.filter(() => r() < 0.4), all, ['OP-027', 'OP-030', 'OP-999']]) }
-        s.allowedOperations = Object.fromEntries((['streams', 'scans', 'writes', 'exports'] as const).filter(() => r() < 0.7).map(k => [k, codes(k === 'streams' ? 'sessions' : k)]))
+        const codes = (kind: keyof typeof shodanOperationCatalogues) => { const all = shodanOperationCatalogues[kind].map(o => o.id); return pick([[], all.filter(() => r() < 0.4), all, ['OP-013', 'OP-019', 'OP-040'], ['OP-027', 'OP-030', 'OP-999']]) }
+        s.allowedOperations = Object.fromEntries((['streams', 'scans', 'writes', 'exports'] as const).filter(() => r() < 0.7).map(k => [k, codes(k)]))
       }
       return s
     }
@@ -161,6 +216,11 @@ describe('the cases the hand-written preview got wrong', () => {
     expect(p.lists.opens.find(e => e.command === 'mail message list')?.effect).toBe('read')
   })
 
+  test.each([...beyondtrustDeletes.map(c => [c, 'opens', 'Needs Allow deletes: off before, on after.'] as const), ['group remove-computers', 'unchanged', undefined] as const])('BeyondTrust %s, allowed with Allow deletes off, is listed as %s by the switch', (command, list, note) => {
+    const stored = (allowDeletes: boolean) => ({ writes: { allowWrites: true, allowDeletes, operations: [command.replaceAll(' ', '.')] } }), off = preview('beyondtrust-axi', stored(false))
+    expect([listOf(off, command), entry(off, command)!.note]).toEqual([[list], note]); expect(listOf(preview('beyondtrust-axi', stored(true)), command)).toEqual(['unchanged'])
+  })
+
   test('Shodan with nothing stored opens nothing, so it stays read only and the switch changes nothing for it', () => {
     const p = preview('shodan-axi', {})
     expect(p.lists.opens).toEqual([])
@@ -168,7 +228,7 @@ describe('the cases the hand-written preview got wrong', () => {
     expect(readOnlyAfter(adapter('shodan-axi'), p)).toBe(true)
     // The switch is still offered, because once a kind's settings object exists it opens that kind.
     expect(restrictMatters(adapter('shodan-axi'), 'shodan-axi')).toBe(true)
-    expect(listOf(preview('shodan-axi', { sessions: { grants: {}, maxRequests: 10 } }), 'stream (OP-046)')).toEqual(['opens'])
+    expect(listOf(preview('shodan-axi', { sessions: { maxRequests: 10 } }), 'stream (OP-046)')).toEqual(['opens'])
   })
 
   test('Falcon RTR settings are explained next to rtr run, and the legacy write switch already allows rtr run', () => {

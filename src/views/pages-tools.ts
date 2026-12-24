@@ -34,14 +34,14 @@ export function renderSetup(setup: ({ title: string, detail: string, at: string 
 }
 
 export interface NewInstanceRole { name: string, level: string }
-interface InstanceRow { name: string, description: string, endpoint: string, href: string | null, status: Status, locked: boolean, roles: RoleReach, instance: { path: string, id: string, revision: number, enabled: boolean, readOnly: boolean, description: string, editOpen: boolean } | null }
-export interface AddInstanceProps { tool: string, product: string, api: string, toolRevision: number, open: boolean, awx: boolean, hasInstances: boolean, editor: CredentialEditorProps | null, roles: NewInstanceRole[], shadow: boolean }
+interface InstanceRow { name: string, description: string, endpoint: string, href: string | null, status: Status, locked: boolean, roles: number, instance: { path: string, id: string, revision: number, enabled: boolean, readOnly: boolean, description: string, editOpen: boolean } | null }
+export interface AddInstanceProps { tool: string, product: string, api: string, toolRevision: number, open: boolean, awx: boolean, hasInstances: boolean, editor: CredentialEditorProps | null, roles: NewInstanceRole[] }
 export interface InstancesProps { page: string, testGuide: string | null, rows: InstanceRow[], github: GithubConnectionProps | null, addInstance: AddInstanceProps | null }
 
 /** Who gets a new instance or host when it is saved, listed in its Add sheet before saving (proposal section 2.5, Instance management). */
-export const newInstanceRoleList = (roles: NewInstanceRole[], noun: 'instance' | 'host', shadow: boolean) => html`<div class="stack gap-1" data-new-instance-roles=""><p class="label-text">Roles that get this ${noun}</p>${roles.length
+export const newInstanceRoleList = (roles: NewInstanceRole[], noun: 'instance' | 'host') => html`<div class="stack gap-1" data-new-instance-roles=""><p class="label-text">Roles that get this ${noun}</p>${roles.length
   ? html`<ul class="item-list">${roles.map(r => html`<li class="row between gap-2"><span>${r.name}</span><span class="supporting">${r.level}</span></li>`)}</ul>`
-  : html`<p class="supporting">${shadow ? `No role has All instances, so nobody can use it until a role selects it.` : `No role gives ${noun}s added later, so nobody can use it until a role gives it a level.`}</p>`}</div>`
+  : html`<p class="supporting">No role gives ${noun}s added later, so nobody can use it until a role gives it a level.</p>`}</div>`
 
 const lockBadge = (locked: boolean, ssh: boolean) => locked ? html`<span class="badge badge-warning">${icon('lock')}${ssh ? 'Locked: commands blocked' : 'Locked read only'}</span>` : html`<span class="supporting">Not locked</span>`
 
@@ -55,7 +55,7 @@ export function renderInstances({ csrf, name, product, panel: { page, testGuide,
         const inst = row.instance, sh = `edit-${row.name}`
         return html`<tr>
           <th scope="row"><div class="stack gap-0">${row.href ? html`<a class="row-link" href="${row.href}"><strong>${row.name}</strong></a>` : html`<strong>${row.name}</strong>`}<span class="supporting">${row.description || row.endpoint || 'No description'}</span></div></th>
-          <td data-label="Status">${statusBadge(row.status)}</td><td data-label="Lock">${lockBadge(row.locked, false)}</td><td data-label="Roles with access" class="num">${reachCell(row.roles)}</td>
+          <td data-label="Status">${statusBadge(row.status)}</td><td data-label="Lock">${lockBadge(row.locked, false)}</td><td data-label="Roles with access" class="num">${row.roles}</td>
           <td class="actions-cell">${!inst ? '' : html`<div class="row end center gap-1">
             ${testable ? actionForm({ action: `${inst.path}/test`, method: 'POST', csrf, successMessage: 'Test passed.', children: btn({ type: 'submit', label: 'Test', variant: 'secondary', size: 'sm', icon: 'test' }) }) : ''}
             ${btn({ href: `${page}?sheet=${sh}`, label: 'Edit', variant: 'ghost', size: 'sm', icon: 'pen', attrs: sheetTriggerAttrs(`sheet-${sh}`) })}
@@ -86,7 +86,7 @@ export function renderInstances({ csrf, name, product, panel: { page, testGuide,
         ${textInput({ label: 'Name', id: 'instance-name', name: addInstance.awx ? 'instance' : 'name', autoComplete: 'off', spellCheck: false, controlClassName: 'mono', description: 'Lowercase letters, digits and hyphens. Agents type this name, and it never changes.', required: true, maxLength: 32, pattern: '[a-z0-9][a-z0-9\\-]*' })}
         ${addInstance.awx ? textInput({ label: 'Controller HTTPS origin', id: 'instance-origin', name: 'origin', type: 'url', description: 'Save the address first, then open the instance to inspect its certificate, save credentials and edit its description.', required: true }) : textArea({ label: 'Description', id: 'instance-description', name: 'description', rows: 3, maxLength: 500, description: 'Say what this instance is for, for example “Production cluster. Use for inventory only.”' })}
         ${addInstance.hasInstances && takesInstanceFlag(addInstance.tool) ? banner({ status: 'warning', title: 'Scripts may need to name an instance', description: 'Calls that omit --instance fail with INSTANCE_REQUIRED when more than one enabled, configured instance is granted to the caller.' }) : ''}
-        ${newInstanceRoleList(addInstance.roles, 'instance', addInstance.shadow)}
+        ${newInstanceRoleList(addInstance.roles, 'instance')}
         ${addInstance.editor ? html`<details class="all-fields connection-details"><summary class="btn btn-secondary btn-sm">Connection details</summary><div class="stack gap-3">${renderCredentialEditor(addInstance.editor)}</div></details>` : ''}
         <p class="supporting">New instances start locked read only.${addInstance.tool !== 'rest-axi' ? ' Unlock it after it passes its test.' : ''}</p>
       </div>`,
@@ -95,16 +95,13 @@ export function renderInstances({ csrf, name, product, panel: { page, testGuide,
 }
 
 export interface SshHostFields { id: string, revision: number, address: string, port: number, approvedHostKeys: string[], allowedAddresses: string[], independentVerification: string, enabled: boolean, readOnly: boolean, commandSeconds: number, outputBytes: number, idleMinutes: number }
-/** How many roles reach a target by the deciding model, and in a paused trial how many the role model gives. */
-export interface RoleReach { enforced: number, roleGives: number | null }
-const reachCell = (r: RoleReach) => r.roleGives === null ? String(r.enforced) : html`<div class="stack gap-0"><span>${r.enforced}</span><span class="supporting">Roles give ${r.roleGives}</span></div>`
 
 /** One host account and the encrypted credential it signs in with. */
 export interface SshAccount { username: string, credential: string, revision: number }
 
 export interface SshToolHostsProps {
-  page: string, credentials: string[], add: { open: boolean, roles: NewInstanceRole[], shadow: boolean }
-  rows: { host: SshHostFields, status: Status, roles: RoleReach, accounts: { ordinary: SshAccount | null, sudo: SshAccount | null }, editOpen: boolean, accountsOpen: boolean }[]
+  page: string, credentials: string[], add: { open: boolean, roles: NewInstanceRole[] }
+  rows: { host: SshHostFields, status: Status, roles: number, accounts: { ordinary: SshAccount | null, sudo: SshAccount | null }, editOpen: boolean, accountsOpen: boolean }[]
 }
 const sshProof = raw('<input type="hidden" name="confirm" data-type="boolean" value="true" />')
 const hostLines = (values: string[]) => values.join('\n')
@@ -134,7 +131,7 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
       actions: btn({ href: `${page}?sheet=add-host`, label: 'Add host', variant: 'primary', size: 'sm', icon: 'plus', attrs: sheetTriggerAttrs('sheet-add-host') }),
       children: rows.length ? tbl('SSH hosts', ['Host', 'Status', 'Lock', { label: 'Roles with access', cls: 'num' }, { label: 'Actions', srOnly: true }], rows.map(({ host: h, status, roles, accounts }) => html`<tr>
         <th scope="row"><div class="stack gap-0"><strong class="mono">${h.id}</strong><span class="supporting">${h.address}:${h.port} · ${accounts.ordinary ? `Account ${accounts.ordinary.username} (${accounts.ordinary.credential})` : 'No ordinary account'}${accounts.sudo ? ` · Sudo ${accounts.sudo.username} (${accounts.sudo.credential})` : ''}</span></div></th>
-        <td data-label="Status">${statusBadge(status)}</td><td data-label="Lock">${lockBadge(h.readOnly, true)}</td><td data-label="Roles with access" class="num">${reachCell(roles)}</td>
+        <td data-label="Status">${statusBadge(status)}</td><td data-label="Lock">${lockBadge(h.readOnly, true)}</td><td data-label="Roles with access" class="num">${roles}</td>
         <td class="actions-cell"><div class="row end center gap-1">
           ${btn({ href: `${page}?sheet=edit-${h.id}`, label: 'Edit', variant: 'ghost', size: 'sm', icon: 'pen', attrs: sheetTriggerAttrs(`sheet-edit-${h.id}`) })}
           ${moreMenu(`More actions for ${h.id}`, html`
@@ -170,7 +167,7 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
       children: html`<div class="stack gap-3">${sshProof}${revisionInput(0)}
         ${textInput({ label: 'Name', id: 'new-host-id', name: 'id', required: true, autoComplete: 'off', spellCheck: false, controlClassName: 'mono', description: 'Agents type this name, and it never changes.' })}
         ${chk('enabled', 'Host turned on', { bool: true, desc: 'Leave off until its accounts are set.' })}${hostLockBox('new-host', true)}
-        ${newInstanceRoleList(add.roles, 'host', add.shadow)}
+        ${newInstanceRoleList(add.roles, 'host')}
         ${hostFields('new-host', null)}
       </div>`,
     })}
@@ -224,66 +221,13 @@ export function renderWrites({ csrf, name, api, product, revision, panel: given,
   </div>`
 }
 
-export interface AccessProps {
-  page: string, sheet: string | null, people: { id: string, username: string, displayName: string }[]
-  /** False for SSH, whose old model gives hosts per person, so a role has no instances to choose. */
-  perInstance: boolean
-  roles: { id: string, name: string, members: number, all: boolean, revision: number, instances: { name: string, description: string, checked: boolean }[] }[]
-  policies: { key: string, title: string, description: string, creatable: boolean, operations: { id: string, label: string }[], grants: { id: string, summary: string, operations: { id: string, label: string, checked: boolean }[] }[] }[]
-}
-
-export function renderAccess({ csrf, api, name, product, revision, panel: a }: { csrf: string, api: string, name: string, product: string, revision: number, panel: AccessProps }): RawHtml {
-  const opens = (sh: string) => ({ href: `${a.page}&sheet=${encodeURIComponent(sh)}`, attrs: sheetTriggerAttrs(`sheet-${sh}`) })
-  return html`<div class="stack gap-4">
-    ${panel({ title: `Roles that grant ${product}`, description: 'Enabling alone gives nobody access. Assign these roles to people on People.', actions: btn({ href: '/admin/roles', label: 'Manage roles', variant: 'secondary', size: 'sm' }),
-      children: a.roles.length ? html`<ul class="item-list divided">${a.roles.map(r => html`<li class="list-row">${icon('shield')}<div class="grow"><a href="/admin/roles/${r.id}">${r.name}</a><p class="supporting">${r.members} ${r.members === 1 ? 'person' : 'people'}${a.perInstance ? ` · ${r.all ? 'All instances' : `Selected instances: ${r.instances.filter(i => i.checked).map(i => i.name).join(', ') || 'None'}`}` : ''}</p></div>${a.perInstance ? btn({ label: 'Instances', variant: 'ghost', size: 'sm', ...opens(`instances-${r.id}`) }) : ''}</li>`)}</ul>` : html`<p class="supporting">No roles grant this tool. Open a role and select this tool to give its members access.</p>` })}
-    ${a.perInstance ? a.roles.map(r => sheet({
-      name: `instances-${r.id}`, open: a.sheet === `instances-${r.id}`, closeHref: a.page, title: `Instance access for ${r.name}`, description: `Choose which ${product} instances members of this role can use.`,
-      submit: 'Save access', action: `/v1/admin/roles/${encodeURIComponent(r.id)}/tools/${name}/instances`, method: 'PUT', csrf, trackChanges: true,
-      confirmation: { title: `Save ${r.name}’s ${product} instance access?`, action: 'Save access', consequence: `Replace ${r.name}’s ${product} instance access? Changes apply to every member on the next call.` },
-      children: html`<div class="stack gap-3"><fieldset class="options"><legend class="sr-only">Instance access</legend><label class="option"><input type="radio" name="scope" value="all"${r.all ? raw(' checked') : ''} /><div><strong>All instances</strong><span>Includes instances added later.</span></div></label><label class="option"><input type="radio" name="scope" value="selected"${!r.all ? raw(' checked') : ''} /><div><strong>Selected instances</strong><span>Only the instances checked below. Any other instance reports that it does not exist.</span></div></label></fieldset><fieldset class="options"><legend>Instances</legend><input type="hidden" name="instances" disabled data-type="array" />${r.instances.map(i => chk('instances', i.name, { desc: i.description, value: i.name, checked: i.checked }))}</fieldset>${revisionInput(r.revision)}</div>`,
-    })) : ''}
-    ${a.policies.map(pol => {
-      const granted = new Set(pol.grants.map(g => g.id)), canAdd = pol.creatable && a.people.some(p => !granted.has(p.id))
-      const grantSheet = (suf: string, title: string, userId: string | null, ops: { id: string, label: string, checked: boolean }[]) => {
-        const sh = `grants-${pol.key}-${suf}`
-        return sheet({ name: sh, open: a.sheet === sh, closeHref: a.page, title, description: pol.description, submit: 'Save grants', action: `${api}/user-grants`, method: 'PUT', csrf, trackChanges: true,
-          confirmation: { title: `Save ${pol.title.toLowerCase()} grants for ${product}?`, action: 'Save grants', consequence: `Replace this person’s ${pol.title.toLowerCase()} grants for ${product}? Clearing every operation removes the person. The change applies on their next call and is audited.` },
-          children: html`<div class="stack gap-3">${userId === null ? fieldWrap({ label: 'Person', inputId: `${sh}-user`, children: html`<select class="select" id="${sh}-user" name="userId" required>${a.people.filter(c => !granted.has(c.id)).map(c => html`<option value="${c.id}">${c.username}${c.displayName === c.username ? '' : ` (${c.displayName})`}</option>`)}</select>` }) : hid('userId', userId)}<fieldset class="options"><legend>Operations</legend><input type="hidden" name="operations" disabled data-type="array" />${ops.map(o => chk('operations', o.label, { desc: o.id, value: o.id, checked: o.checked }))}</fieldset>${hid('policy', pol.key)}${revisionInput(revision)}</div>` })
-      }
-      return html`${panel({ title: `${pol.title} by person`, description: pol.description, actions: canAdd ? btn({ label: 'Grant a person', variant: 'secondary', size: 'sm', ...opens(`grants-${pol.key}-add`) }) : undefined,
-        children: html`${pol.grants.length ? html`<ul class="item-list divided">${pol.grants.map(g => { const p = a.people.find(c => c.id === g.id); return html`<li class="list-row">${icon('users')}<div class="grow"><strong>${p?.username ?? g.id}</strong>${!p ? html` ${badge('Not an active person', 'warning')}` : ''}<p class="supporting">${g.summary}</p></div>${btn({ label: 'Edit', variant: 'ghost', size: 'sm', ...opens(`grants-${pol.key}-${g.id}`) })}</li>` })}</ul>` : html`<p class="supporting">No one is granted. Nobody can use this until you grant a person.</p>`}${!pol.creatable ? html`<p class="supporting">Set the ceilings for this policy in Advanced native settings before granting people here.</p>` : ''}` })}
-        ${pol.grants.map(g => grantSheet(g.id, `${pol.title} for ${a.people.find(p => p.id === g.id)?.username ?? g.id}`, g.id, g.operations))}
-        ${canAdd ? grantSheet('add', `Grant ${pol.title.toLowerCase()}`, null, pol.operations.map(o => ({ ...o, checked: false }))) : ''}`
-    })}
-  </div>`
-}
-
 export interface AccessGridRole { id: string, name: string, href: string, people: number, members: { id: string, name: string, username: string }[], targets: { value: string, label: string }[], cells: { level: Status, sudo: string | null, limit: string | null }[] }
-/**
- * `live`: the role model decides. `paused`: a paused trial, where the old model decides from its copy. `preview`: the shadow "After the move" preview.
- * `shadow`: the old model decides and its access is still edited here, with a link to the preview.
- */
-/** The old model's per-person SSH host grants, edited here in shadow only. */
-export interface SshGrantsProps { hosts: { id: string, revision: number }[], users: { id: string, username: string }[], grants: { host: string, user: string, username: string | null, shell: boolean, sudo: boolean }[] }
-export interface ToolAccessProps { mode: 'live' | 'paused' | 'preview' | 'shadow', noun: 'instance' | 'host', targets: string[], roles: AccessGridRole[], previewHref: string, currentHref: string, toolPath: string, sheet: string | null, legacy: AccessProps | null, sshGrants: SshGrantsProps | null }
-
-function renderSshGrants({ csrf, panel: g }: { csrf: string, panel: SshGrantsProps }): RawHtml {
-  return panel({ title: 'SSH hosts by person', description: 'Who may use each host and its sudo account. A role that gives the SSH tool is required too.', children: html`<div class="stack gap-4">
-    ${g.grants.length ? tbl('SSH hosts by person', ['Host', 'Person', 'Host use', 'Sudo account'], g.grants.map(x => html`<tr><th scope="row" class="mono">${x.host}</th><td data-label="Person">${x.username ?? x.user}</td><td data-label="Host use">${x.shell ? 'Allowed' : 'Not allowed'}</td><td data-label="Sudo account">${x.sudo ? 'Allowed' : 'Not allowed'}</td></tr>`)) : html`<p class="supporting">No one is granted a host.</p>`}
-    ${g.hosts.map(h => html`<details class="all-fields"><summary class="btn btn-secondary btn-sm">Grant ${h.id} to a person</summary>${actionForm({ action: '/v1/admin/ssh/grant', method: 'POST', csrf, confirmation: { title: `Replace this person’s grant on ${h.id}?`, action: 'Replace grant', consequence: 'Tool and role grants remain required. Clearing access revokes subsequent calls.' }, children: html`${sshProof}<div class="stack gap-3">${revisionInput(h.revision)}${hid('host', h.id)}${fieldWrap({ label: 'Person', inputId: `${h.id}-user`, children: html`<select class="select" id="${h.id}-user" name="user" required>${g.users.map(u => html`<option value="${u.id}">${u.username}</option>`)}</select>` })}${chk('shell', 'Allow this person to use the host', { bool: true })}${chk('sudo', 'Allow the separate sudo account', { bool: true })}<div class="row">${btn({ type: 'submit', label: 'Save grant', variant: 'primary' })}</div></div>` })}</details>`)}
-  </div>` })
-}
+export interface ToolAccessProps { noun: 'instance' | 'host', targets: string[], roles: AccessGridRole[], currentHref: string, toolPath: string, sheet: string | null }
 
 const gridLimit = 6
 
-export function renderToolAccess({ csrf, api, name, product, revision, panel: a }: { csrf: string, api: string, name: string, product: string, revision: number, panel: ToolAccessProps }): RawHtml {
-  if (a.mode === 'shadow') return html`<div class="stack gap-4">
-    ${banner({ status: 'info', role: 'status', title: 'The current access model decides until the trial starts', description: 'Edit access here as before. The new access model shows each role’s level per instance, read only, and edits it on the role page.', endContent: btn({ href: a.previewHref, label: 'After the move', variant: 'secondary', size: 'sm' }) })}
-    ${a.legacy ? renderAccess({ csrf, api, name, product, revision, panel: a.legacy }) : ''}
-    ${a.sshGrants ? renderSshGrants({ csrf, panel: a.sshGrants }) : ''}
-  </div>`
-  const nouns = a.noun === 'host' ? 'hosts' : 'instances', here = a.mode === 'preview' ? a.previewHref : a.currentHref
+export function renderToolAccess({ product, panel: a }: { product: string, panel: ToolAccessProps }): RawHtml {
+  const nouns = a.noun === 'host' ? 'hosts' : 'instances', here = a.currentHref
   // A plain GET form, so the person can be picked before scripts load. The tool page answers it with a redirect to that person's Check a call.
   const checkSheet = (r: AccessGridRole) => sheetFrame({ name: `check-${r.id}`, open: a.sheet === `check-${r.id}`, closeHref: here, title: `Check a call for ${r.name}`, description: 'Pick a person with this role and the instance. Nothing is run.',
     children: html`<form method="get" action="${a.toolPath}" data-check-picker=""><input type="hidden" name="tab" value="access" /><div class="sheet-body stack gap-3">
@@ -299,8 +243,6 @@ export function renderToolAccess({ csrf, api, name, product, revision, panel: a 
       <dl class="meta-list multi">${shown.map(([t, c]) => html`<div class="meta-item"><dt class="mono">${t}</dt><dd>${cellBody(c)}</dd></div>`)}</dl>${others ? html`<p class="supporting">${others === 1 ? `No access to the other ${a.noun}.` : `No access to the other ${others} ${nouns}.`}</p>` : ''}</li>`
   })}</ul>`
   return html`<div class="stack gap-4">
-    ${a.mode === 'preview' ? banner({ status: 'info', role: 'status', title: 'After the move', description: 'A preview of the new access model. The current access model still decides, so nothing here is enforced yet.', endContent: btn({ href: a.currentHref, label: 'Back to current access', variant: 'secondary', size: 'sm' }) }) : ''}
-    ${a.mode === 'paused' ? banner({ status: 'warning', role: 'status', title: 'The trial is paused', description: 'The old access model decides from its copy, so some people have less than their role gives. Each person’s page shows what is enforced now.' }) : ''}
     <section class="card card-flush" aria-labelledby="tool-access-title"><div class="card-head"><div class="grow"><h2 id="tool-access-title">Who can use ${product}</h2><p class="supporting">What each role really gets on each of the ${nouns}, after locks and limits. To change a level, open the role.</p></div></div>
     ${a.roles.length && a.targets.length > gridLimit ? roleList : a.roles.length && a.targets.length ? tbl(`Who can use ${product}`, ['Role', { label: 'People', cls: 'num' }, ...a.targets.map(t => ({ label: t, cls: 'mono' })), { label: 'Actions', srOnly: true }], a.roles.map(r => html`<tr>
       <th scope="row"><a class="row-link" href="${r.href}"><strong>${r.name}</strong></a></th><td data-label="People" class="num">${r.people}</td>
@@ -317,12 +259,11 @@ export interface RawApiProps { mode: string, options: { mode: string, label: str
 export interface SessionListProps { title: string, description: string, items: { label: string, allowed: string }[] }
 /**
  * The "Restrict commands" switch. `kept` names why a tool keeps its limits whatever the switch says, and then no switch is shown.
- * `waiting` says why the switch has no effect yet: the old access model decides in shadow and in a paused trial.
  */
 export interface PreviewEntryProps { command: string, note?: string }
 /** What still decides something with the switch off and in effect, set only then. `unavailable` says why the commands could not be worked out. */
 export interface StillApplyProps { unavailable?: string, keptCommands: string[], stillRefused: PreviewEntryProps[], depends: PreviewEntryProps[], storedSettings: PreviewEntryProps[] }
-export interface RestrictProps { on: boolean, kept: string | null, waiting: 'shadow' | 'paused' | null, stillApply: StillApplyProps | null }
+export interface RestrictProps { on: boolean, kept: string | null, stillApply: StillApplyProps | null }
 export interface LimitsProps { restrict: RestrictProps | null, writes: WritesProps, rawApi: RawApiProps | null, lists: SessionListProps | null }
 
 function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, api: string, product: string, revision: number, raw: RawApiProps }): RawHtml {
@@ -334,7 +275,6 @@ function renderRawApi({ csrf, api, product, revision, raw: r }: { csrf: string, 
   </div>${panel({ title: 'Two settings are required', description: `A raw call needs this mode and Allow raw API calls on the role of the caller. Set it on the role’s Access tab.` })}</div>`
 }
 
-const restrictWaiting = { shadow: 'It has no effect yet: the old access model decides until the access trial starts, so the limits below apply.', paused: 'It has no effect while the access trial is paused: the old access model decides, so the limits below apply.' } as const
 function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: string, api: string, product: string, revision: number, restrict: RestrictProps }): RawHtml {
   if (r.kept) return panel({ title: 'Restrict commands', description: r.kept })
   const toggle = asSwitch(html`${hid('restrict', String(!r.on), 'boolean')}<button type="submit" class="toggle" role="switch" aria-checked="${String(r.on)}"><span class="switch${r.on ? ' on' : ''}" aria-hidden="true"></span>Restrict commands</button>`)
@@ -342,8 +282,7 @@ function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: s
     ? { title: `Turn off Restrict commands for ${product}?` as const, action: 'Turn off', consequence: `${product}'s own permissions decide what each role's Read only or Read/write gives, beyond the limits stored below. Commands that handle credentials stay limited. This change is audited.` }
     : { title: `Turn on Restrict commands for ${product}?` as const, action: 'Turn on', consequence: 'The stored limits below apply again to every caller. This change is audited.' }
   return panel({ title: 'Restrict commands', description: r.on ? 'On. The limits below narrow what each role can do. Read only and Read/write on the role are the recommended way to control access, and these limits are an optional extra.' : `Off. ${product}'s own permissions decide, and commands that handle credentials stay limited.`,
-    actions: actionForm({ action: `${api}/restrict-commands`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }),
-    children: r.waiting ? html`<p class="supporting" data-restrict-waiting="">${restrictWaiting[r.waiting]}</p>` : '' })
+    actions: actionForm({ action: `${api}/restrict-commands`, method: 'PATCH', csrf, confirmation, children: html`${revisionInput(revision)}${toggle}` }) })
 }
 
 const namesList = (title: string, entries: readonly (string | PreviewEntryProps)[]) => entries.length ? html`<details${entries.length <= 8 ? raw(' open') : ''}><summary>${title} (${entries.length})</summary><ul class="item-list">${entries.map(e => typeof e === 'string' ? html`<li><code>${e}</code></li>` : html`<li><code>${e.command}</code>${e.note ? html` <span class="supporting">${e.note}</span>` : ''}</li>`)}</ul></details>` : ''
@@ -351,7 +290,7 @@ const namesList = (title: string, entries: readonly (string | PreviewEntryProps)
 export function renderLimits({ csrf, name, api, product, revision, panel: l }: { csrf: string, name: string, api: string, product: string, revision: number, panel: LimitsProps }): RawHtml {
   const r = l.restrict, raw_ = l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''
   // With the switch off and in effect, a stored limit that no longer decides anything is hidden. The ones that still decide something stay, editable as before.
-  if (r && !r.on && !r.kept && !r.waiting && r.stillApply) {
+  if (r && !r.on && !r.kept && r.stillApply) {
     const { unavailable, keptCommands, stillRefused, depends, storedSettings } = r.stillApply, writes = l.writes.capable && (keptCommands.length > 0 || storedSettings.length > 0)
     return html`<div class="stack gap-4">
     ${renderRestrict({ csrf, api, product, revision, restrict: r })}
@@ -377,7 +316,7 @@ export interface ToolProps {
   csrf: string, name: string, api: string, product: string, mark: string, version: string, revision: number, enabled: boolean, state: Status, writes: Status, checkedAt: string | null
   setup: { title: string, detail: string, at: string | null, state: 'done' | 'fail' | 'todo' }[], tabs: (TabLink & { icon: IconName })[]
   panel: { tab: 'instances', instances: InstancesProps } | { tab: 'hosts', hosts: SshToolHostsProps } | { tab: 'access', access: ToolAccessProps } | { tab: 'limits', limits: LimitsProps }
-    | { tab: 'advanced', writeState: string, guide: string, grantNote: boolean, settings: string }
+    | { tab: 'advanced', writeState: string, guide: string, settings: string }
 }
 
 function describeJson(text: string) {
@@ -393,13 +332,13 @@ export function renderTool({ csrf, name, api, product, mark, version, revision, 
   if (p.tab === 'instances') body = renderInstances({ csrf, name, product, panel: p.instances })
   else if (p.tab === 'hosts') body = renderSshToolHosts({ csrf, panel: p.hosts })
   else if (p.tab === 'limits') body = renderLimits({ csrf, name, api, product, revision, panel: p.limits })
-  else if (p.tab === 'access') body = renderToolAccess({ csrf, api, name, product, revision, panel: p.access })
+  else if (p.tab === 'access') body = renderToolAccess({ product, panel: p.access })
   else {
     const js = describeJson(p.settings)
     body = html`<div class="stack gap-4">
-      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. Omitting write settings disables the permissions those settings control. Use Safety limits for everyday changes.${p.grantNote ? ' Per-person grants are managed with the picker on the Access tab. Omitting a policy turns it off and removes its grants.' : ''}` })}
+      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. Omitting write settings disables the permissions those settings control. Use Safety limits for everyday changes.` })}
       ${trackedForm({ action: api, method: 'PATCH', csrf, confirmation: { title: `Replace the native settings for ${product}?`, action: 'Replace settings', consequence: 'The credential is kept.' },
-        children: panel({ title: 'Native settings (JSON)', description: `Current: ${p.writeState}.`, children: html`<div class="stack gap-3">${revisionInput(revision)}<p>${p.guide}</p>${p.grantNote ? html`<p class="supporting">Per-person grants are managed with the picker on the Access tab.</p>` : ''}${textArea({ label: 'Native settings (JSON object)', name: 'nativeSettings', value: p.settings, rows: 10, spellCheck: false, required: true, attrs: { 'data-type': 'json', 'data-json-check': '' } })}<p class="note" data-json-status="" data-valid="${String(js.valid)}" aria-live="polite">${js.message}</p><span class="supporting">{} clears settings.</span></div>` }) })}
+        children: panel({ title: 'Native settings (JSON)', description: `Current: ${p.writeState}.`, children: html`<div class="stack gap-3">${revisionInput(revision)}<p>${p.guide}</p>${textArea({ label: 'Native settings (JSON object)', name: 'nativeSettings', value: p.settings, rows: 10, spellCheck: false, required: true, attrs: { 'data-type': 'json', 'data-json-check': '' } })}<p class="note" data-json-status="" data-valid="${String(js.valid)}" aria-live="polite">${js.message}</p><span class="supporting">{} clears settings.</span></div>` }) })}
     </div>`
   }
   return html`<div class="stack gap-4">

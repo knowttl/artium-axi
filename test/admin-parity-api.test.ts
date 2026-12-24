@@ -51,6 +51,8 @@ beforeEach(async () => {
       VALUES ('${providerId}', 'https://idp.example.test', 'sub-alice', '${matchedUserId}', '{"groups":["soc-team","other"]}', 1700000000000, 1700000000000);
   `)
   const store = createCredentialStore(db, key)
+  // A role reaches a tool only through an instance, so the falcon tokens below need one.
+  store.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-falcon-secret', region: 'us-1' }, 0, 'synthetic-development-user', Date.now())
   const providerCredentials = new ProviderCredentials(db, key)
   providerCredentials.replace(providerId, { clientId: 'oidc-client', auth: 'secret', clientSecret: canarySecret }, 0, 'synthetic-development-user', Date.now())
 

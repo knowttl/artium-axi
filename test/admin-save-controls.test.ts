@@ -48,7 +48,7 @@ test('the tool switch confirmation asks to turn the tool on or off and never rep
   const props = (enabled: boolean): ToolProps => ({
     csrf: 'CANARY-csrf', name: 'vectra-axi', api: '/v1/admin/tools/vectra-axi', product: 'Vectra', mark: 'VE', version: '0.0.0', revision: 1, enabled,
     state: { word: 'Healthy', tone: 'ok' }, writes: { word: 'Read-only', tone: 'neutral' }, checkedAt: null, setup: [], tabs: [],
-    panel: { tab: 'advanced', writeState: 'writes off', guide: '', grantNote: false, settings: '{}' },
+    panel: { tab: 'advanced', writeState: 'writes off', guide: '', settings: '{}' },
   })
   const dialog = (enabled: boolean) => {
     const formTag = renderTool(props(enabled)).value.match(/<form[^>]*action="\/v1\/admin\/tools\/vectra-axi"[^>]*>/)![0]

@@ -35,6 +35,12 @@ export function useAdminBrowser(name, fixture = '') {
         await wait(...args);
       }
     };
+    // An access change enables its Confirm button once the preview has loaded, and a click before that does nothing.
+    const click = page.click.bind(page);
+    page.click = async (selector, ...rest) => {
+      if (/^#confirmation .*\\[(?:value=confirmed|data-confirm-button)\\]$/.test(selector)) await wait(selector + ':enabled');
+      return click(selector, ...rest);
+    };
     // A confirmed change reloads the page, so a check sent during the reload can lose its document.
     // Each check marks sessionStorage when it starts and when it ends. After a lost document it is sent again only when the mark still shows the previous check ended,
     // which proves this one never started. A started, cleared, unreadable or missing mark fails closed, so a change is never made twice.

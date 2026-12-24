@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AddressInfo } from 'node:net'
 import type Database from 'better-sqlite3'
-import { afterEach, beforeEach, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { adminCommand } from '../src/cli/admin/index.js'
 import { writeReauthTicket } from '../src/cli/reauth.js'
 import { SessionStore, sessionPath } from '../src/cli/session.js'
@@ -18,7 +18,9 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
 import { ArtiumError } from '../src/shared/errors.js'
+import { accessRecords } from './fixtures/access-records.js'
 import { seedToolUser } from './fixtures/tokens.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 
 let directory: string
 let db: Database.Database
@@ -134,6 +136,11 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   const created = await run(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test', '--json'])
   const providerId = JSON.parse(created.stdout).provider.id as string
 
+  for (const [name, value] of [['clientSecrt', 'CANARY-mistyped'], ['CANARY-mistyped', 'x']]) for (const mode of [['--dry-run'], []]) {
+    const refused = await runAdmin(['sso', 'providers', 'credential', 'Acme OIDC', '--field', `${name}=${value}`, ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', next: expect.stringContaining('clientId') }); expect(`${refused.message} ${refused.next}`).not.toMatch(/CANARY-mistyped|clientSecrt/)
+  }
+
   const dryCred = await run(['sso', 'providers', 'credential', 'Acme OIDC', '--field', 'auth=secret', '--field', 'clientId=acme-client', '--secret-file', `clientSecret=${secretFile}`, '--dry-run'])
   expect(dryCred.stdout).toContain('status: dry-run')
   expect(dryCred.stdout).toContain('[provided]')
@@ -151,14 +158,14 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   db.prepare('INSERT INTO identities (provider_id, issuer, subject, user_id, claim_values, claims_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(providerId, 'https://idp.example.test', 'sub-bob', ssoUserId, '{"groups":["soc-team"]}', 1700000000000, 1700000000000)
 
-  const ruleCreated = await run(['sso', 'rules', 'create', '--provider', 'Acme OIDC', '--claim', 'groups', '--value', 'soc-team', '--role', 'soc-analyst', '--json'])
+  const ruleCreated = await previewThenSave(run, ['sso', 'rules', 'create', '--provider', 'Acme OIDC', '--claim', 'groups', '--value', 'soc-team', '--role', 'soc-analyst', '--json'])
   const ruleId = JSON.parse(ruleCreated.stdout).rule.id as string
 
   const matches = await run(['sso', 'rules', 'matches', ruleId, '--json'])
   expect(JSON.parse(matches.stdout).matches).toEqual([{ id: ssoUserId, username: 'sso-bob', claimsAt: new Date(1700000000000).toISOString() }])
 
   const claimFile = join(directory, 'invite-claim.txt')
-  const invCreated = await run([
+  const invCreated = await previewThenSave(run, [
     'sso', 'invitations', 'create',
     '--provider', 'Acme OIDC',
     '--user', targetId,
@@ -179,7 +186,7 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   expect(invCreated.stdout).not.toContain(claimUrlText)
 
   const resendFile = join(directory, 'invite-resend.txt')
-  const resent = await run(['sso', 'invitations', 'resend', invId, '--expires-in-days', '14', '--claim-url-file', resendFile, '--json'])
+  const resent = await previewThenSave(run, ['sso', 'invitations', 'resend', invId, '--expires-in-days', '14', '--claim-url-file', resendFile, '--json'])
   expect(JSON.parse(resent.stdout).status).toBe('resent')
   expect(statSync(resendFile).mode & 0o777).toBe(0o600)
 
@@ -188,10 +195,10 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   const revoked = await run(['sso', 'invitations', 'revoke', invId])
   expect(revoked.stdout).toContain('status: revoked')
 
-  await expect(runAdmin(['sso', 'rules', 'delete', ruleId])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  const dryDelRule = await run(['sso', 'rules', 'delete', ruleId, '--dry-run'])
+  await expect(previewThenSave(runAdmin, ['sso', 'rules', 'delete', ruleId])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  const dryDelRule = await run(['sso', 'rules', 'delete', ruleId, '--confirm', 'soc-team', '--dry-run'])
   expect(dryDelRule.stdout).toContain('status: dry-run')
-  const delRule = await run(['sso', 'rules', 'delete', ruleId, '--confirm', 'soc-team'])
+  const delRule = await previewThenSave(run, ['sso', 'rules', 'delete', ruleId, '--confirm', 'soc-team'])
   expect(delRule.stdout).toContain('status: deleted')
 
   const auditRows = JSON.stringify(db.prepare('SELECT * FROM audit').all())
@@ -204,38 +211,75 @@ test('sso providers create, credential --secret-file, enable, rules create/match
   expect(captured.join('\n')).not.toContain(canarySecret)
 })
 
-test('non-TTY invitations create/resend without claim-URL flag and existing/symlink claim-url-file fail pre-flight with exit 2 and zero HTTP requests', async () => {
+test.each(['create', 'update'])('sso providers %s refuses an issuer that holds a login before any request and never repeats it', async command => {
+  const name = command === 'create' ? ['--name', 'Acme OIDC', '--kind', 'oidc'] : ['Acme OIDC']
+  if (command === 'update') await runAdmin(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test'])
   requestCount = 0
-  await expect(runAdmin([
-    'sso', 'invitations', 'create',
-    '--provider', 'Acme OIDC',
-    '--username', 'alice',
-    '--display-name', 'Alice',
-  ])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+  for (const issuer of ['https://CANARY-user:CANARY-password@idp.example.test', 'https://idp.example.test/?key=CANARY-query', 'https://idp.example.test/#CANARY-fragment']) for (const mode of [['--dry-run'], []]) {
+    const refused = await runAdmin(['sso', 'providers', command, ...name, '--issuer', issuer, ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--issuer') })
+    expect(`${refused.message} ${refused.next}`).not.toContain('CANARY')
+  }
   expect(requestCount).toBe(0)
+})
 
-  const existing = join(directory, 'existing-claim.txt')
-  writeFileSync(existing, 'taken', { mode: 0o600 })
-  await expect(runAdmin([
-    'sso', 'invitations', 'create',
-    '--provider', 'Acme OIDC',
-    '--username', 'alice',
-    '--display-name', 'Alice',
-    '--claim-url-file', existing,
-  ])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+test('an invitation takes one role, and its help says a claim gives none', async () => {
+  await runAdmin(['sso', 'providers', 'create', '--name', 'Acme OIDC', '--kind', 'oidc', '--issuer', 'https://idp.example.test'])
+  const create = ['sso', 'invitations', 'create', '--provider', 'Acme OIDC', '--username', 'new-sso-user', '--display-name', 'New SSO User', '--role', 'soc-analyst']
+  requestCount = 0
+  for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43), '--print-claim-url']]) for (const second of ['soc-analyst', 'another-role']) {
+    await expect(runAdmin([...create, '--role', second, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('--role') })
+  }
   expect(requestCount).toBe(0)
+  expect((await runAdmin(['sso', 'invitations', '--help'])).stdout).toContain('needs a role from an administrator')
+  expect((await runAdmin(['sso', 'rules', '--help'])).stdout).toContain('gives nothing yet')
+})
 
-  const linkPath = join(directory, 'symlink-claim.txt')
-  symlinkSync(existing, linkPath)
-  await expect(runAdmin([
-    'sso', 'invitations', 'create',
-    '--provider', 'Acme OIDC',
-    '--username', 'alice',
-    '--display-name', 'Alice',
-    '--claim-url-file', linkPath,
-  ])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
-  expect(requestCount).toBe(0)
+describe('invitation claim URL destinations without a terminal', () => {
+  const commands = [
+    ['create', ['sso', 'invitations', 'create', '--provider', 'Synthetic IdP', '--username', 'alice', '--display-name', 'Alice']],
+    ['resend', ['sso', 'invitations', 'resend', 'open-invitation']],
+  ] as const
+  let destinations: [string, string[]][], existing: string
+  beforeEach(() => {
+    db.exec("INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('idp', 'Synthetic IdP', 'oidc', 'https://idp.example.test', 1)"); const records = accessRecords(db); records.person('admin'); records.invitation('open-invitation', roleId)
+    existing = join(directory, 'existing-claim.txt'); const link = join(directory, 'symlink-claim.txt')
+    writeFileSync(existing, 'taken', { mode: 0o600 }); symlinkSync(existing, link)
+    destinations = [['none', []], ['an existing file', ['--claim-url-file', existing]], ['a symbolic link', ['--claim-url-file', link]], ['a file under a file', ['--claim-url-file', join(existing, 'claim.txt')]]]
+    requestCount = 0
+  })
 
+  test.each(commands)('%s saves nothing and sends no request without a usable destination', async (_name, args) => {
+    for (const [name, destination] of destinations) await expect(runAdmin([...args, ...destination, '--access-fingerprint', 'A'.repeat(43)]), name).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringMatching(/claim URL/i) })
+    expect(requestCount).toBe(0)
+  })
+
+  test.each(commands)('a dry run of %s needs no destination and leaves an existing file alone', async (_name, args) => {
+    const invitations = () => db.prepare('SELECT * FROM invitations ORDER BY id').all(), before = invitations()
+    for (const [name, destination] of destinations) {
+      const dry = JSON.parse((await runAdmin([...args, ...destination, '--dry-run', '--json'])).stdout)
+      expect(dry, name).toMatchObject({ status: 'dry-run', accessFingerprint: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) })
+    }
+    expect(readFileSync(existing, 'utf8')).toBe('taken'); expect(invitations()).toEqual(before)
+  })
+
+  test.each(commands)('the next step of a dry run of %s names a destination, which it adds when none was given', async (_name, args) => {
+    const file = join(directory, 'claim.txt'), next = async (...destination: string[]) => { const { next, accessFingerprint } = JSON.parse((await runAdmin([...args, ...destination, '--dry-run', '--json'])).stdout) as { next: string; accessFingerprint: string }; return { next, accessFingerprint } }
+    const bare = await next()
+    expect(bare.next.endsWith(` --json --claim-url-file '<path>' --access-fingerprint ${bare.accessFingerprint}`), bare.next).toBe(true)
+    for (const given of [['--claim-url-file', file], ['--claim-url-fd', '3'], ['--print-claim-url']]) expect((await next(...given)).next.match(/--(claim-url|print-claim)\S*/g)).toEqual([given[0]])
+    await runAdmin([...args, '--json', '--claim-url-file', file, '--access-fingerprint', bare.accessFingerprint])
+    expect(readFileSync(file, 'utf8')).toContain('invitation=')
+  })
+
+  test.each(commands)('a dry run of %s still refuses claim URL flags that are wrong in themselves', async (_name, args) => {
+    for (const flags of [['--claim-url-file', join(directory, 'new.txt'), '--claim-url-fd', '3'], ['--claim-url-fd', '1'], ['--claim-url-fd', 'three']]) await expect(runAdmin([...args, ...flags, '--dry-run'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
+    expect(requestCount).toBe(0)
+  })
+})
+
+test('sso commands refuse unknown flags offline', async () => {
+  requestCount = 0
   await expect(runAdmin(['sso', 'providers', 'list', '--bogus-flag'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   await expect(runAdmin(['sso', 'rules', 'list', '--bogus-flag'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   await expect(runAdmin(['sso', 'invitations', 'list', '--bogus-flag'])).rejects.toMatchObject({ code: 'INVALID_INPUT' })

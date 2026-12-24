@@ -106,7 +106,7 @@ test('in the role model a Read only holder opens their own saved preview, also o
   const id = credentials.findCredential('kubernetes-axi')!.id
   db.exec(`UPDATE tools SET native_settings = '{"allowWrites":true}' WHERE name = 'kubernetes-axi'; UPDATE credentials SET read_only = 0 WHERE tool = 'kubernetes-axi'`)
   const level = (instanceLevel: 'read' | 'write') => replaceRoleAccess(db, 'synthetic-role', { tools: { 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: instanceLevel } } }, sshHosts: {} }, null, Date.now())
-  level('write'); setPersonRole(db, user, { roleId: 'synthetic-role', ruleId: null }); db.exec("UPDATE access_settings SET access_model = 'trial'")
+  level('write'); setPersonRole(db, user, { roleId: 'synthetic-role', ruleId: null })
   const run = (args: string[]) => app.inject({ method: 'POST', url: '/v1/tools/kubernetes-axi/run', headers, payload: { args } })
   const preparing = await run(['prepare', '--', 'create', 'configmap', 'synthetic-preview', '--from-literal=mode=preview'])
   expect(preparing.json(), preparing.body).toMatchObject({ exitCode: 0 })
