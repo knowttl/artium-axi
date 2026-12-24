@@ -57,10 +57,10 @@ test('named instance is selected by name', async () => {
 
 test('run selection retains read-only state without changing the reference', async () => {
   const resolver = new SharedIdentityResolver(instanceStore([
-    { reference: { id: 'synthetic-lab', tool: 'falcon-axi' }, name: 'lab', value: {}, readOnly: true },
+    { reference: { id: 'synthetic-locked', tool: 'falcon-axi' }, name: 'locked', value: {}, readOnly: true },
   ]), db)
-  const expected = { reference: { id: 'synthetic-lab', tool: 'falcon-axi', revision: 1 }, readOnly: true }
-  expect(await resolver.resolveForRun('synthetic-user', 'falcon-axi', 'lab')).toEqual(expected)
+  const expected = { reference: { id: 'synthetic-locked', tool: 'falcon-axi', revision: 1 }, readOnly: true }
+  expect(await resolver.resolveForRun('synthetic-user', 'falcon-axi', 'locked')).toEqual(expected)
   expect(await resolver.resolveForRun('synthetic-user', 'falcon-axi')).toEqual(expected)
   expect(await resolver.resolve('synthetic-user', 'falcon-axi')).toEqual(expected.reference)
 })
