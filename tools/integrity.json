@@ -48,8 +48,8 @@
     "integrity": "sha512-G1r8SnyLl0e34GBDfsG1rpR0W06A9+cYprnHgEHMQlv45NaI9kUNwdIvPF+vAcpWlwiThIFy0Ss1V9HvrXXiEg=="
   },
   "@knowttl/beyondtrust-axi": {
-    "version": "0.1.8",
-    "integrity": "sha512-B1dbqQmcvTGP3mMZnZdip8144COubalCiFD56wvUmPt4hPC4/MwEz6cLekFFsSMi4pGYrVMy++WSgu3Vvymeew=="
+    "version": "0.2.0",
+    "integrity": "sha512-8l9Nqenv7Dx7JTbzTEeVSgfwS1cqKIsAATxmbeYkCi86CCOe8LsMt4OInAxxpofa6OVOikilhiNx879bgKHTqw=="
   },
   "@knowttl/hybrid-axi": {
     "version": "0.1.6",

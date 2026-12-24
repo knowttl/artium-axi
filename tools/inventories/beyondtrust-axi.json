@@ -1,25 +1,25 @@
 {
   "generatedBy": "scripts/beyondtrust-inventory.ts",
   "tool": "beyondtrust-axi",
-  "version": "0.1.8",
-  "integrity": "sha512-B1dbqQmcvTGP3mMZnZdip8144COubalCiFD56wvUmPt4hPC4/MwEz6cLekFFsSMi4pGYrVMy++WSgu3Vvymeew==",
+  "version": "0.2.0",
+  "integrity": "sha512-8l9Nqenv7Dx7JTbzTEeVSgfwS1cqKIsAATxmbeYkCi86CCOe8LsMt4OInAxxpofa6OVOikilhiNx879bgKHTqw==",
   "parserEvidence": "Published catalogue and reviewed native parsers, write coordinator, delete gates and download contracts",
   "sources": [
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "c6d59b4d84af819a73846da4969542e31b6efc0d32f1db096f28b74a3aa29262"
+      "sha256": "9b35aab5a5d6f915507e4a930910a67fe6ba748d3ef592464787a7c9ef5359c2"
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "8e5f668eecddfe0df660456da8f49eb47e655fa574c87d89fa4756a65971082f"
+      "sha256": "cff72ff482b08795d1bfaa9dd95f733439cdd6bac54c98ef0044c5ba5a562629"
     },
     {
       "path": "dist/src/computer-writes.js",
-      "sha256": "3647306e9e38c61925bb7617d88c34a2aeab4e55d5becd51815b786f97ce2dc0"
+      "sha256": "a0e7bb6470a40e831bc3dd0490a7ab4154a200be6e9457cf52d8cf0a73db7726"
     },
     {
       "path": "dist/src/deletes.js",
-      "sha256": "a51fc244a1d45a2310badc85bf3c2bfc6a8e34cf6c236872a25829d56af4574d"
+      "sha256": "7d10139b4dcc8b881d8bab7762a5730b5390544a791f4c6b3400347eb94d3917"
     },
     {
       "path": "dist/src/downloads.js",
@@ -27,11 +27,11 @@
     },
     {
       "path": "dist/src/group-writes.js",
-      "sha256": "d0e48d1040c1b217f0ecdad96ba444a446264a3041479fc254d5d7eef8b7f952"
+      "sha256": "2dd6bbf8f3e2010307c4009d927de6e793ac1baf469885f0651b7f2a2ee7cc97"
     },
     {
       "path": "dist/src/hooks.js",
-      "sha256": "3fef458f9a3c91eb3f1518c50a302ee81dedc30a3d7bec0e31dc4d34ac57078d"
+      "sha256": "8fe59863071274903112d73f06d923468cdd7766befcbe3e51dc15f7d7166311"
     },
     {
       "path": "dist/src/identity-writes.js",
@@ -51,15 +51,15 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "350c414f60bdfeb0d7bb8ce2486bb4432b8d1e31d9860146ba66de1a5315fe7d"
+      "sha256": "16eb0a36ac36c4ca4fcf2cbe990c5b251b0f560da4c920982cf08f4638c2cc35"
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "2da75faebf36dc2a30deed5ebd673c26249468ca60b8d953cfbea3dc06574106"
+      "sha256": "725f57380da993e218e94c2cae06d0ad3528d96aee028380eb9027deceddf6bb"
     },
     {
       "path": "dist/src/resource-reads.js",
-      "sha256": "2a0b879c07e10a2c64f6e11d16fe1b11b7e47b7ba1dfea66c763cccce0083f34"
+      "sha256": "be8b1823f68a51407ce89dc8c642bb00dd838b49c7e268738995eefd91aae16f"
     },
     {
       "path": "dist/src/response-diagnostics.js",
@@ -67,7 +67,7 @@
     },
     {
       "path": "dist/src/transport.js",
-      "sha256": "430267ef84b1e34451017a8fa12a4ab9d0267a12a6c3ba49a5b2845687642d35"
+      "sha256": "751c4ae7ab61aece54fa31aff0bf4cc4ba1f8b9e12d66d93d235ec1b0e718d48"
     },
     {
       "path": "dist/src/windows-download.js",
@@ -75,7 +75,7 @@
     },
     {
       "path": "dist/src/writes.js",
-      "sha256": "850cabe93d8eba18e1e9fe34a065760d750fad2b3a53869ebf651fba2ab41180"
+      "sha256": "4ecb6ea8a68f38463b900e9482957a9bc07177409fde3f3c417c8a74b37ecd7c"
     }
   ],
   "credentialSchema": {
@@ -107,15 +107,12 @@
       },
       "downloads": {
         "title": "Download permissions",
-        "description": "Set allow to true to permit raw-byte downloads from a named file profile to a new private destination file. Downloads are disabled by default.",
+        "description": "Downloads are reads that save raw bytes to a new private destination file. Absent allows them, and allow false refuses them. Hosted runs under Artium keep them off unless Artium passes allow true.",
         "type": "object",
         "additionalProperties": false,
         "required": [
           "allow"
         ],
-        "default": {
-          "allow": false
-        },
         "properties": {
           "allow": {
             "type": "boolean"
@@ -124,18 +121,9 @@
       },
       "writes": {
         "title": "Write permissions",
-        "description": "Set allowWrites and list exact operations to permit writes from a named file profile. Deletes also require allowDeletes. Writes and deletes are disabled by default.",
+        "description": "Optional write restrictions. Absent allows every write. allowWrites false refuses writes, an operations list allows only the listed operations (an empty list allows none), and allowDeletes false refuses deletes. A profile with an operations list also needs allowDeletes true for deletes. BEYONDTRUST_AXI_READ_ONLY=true refuses every write. Hosted runs under Artium keep writes and deletes off unless Artium passes them.",
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
-        "default": {
-          "allowWrites": false,
-          "operations": [],
-          "allowDeletes": false
-        },
         "properties": {
           "allowWrites": {
             "type": "boolean"
@@ -148,10 +136,14 @@
             }
           },
           "allowDeletes": {
-            "type": "boolean",
-            "default": false
+            "type": "boolean"
           }
         }
+      },
+      "showSecrets": {
+        "title": "Show vendor secrets",
+        "description": "Set true to show secret values the API returns, such as SCIM passwords and integration secrets in audits. Absent or false replaces them with the redaction marker. The profile's own client secret and access tokens are never shown.",
+        "type": "boolean"
       },
       "host": {
         "title": "PM Cloud API host",
@@ -194,7 +186,7 @@
       }
     }
   },
-  "skillSha256": "07558cdba442f82a58e973aca19e9b1b08e4f5c1ae462e9733cc50bac2a0740c",
+  "skillSha256": "812ab15c76f03e4533ef2219f686ca4336c8cfa21bd5d8dea9bc786aec798522",
   "nativeWriteSettings": {
     "supportedOperations": [
       "admin-request.create",
@@ -1291,7 +1283,7 @@
         "confirm": "Exact confirmation from preview",
         "confirm-delete": "Exact deleteConfirmation from preview: DELETE <operation> <count> <targets>",
         "os": "Required windows|macos",
-        "app-group": "Required application group UUID; 1-20 application UUIDs follow as positional arguments"
+        "app-group": "Required application group UUID; one or more application UUIDs follow as positional arguments"
       }
     },
     {
@@ -1351,7 +1343,7 @@
         "execute": "Send once after re-read and both exact confirmations",
         "confirm": "Exact confirmation from preview",
         "confirm-delete": "Exact deleteConfirmation from preview: DELETE <operation> <count> <targets>",
-        "force": "Force deletion; additionally requires operation policy.delete.force (default: false)"
+        "force": "Force deletion. A writes.operations list must also contain policy.delete.force (default: false)"
       }
     },
     {
