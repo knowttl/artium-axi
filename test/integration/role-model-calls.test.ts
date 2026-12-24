@@ -13,18 +13,16 @@ import { authorizeDelegatedOperation, delegatedDiscovery } from '../../src/serve
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { runTool } from '../../src/server/runner/run.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
-import { readAccessMismatches } from '../../src/server/store/access-mismatches.js'
 import * as toolSkills from '../../src/server/tool-skills.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
-import { replaceRoleAccess, setPersonRole, type AccessModel, type InstanceLevel, type RoleAccess } from '../../src/server/store/role-access.js'
+import { replaceRoleAccess, setPersonRole, type InstanceLevel, type RoleAccess } from '../../src/server/store/role-access.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
-import { keepShadowRebuildCurrent } from '../fixtures/shadow-rebuild.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
-// Expected answers come from the proposal: section 7.3 decides who answers, 6.2 and 7.5 name the re-checks, 2.2 the messages.
+// Expected answers come from the proposal: sections 6.2 and 7.5 name the re-checks, 2.2 the messages.
 
 const user = 'synthetic-development-user'
 const nativeResult: RunnerResult = { stdout: '', stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: 0, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
@@ -33,7 +31,7 @@ const write = ['submit', 'url', '--url', 'https://example.com/synthetic', '--env
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, audit: Audit, runner: Runner, token: string, resolver: SharedIdentityResolver, source: EmbeddedSecretSource
 let ids: Record<'lab' | 'production', string>
 beforeEach(async () => {
-  directory = mkdtempSync(join(tmpdir(), 'artium-access-model-'))
+  directory = mkdtempSync(join(tmpdir(), 'artium-role-model-calls-'))
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider); restrictEveryTool(db)
   await seedToolUser(db)
@@ -45,11 +43,10 @@ beforeEach(async () => {
   setPersonRole(db, user, { roleId: 'new-role', ruleId: null })
   source = new EmbeddedSecretSource(store); resolver = new SharedIdentityResolver(store, db)
   audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
-  token = issueTestAccessToken(db, user); keepShadowRebuildCurrent(db)
+  token = issueTestAccessToken(db, user)
 })
 afterEach(async () => { vi.restoreAllMocks(); await runner.shutdown(); db.close(); rmSync(directory, { recursive: true, force: true }) })
 
-const model = (m: AccessModel) => db.prepare('UPDATE access_settings SET access_model = ?').run(m)
 const levels = (instances: Partial<Record<'lab' | 'production', InstanceLevel>>, extra: Partial<RoleAccess['tools']> = {}) => replaceRoleAccess(db, 'new-role', { tools: {
   'hybrid-axi': { laterLevel: 'none', rawApi: false, instances: Object.fromEntries(Object.entries(instances).map(([n, l]) => [ids[n as 'lab' | 'production'], l])) }, ...extra }, sshHosts: {} }, null, 1000)
 let requests = 0
@@ -58,9 +55,7 @@ const run = (args: readonly string[], instance: string, adapter: Adapter<unknown
 const settings = (value: unknown) => db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify(value), 'hybrid-axi')
 const denials = () => db.prepare("SELECT outcome FROM audit WHERE event = 'denial' ORDER BY id").all()
 
-describe('in trial the role model decides each call', () => {
-  beforeEach(() => { model('trial') })
-
+describe('the role model decides each call', () => {
   test('Read/write runs the change, Read only refuses it with READ_ONLY_ACCESS before any process starts', async () => {
     const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
     levels({ lab: 'write', production: 'read' })
@@ -95,8 +90,6 @@ describe('in trial the role model decides each call', () => {
     levels({ lab: 'write' })
     db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ writes: { allowWrites: true, operations: ['submitFile'] } }), 'hybrid-axi')
     await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'FLAG_BLOCKED', message: "The tool's Safety limits do not allow this action.", next: 'Ask an administrator. The tool does not allow this action for anyone.' })
-    model('shadow')
-    await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'FLAG_BLOCKED', message: 'This write operation is not enabled for the tool.' })
     expect(native).not.toHaveBeenCalled()
   })
 
@@ -133,53 +126,21 @@ describe('in trial the role model decides each call', () => {
   })
 })
 
-describe('in shadow the old model decides each call', () => {
-  beforeEach(() => { model('shadow') })
-
-  test('the old role runs the call although the role model gives nothing, and the mismatch is recorded without arguments', async () => {
-    const native = vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
-    levels({})
-    expect(await run(write, 'lab')).toMatchObject({ exitCode: 0 })
-    expect(native).toHaveBeenCalledOnce()
-    const recorded = readAccessMismatches(db)
-    expect(recorded).toContainEqual(expect.objectContaining({ userId: user, tool: 'hybrid-axi', targetId: null, kind: 'tool', oldAnswer: 'allowed', newAnswer: 'denied:TOOL_NOT_GRANTED' }))
-    expect(recorded).toContainEqual(expect.objectContaining({ userId: user, tool: 'hybrid-axi', targetId: ids.lab, kind: 'change', oldAnswer: 'allowed', newAnswer: 'denied:INSTANCE_NOT_FOUND' }))
-    expect(JSON.stringify(recorded)).not.toContain('example.com')
-  })
-
-  test('the old lock flag refuses with the bare FLAG_BLOCKED of today although the role model gives Read/write', async () => {
-    vi.spyOn(runner, 'run').mockResolvedValue(nativeResult)
-    levels({ lab: 'write' }); db.prepare('UPDATE credentials SET read_only = 1 WHERE id = ?').run(ids.lab)
-    await expect(run(write, 'lab')).rejects.toMatchObject({ code: 'FLAG_BLOCKED', message: 'The arguments override the managed tool boundary.' })
-  })
-
-  test('a downgrade in the role model between start and spawn changes nothing', async () => {
-    levels({ lab: 'write' })
-    vi.spyOn(runner, 'run').mockImplementation(async (...call) => { levels({}); (call[9] as () => void)(); return nativeResult })
-    expect(await run(write, 'lab')).toMatchObject({ exitCode: 0 })
-  })
-})
-
 describe('delegated tokens', () => {
   const hybrid = () => createHybridAdapter(source, join(directory, 'writes.log'))
   const delegation = { scopeJson: JSON.stringify({ tools: [{ tool: 'hybrid-axi' }] }), readOnly: false }
   const submit = () => authorizeDelegatedOperation(db, user, delegation, hybrid(), { command: 'submit url', effect: 'write' }, ids.lab)
   const toolLimit = { code: 'FLAG_BLOCKED', message: "The tool's Safety limits do not allow this action." }
 
-  test('in trial a delegated change the Safety limits refuse gets the tool-limit message, in shadow today\'s message', () => {
-    levels({ lab: 'write' }); model('trial')
+  test('a delegated change the Safety limits refuse gets the tool-limit message', () => {
+    levels({ lab: 'write' })
     settings({ writes: { allowWrites: true, operations: ['submitFile'] } })
     expect(submit).toThrow(expect.objectContaining(toolLimit))
     settings({ writes: { allowWrites: false, operations: ['submitUrl'] } })
     expect(submit).toThrow(expect.objectContaining(toolLimit))
-    model('shadow')
-    expect(submit).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED', message: 'The arguments override the managed tool boundary.' }))
-    settings({ writes: { allowWrites: true, operations: ['submitFile'] } })
-    expect(submit).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED', message: 'This write operation is not enabled for the tool.' }))
   })
 
-  test('in trial the tool is read only for a token when the creator has Read only on every usable instance', () => {
-    model('trial')
+  test('the tool is read only for a token when the creator has Read only on every usable instance', () => {
     levels({ lab: 'read', production: 'read' })
     expect(delegatedDiscovery(db, user, delegation, [hybrid()], resolver)[0]).toMatchObject({ readOnly: true })
     levels({ lab: 'write', production: 'read' })
@@ -190,8 +151,8 @@ describe('delegated tokens', () => {
 describe('the token page', () => {
   const choice = () => accountTokens(db, { user_id: user } as BrowserSession, [createHybridAdapter(source, join(directory, 'writes.log'))]).choices[0]
 
-  test('in trial change commands are offered only for instances with Read/write, and a tool limit offers none', () => {
-    model('trial'); levels({ lab: 'write', production: 'read' })
+  test('change commands are offered only for instances with Read/write, and a tool limit offers none', () => {
+    levels({ lab: 'write', production: 'read' })
     const mixed = choice()
     expect(mixed.commands).toContain('submit url')
     expect(mixed.instanceCommands.lab).toContain('submit url')
@@ -204,27 +165,22 @@ describe('the token page', () => {
     expect(choice().instanceCommands.lab).not.toContain('submit url')
   })
 
-  test('in trial Raw API changes do not bring back named change commands that Safety limits turn off', () => {
-    model('trial'); settings({ writes: { allowWrites: false, operations: ['submitUrl'] } })
+  test('Raw API changes do not bring back named change commands that Safety limits turn off', () => {
+    settings({ writes: { allowWrites: false, operations: ['submitUrl'] } })
     db.prepare("UPDATE tools SET raw_api_mode = 'read-writes' WHERE name = 'hybrid-axi'").run()
     replaceRoleAccess(db, 'new-role', { tools: { 'hybrid-axi': { laterLevel: 'none', rawApi: true, instances: { [ids.lab]: 'write' } } }, sshHosts: {} }, null, 1000)
     expect(choice().commands).not.toContain('submit url')
     expect(choice().instanceCommands.lab).not.toContain('submit url')
   })
 
-  test('in shadow every granted instance offers every command, as today', () => {
-    model('shadow'); levels({ lab: 'read', production: 'read' })
-    expect(choice().commands).toContain('submit url')
-    expect(choice().instanceCommands.production).toContain('submit url')
-  })
 })
 
 describe('listings', () => {
   const app = () => createApp({ db, audit, runner, credentialStore: store, resolver, environment: {}, adapters: [createHybridAdapter(source, join(directory, 'writes.log'))] })
   const get = async (url: string) => { const a = app(); try { return (await a.inject({ method: 'GET', url, headers: { authorization: `Bearer ${token}` } })).json() } finally { await a.close() } }
 
-  test('in trial tools, skills and me answer from the role model per caller', async () => {
-    model('trial'); levels({ lab: 'write', production: 'read' })
+  test('tools, skills and me answer from the role model per caller', async () => {
+    levels({ lab: 'write', production: 'read' })
     const tools = await get('/v1/tools')
     expect(tools.tools.map((t: { name: string }) => t.name)).toEqual(['hybrid-axi'])
     expect(tools.tools[0].instances.map((i: { name: string; readOnly: boolean }) => [i.name, i.readOnly]).sort()).toEqual([['lab', false], ['production', true]])
@@ -236,18 +192,4 @@ describe('listings', () => {
     expect((await get('/v1/tools')).tools).toEqual([])
   })
 
-  test('in shadow they answer from the old tables', async () => {
-    model('shadow'); levels({})
-    expect((await get('/v1/me')).roles).toEqual(['Synthetic Role'])
-    expect((await get('/v1/tools')).tools.map((t: { name: string }) => t.name)).toEqual(['hybrid-axi'])
-  })
-
-  test('in shadow the skills listing records each tool the role model would list differently', async () => {
-    model('shadow'); levels({})
-    vi.spyOn(toolSkills, 'loadToolSkill').mockImplementation(tool => `---\nname: ${tool}\n---\n`)
-    // The old role gives every tool and the role model gives none, so each listed tool differs.
-    const listed = (await get('/v1/skills')).skills.map((s: { name: string }) => s.name)
-    expect(listed).toContain('hybrid-axi')
-    expect(readAccessMismatches(db).filter(m => m.kind === 'skills').map(m => [m.tool, m.targetId, m.oldAnswer, m.newAnswer]).sort()).toEqual(listed.map((t: string) => [t, null, 'allowed', 'denied']).sort())
-  })
 })

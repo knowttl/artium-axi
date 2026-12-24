@@ -42,6 +42,10 @@ export const transferSelectionSchema = z.discriminatedUnion('operation', [
 ])
 export const transferTool = (op: z.infer<typeof transferSelectionSchema>['operation']): 'hybrid-axi' | 'checkpoint-axi' | 'mg-axi' | 'beyondtrust-axi' | 'gitea-axi' =>
   op.startsWith('gitea.') ? 'gitea-axi' : (beyondtrustOps as readonly string[]).includes(op) ? 'beyondtrust-axi' : op.startsWith('mail.') ? 'mg-axi' : ['email.download', 'attachment.download', 'attachment.download-all'].includes(op) ? 'checkpoint-axi' : 'hybrid-axi'
+/** The vendor command a transfer runs. An ordinary run refuses the ones its inventory blocks. */
+export const transferCommand = (op: z.infer<typeof transferSelectionSchema>['operation']): string =>
+  op === 'hash-download-bin' ? 'hash file' : op.startsWith('report-download-') ? 'report file' : op.replace(/^gitea\./, '').replaceAll('.', ' ')
+export const transferOperations = transferSelectionSchema.options.map(o => o.shape.operation.value)
 export const transferPrepareSchema = obj({ selection: transferSelectionSchema, targetDigest: sha256Schema })
 export const transferPrepareRequestSchema = transferPrepareSchema.extend({ instance: instanceNameSchema.optional() })
 export const transferIdSchema = z.uuid()

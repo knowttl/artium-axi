@@ -44,6 +44,8 @@ beforeEach(async () => {
   targetRoleId = '00000000-0000-4000-8000-000000000020'
 
   const store = createCredentialStore(db, key)
+  // A role reaches a tool only through an instance, so the falcon tokens below need one.
+  store.replaceCredential('falcon-axi', { clientId: 'CANARY-client', clientSecret: 'CANARY-falcon-secret', region: 'us-1' }, 0, 'synthetic-development-user', Date.now())
   const shell = createAppShell({
     db,
     runner: await Runner.create(join(directory, 'calls')),
@@ -83,6 +85,12 @@ afterEach(async () => {
 
 test('Bearer Tier-3 routes require x-artium-confirm-name (428), return 404 for missing target, and execute with exact name', async () => {
   const adminHeaders = { authorization: `Bearer ${adminToken}`, 'x-artium-reauth-ticket': adminTicket }
+  const previewedSave = async (method: 'POST' | 'DELETE', url: string, name: string) => {
+    const headers = { ...adminHeaders, 'x-artium-confirm-name': name }
+    const preview = await app.inject({ method: 'POST', url: `${url}/preview/${method.toLowerCase()}`, headers, payload: { expectedRevision: 1 } })
+    expect(preview.statusCode, preview.body).toBe(200)
+    return app.inject({ method, url, headers, payload: { expectedRevision: 1, accessFingerprint: preview.json().fingerprint } })
+  }
 
   const missingHeader = await app.inject({
     method: 'POST',
@@ -111,12 +119,16 @@ test('Bearer Tier-3 routes require x-artium-confirm-name (428), return 404 for m
   expect(missingTarget.statusCode).toBe(404)
   expect(missingTarget.json().error.code).toBe('NOT_FOUND')
 
-  const okArchive = await app.inject({
+  const unpreviewed = await app.inject({
     method: 'POST',
     url: `/v1/admin/users/${targetUserId}/archive`,
     headers: { ...adminHeaders, 'x-artium-confirm-name': 'alice' },
     payload: { expectedRevision: 1 },
   })
+  expect(unpreviewed.statusCode).toBe(428)
+  expect(unpreviewed.json().error.code).toBe('ACCESS_PREVIEW_REQUIRED')
+
+  const okArchive = await previewedSave('POST', `/v1/admin/users/${targetUserId}/archive`, 'alice')
   expect(okArchive.statusCode).toBe(200)
   expect(okArchive.json().archivedAt).not.toBeNull()
 
@@ -128,12 +140,7 @@ test('Bearer Tier-3 routes require x-artium-confirm-name (428), return 404 for m
   })
   expect(roleMissingConfirm.statusCode).toBe(428)
 
-  const roleOk = await app.inject({
-    method: 'DELETE',
-    url: `/v1/admin/roles/${targetRoleId}`,
-    headers: { ...adminHeaders, 'x-artium-confirm-name': 'soc-analyst' },
-    payload: { expectedRevision: 1 },
-  })
+  const roleOk = await previewedSave('DELETE', `/v1/admin/roles/${targetRoleId}`, 'soc-analyst')
   expect(roleOk.statusCode).toBe(200)
   expect(roleOk.json()).toEqual({ id: targetRoleId, deleted: true })
 

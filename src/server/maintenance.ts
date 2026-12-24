@@ -24,7 +24,7 @@ try {
     else {
       if (args.length !== 3 || args[1] !== '--out' || !args[2] || args[2].startsWith('-')) throw new ArtiumError('INVALID_INPUT', 'Invalid maintenance command.', exportUsage)
       const people = writeAccessExport(dbFile(), resolve(args[2]), new EnvironmentKeyProvider())
-      process.stdout.write(`access-export:\n  status: completed\n  people: ${await people}\nnext: Keep the export with the backup and restore with --access-export.\n`)
+      process.stdout.write(`access-export:\n  status: completed\n  people: ${people}\nnext: Keep the export with the backup and restore with --access-export.\n`)
     }
   } else if (args[0] === 'backup' || args[0] === 'restore') {
     const command = args[0], flag = command === 'backup' ? '--out' : '--from', commandUsage = `artium-axi-server ${command} ${flag} <path>${command === 'restore' ? ' [--access-export <path>]' : ''}`
@@ -35,7 +35,7 @@ try {
       if ((args.length !== 3 && !exportFile) || args[1] !== flag || !args[2] || args[2].startsWith('-')) throw new ArtiumError('INVALID_INPUT', 'Invalid maintenance command.', commandUsage)
       const provider = new EnvironmentKeyProvider(), review = command === 'restore' ? readAccessExport(exportFile) : null
       const receipt = command === 'backup' ? await backupStore(dbFile(), args[2], provider) : restoreStore(args[2], dbFile(), provider, db => openRestoreReview(db, review))
-      process.stdout.write(`${command}:\n  status: completed\n  key_id: ${JSON.stringify(receipt.key_id)}\nnext: ${command === 'backup' ? 'Record the image digest and key ID; retain the master key separately until this backup expires.' : 'Start the matching image with this new volume and key. Every user must sign in again. Only administrators can sign in until the restore review in Access migration is finished.'}\n`)
+      process.stdout.write(`${command}:\n  status: completed\n  key_id: ${JSON.stringify(receipt.key_id)}\nnext: ${command === 'backup' ? 'Record the image digest and key ID; retain the master key separately until this backup expires.' : 'Start the matching image with this new volume and key. Every user must sign in again. Only administrators can sign in until the restore review is finished on its Restore review page.'}\n`)
     }
   } else if (args.length === 2 && args[0] === 'recover-admin' && args[1] === '--help') {
     process.stdout.write(`description: Recover an existing local administrator offline\nusage: ${recoveryUsage}\nflags:\n  --username: Required existing local username\n  --password-file: Required UTF-8 file containing the exact new password\n  --help: Show help\nexample: artium-axi-server recover-admin --username synthetic-admin --password-file /run/secrets/recovery_password\nnext: Stop the server and take a backup. Set the local database and matching master-key environment settings.\n`)

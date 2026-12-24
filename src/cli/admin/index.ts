@@ -3,6 +3,7 @@ import { Client } from '../http.js'
 import type { ManagedSession } from '../managed-session.js'
 import { adminReauthCommand, requireCachedReauthTicket } from '../reauth.js'
 import { createAdminOutputGuard, rejectArgvSecrets } from '../secrets.js'
+import { AccessChangeClient, AccessPreviewed, accessChangeHelp, accessCommand, accessRun, emitAccessPreview } from './access-change.js'
 import { adminAuditCommand } from './audit.js'
 import { adminCertsCommand } from './certs.js'
 import { adminInstancesCommand } from './instances.js'
@@ -20,18 +21,19 @@ const adminHelpText = [
   'commands[11]{command,purpose}:',
   '  overview,"Show admin summary counts, attention items, and next steps."',
   '  reauth,"Confirm administrator identity and manage the cached 15-minute reauth ticket."',
-  '  users,"List, inspect, create, update, archive, unlock, and manage user roles and sessions."',
-  '  roles,"List, inspect, create, rename, delete, and scope role grants."',
-  '  tools,"List, inspect, discover schema, enable, configure writes, grants, raw API, and test tools."',
+  '  users,"List, inspect, create, update, archive, unlock, and manage user sessions."',
+  '  roles,"List, inspect, create, rename, and delete roles, and list their members."',
+  '  tools,"List, inspect, discover schema, enable, configure writes and raw API, and test tools."',
   '  instances,"List, inspect, create, update, save credentials, delete, and test tool instances."',
   '  certs,"List, inspect, trust, adopt hostnames for, and remove trusted TLS certificates."',
   '  sso,"Manage SSO providers, role rules, and invitations."',
   '  tokens,"Manage delegated token policy and active delegated tokens."',
-  '  ssh,"Manage SSH hosts, credentials, bindings, grants, and SSH audit logs."',
+  '  ssh,"Manage SSH hosts, credentials, bindings, and SSH audit logs."',
   '  audit,"Query and export the global audit log."',
   'flags[2]:',
   '  - "--help (show help)"',
   '  - "--json (emit JSON output)"',
+  'access: A command that changes access saves only with --access-fingerprint <fp>, printed by the same command with --dry-run.',
   'example: artium-axi admin overview',
 ].join('\n') + '\n'
 
@@ -58,6 +60,16 @@ export async function adminCommand(
   managed?: ManagedSession,
   environment = process.env,
 ): Promise<void> {
+  await runAdminCommand(args, rawOutput, managed, environment)
+  if (accessCommand(args).help) rawOutput('stdout', accessChangeHelp)
+}
+
+async function runAdminCommand(
+  args: string[],
+  rawOutput: (stream: 'stdout' | 'stderr', text: string) => void,
+  managed: ManagedSession | undefined,
+  environment: NodeJS.ProcessEnv,
+): Promise<void> {
   if (managed) {
     throw new ArtiumError(
       'INVALID_INPUT',
@@ -67,6 +79,9 @@ export async function adminCommand(
   }
   rejectArgvSecrets(args)
   const guard = createAdminOutputGuard([], rawOutput)
+  const access = accessCommand(args)
+  args = access.args
+  const run = accessRun(access.mode)
   const first = args[0]
 
   if (handleGroupHelp(args, {
@@ -76,7 +91,7 @@ export async function adminCommand(
   }, guard)) return
 
   const createClient = () => {
-    const client = new Client(environment)
+    const client = access.mode ? new AccessChangeClient(environment, access.mode) : new Client(environment)
     try {
       const session = client.sessions.read()
       if (session?.status === 'authenticated') guard.addSecrets([session.accessToken, session.refreshToken])
@@ -121,22 +136,22 @@ export async function adminCommand(
     }
 
     if (first === 'users') {
-      await adminUsersCommand(args.slice(1), createClient, guard, environment)
+      await adminUsersCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
     if (first === 'roles') {
-      await adminRolesCommand(args.slice(1), createClient, guard, environment)
+      await adminRolesCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
     if (first === 'tools') {
-      await adminToolsCommand(args.slice(1), createClient, guard, environment)
+      await adminToolsCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
     if (first === 'instances') {
-      await adminInstancesCommand(args.slice(1), createClient, guard, environment)
+      await adminInstancesCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
@@ -146,7 +161,7 @@ export async function adminCommand(
     }
 
     if (first === 'sso') {
-      await adminSsoCommand(args.slice(1), createClient, guard, environment)
+      await adminSsoCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
@@ -156,7 +171,7 @@ export async function adminCommand(
     }
 
     if (first === 'ssh') {
-      await adminSshCommand(args.slice(1), createClient, guard, environment)
+      await adminSshCommand(args.slice(1), createClient, guard, environment, run)
       return
     }
 
@@ -172,6 +187,7 @@ export async function adminCommand(
       'Valid subcommands: overview, reauth, users, roles, tools, instances, certs, sso, tokens, ssh, audit. Valid flags: --help, --json.',
     )
   } catch (error) {
+    if (error instanceof AccessPreviewed && access.mode?.preview) { emitAccessPreview(guard, access.mode, error, args.includes('--json')); return }
     if (error instanceof ArtiumError && (guard.containsSecret(error.message) || guard.containsSecret(error.next))) {
       throw new ArtiumError('SECRET_IN_OUTPUT')
     }
