@@ -138,7 +138,7 @@ if (toolTemplate) {
   for (const [id, displayName] of [['maya', 'Maya Okafor'], ['lee', 'Lee Tanaka']]) db.prepare("INSERT INTO users (id, username, display_name, password_hash, must_change) VALUES (?, ?, ?, 'CANARY-hash', 0)").run(id, id, displayName)
   replaceRoleAccess(db, 'soc-analyst', { tools: { 'vectra-axi': { laterLevel: 'write', rawApi: true, instances: { [v.production]: 'write', [v.lab]: 'write' } }, 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [k['cluster-a']]: 'write' } } },
     sshHosts: { 'bastion-01': { sudo: true }, 'build-02': { sudo: false } } }, null, Date.now())
-  db.exec(`INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('idp-entra', 'Synthetic Entra', 'entra', 'https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0', 0);
+  db.exec(`INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('idp-entra', 'Synthetic Entra', 'entra', 'https://login.microsoftonline.com/11111111-1111-4111-8111-111111111111/v2.0', 0), ('idp-oidc', 'Synthetic OIDC', 'oidc', 'https://identity.syntheticorganisationwithaverylongname.example.test/realms/people', 0);
     INSERT INTO role_rules (id, provider_id, claim, value, role_id) VALUES ('rule-one', 'idp-entra', 'roles', 'Soc.Analyst', 'soc-analyst')`)
   replaceRoleAccess(db, 'readers', { tools: { 'vectra-axi': { laterLevel: 'read', rawApi: false, instances: { [v.lab]: 'read' } }, 'kubernetes-axi': { laterLevel: 'none', rawApi: false, instances: { [k['cluster-b']]: 'read' } } }, sshHosts: {} }, null, Date.now())
   setPersonRole(db, 'maya', { roleId: 'soc-analyst', ruleId: null }); setPersonRole(db, 'lee', { roleId: 'readers', ruleId: null })

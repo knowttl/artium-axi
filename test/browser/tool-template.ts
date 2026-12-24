@@ -501,9 +501,14 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     resize(width, height)
     try {
       browser(`${helpers}
-        await page.open(base + '/admin/settings/sign-in/idp-entra?tab=settings');
-        await page.wait('[name=tenantId]');
-        check(await fitsWidth(), 'The page is ' + await page.eval(() => document.documentElement.scrollWidth) + 'px wide');
+        for (const [path, part] of [['idp-entra?tab=settings', '[name=tenantId]'], ['idp-oidc', '.vsteps']]) {
+          await page.open(base + '/admin/settings/sign-in/' + path);
+          await page.wait(part);
+          check(await fitsWidth(), path + ' is ' + await page.eval(() => document.documentElement.scrollWidth) + 'px wide');
+        }
+        // A card cuts off what is wider, so the page alone does not show it.
+        const cut = await page.eval(() => [...document.querySelectorAll('.vstep > div')].filter(step => step.scrollWidth > step.clientWidth).map(step => step.querySelector('strong').textContent));
+        check(!cut.length, 'Cut off in the setup steps: ' + cut);
       `)
     } finally { resize(1280, 800) }
   })
