@@ -75,6 +75,7 @@ const storedSettingsReaders: Record<string, string> = {
   'server/access-migration/rebuild.ts': 'The old records the shadow rebuild starts from',
   'server/access-migration/report.ts': 'The migration report compares the old model on its stored settings',
   'server/admin/access-changes.ts': 'A held step compares the stored settings too, which protected commands keep',
+  'server/health/health.ts': 'Health checks and connection tests are started by Artium, not by a person, so they run on the stored settings',
 }
 const settingsColumn = /\b(?:native_settings|raw_api_mode|raw_api_routes|restrict_commands)\b/i
 
@@ -171,7 +172,9 @@ export function accessPolicyFailures(root: string): string[] {
         }
         if (datasetMark(node)) forms = true
         if (ts.isIdentifier(node) && toolLimitNames.has(node.text)) limits.add(node.text)
-        if (ts.isIdentifier(node) && node.text === 'storedToolSettings') stored = true
+        // Reading a settings column as a property or a destructured name, as from a row fetched with SELECT *.
+        if (ts.isPropertyAccessExpression(node) && settingsColumn.test(node.name.text) || ts.isBindingElement(node) && settingsColumn.test((node.propertyName ?? node.name).getText(source))) settings = true
+        if (ts.isIdentifier(node) && (node.text === 'storedToolSettings' || node.text === 'withStoredSettings')) stored = true
         if (authorizeRead(node)) limits.add('authorizeOperation')
         if (allowListRead(node)) limits.add('native_settings allow-list')
         ts.forEachChild(node, visit)
@@ -181,7 +184,7 @@ export function accessPolicyFailures(root: string): string[] {
       if (written.size && !accessWriters[name]) failures.push(`${name}: writes ${[...written].sort().join(', ')} outside the access mutation contract`)
       if (forms && !formBuilders[name]) failures.push(`${name}: builds a data-api form outside actionForm, so an access change it posts could skip its preview`)
       if (settings && !settingsOwners[name]) failures.push(`${name}: queries a tool's stored settings outside toolSettings, so "Restrict commands" and the protected commands could be skipped`)
-      if (stored && !storedSettingsReaders[name]) failures.push(`${name}: reads storedToolSettings, which skips "Restrict commands", outside the screens and migrations that describe the stored settings`)
+      if (stored && !storedSettingsReaders[name]) failures.push(`${name}: reads storedToolSettings or withStoredSettings, which skip "Restrict commands", outside the screens, migrations and Artium's own checks that use the stored settings`)
       if (limits.size && !toolLimitReaders[name] && !isAdapter(name)) failures.push(`${name}: reads ${[...limits].sort().join(', ')} outside the tool-limit wrapper, policy.ts and the adapters`)
     }
   }

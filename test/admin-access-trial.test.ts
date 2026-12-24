@@ -186,6 +186,25 @@ describe('the hold on access changes', () => {
     })
   })
 
+  test('in the trial, a tool with "Restrict commands" off still has a save held that widens its stored settings or turns the setting off', async () => {
+    const t = await trialApp(); await t.setBackupDirectory(t.s.backups); expect((await t.run('trial')).statusCode).toBe(200)
+    const save = (sql: string, ...args: unknown[]) => {
+      const change = { kind: 'safety-limits' as const, people: 'everyone' as const, tools: ['gitea-axi' as const] }, write = () => { t.db.prepare(sql).run(...args) }
+      const fingerprint = previewAccessChange(t.db, change, {}, write).fingerprint
+      try { t.db.transaction(() => applyAccessChange(t.db, change, fingerprint, {}, write)).immediate(); return 'saved' } catch (e) { return (e as { code: string }).code }
+    }
+    const held = (fn: () => void) => { const hold = holdAccessChanges(t.db, 'finish', 60_000); try { fn() } finally { hold.release() } }
+    const every = JSON.stringify({ writes: { allowWrites: true, operations: [...giteaWriteOperations] } })
+    // The settings that apply already name every operation, and a protected command keeps the stored ones, so only the stored settings show the widening.
+    t.db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'gitea-axi'").run()
+    held(() => expect(save("UPDATE tools SET native_settings = ? WHERE name = 'gitea-axi'", every)).toBe('ACCESS_CHANGE_HELD'))
+    // With every operation stored, turning the setting off leaves the settings that apply the same.
+    t.db.prepare("UPDATE tools SET restrict_commands = 1, native_settings = ? WHERE name = 'gitea-axi'").run(every)
+    held(() => expect(save("UPDATE tools SET restrict_commands = 0 WHERE name = 'gitea-axi'")).toBe('ACCESS_CHANGE_HELD'))
+    expect(save("UPDATE tools SET restrict_commands = 0 WHERE name = 'gitea-axi'")).toBe('saved')
+    held(() => expect(save("UPDATE tools SET restrict_commands = 1 WHERE name = 'gitea-axi'")).toBe('saved'))
+  })
+
   test.each([
     ['awx-axi', ['allowDeletes'], true], ['awx-axi', ['allowSecurityAdministration'], true], ['beyondtrust-axi', ['writes', 'allowDeletes'], true],
     ['kubernetes-axi', ['acquireCredential'], true], ['kubernetes-axi', ['collectionDelete'], true],
