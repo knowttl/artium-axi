@@ -60,6 +60,7 @@ test.each([
   [{ kind: 'rux', apiVersion: '3.4', auth: 'oauth', clientId: 'synthetic', clientSecret: { env: 'CANARY_SECRET' } }],
 ])('Vectra %j write settings enforce the configured operation scope', async variant => {
   vi.stubEnv('VECTRA_AXI_READ_ONLY', 'false')
+  vi.stubEnv('VECTRA_AXI_HOSTED', '1')
   const { loadConfig } = await load('vectra-axi', 'src/profiles.js')
   const { createMutationCoordinator } = await load('vectra-axi', 'src/writes.js')
   const { SecretRedactor } = await load('vectra-axi', 'src/redact.js')

@@ -118,7 +118,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     for (const n of ['gssapiService', 'gssapiProtection', 'flavor']) delete s.properties[n]
     s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp]://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp][Ss]://' } } }, then: { properties: { startTls: { const: false } } } }]
   } },
-  'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => { if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] } } },
+  'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => {
+    delete s.properties?.showSecrets; const w = s.properties?.writes
+    if (w) { delete w.description; w.required = ['allowWrites', 'operations']; w.properties.operations.minItems = 1 }
+    if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] }
+  } },
 }
 
 export function withCredentialProfile<Credential>(adapter: Adapter<Credential>, source: SecretSource, writeLog: string, profile: CredentialProfile | undefined,
@@ -212,7 +216,8 @@ export class CredentialProfile {
     return m
   }
 
-  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
+  /** `defaults` are settings the tool needs explicitly but a saved value may leave out. They apply after the saved-value check, only where the value has none. */
+  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}, defaults: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
     if (!noWriteLogTools.has(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
     const patch = toolProfilePatches[tool], ck = value && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify([tool, value, hostFields]) : undefined
     const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
@@ -221,6 +226,7 @@ export class CredentialProfile {
     const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
     for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }
     if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
+    for (const [key, setting] of Object.entries(defaults)) parsed.value[key] ??= structuredClone(setting)
     if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
     const files: PreparedCall['files'] = []
     if (patch?.caFile && (patch.caFile.always || typeof parsed.value[patch.caFile.field] === 'string')) {
