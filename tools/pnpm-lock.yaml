@@ -33,8 +33,8 @@ importers:
         specifier: 0.1.0-alpha.7
         version: 0.1.0-alpha.7
       '@knowttl/hybrid-axi':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.1
+        version: 0.2.1
       '@knowttl/kubernetes-axi':
         specifier: 0.1.7
         version: 0.1.7
@@ -139,8 +139,8 @@ packages:
     engines: {node: '>=24.11.0'}
     hasBin: true
 
-  '@knowttl/hybrid-axi@0.2.0':
-    resolution: {integrity: sha512-x+RPAljmkaa5Ugr/q1pkznfwbj+Z5jDKyGid8GmZfHgWI5kwKFd0Uegnm6XBH/A+VcW/VbgsIzdUyP3GKj9bmw==}
+  '@knowttl/hybrid-axi@0.2.1':
+    resolution: {integrity: sha512-/Q2utwgftZEcITXB9XbjozckZeq/4UefeAgnE5BrU6WRApY2VCiihCWqzA6s0jji+1FQkdRdbdwdaOINvLEfjA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1299,7 +1299,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@knowttl/hybrid-axi@0.2.0':
+  '@knowttl/hybrid-axi@0.2.1':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13

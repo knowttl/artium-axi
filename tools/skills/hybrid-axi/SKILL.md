@@ -96,7 +96,7 @@ allowDownloads false refuses guarded downloads.
 The readOnly field in home and auth status describes named writes.
 Secret values that Hybrid Analysis returns are replaced by `***redacted***` unless the profile sets showSecrets true or HYBRID_AXI_SHOW_SECRETS=true, and the output says when it hid one.
 Never set either without the operator's request. The API key is never shown, and the caller's own secret inputs stay hidden in credential-named fields and in the error message of that write.
-A hosting service sets HYBRID_AXI_HOSTED=1 to keep the earlier opt-in rules: named writes and guarded downloads then need a file profile with writes.allowWrites true and the operation listed, and reads and executed write results without a showSecrets setting print as before.
+A hosting service sets HYBRID_AXI_HOSTED=1 to keep the earlier opt-in rules: named writes and guarded downloads then need a file profile with writes.allowWrites true and the operation listed, api get reaches only the reviewed JSON reads, and reads and executed write results print as before unless showSecrets is true.
 Submissions can make the sample and report visible to the community.
 Downloads are bounded to 250 MiB and require a new output path; save unchanged, never extract or execute possible live malware.
 Gzip/ZIP password protection is unverified.

@@ -1,8 +1,8 @@
 {
   "generatedBy": "scripts/hybrid-inventory.ts",
   "tool": "hybrid-axi",
-  "version": "0.2.0",
-  "integrity": "sha512-x+RPAljmkaa5Ugr/q1pkznfwbj+Z5jDKyGid8GmZfHgWI5kwKFd0Uegnm6XBH/A+VcW/VbgsIzdUyP3GKj9bmw==",
+  "version": "0.2.1",
+  "integrity": "sha512-/Q2utwgftZEcITXB9XbjozckZeq/4UefeAgnE5BrU6WRApY2VCiihCWqzA6s0jji+1FQkdRdbdwdaOINvLEfjA==",
   "parserEvidence": "Published command catalogue, mutation registry and reviewed native parsers and transport gates",
   "sources": [
     {
@@ -11,11 +11,11 @@
     },
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "96d7ee9807370ec7886300b5cc050eee597bd140fe5f70fe28baba883b10de25"
+      "sha256": "af6f4865dd5410dac70eb07d9fa4a4027a2be446e1a438f62e849cbc323202dc"
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "aa0cf9d1b29a35f314ee285157bdaaccc64beeea7448fe4b2d30c6e1363f5907"
+      "sha256": "4baef879a825066b85dc06c433c116183b1c0ef36a68042f097a1f9e4430307d"
     },
     {
       "path": "dist/src/command-effects.js",
@@ -47,11 +47,11 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "fd68ebfae48436f715a5881c4d67fb1118692af7ef5789c1be96d6bf10f6ad09"
+      "sha256": "0692069e9ebdbb058695bd7f1c2d7069296d06e2c9be87e356d067251f331fe9"
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "b45366dbbbbe31b7814d2174479bc7a02b56876f9adaf896e556672f7bbe72ef"
+      "sha256": "d0099d80d8dc736bf8a5e0a66e2de54ae098f1fc1b39ec030aac625c8e5dc61d"
     },
     {
       "path": "dist/src/report-catalogue.js",
@@ -63,7 +63,7 @@
     },
     {
       "path": "dist/src/reports.js",
-      "sha256": "94eb4ea705328046e227206ec0fc7faecfd433a359ac85886ff3ade4f8982a07"
+      "sha256": "87476c5dfbc9c4fbc0daca55a66fa1c196cf93baeb1ec2b5d93d0774a8acf7f8"
     },
     {
       "path": "dist/src/response-diagnostics.js",
@@ -99,7 +99,7 @@
     },
     {
       "path": "dist/src/transport-core.js",
-      "sha256": "980b078e7c63269dc53e6690dec9f9150cf1985b753cdb2b4659f09acb129be3"
+      "sha256": "b4d2625d7d796134a17a955ce15d9d29a20530dd380b0d9b9d01a196174f4724"
     },
     {
       "path": "dist/src/transport.js",
@@ -111,7 +111,7 @@
     },
     {
       "path": "dist/src/writes-core.js",
-      "sha256": "6b5a73cbebba3801dbf32f8d8434e17107203d1348dc35dc69a2e302cab524bc"
+      "sha256": "a82273e8a78ae52876c7a7005dc79e4be0faf97332c3e259d6903b0df4f39a12"
     },
     {
       "path": "dist/src/writes.js",
@@ -192,7 +192,7 @@
       }
     }
   },
-  "skillSha256": "1db29bad70e22529ae5d2fce677b2c1c0a47b8a3d81fc662a1a780280d8bacf6",
+  "skillSha256": "72f6af24055242963f4498bc554bdab3a9c5453a9075fb3a8b7e24b6adb358af",
   "nativeWriteSettings": {
     "supportedOperations": [
       "convertQuickScan",
