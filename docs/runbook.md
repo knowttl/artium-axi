@@ -120,9 +120,10 @@ To publish an existing release tag whose publication failed, run the workflow ma
 Tags before `v0.0.29` have no `test:gate` script, so the `verify` job fails and they cannot be published this way.
 A manual run builds and publishes from the tag, and takes only the container acceptance tooling from the workflow's own ref, `main`.
 After checking out the tag, the container acceptance entry of the `verify` job replaces `scripts/container-checks.mjs`, the image, headless and runner check scripts, `scripts/host-limits.mjs` and `test/runner/probe.mjs` with their `main` versions.
-This applies the Docker resource caps to acceptance for tags that predate them; acceptance must still pass before publication.
+This applies the Docker resource caps to acceptance for tags that predate them.
+For `v0.1.0` it also replaces `test/fake-tool/mg-adapter.mjs`, `test/walking-skeleton/setup.mjs` and `test/fake-service/azure-probe.mjs`, because that tag's versions expect saved limits to apply on a new store without turning **Restrict commands** on, and a new instance to start unlocked.
 The npm publish and image jobs build the tag's commit unchanged.
-A release is published only after the `verify` job passes on that exact commit.
+Both entries of the `verify` job must pass before publication.
 It runs the quick check, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
 Re-run the failed jobs when the failure came from the runner.
