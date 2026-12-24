@@ -298,6 +298,14 @@ test.each(refusedInput.flatMap(([what, ...rest]) => inputForms.map(([form, flags
   expect(seenRequests).toEqual([])
 })
 
+test('a dry run never shows the login of an address an earlier release saved', async () => {
+  createCredentialStore(db, key).createInstance('rest-axi', { name: 'legacy', description: '' }, { baseUrl: 'https://api.example.test', auth: { type: 'none' }, docsUrls: ['https://docs.example.test/a', 'https://CANARY-user:CANARY-pass@docs.example.test/b'], openApiUrl: 'https://CANARY-user@api.example.test/openapi.json' }, 'synthetic-development-user', 1000)
+  const output = (await runAdmin(['instances', 'credential', 'rest-axi', 'legacy', '--config-json', JSON.stringify({ docsUrls: ['https://docs.example.test/a'], openApiUrl: null }), '--dry-run', '--json'])).stdout
+  expect(output).not.toContain('CANARY')
+  expect((JSON.parse(output) as { changes: object[] }).changes).toEqual(expect.arrayContaining([
+    { field: 'docsUrls', before: ['https://docs.example.test/a', 'https://[redacted]@docs.example.test/b'], after: ['https://docs.example.test/a'] }, { field: 'openApiUrl', before: 'https://[redacted]@api.example.test/openapi.json', after: null }]))
+})
+
 // JSON input is saved as it is, so text that only a --field flag would turn into another type is refused as text.
 test.each<[string, Record<string, unknown>]>([
   ['defaultHeaders', { defaultHeaders: JSON.stringify({ 'X-Env': 'CANARY-header' }) }], ['docsUrls', { docsUrls: '["https://docs.example.test"]' }], ['openApiUrl', { openApiUrl: 'null' }], ['baseUrl', { baseUrl: null }],

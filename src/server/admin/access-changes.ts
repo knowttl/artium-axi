@@ -26,7 +26,9 @@ export type AccessPeople = 'everyone' | 'nobody' | { readonly ids: readonly stri
  * Asks the run, before the write, how it answers each command or Raw API route the tool offers. The function it returns asks again after the write and compares.
  * That is undefined when the save changes nothing the run reads, and `unavailable` when the tool cannot be asked. `rawApi` marks routes, which only Raw API holders can call.
  */
-export type OperationMeasure = (db: Database.Database, tool: ToolName) => () => (RestrictPreview & { rawApi?: true }) | undefined
+export type OperationMeasure = (db: Database.Database, tool: ToolName) => () => MeasuredPreview | readonly MeasuredPreview[] | undefined
+/** What an edit opens and closes. With `rawApi` it holds Raw API routes, which only the people with Raw API calls can use. */
+export type MeasuredPreview = RestrictPreview & { rawApi?: true }
 /**
  * `tools` narrows the targets that are compared, for changes that cannot affect other tools.
  * `operations` lists what a save opens or closes where no level changes.
@@ -186,8 +188,7 @@ function holdersOf(db: Database.Database, tool: ToolName, level: 'read' | 'write
   return { level, roles: targets.map(t => t.role), targets, later, count: people.length, people }
 }
 function operationEffects(db: Database.Database, measures: readonly (readonly [ToolName, ReturnType<OperationMeasure>])[]): OperationEffect[] {
-  return measures.flatMap(([tool, compare]): OperationEffect[] => {
-    const preview = compare(); if (!preview) return []
+  return measures.flatMap(([tool, compare]) => [compare() ?? []].flat().map(preview => [tool, preview] as const)).flatMap(([tool, preview]): OperationEffect[] => {
     const { lists: { opens, closes, depends }, settingChanges, rawApi } = preview
     if (preview.unavailable) return [{ tool, opened: [], closed: [], depends: [], settingChanges: [], notes: {}, unavailable: preview.unavailable, ...(rawApi ? { rawApi } : {}), holders: (['read', 'write'] as const).map(l => holdersOf(db, tool, l, !!rawApi)) }]
     if (!preview.changes) return []

@@ -7,7 +7,7 @@ import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
 import type { AdminOutputGuard } from '../secrets.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
-import { assembleCredentialInput, checkAddress, checkOfflineCredentialInput, credentialInputFlags, hideHeaderValues, previewCredentialInput } from './fields.js'
+import { assembleCredentialInput, checkAddress, checkOfflineCredentialInput, credentialInputFlags, hideSecretValues, previewCredentialInput } from './fields.js'
 import { computeChanges, emitDryRun, emitNoOp, emitStructured, handleGroupHelp, parseCommandArgs } from './plan.js'
 import { type AccessRun, confirmed, savingRun } from './access-change.js'
 
@@ -165,7 +165,7 @@ export async function adminInstancesCommand(
     // A dry run reads no secret and sends no credential value. Creating an instance changes access the same way whatever its value.
     if (access.previewing) {
       const planned = previewCredentialInput(schema, input, parsed, { mode: 'create' })
-      access.showChanges(hideHeaderValues(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers)))
+      access.showChanges(hideSecretValues(computeChanges({}, { name, ...(description ? { description } : {}), ...planned.nonSecretFields }, planned.secretMarkers)))
     }
     const assembled = access.previewing ? undefined : await assembleCredentialInput(schema, input, parsed, guard, { mode: 'create' })
     const adminTool = await readTool(client, headers, tool)
@@ -286,7 +286,7 @@ export async function adminInstancesCommand(
     if (access.previewing) {
       const planned = previewCredentialInput(schema, input, parsed, { mode: replace ? 'replace' : 'patch', configured: current.configured })
       const before = Object.fromEntries(Object.entries(current.metadata).filter(([k]) => nonSecretKeys.has(k)))
-      access.showChanges(hideHeaderValues(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers)))
+      access.showChanges(hideSecretValues(computeChanges(before, { ...preservedNonSecrets, ...planned.nonSecretFields }, planned.secretMarkers)))
     }
     const payloadValue = assembled ? { ...mergedNonSecrets, ...assembled.secretFields } : {}
 

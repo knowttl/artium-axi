@@ -292,26 +292,45 @@ describe('named settings', () => {
   })
 
   // Turning the switch off opens every operation the vendor decides, so one that a still allowed command also runs must be named.
-  const switchedOff = (tool: ToolName, before: unknown) => {
-    settings(tool, before); db.prepare('UPDATE tools SET restrict_commands = 1 WHERE name = ?').run(tool)
-    return previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: restrictCommandsMeasure(t => adapters.find(a => a.name === t)) }, {}, () => { db.prepare('UPDATE tools SET restrict_commands = 0 WHERE name = ?').run(tool) }).operations
+  const switchedOff = (tool: ToolName, before: unknown, off = 0) => {
+    settings(tool, before); db.prepare('UPDATE tools SET restrict_commands = ? WHERE name = ?').run(1 - off, tool)
+    return previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: restrictCommandsMeasure(t => adapters.find(a => a.name === t)) }, {}, () => { db.prepare('UPDATE tools SET restrict_commands = ? WHERE name = ?').run(off, tool) }).operations
   }
   test.each<[string, ToolName, string, string, string[]]>([
     ['a Hybrid Analysis download', 'hybrid-axi', 'report-download-bin', 'report file', ['report-download-dropped-files', 'report-download-memory']],
     ['a forced BeyondTrust policy delete', 'beyondtrust-axi', 'policy.delete', 'policy delete', ['policy.delete.force']],
     ['a Vectra account assignment', 'vectra-axi', 'qux.host.assignment.create', 'assignment set', ['qux.account.assignment.create', 'qux.account.assignment.unassign', 'qux.host.assignment.unassign', 'rux.account.assignment.create']],
+    ['a Vectra host assignment behind a command that depends on its arguments', 'vectra-axi', 'qux.account.assignment.create', 'assignment set', ['qux.host.assignment.create', 'qux.account.assignment.unassign']],
     ['a bulk Vectra detection close', 'vectra-axi', 'qux.detection.close', 'detection close', ['qux.detection.close-bulk', 'rux.detection.close-bulk']],
   ])('turning Restrict commands off names %s that opens behind a command that was allowed already', (_name, tool, allowed, command, opened) => {
     const [effect] = switchedOff(tool, allowing(tool, [allowed]))
     expect(effect!.opened).toEqual(expect.arrayContaining(opened)); expect(effect!.opened).not.toContain(allowed); expect(effect!.opened).not.toContain(command)
   })
-  test.each(Object.keys(commandsOf).filter(t => !settingsKeptTools[t as ToolName]))('turning Restrict commands off on %s names every operation it opens, itself or by a command that opens and runs it', name => {
+  // A command named as opening shows its operations. One that depends on the request shows its only operation when its note says what its limit answers before and after.
+  test.each(Object.keys(commandsOf).filter(t => !settingsKeptTools[t as ToolName]))('switching Restrict commands on %s names every operation it opens or closes, itself or by a command that says so', name => {
     const tool = name as keyof typeof toolWriteCatalogues, all = toolWriteCatalogues[tool]!.filter(o => !(tool === 'tenable-axi' && o === 'raw-write')), adapter = adapters.find(a => a.name === tool)!
     const runs = (command: string, operation: string) => { try { adapter.authorizeOperation!(command, allowing(tool, [operation]) as unknown as ToolSettings); return true } catch { return false } }
-    for (const allowed of [all[0]!, all[Math.floor(all.length / 2)]!, all.at(-1)!]) {
-      const [effect] = switchedOff(tool, allowing(tool, [allowed])), reach = [...effect!.opened, ...effect!.depends]
-      const kept = all.filter(o => protectedCommandsRunning(tool, o).length)
-      expect(all.filter(o => o !== allowed && !kept.includes(o) && !effect!.opened.includes(o) && !reach.some(c => runs(c, o))), `${allowed} allowed`).toEqual([])
+    const kept = new Set(all.filter(o => protectedCommandsRunning(tool, o).length))
+    for (const allowed of [[], [all[0]!], [all[Math.floor(all.length / 2)]!], [all.at(-1)!]]) for (const off of [0, 1]) {
+      const [effect] = switchedOff(tool, allowing(tool, allowed), off), named = off ? effect!.closed : effect!.opened, other = off ? effect!.opened : effect!.closed
+      const says = off ? 'allows it before and refuses it after.' : 'refuses it before and allows it after.'
+      const explained = effect!.depends.filter(c => effect!.notes[c]?.includes(says) && all.filter(o => runs(c, o)).length === 1), batched = effect!.depends.filter(c => effect!.notes[c]?.startsWith(off ? 'Closes only inside' : 'Opens only inside'))
+      // Proxmox refuses its batch command with only the operation of the batch itself, so the command's note stands for that operation.
+      const batch = 'create /nodes/{node}/execute', batchItself = effect!.notes[batch]?.includes(says) ? 'OP-POST-c4fdd6f30b' : undefined
+      expect(all.filter(o => o !== batchItself && !allowed.includes(o) && !kept.has(o) && !named.includes(o) && !batched.includes(o) && ![...named, ...explained].some(c => runs(c, o))), `${allowed.join()} allowed, off ${off}`).toEqual([])
+      expect(other).toEqual([]); expect(named.filter(c => allowed.includes(c))).toEqual([])
+    }
+  })
+
+  test('turning Restrict commands off names an operation that opens only inside a Proxmox node execute that was allowed already', () => {
+    const [effect] = switchedOff('proxmox-axi', allowing('proxmox-axi', [execute, suspend]))
+    expect(effect!.depends).toContain(batchRead); expect(effect!.notes[batchRead]).toBe(`Opens only inside ${executeCommand}, with the other operations the request names.`); expect([...effect!.opened, ...effect!.depends]).not.toContain(execute)
+  })
+
+  test('saving Restrict commands as it is affects nobody, also where a command always depends on its request', () => {
+    for (const tool of ['mg-axi', 'vectra-axi', 'proxmox-axi', 'gitea-axi'] as const) for (const restrict of [0, 1]) {
+      settings(tool, {}); db.prepare('UPDATE tools SET restrict_commands = ? WHERE name = ?').run(restrict, tool)
+      expect(previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: restrictCommandsMeasure(t => adapters.find(a => a.name === t)) }, {}, () => {}).operations, `${tool} ${restrict}`).toEqual([])
     }
   })
 
@@ -369,7 +388,7 @@ describe('named settings', () => {
     expect(both('proxmox-axi', on(suspend), on(suspend, execute))).toMatchObject([[{ opened: [], closed: [], depends: [executeCommand] }], [{ opened: [], closed: [], depends: [executeCommand] }]])
     expect(edited('proxmox-axi', on(execute), on(execute, suspend))).toMatchObject([{ opened: [suspendCommand], closed: [], depends: [executeCommand] }])
     const [read] = edited('proxmox-axi', on(suspend, execute), on(suspend, execute, batchRead))
-    expect(read).toMatchObject({ opened: [], closed: [], depends: [batchRead], notes: { [batchRead]: `Runs only inside ${executeCommand}, with the other operations the request names.` } })
+    expect(read).toMatchObject({ opened: [], closed: [], depends: [batchRead], notes: { [batchRead]: `Opens only inside ${executeCommand}, with the other operations the request names.` } })
     expect(both('proxmox-axi', on(suspend), on(suspend, batchRead))).toEqual([[], []])
   })
 
@@ -423,13 +442,13 @@ describe('named settings', () => {
     expect(edited(tool, master, { ...master, ...second })).toEqual([]); expect(edited(tool, { ...master, ...second }, master)).toEqual([])
   })
 
-  test('Microsoft Graph beta paths going on or off are named on the Raw API commands, with who holds each level', () => {
-    responders('mg-axi', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
-    for (const [before, after, words] of [[{}, { preview: true }, 'off before, on after'], [{ preview: true }, { preview: false }, 'on before, off after']] as const) {
-      const [effect] = edited('mg-axi', before, after)
-      expect(effect).toMatchObject({ opened: [], closed: [], depends: [], notes: { 'api get': `Beta paths, for people with Raw API: ${words}.`, 'api patch': `Beta paths, for people with Raw API: ${words}.` } })
-      expect([...effect!.settingChanges].sort()).toEqual(['api delete', 'api get', 'api patch', 'api post', 'api put']); expect(effect!.holders.map(h => [h.level, h.count > 0])).toEqual([['read', true], ['write', true]])
-    }
+  test.each([['off', [], []], ['read', ['beta GET paths'], [['read', 2]]], ['read-writes', ['beta GET paths', 'beta write paths'], [['read', 2], ['write', 1]]]] as const)('Microsoft Graph beta paths with Raw API %s are routes held by the people who can call Raw API', (mode, routes, holders) => {
+    db.prepare("UPDATE tools SET raw_api_mode = ? WHERE name = 'mg-axi'").run(mode)
+    const graph = instance('mg-axi', 'graph', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
+    for (const [id, level, rawApi] of [['raw-writer', 'write', true], ['raw-reader', 'read', true], ['writer', 'write', false]] as const) { role(id, id, 'mg-axi', graph, level, rawApi); person(`${id}-person`, id) }
+    const on = edited('mg-axi', {}, { preview: true }), off = edited('mg-axi', { preview: true }, { preview: false })
+    expect(on.map(e => [e.rawApi, e.opened, e.closed, e.holders.map(h => [h.level, h.count])])).toEqual(routes.length ? [[true, routes, [], holders]] : [])
+    expect(off.map(e => [e.rawApi, e.opened, e.closed])).toEqual(routes.length ? [[true, [], routes]] : [])
     expect(edited('mg-axi', {}, { preview: false })).toEqual([])
   })
 
@@ -519,7 +538,7 @@ describe('named settings', () => {
     const compare = settingsMeasure(t => adapters.find(a => a.name === t), tool => { saved++; return stored(tool) })(counted, 'proxmox-axi')
     expect([applied, saved]).toEqual([1, 1])
     settings('proxmox-axi', allowing('proxmox-axi', [first!]))
-    expect(compare()!.lists.closes).toHaveLength(1); expect([applied, saved]).toEqual([2, 2])
+    expect([compare()!].flat()[0]!.lists.closes).toHaveLength(1); expect([applied, saved]).toEqual([2, 2])
   })
 
   test.each<[string, ToolName, unknown, unknown]>([

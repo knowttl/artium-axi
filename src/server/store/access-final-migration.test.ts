@@ -95,10 +95,11 @@ describe('a store that has not finished the move', () => {
     expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
   })
 
-  test('from before the access model is refused with both releases to go through, and nothing changes', () => {
-    buildStore(db, 42, '')
+  // Release 0.0.66 ends at migration 41 and refuses a store with a later one. Release 0.0.70 opens every store that has migration 41.
+  test.each([[42, 'Start release 0.0.70 with this store, finish the move'], [41, 'Start release 0.0.70 with this store, finish the move'], [40, 'Start release 0.0.66 with this store first, then start release 0.0.70 with it, finish the move']])('from before the access model at migration %i is refused with the release that opens it, and nothing changes', (last, next) => {
+    buildStore(db, 42, ''); db.prepare('DELETE FROM migrations WHERE version > ?').run(last)
     const schema = schemaOf(db), stored = rows(db)
-    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: 'This store is from a release before the role-based access model.', next: expect.stringMatching(/release 0\.0\.66 .*first, then start release 0\.0\.70/) }))
+    expect(() => migrate(db)).toThrow(expect.objectContaining({ code: 'STORE_SCHEMA_INVALID', message: 'This store is from a release before the role-based access model.', next: expect.stringMatching(new RegExp(`^${next.replaceAll('.', '\\.')}`)) }))
     expect(schemaOf(db)).toEqual(schema); expect(rows(db)).toEqual(stored)
   })
 })

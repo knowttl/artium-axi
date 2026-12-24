@@ -99,11 +99,10 @@ export const allowedEventActions = (tool: ToolName, settings: ToolSettings): str
 
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
- * the Microsoft Graph pack and its beta setting for Raw API, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
+ * the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
  */
 function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
   if (tool === 'mg-axi') {
-    if (command.startsWith('api ')) return { label: 'Beta paths, for people with Raw API', value: onOff(settings.preview === true) }
     const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[command]
     return pack ? { label: `Needs the ${pack} pack`, value: onOff(Array.isArray(settings.enabledPacks) && settings.enabledPacks.includes(pack)) } : undefined
   }

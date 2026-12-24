@@ -140,10 +140,12 @@ export function checkOfflineCredentialInput(tool: keyof typeof credentialFields,
   return input
 }
 
-/** A change to default headers as a dry run shows it: their names, not their values. */
-export const hideHeaderValues = (changes: readonly PlannedChange[]): PlannedChange[] => {
+// A server still accepts a login in a REST documentation address, so a stored one can hold it.
+const withoutLogins = (value: unknown): unknown => typeof value === 'string' ? value.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i, '$1[redacted]@') : Array.isArray(value) ? value.map(withoutLogins) : value
+/** The changes as a dry run shows them: default headers by name without their values, and addresses without a login. */
+export const hideSecretValues = (changes: readonly PlannedChange[]): PlannedChange[] => {
   const names = (headers: unknown) => headers !== null && typeof headers === 'object' ? Object.keys(headers) : headers
-  return changes.map(c => c.field === 'defaultHeaders' ? { ...c, before: names(c.before), after: names(c.after) } : c)
+  return changes.map(c => c.field === 'defaultHeaders' ? { ...c, before: names(c.before), after: names(c.after) } : { ...c, before: withoutLogins(c.before), after: withoutLogins(c.after) })
 }
 
 function coerceFieldValue(field: Pick<ToolSchemaField, 'type' | 'clearable'> | undefined, key: string, rawValue: string): unknown {

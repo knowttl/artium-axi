@@ -613,7 +613,7 @@ There is no audit mutation or deletion route.
 Filter by event `tool-write-access` to review changes to effective write enablement, BeyondTrust delete permission or an operations allow-list, including changes made through the Advanced tab or complete credential replacement.
 These events identify the administrator and tool and record the new write policy without credentials or unrelated native settings; the [API contract](../src/shared/api.ts) owns the audit argument fields and treatment of unsupported legacy operation names.
 No-op write-access requests emit no change event.
-A change to a role's access or members, a person's role or a tool's Raw API routes adds `{"settings": [...]}` to the `arguments` of its `admin-change` event, shown as **Settings changes** in the record details.
+A change to a role's access or members, a deleted role, a person's role, a tool's Raw API routes or a restore review step adds `{"settings": [...]}` to the `arguments` of its `admin-change` event, shown as **Settings changes** in the record details.
 Each changed setting has one entry with its `path`.
 An entry for an added or removed empty object or list carries `before` and `after`, with `null` meaning unset; other list changes carry the `added` and `removed` members, since list order is not a change.
 Objects are compared field by field.

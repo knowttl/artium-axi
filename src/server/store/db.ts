@@ -178,10 +178,11 @@ function applyAccessModel(db: Database.Database): void {
 function requireFinishedMove(db: Database.Database): void {
   const settings = stmt(db, OLD_ACCESS_SETTINGS_SQL).get() ? stmt(db, OLD_ACCESS_MODEL_SQL).get() as { access_model: string } | undefined : undefined
   if (settings?.access_model === 'final') return
-  const finish = 'finish the move to the role-based access model on its Access migration page, then start this image again.'
+  // Release 0.0.66 knows migrations up to 41, and 0.0.70 opens a store that has that one.
+  const direct = stmt(db, 'SELECT 1 FROM migrations WHERE version = 41').get() !== undefined, finish = 'finish the move to the role-based access model on its Access migration page, then start this image again.'
   throw settings
     ? new StoreUpgradeRefused(`This store has not finished the move to the role-based access model. Its access model is ${settings.access_model}.`, `Start release 0.0.70 with this store, ${finish}`)
-    : new StoreUpgradeRefused('This store is from a release before the role-based access model.', `Start release 0.0.66 with this store first, then start release 0.0.70 with it, ${finish}`)
+    : new StoreUpgradeRefused('This store is from a release before the role-based access model.', `Start release ${direct ? '0.0.70 with this store' : '0.0.66 with this store first, then start release 0.0.70 with it'}, ${finish}`)
 }
 /**
  * In the role model the first rule by position wins, so a later rule for the same provider, claim and value gives nothing (proposal section 6.1).

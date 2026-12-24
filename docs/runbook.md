@@ -1115,7 +1115,7 @@ Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVAL
 The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that finished the move to the role-based access model on release 0.0.70.
 It refuses any other store with `STORE_SCHEMA_INVALID` and changes nothing.
 The `startup` error event in the server log then gives the reason in `message` and the next step in `next`, and a restore prints both.
-To upgrade an unfinished store, start release 0.0.70 with it (upgrading to 0.0.66 first if the store is older), finish the move on its Access migration page, then start the current image.
+To upgrade an unfinished store, start release 0.0.70 with it (starting 0.0.66 first if the store is from an earlier release than that), finish the move on its Access migration page, then start the current image.
 Migration 48 removes the old access model: the old role grant, instance scope, person role, invitation role and SSH grant tables, the move's own records, and the per-person `grants` lists in the Kubernetes and Shodan settings.
 It also makes each SSO role rule unique for its provider, claim name and value.
 A later duplicate rule that no person's role came from is deleted with an `admin-change` audit record naming the rule it duplicated.

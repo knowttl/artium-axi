@@ -52,7 +52,7 @@ test.each([
   ['that has not finished the move', 'shadow', '', 'This store has not finished the move to the role-based access model. Its access model is shadow.',
     'Start release 0.0.70 with this store, finish the move to the role-based access model on its Access migration page, then start this image again.'],
   ['from before the role model', null, '', 'This store is from a release before the role-based access model.',
-    'Start release 0.0.66 with this store first, then start release 0.0.70 with it, finish the move to the role-based access model on its Access migration page, then start this image again.'],
+    'Start release 0.0.70 with this store, finish the move to the role-based access model on its Access migration page, then start this image again.'],
   ['with a repeated SSO rule in use', 'final', repeatedRule, 'SSO rule repeated-rule repeats an earlier rule for the same claim value, and people still have the role it set.',
     'Start release 0.0.70 with this store, delete or change those rules in Sign-in settings, then start this image again.'],
 ] as const)('a store %s stops the server and a restore with the reason and the next step', (_name, model, records, message, next) => {

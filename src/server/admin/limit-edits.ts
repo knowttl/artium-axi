@@ -8,7 +8,7 @@ import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSn
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
 import { canonical, type OperationMeasure } from './access-changes.js'
-import { allowedEventActions, commandDecisions, comparePreview, stepOf, type CommandDecision, type PreviewEntry, type RestrictPreview } from './restrict-commands.js'
+import { allowedEventActions, commandDecisions, comparePreview, stepOf, type CommandDecision, type PreviewEntry, type PreviewList, type RestrictPreview } from './restrict-commands.js'
 
 // What an edit of a tool's limits opens and closes where no instance level changes, asked of the run's own checks before and after the write.
 
@@ -111,22 +111,38 @@ function settle(b: SettingsDecision, a: SettingsDecision): [CommandDecision, Com
 
 /** What the settings answer before or after a change. */
 interface Answers { commands: readonly CommandDecision[]; settingsFor: (commands: readonly string[]) => ToolSettings; eventActions: readonly string[] }
-/** The preview with every write operation that opens or closes and that no listed command shows, named by its code as the allow-list names it. One command can run several operations, so its own answer can stay the same. */
+/**
+ * The preview with every write operation that opens or closes, named by its code as the allow-list names it, unless a listed command says so already.
+ * One command can run several operations, so its own answer can stay the same. A command that depends on the request says it only when it runs no other operation.
+ */
 function withOperations(adapter: Adapter<unknown>, tool: ToolName, preview: RestrictPreview, before: Answers, after: Answers): RestrictPreview {
-  const shown = new Map(Object.entries(preview.lists).map(([list, entries]) => [list, new Set(entries.map(e => e.command))])), writes = after.commands.filter(d => d.effect === 'write' && !d.open).map(d => d.command)
   // An operation is asked through the commands that run it, so one that a second list or a missing batch child still refuses is not named. A Check Point event action is in no catalogue, so the ones the allow-list names count too.
-  for (const operation of [...new Set([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...before.eventActions, ...after.eventActions])].sort()) {
-    const runners = writes.filter(c => runsOperation(adapter, tool, c, operation)), alone = runners.filter(c => !isBatch(adapter, tool, c))
-    const allowedBy = ({ settingsFor }: typeof after, commands: readonly string[]) => commands.some(c => operationRuns(adapter, tool, c, operation, settingsFor([c])))
+  const operations = [...new Set([...toolWriteCatalogues[tool as InstanceTool] ?? [], ...before.eventActions, ...after.eventActions])].sort()
+  const running = new Map(after.commands.filter(d => d.effect === 'write' && !d.open).map(d => [d.command, operations.filter(o => runsOperation(adapter, tool, d.command, o))]))
+  const listedIn = (list: PreviewList) => new Map(preview.lists[list].map(e => [e.command, e])), shown = { opens: listedIn('opens'), closes: listedIn('closes'), depends: listedIn('depends') }
+  let changes = preview.changes
+  const add = (list: PreviewList, entry: PreviewEntry) => { preview.lists[list].push(entry); changes = true }
+  const explain = (entry: PreviewEntry, opens: boolean) => { if (!entry.note?.includes('Its own check')) { entry.note = `${entry.note} Its limit ${opens ? 'refuses it before and allows it' : 'allows it before and refuses it'} after.`; changes = true } }
+  for (const operation of operations) {
+    const runners = [...running].filter(([, runs]) => runs.includes(operation)).map(([c]) => c), alone = runners.filter(c => !isBatch(adapter, tool, c))
+    const allowedBy = ({ settingsFor }: Answers, commands: readonly string[]) => commands.some(c => operationRuns(adapter, tool, c, operation, settingsFor([c])))
     // No command's name says it runs the operation, as for Gitea's, so its place in the allow-list answers. One that a protected command runs keeps the stored settings, as that command does.
-    const listed = ({ settingsFor }: typeof after) => namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, operation, settingsFor(protectedCommandsRunning(tool, operation)))
+    const listed = ({ settingsFor }: Answers) => namedWriteAllowed(tool as Exclude<InstanceTool, 'shodan-axi'>, operation, settingsFor(protectedCommandsRunning(tool, operation)))
     const answers = (commands: readonly string[]) => runners.length ? [allowedBy(before, commands), allowedBy(after, commands)] : [listed(before), listed(after)]
     const [was, is] = answers(alone), list = is ? 'opens' : 'closes'
-    if (was !== is) { if (!alone.some(c => shown.get(list)!.has(c) || shown.get('depends')!.has(c))) preview.lists[list].push({ command: operation, effect: 'write' }); continue }
+    if (was !== is) {
+      if (alone.some(c => shown[list].has(c))) continue
+      const only = alone.map(c => running.get(c)!.length === 1 ? shown.depends.get(c) : undefined).find(e => e !== undefined)
+      if (only) explain(only, is); else add(list, { command: operation, effect: 'write' })
+      continue
+    }
     const [batchWas, batchIs] = answers(runners), batch = runners.find(c => !alone.includes(c))
-    if (!is && batchWas !== batchIs && batch && !shown.get('depends')!.has(batch)) preview.lists.depends.push({ command: operation, effect: 'write', note: `Runs only inside ${batch}, with the other operations the request names.` })
+    if (is || batchWas === batchIs || !batch) continue
+    // An operation the batch always needs opens or closes the batch itself.
+    const itself = runs(adapter, tool, batch).needs.has(operation) ? shown.depends.get(batch) : undefined
+    if (itself) explain(itself, batchIs!); else add('depends', { command: operation, effect: 'write', note: `${batchIs ? 'Opens' : 'Closes'} only inside ${batch}, with the other operations the request names.` })
   }
-  return { ...preview, changes: preview.changes || preview.lists.opens.length > 0 || preview.lists.closes.length > 0 || preview.lists.depends.length > 0 }
+  return { ...preview, changes }
 }
 
 /** The commands and operations an edit of the tool's stored settings opens or closes. An operation that no listed command shows is named by its code, as the allow-list names it. `storedOf` reads the settings the edit saves. */
@@ -137,8 +153,17 @@ export const settingsMeasure = (adapterOf: AdapterOf, storedOf: (tool: ToolName)
     if (!before) return comparePreview(undefined, undefined)
     const after = settingsAnswers(adapter, db, tool), was = new Map(before.commands.map(d => [d.command, d])), pairs = after.commands.map(a => settle(was.get(a.command)!, a))
     const preview = comparePreview(pairs.map(([b]) => b), pairs.map(([, a]) => a))
-    return withOperations(adapter, tool, preview, before, after)
+    // After settling, a command is still listed as depending on the request only where the edit changes what decides it.
+    const named = withOperations(adapter, tool, preview, before, after), beta = [before, after].map(({ settingsFor }) => settingsFor([]).preview === true)
+    return [{ ...named, changes: named.changes || named.lists.depends.length > 0 }, ...tool === 'mg-axi' && beta[0] !== beta[1] ? [graphBetaPaths(adapter, toolSettings(db, tool).rawApiMode, beta)] : []]
   }
+}
+
+/** The Microsoft Graph beta paths its `preview` setting opens or closes to the Raw API calls the tool's mode allows. No ordinary command takes one. */
+function graphBetaPaths(adapter: Adapter<unknown>, mode: string, beta: boolean[]): RestrictPreview & { rawApi: true } {
+  const paths = ([['beta GET paths', 'read'], ['beta write paths', 'write']] as const).filter(([, effect]) => rawApiModeAllows(adapter, mode, effect))
+  const [before, after] = beta.map(on => paths.map(([command, effect]): CommandDecision => ({ command, effect, answer: on ? 'allowed' : 'refused', open: false, kept: false, settings: '' })))
+  return { ...comparePreview(before, after), rawApi: true }
 }
 
 const anyOther = { get: 'any other GET route', write: 'any other write route' } as const
