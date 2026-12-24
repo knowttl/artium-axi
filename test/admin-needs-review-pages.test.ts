@@ -214,7 +214,7 @@ describe('the restore review', () => {
     const lines = async () => ((await t.call('GET', '/v1/admin/access-restore/review')).json() as { lines: { key: string; kind: string; confirmName: string }[] }).lines
     const kinds = new Set((await lines()).map(l => l.kind)); expect([...kinds].sort()).toEqual(['access', 'person-enabled', 'target-on', 'target-unlocked', 'tool-limits', 'tool-on'])
     for (const kind of kinds) {
-      const before = await lines(), at = before.findIndex(l => l.kind === kind); if (at < 0) continue
+      const before = await lines(), at = before.findIndex(l => l.kind === kind); expect(at, kind).toBeGreaterThanOrEqual(0)
       const row = (await t.view('/admin/access-restore')).within.filter(e => e.tagName === 'tr').slice(1)[at]!, form = nodes(row).find(e => e.tagName === 'form' && nodes(e).some(i => attr(i, 'name') === 'action' && attr(i, 'value') === action))!
       const sent = await t.call('POST', '/v1/admin/access-restore/review/resolve', { line: sentLine(form), action, ...action === 'accept' ? { confirmName: before[at]!.confirmName } : {} })
       expect(sent.statusCode, `${kind}: ${sent.body}`).toBe(200); expect((await lines()).map(l => l.key)).not.toContain(before[at]!.key)

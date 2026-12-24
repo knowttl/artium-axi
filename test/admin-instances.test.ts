@@ -17,6 +17,7 @@ import { writeReauthTicket } from '../src/cli/reauth.js'
 import { SessionStore } from '../src/cli/session.js'
 import { createAppShell } from '../src/server/app.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
+import { createLdapAdapter } from '../src/server/adapters/ldap.js'
 import { Audit } from '../src/server/audit/audit.js'
 import { issueLoginTokens, issueRecentAuthTicket } from '../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
@@ -59,17 +60,16 @@ beforeEach(async () => {
     UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi';
   `)
   const store = createCredentialStore(db, key)
-  const falcon = createFalconAdapter(new EmbeddedSecretSource(store))
-  const falconPrepare = falcon.prepare.bind(falcon)
-  falcon.prepare = async (args, ref, input) => {
-    const call = await falconPrepare(args, ref, input)
-    return { ...call, executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'healthy'], limits: { timeoutMs: 5_000 } }
+  const source = new EmbeddedSecretSource(store), adapters = [createFalconAdapter(source), createLdapAdapter(source)]
+  for (const adapter of adapters) {
+    const prepare = adapter.prepare.bind(adapter)
+    adapter.prepare = async (args, ref, input) => ({ ...await prepare(args, ref, input), executable: fakeTool.executable, args: [...fakeTool.args, 'print', 'healthy'], limits: { timeoutMs: 5_000 } })
   }
   const shell = createAppShell({
     db,
     runner: await Runner.create(join(directory, 'calls')),
     audit: new Audit(db),
-    adapters: [falcon],
+    adapters,
     credentialStore: store,
     resolver: new SharedIdentityResolver(store, db),
     environment: {},
@@ -280,11 +280,20 @@ const refusedInput: [string, string, string, unknown][] = [
   ['a login in an OpenAPI URL', 'rest-axi', 'openApiUrl', `${canaryLogin}/openapi.json`],
   ['a login in an origin', 'gitea-axi', 'origin', canaryLogin],
   ['a login without a scheme in a host', 'beyondtrust-axi', 'host', 'CANARY-user:CANARY-password@tenant.example.test'],
-  ['an unknown field in a certificate setting', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', privateKey: 'CANARY-key' }],
-  ['an unknown field in a certificate pin', 'proxmox-axi', 'certificatePin', { 'CANARY-name': 'CANARY-value' }],
-  ['an unknown field in a Check Point download setting', 'checkpoint-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
-  ['an unknown field in a BeyondTrust download setting', 'beyondtrust-axi', 'downloads', { allow: true, secret: 'CANARY-secret' }],
-  ['a GitHub permission that is not a level', 'gh-axi', 'permissions', { contents: 'read', token: 'CANARY-token' }],
+  ['a permission with an unknown level', 'gh-axi', 'permissions', { contents: 'read', token: 'CANARY-permission' }],
+  ['a permission with an invalid name', 'gh-axi', 'permissions', { 'CANARY-permission': 'read' }],
+  ['permissions that are text', 'gh-axi', 'permissions', 'CANARY-permission'],
+  ['a repository with an invalid name', 'gh-axi', 'repositories', ['notes', 'CANARY repository']],
+  ['an extra Check Point download member', 'checkpoint-axi', 'downloads', { allow: true, token: 'CANARY-download' }],
+  ['an extra BeyondTrust download member', 'beyondtrust-axi', 'downloads', { allow: true, 'CANARY-download': true }],
+  ['an extra UniFi certificate member', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', token: 'CANARY-certificate' }],
+  ['a UniFi connection address that is no address', 'unifi-axi', 'tls', { connectAddress: 'CANARY-address' }],
+  ['an extra Proxmox certificate member', 'proxmox-axi', 'certificatePin', { sha256: 'a'.repeat(64), token: 'CANARY-certificate' }],
+  ['an unknown UniFi certificate member set to null', 'unifi-axi', 'tls', { connectAddress: '192.0.2.10', 'CANARY-name': null }],
+  ['an unknown Proxmox certificate member set to null', 'proxmox-axi', 'certificatePin', { sha256: 'a'.repeat(64), 'CANARY-name': null }],
+  ['a Proxmox fingerprint set to null', 'proxmox-axi', 'certificatePin', { sha256: null, origin: 'https://CANARY.example.test' }],
+  ['a sensitive Graph area', 'mg-axi', 'sensitiveAreas', ['CANARY-area']],
+  ['a REST pattern that is not text', 'rest-axi', 'allowPatterns', [{ token: 'CANARY-pattern' }]],
   ['text for a certificate setting', 'unifi-axi', 'tls', 'CANARY-key'],
   ['a login in an LDAP URL', 'ldap-axi', 'url', 'ldaps://CANARY-user:CANARY-password@directory.example.test'],
 ]
@@ -327,6 +336,107 @@ test.each<[string, Record<string, unknown>]>([
     expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) }); expect(output + refusal!.message + refusal!.next).not.toContain('CANARY')
   }
   expect(seenRequests).toEqual([])
+})
+
+test.each<[string, string, unknown]>([
+  ['falcon-axi', 'clientId', { token: 'CANARY-object' }], ['gh-axi', 'appId', ['CANARY-list']], ['rest-axi', 'timeoutMs', { token: 'CANARY-object' }],
+])('an object or a list for the %s field %s, which takes one value, is refused before any request and never repeated', async (tool, field, value) => {
+  for (const command of ['create', 'credential']) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
+    const refusal = await runAdmin(['instances', command, tool, 'lab', '--config-json', JSON.stringify({ [field]: value }), ...mode]).catch((error: unknown) => error) as ArtiumError
+    expect(refusal).toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining(field) }); expect(`${refusal.message} ${refusal.next}`).not.toContain('CANARY')
+  }
+  expect(seenRequests).toEqual([])
+})
+
+// JSON.parse reads this number as Infinity, and JSON.stringify would then print and send null.
+test('a number that is out of range is refused before any request', async () => {
+  for (const command of ['create', 'credential']) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
+    await expect(runAdmin(['instances', command, 'falcon-axi', 'lab', '--config-json', '{"memberCid":1e999}', ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('memberCid') })
+  }
+  expect(seenRequests).toEqual([])
+})
+
+test.each<[string, string, string[]]>([
+  ['gh-axi', 'permissions', ['--config-json', '{"permissions":null}']], ['falcon-axi', 'memberCid', ['--config-json', '{"memberCid":null}']], ['unifi-axi', 'tls', ['--config-json', '{"tls":null}']], ['unifi-axi', 'tls', ['--field', 'tls=null']],
+  ['proxmox-axi', 'caBundle', ['--field', 'caBundle=null']], ['kubernetes-axi', 'tlsServerName', ['--field', 'tlsServerName=null']],
+  ['rest-axi', 'openApiUrl', ['--config-json', '{"openApiUrl":null}']], ['rest-axi', 'timeoutMs', ['--field', 'timeoutMs=null']],
+])('a null for the %s field %s is refused where no saved value can be cleared, before any request', async (tool, field, flags) => {
+  for (const command of [['create', tool, 'lab'], ['credential', tool, 'lab', '--replace']]) for (const mode of [['--dry-run'], ['--access-fingerprint', 'A'.repeat(43)]]) {
+    await expect(runAdmin(['instances', ...command, ...flags, ...mode])).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringMatching(new RegExp(`^${field} was refused: It must not be null`)) })
+  }
+  expect(seenRequests).toEqual([])
+})
+
+test.each([
+  ['checkpoint-axi', 'downloads', '{"allow":"CANARY-first","allow":true}', { allow: true }], ['unifi-axi', 'tls', '{"connectAddress":"CANARY-first","connectAddress":"192.0.2.10"}', { connectAddress: '192.0.2.10' }],
+])('the dry run of a %s field %s that gives a name twice shows only the value it checked', async (tool, field, text, value) => {
+  const { stdout } = await runAdmin(['instances', 'create', tool, 'lab', '--field', `${field}=${text}`, '--dry-run', '--json'])
+  const plan = JSON.parse(stdout) as { changes: object[], next: string }
+  expect(stdout).not.toContain('CANARY'); expect(plan.changes).toContainEqual({ field, before: null, after: value }); expect(plan.next).toContain(`'${field}=${JSON.stringify(value)}'`)
+})
+
+// The server trims text, completes a partial certificate setting and clears one set to null, so a dry run takes them too.
+test.each<[string, Record<string, unknown>]>([
+  ['gh-axi', { permissions: { contents: 'read', pull_requests: ' write ' }, repositories: ['notes ', 'app.site'] }], ['mg-axi', { sensitiveAreas: [] }], ['checkpoint-axi', { downloads: { allow: false } }], ['beyondtrust-axi', { downloads: { allow: true } }],
+  ['unifi-axi', { tls: { connectAddress: '2001:db8::1' } }], ['proxmox-axi', { certificatePin: { sha256: 'a'.repeat(64), replaceHostname: true } }], ['rest-axi', { allowPatterns: ['^GET /'], timeoutMs: 500 }],
+])('a dry run shows the valid structured fields of %s', async (tool, fields) => {
+  const { changes } = JSON.parse((await runAdmin(['instances', 'create', tool, 'lab', '--config-json', JSON.stringify(fields), '--dry-run', '--json'])).stdout) as { changes: { field: string, after: unknown }[] }
+  for (const [field, after] of Object.entries(fields)) expect(changes).toContainEqual({ field, before: null, after })
+})
+
+test.each<[string, string[], object | null]>([
+  ['the whole setting in JSON', ['--config-json', '{"tls":null}'], null], ['the whole setting', ['--field', 'tls=null'], null],
+  ['only the connection address', ['--config-json', '{"tls":{"connectAddress":null}}'], { trustedCertificatePem: '-----BEGIN CERTIFICATE-----AAAA-----END CERTIFICATE-----', peerFingerprintSha256: 'a'.repeat(64) }],
+])('a credential dry run shows a certificate setting cleared with null: %s', async (_what, input, after) => {
+  const tls = { trustedCertificatePem: '-----BEGIN CERTIFICATE-----AAAA-----END CERTIFICATE-----', peerFingerprintSha256: 'a'.repeat(64), connectAddress: '192.0.2.10' }
+  createCredentialStore(db, key).createInstance('unifi-axi', { name: 'lab', description: '' }, { origin: 'https://unifi.example.test', apiKey: 'CANARY-key', tls }, 'synthetic-development-user', Date.now())
+  const { changes } = JSON.parse((await runAdmin(['instances', 'credential', 'unifi-axi', 'lab', ...input, '--dry-run', '--json'])).stdout) as { changes: object[] }
+  expect(changes).toContainEqual({ field: 'tls', before: tls, after })
+})
+
+test.each<[string, string[], object[]]>([
+  ['a pin set to null', ['--field', 'certificatePin=null'], [{ field: 'certificatePin', before: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }, after: null }]],
+  ['a pin given in part', ['--field', 'certificatePin={"replaceHostname":true}'], [{ field: 'certificatePin', before: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }, after: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test', replaceHostname: true } }]],
+  ['a new address, which the saved trust does not cover', ['--field', 'origin=https://new.example.test'], [
+    { field: 'origin', before: 'https://pve.example.test', after: 'https://new.example.test' }, { field: 'caBundle', before: 'synthetic-ca', after: null }, { field: 'certificatePin', before: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }, after: null }]],
+  ['a replacement that leaves the trust out', ['--replace', '--field', 'auth=api-token', '--field', 'origin=https://pve.example.test', '--field', 'tokenId=reader@pve!artium'], [
+    { field: 'caBundle', before: 'synthetic-ca', after: null }, { field: 'certificatePin', before: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' }, after: null }]],
+  ['a trusted certificate set to null', ['--field', 'caBundle=null'], [{ field: 'caBundle', before: 'synthetic-ca', after: null }]],
+  ['the same address written another way, which keeps the trust', ['--field', 'origin= https://PVE.example.test/'], []],
+  ['a change to another field, which keeps the trust', ['--field', 'tokenId=other@pve!artium'], [{ field: 'tokenId', before: 'reader@pve!artium', after: 'other@pve!artium' }]],
+])('a credential dry run shows what happens to the saved certificate trust: %s', async (_what, flags, changes) => {
+  createCredentialStore(db, key).createInstance('proxmox-axi', { name: 'lab', description: '' }, { auth: 'api-token', origin: 'https://pve.example.test', tokenId: 'reader@pve!artium', token: 'CANARY-proxmox-token', caBundle: 'synthetic-ca', certificatePin: { sha256: 'a'.repeat(64), origin: 'https://pve.example.test' } }, 'synthetic-development-user', Date.now())
+  const { stdout } = await runAdmin(['instances', 'credential', 'proxmox-axi', 'lab', ...flags, '--dry-run', '--json'])
+  expect(stdout).not.toContain('CANARY')
+  const shown = (JSON.parse(stdout) as { changes: { before: unknown }[] }).changes.filter(c => c.before !== '[redacted]')
+  expect(shown).toHaveLength(changes.length); expect(shown).toEqual(expect.arrayContaining(changes))
+})
+
+// The server keeps a valid LDAP address as it was typed, so only one it has to rewrite counts as the same address.
+test.each([
+  ['the same address', 'ldaps://directory.example.test', true], ['an address it rewrites to the saved one', 'LDAPS://directory.example.test', true],
+  ['a valid address written another way', 'ldaps://DIRECTORY.example.test:636/', false],
+])('an LDAP dry run and its save agree on the saved certificate for %s', async (_what, url, kept) => {
+  const secretFile = join(directory, 'ldap.txt'), store = createCredentialStore(db, key)
+  writeFileSync(secretFile, 'CANARY-ldap-password\n', { mode: 0o600 })
+  store.createInstance('ldap-axi', { name: 'lab', description: '' }, { auth: 'simple', url: 'ldaps://directory.example.test', bindDn: 'cn=reader', bindPassword: 'CANARY-ldap-password', caFile: 'synthetic-ca' }, 'synthetic-development-user', Date.now())
+  const save = ['instances', 'credential', 'ldap-axi', 'lab', '--field', `url=${url}`, '--secret-file', `bindPassword=${secretFile}`]
+  const plan = JSON.parse((await runAdmin([...save, '--dry-run', '--json'])).stdout) as { changes: { field: string }[], accessFingerprint: string }
+  expect(plan.changes.filter(c => c.field === 'caFile')).toEqual(kept ? [] : [{ field: 'caFile', before: 'synthetic-ca', after: null }])
+  await runAdmin([...save, '--access-fingerprint', plan.accessFingerprint])
+  const { caFile } = store.readCredential(store.findInstance('ldap-axi', 'lab')!) as { caFile?: string }
+  expect(caFile).toBe(kept ? 'synthetic-ca' : undefined)
+})
+
+test('a certificate setting given with --field is saved as the object that was checked, and null removes it', async () => {
+  const secretFile = join(directory, 's6.txt'), sha256 = 'a'.repeat(64), origin = 'https://pve.example.test'
+  writeFileSync(secretFile, 'CANARY-proxmox-token\n', { mode: 0o600 })
+  const fields = ['--field', 'auth=api-token', '--field', `origin=${origin}`, '--field', 'tokenId=reader@pve!artium']
+  const saved = () => { const store = createCredentialStore(db, key); return (store.readCredential(store.listInstances('proxmox-axi')[0]!) as Record<string, unknown>).certificatePin }
+  await previewThenSave(runAdmin, ['instances', 'create', 'proxmox-axi', 'lab', ...fields, '--field', `certificatePin={"sha256":"${'b'.repeat(64)}","sha256":"${sha256}"}`, '--secret-file', `token=${secretFile}`])
+  expect(saved()).toEqual({ sha256, origin })
+  await previewThenSave(runAdmin, ['instances', 'credential', 'proxmox-axi', 'lab', ...fields, '--field', 'certificatePin=null'])
+  expect(saved()).toBeUndefined()
 })
 
 test.each([
