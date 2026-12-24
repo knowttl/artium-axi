@@ -44,7 +44,7 @@ export function renderFrame({ title, description, actions, crumbs, brand, naviga
       <header class="topbar frame-topbar" role="presentation">
         <nav class="frame-mobile-nav" aria-label="${label}">${menu({ buttonClass: 'btn btn-ghost btn-sm', buttonAttrs: { 'data-testid': 'mobile-nav-toggle' }, button: navigation.length ? 'Navigation' : 'Menu', panelClass: 'frame-mobile-menu', children: html`${navLinks(navigation)}${controls('frame-controls-drawer')}<div class="side-foot">${acct}</div>` })}</nav>
         <ol class="crumbs">${crumbs.map((c, i) => html`<li>${i === crumbs.length - 1 ? html`<strong aria-current="page">${c.label}</strong>` : c.href ? html`<a href="${c.href}">${c.label}</a>` : html`<span>${c.label}</span>`}</li>`)}</ol>
-        <div data-frame-slot="header-end">${controls('frame-controls-header')}${menu({ className: 'learn', buttonClass: 'btn btn-ghost btn-sm', buttonAttrs: { 'aria-label': 'Learn' }, button: html`${icon('book')}<span class="label">Learn</span>`, panelClass: 'learn-panel', children: html`<h2>Help with ${help.title.toLowerCase()}</h2>${help.paragraphs.map(p => html`<p>${p}</p>`)}` })}</div>
+        <div data-frame-slot="header-end">${controls('frame-controls-header')}${menu({ buttonClass: 'btn btn-ghost btn-sm', buttonAttrs: { 'aria-label': 'Learn' }, button: html`${icon('book')}<span class="label">Learn</span>`, panelClass: 'learn-panel', children: html`<h2>Help with ${help.title.toLowerCase()}</h2>${help.paragraphs.map(p => html`<p>${p}</p>`)}` })}</div>
       </header>
       <main id="main" class="content"><div class="stack gap-4">
         <div class="page-head">
@@ -103,6 +103,6 @@ export function renderAuth({ title, description, mark, brand, blocks, footnote, 
     ${footnote ? html`<p class="auth-foot">${footnote}</p>` : ''}
     ${signedIn ? html`<form class="auth-foot" method="post" action="/logout">${hid('_csrf', signedIn.csrf)}Signed in as ${signedIn.name} · ${btn({ type: 'submit', variant: 'ghost', size: 'sm', label: 'Sign out' })}${signedIn.sso ? html`<label class="check"><input type="checkbox" name="providerLogout" value="true" /> Also sign out of your identity provider</label>` : ''}</form>` : ''}
     ${ts ? html`<div class="theme-row">${themeSwitch(ts.next, mode)}</div>` : ''}
-    <details class="page-help auth-help"><summary>Need help?</summary><div>${help.map(p => html`<p>${p}</p>`)}</div></details>
+    <details class="auth-help"><summary>Need help?</summary><div>${help.map(p => html`<p>${p}</p>`)}</div></details>
   </div></main>`
 }

@@ -484,6 +484,8 @@ test('the account menu inside the phone Navigation menu opens on top, and Escape
       await loaded();
       const navigation = '[data-testid="mobile-nav-toggle"]', account = '.frame-mobile-nav .side-foot summary';
       await page.click(navigation);
+      const widths = await inPage(b => [document.querySelector(b).nextElementSibling.offsetWidth + 'px', getComputedStyle(document.documentElement).getPropertyValue('--side-w')], navigation);
+      check(widths[0] === widths[1], 'Navigation is ' + widths[0] + ' wide, not as wide as the sidebar, ' + widths[1]);
       await page.click(account);
       const wrong = await whatIsWrong(account, true);
       check(!wrong, wrong);
@@ -528,7 +530,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
     } finally { resize(1280, 800) }
   })
 
-  test(`the settings of an Entra provider fit the screen at ${width}px`, () => {
+  test(`the settings and the setup steps of a provider with a long issuer fit the screen at ${width}px`, () => {
     resize(width, height)
     try {
       browser(`${helpers}
@@ -576,7 +578,7 @@ for (const theme of ['light', 'dark'] as const) test(`the ${theme} theme button 
   browser(`
     await page.click('.frame-controls-header form[action="/theme"] button[value="${theme}"]');
     await page.wait('html[data-theme="${theme}"]');
-    const [chosen, ...others] = await page.eval(() => [...document.querySelectorAll('.frame-controls-header form[action="/theme"] button')].sort((a, b) => b.ariaPressed.localeCompare(a.ariaPressed)).map(b => { const s = getComputedStyle(b); return s.borderTopWidth + ' ' + s.borderTopColor; }));
+    const [chosen, ...others] = await page.eval(() => [...document.querySelectorAll('.frame-controls-header form[action="/theme"] button')].sort((a, b) => (b.value === '${theme}') - (a.value === '${theme}')).map(b => { const s = getComputedStyle(b); return s.borderTopWidth + ' ' + s.borderTopColor; }));
     const text = await page.eval(() => getComputedStyle(document.body).color);
     check(chosen === '1px ' + text && others.every(o => o !== chosen), 'The chosen button has the outline ' + chosen + ', the others ' + others.join(' and '));
   `)

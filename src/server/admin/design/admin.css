@@ -88,7 +88,7 @@ a, button, summary, .nav-item, .btn { transition: background-color 120ms, color 
 .frame-controls { display: flex; align-items: center; gap: 8px; }
 .frame-controls-drawer { flex-direction: column; align-items: flex-start; padding: 10px 8px; }
 .frame-mobile-nav { display: none; position: relative; }
-.frame-mobile-menu { width: min(var(--side-w), 100vw); max-height: calc(100dvh - 56px); overflow-y: auto; padding: 12px 10px; gap: 0; }
+.menu-panel.frame-mobile-menu { width: min(var(--side-w), 100vw); max-height: calc(100dvh - 56px); overflow-y: auto; padding: 12px 10px; gap: 0; }
 @media (max-width: 767px) {
   .frame-mobile-nav { display: block; } .astryx-app-shell-sidenav, .frame-controls-header { display: none; }
   .topbar.frame-topbar { flex-wrap: nowrap; padding: 8px 16px; } .frame-topbar .crumbs { flex: 1 1 0; }
