@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import { falconOpenOperations } from '../../shared/api.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
-import { protectedCommand, settingsKeptTools, shodanCredentialGrants } from '../policy/credential-commands.js'
+import { secretEffect, settingsKeptTools, shodanCredentialGrants } from '../policy/credential-commands.js'
 import { toolSettings, unrestrictedSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import { toolWriteCatalogues } from '../policy/policy.js'
@@ -33,10 +33,10 @@ function bothWriteLists(tool: ToolName, settings: Record<string, unknown>): Reco
   const hostOps = new Set(allowed(host, true)), { operations: _w, ...writesRest } = writes ?? {}, { operations: _h, ...hostRest } = host ?? {}
   return { ...settings, writes: { ...writesRest, operations: allowed(writes, tool === 'technitium-axi').filter(o => hostOps.has(o)) }, hostWrites: hostRest }
 }
-/** Whether a Read only holder uses the permission too: the Microsoft Graph packs and the Shodan streams open reads. */
-export const readPermission = (name: string): boolean => name.startsWith('enabledPacks ') || name.startsWith('allowedOperations.streams ')
-/** The permissions the tool gives an ordinary command now, as `toolSettings` applies them. */
-export const appliedPermissions = (db: Database.Database, tool: ToolName): string[] => permissionNames(tool, toolSettings(db, tool).native)
+/** Whether a Read only holder uses the permission too: the Microsoft Graph packs, the Shodan streams and protected reads open reads. */
+export const readPermission = (name: string): boolean => name.startsWith('enabledPacks ') || name.startsWith('allowedOperations.streams ') || name.startsWith('read ')
+/** The permissions the tool gives an ordinary command now, as `toolSettings` applies them, and the protected commands it opens. */
+export const appliedPermissions = (db: Database.Database, tool: ToolName): string[] => [...permissionNames(tool, toolSettings(db, tool).native), ...openedProtectedCommands(db, tool)].sort()
 
 // Shodan opens a category only where its settings object, with the budgets, exists. Only the objects' presence matters for what opens.
 const shodanPolicies = ['sessions', 'scans', 'writes', 'exports']
@@ -46,15 +46,26 @@ const policyObjects = (tool: ToolName, has: (policy: string) => boolean): Record
 export const restrictMatters = (tool: ToolName): boolean => !settingsKeptTools[tool] && permissionNames(tool, unrestrictedSettings(tool, policyObjects(tool, () => true))).length > 0
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
+type Row = { command: string; effect?: string }
+const manifestRows = (tool: ToolName) => { const m = toolManifests[tool] as Partial<Record<typeof sections[number], readonly Row[]>>; return sections.flatMap(s => (m[s] ?? []).filter(r => r.command).map(r => ({ ...r, read: s === 'commands' && r.effect !== 'write' }))) }
+/** The tool's commands that return or show a secret, which "Show secrets" opens while "Restrict commands" is off. */
+export const secretCommands = (tool: ToolName): string[] => [...new Set(manifestRows(tool).map(r => r.command).filter(c => secretEffect(tool, c) === 'returns'))].sort()
+/** Whether "Show secrets" can change anything for the tool: it has commands that return a secret and does not keep its settings. */
+export const showSecretsMatters = (tool: ToolName): boolean => !settingsKeptTools[tool] && secretCommands(tool).length > 0
+/**
+ * The protected commands the tool opens now, as `toolSettings` decides each one: `read <command>` for a read, which Read only holders use, and `command <command>` for a change.
+ */
+export const openedProtectedCommands = (db: Database.Database, tool: ToolName): string[] =>
+  [...new Set(manifestRows(tool).filter(r => secretEffect(tool, r.command) && toolSettings(db, tool, [r.command]).vendorDecides).map(r => `${r.read ? 'read' : 'command'} ${r.command}`))].sort()
+
 /**
  * The stored limits that still decide something while "Restrict commands" is off and in effect:
- * the protected commands, which keep every stored setting, and the operations the vendor-decided settings never open, which stay as stored.
- * A Shodan category without its settings object opens nothing, so its stored list stays too.
+ * the protected commands that keep every stored setting, which are those on a credential Artium uses and, unless `showSecrets`, those that return a secret,
+ * and the operations the vendor-decided settings never open, which stay as stored. A Shodan category without its settings object opens nothing, so its stored list stays too.
  */
-export function limitsThatStillApply(tool: ToolName, stored: Record<string, unknown>): { protectedCommands: string[]; keptOperations: string[] } {
-  const manifest = toolManifests[tool] as Partial<Record<typeof sections[number], readonly { command: string }[]>>
-  const protectedCommands = [...new Set(sections.flatMap(s => (manifest[s] ?? []).map(r => r.command)).filter(c => c && protectedCommand(tool, c)))].sort()
-  const opened = new Set(permissionNames(tool, unrestrictedSettings(tool, policyObjects(tool, p => !!stored[p]))))
+export function limitsThatStillApply(tool: ToolName, stored: Record<string, unknown>, showSecrets = false): { protectedCommands: string[]; keptOperations: string[] } {
+  const protectedCommands = [...new Set(manifestRows(tool).map(r => r.command).filter(c => { const e = secretEffect(tool, c); return e === 'own' || (e === 'returns' && !showSecrets) }))].sort()
+  const opened = new Set(permissionNames(tool, unrestrictedSettings(tool, policyObjects(tool, p => !!stored[p]), showSecrets)))
   const catalogue = tool === 'shodan-axi' ? Object.keys(shodanCredentialGrants).map(o => `allowedOperations.writes ${o}`) : toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []
   return { protectedCommands, keptOperations: [...new Set([...catalogue, ...permissionNames(tool, stored)])].filter(o => !opened.has(o)).sort() }
 }
