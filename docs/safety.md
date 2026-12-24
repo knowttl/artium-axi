@@ -503,6 +503,7 @@ Synthetic verification does not establish live cluster commissioning.
 ## Network appliance reads
 
 UniFi admits the pinned package's implemented read commands, including application information, sites, inventory and policies.
+Six implemented commands are held back until a release decides who may use them: `hotspot guest list`, `hotspot guest show`, `hotspot guest unauthorize`, `hotspot guest unauthorize-many`, `hotspot guest password issue` and `hotspot guest password revoke`.
 The package retains its version, schema and contract-conflict checks.
 Proxmox admits every plain read and offline discovery command in the [pinned inventory](../tools/inventories/proxmox-axi.json), except private-result reads and local authentication, profile and configuration commands.
 Firewall option reads are available at cluster, node, QEMU and LXC scopes.
@@ -511,7 +512,7 @@ Use `artium-axi unifi-axi info --help` or `artium-axi proxmox-axi get /version -
 See credential setup for [UniFi](tool-credentials.md#unifi) and [Proxmox](tool-credentials.md#proxmox), including managed authentication and TLS settings.
 Credentials, endpoints, profiles, local configuration and session authentication cannot be selected by callers.
 UniFi byte transports remain unavailable; Proxmox byte routes use the managed stream workflow below.
-UniFi admits all implemented native writes under administrator Allow writes, off by default, and exact vendor operation grants, including required management or action variant grants.
+Apart from the held hotspot guest commands above, UniFi admits all implemented native writes under administrator Allow writes, off by default, and exact vendor operation grants, including required management or action variant grants.
 Native previews do not mutate; execution requires the matching `--confirm`, `--execute` and a stable `--request-id`.
 Upload one private JSON body with `--body-file`; server paths, stdin and hosted secret export are unavailable.
 Confirmation binds the payload, observed state, caller, sign-in family and current credential/settings revision.

@@ -1695,6 +1695,2902 @@
             }
           }
         ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi unifi-axi hotspot voucher create\nsummary: Generate Vouchers\nstatus: implemented\neffect: write\nmethod: POST\npath: \"/v1/sites/{siteId}/hotspot/vouchers\"\npermission: Local Integration API key; effective upstream permissions unverified.\noutput: \"Preview by default. Execution requires exact grants, matching confirmation and a stable request ID.\"\nbodyFile: JSON request bodies must be owner-only files (chmod 600 on POSIX; protected ACL on Windows).\nrequestBody[3]:\n  - version: 10.6.109\n    contract: evidence/sources/network-10.6.109-openapi.json\n    schema: #/components/schemas/Hotspot voucher creation request\n    shape[1]:\n      - variant: body\n        fields[7]{name,type,required}:\n          authorizedGuestLimit,integer,false\n          count,integer,false\n          dataUsageLimitMBytes,integer,false\n          name,string,true\n          rxRateLimitKbps,integer,false\n          timeLimitMinutes,integer,true\n          txRateLimitKbps,integer,false\n  - version: 11.0.97\n    contract: evidence/sources/network-11.0.97-openapi.json\n    schema: #/components/schemas/Hotspot voucher creation request\n    shape[1]:\n      - variant: body\n        fields[7]{name,type,required}:\n          authorizedGuestLimit,integer,false\n          count,integer,false\n          dataUsageLimitMBytes,integer,false\n          name,string,true\n          rxRateLimitKbps,integer,false\n          timeLimitMinutes,integer,true\n          txRateLimitKbps,integer,false\n  - version: 11.1.61\n    contract: evidence/sources/network-11.1.61-openapi.json\n    schema: #/components/schemas/Hotspot voucher creation request\n    shape[1]:\n      - variant: body\n        fields[7]{name,type,required}:\n          authorizedGuestLimit,integer,false\n          count,integer,false\n          dataUsageLimitMBytes,integer,false\n          name,string,true\n          rxRateLimitKbps,integer,false\n          timeLimitMinutes,integer,true\n          txRateLimitKbps,integer,false\nflags:\n  help: boolean\n  site: value\n  execute: boolean\n  confirm: value\n  \"request-id\": value\n  \"body-file\": value\nexamples[1]: artium-axi unifi-axi hotspot voucher create --help\nusage: \"artium-axi unifi-axi hotspot voucher create [flags]\"\nhelp[1]: \"UniFi managed reads and native write previews. Run each command with --help for selectors and limits.\\nExecution requires administrator Allow writes and exact native operation/variant grants; preview first, then repeat with --execute --confirm <confirmation> --request-id <stable-id>.\\nUpload private JSON through --body-file. Use write show/reconcile with the same request ID after uncertainty; never resend automatically.\\nLocal configuration, credential overrides, secret export and byte transports are unavailable in hosted execution.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi unifi-axi wifi broadcast create\nsummary: Create Wifi Broadcast\nstatus: implemented\neffect: write\nmethod: POST\npath: \"/v1/sites/{siteId}/wifi/broadcasts\"\npermission: Local Integration API key; effective upstream permissions unverified.\noutput: \"Preview by default. Execution requires exact grants, matching confirmation and a stable request ID.\"\nbodyFile: JSON request bodies must be owner-only files (chmod 600 on POSIX; protected ACL on Windows).\nrequestBody[3]:\n  - version: 10.6.109\n    contract: evidence/sources/network-10.6.109-openapi.json\n    schema: #/components/schemas/Wifi broadcast create or update\n    shape[2]:\n      - variant: IOT_OPTIMIZED\n        fields[17]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n      - variant: STANDARD\n        fields[27]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n          advertiseDeviceName,boolean,true\n          arpProxyEnabled,boolean,true\n          bandSteeringEnabled,boolean,false\n          broadcastingFrequenciesGHz,array,true\n          bssTransitionEnabled,boolean,true\n          dnsAssistanceConfiguration,#/components/schemas/DNS assistance configuration,false\n          dtimPeriodByFrequencyGHzOverride,#/components/schemas/IntegrationWifiDtimPeriodConfigurationDto,false\n          handoffSuggestionsConfiguration,#/components/schemas/IntegrationWifiHandoffSuggestionsConfigurationDto,false\n          hotspotConfiguration,#/components/schemas/Wifi hotspot configuration,false\n          mloEnabled,boolean,false\n  - version: 11.0.97\n    contract: evidence/sources/network-11.0.97-openapi.json\n    schema: #/components/schemas/Wifi broadcast create or update\n    shape[2]:\n      - variant: IOT_OPTIMIZED\n        fields[17]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n      - variant: STANDARD\n        fields[27]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n          advertiseDeviceName,boolean,true\n          arpProxyEnabled,boolean,true\n          bandSteeringEnabled,boolean,false\n          broadcastingFrequenciesGHz,array,true\n          bssTransitionEnabled,boolean,true\n          dnsAssistanceConfiguration,#/components/schemas/DNS assistance configuration,false\n          dtimPeriodByFrequencyGHzOverride,#/components/schemas/IntegrationWifiDtimPeriodConfigurationDto,false\n          handoffSuggestionsConfiguration,#/components/schemas/IntegrationWifiHandoffSuggestionsConfigurationDto,false\n          hotspotConfiguration,#/components/schemas/Wifi hotspot configuration,false\n          mloEnabled,boolean,false\n  - version: 11.1.61\n    contract: evidence/sources/network-11.1.61-openapi.json\n    schema: #/components/schemas/Wifi broadcast create or update\n    shape[2]:\n      - variant: IOT_OPTIMIZED\n        fields[17]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n      - variant: STANDARD\n        fields[27]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n          advertiseDeviceName,boolean,true\n          arpProxyEnabled,boolean,true\n          bandSteeringEnabled,boolean,false\n          broadcastingFrequenciesGHz,array,true\n          bssTransitionEnabled,boolean,true\n          dnsAssistanceConfiguration,#/components/schemas/DNS assistance configuration,false\n          dtimPeriodByFrequencyGHzOverride,#/components/schemas/IntegrationWifiDtimPeriodConfigurationDto,false\n          handoffSuggestionsConfiguration,#/components/schemas/IntegrationWifiHandoffSuggestionsConfigurationDto,false\n          hotspotConfiguration,#/components/schemas/Wifi hotspot configuration,false\n          mloEnabled,boolean,false\nflags:\n  help: boolean\n  site: value\n  execute: boolean\n  confirm: value\n  \"request-id\": value\n  \"body-file\": value\nexamples[1]: artium-axi unifi-axi wifi broadcast create --help\nusage: \"artium-axi unifi-axi wifi broadcast create [flags]\"\nhelp[1]: \"UniFi managed reads and native write previews. Run each command with --help for selectors and limits.\\nExecution requires administrator Allow writes and exact native operation/variant grants; preview first, then repeat with --execute --confirm <confirmation> --request-id <stable-id>.\\nUpload private JSON through --body-file. Use write show/reconcile with the same request ID after uncertainty; never resend automatically.\\nLocal configuration, credential overrides, secret export and byte transports are unavailable in hosted execution.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi unifi-axi wifi broadcast update\nsummary: Update Wifi Broadcast\nstatus: implemented\neffect: write\nmethod: PUT\npath: \"/v1/sites/{siteId}/wifi/broadcasts/{wifiBroadcastId}\"\npermission: Local Integration API key; effective upstream permissions unverified.\noutput: \"Preview by default. Execution requires exact grants, matching confirmation and a stable request ID.\"\nbodyFile: JSON request bodies must be owner-only files (chmod 600 on POSIX; protected ACL on Windows).\nrequestBody[3]:\n  - version: 10.6.109\n    contract: evidence/sources/network-10.6.109-openapi.json\n    schema: #/components/schemas/Wifi broadcast create or update\n    shape[2]:\n      - variant: IOT_OPTIMIZED\n        fields[17]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n      - variant: STANDARD\n        fields[27]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n          advertiseDeviceName,boolean,true\n          arpProxyEnabled,boolean,true\n          bandSteeringEnabled,boolean,false\n          broadcastingFrequenciesGHz,array,true\n          bssTransitionEnabled,boolean,true\n          dnsAssistanceConfiguration,#/components/schemas/DNS assistance configuration,false\n          dtimPeriodByFrequencyGHzOverride,#/components/schemas/IntegrationWifiDtimPeriodConfigurationDto,false\n          handoffSuggestionsConfiguration,#/components/schemas/IntegrationWifiHandoffSuggestionsConfigurationDto,false\n          hotspotConfiguration,#/components/schemas/Wifi hotspot configuration,false\n          mloEnabled,boolean,false\n  - version: 11.0.97\n    contract: evidence/sources/network-11.0.97-openapi.json\n    schema: #/components/schemas/Wifi broadcast create or update\n    shape[2]:\n      - variant: IOT_OPTIMIZED\n        fields[17]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n      - variant: STANDARD\n        fields[27]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n          advertiseDeviceName,boolean,true\n          arpProxyEnabled,boolean,true\n          bandSteeringEnabled,boolean,false\n          broadcastingFrequenciesGHz,array,true\n          bssTransitionEnabled,boolean,true\n          dnsAssistanceConfiguration,#/components/schemas/DNS assistance configuration,false\n          dtimPeriodByFrequencyGHzOverride,#/components/schemas/IntegrationWifiDtimPeriodConfigurationDto,false\n          handoffSuggestionsConfiguration,#/components/schemas/IntegrationWifiHandoffSuggestionsConfigurationDto,false\n          hotspotConfiguration,#/components/schemas/Wifi hotspot configuration,false\n          mloEnabled,boolean,false\n  - version: 11.1.61\n    contract: evidence/sources/network-11.1.61-openapi.json\n    schema: #/components/schemas/Wifi broadcast create or update\n    shape[2]:\n      - variant: IOT_OPTIMIZED\n        fields[17]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n      - variant: STANDARD\n        fields[27]{name,type,required}:\n          basicDataRateKbpsByFrequencyGHz,#/components/schemas/IntegrationWifiBasicDataRateConfigurationDto,false\n          blackoutScheduleConfiguration,#/components/schemas/Integration blackout schedule configuration,false\n          broadcastingDeviceFilter,#/components/schemas/Broadcasting device filter,false\n          channel2gLockedTo6,boolean,true\n          clientFilteringPolicy,#/components/schemas/IntegrationWifiClientFilteringPolicyDto,false\n          clientIsolationEnabled,boolean,true\n          dtimPeriod2gLockedTo3,boolean,true\n          enabled,boolean,true\n          hideName,boolean,true\n          mdnsProxyConfiguration,#/components/schemas/mDNS filtering configuration,false\n          multicastFilteringPolicy,#/components/schemas/Multicast filtering policy,false\n          multicastToUnicastConversionEnabled,boolean,true\n          name,string,true\n          network,#/components/schemas/Wifi network reference,false\n          securityConfiguration,#/components/schemas/Wifi security configuration detailObject,true\n          type,string,true\n          uapsdEnabled,boolean,true\n          advertiseDeviceName,boolean,true\n          arpProxyEnabled,boolean,true\n          bandSteeringEnabled,boolean,false\n          broadcastingFrequenciesGHz,array,true\n          bssTransitionEnabled,boolean,true\n          dnsAssistanceConfiguration,#/components/schemas/DNS assistance configuration,false\n          dtimPeriodByFrequencyGHzOverride,#/components/schemas/IntegrationWifiDtimPeriodConfigurationDto,false\n          handoffSuggestionsConfiguration,#/components/schemas/IntegrationWifiHandoffSuggestionsConfigurationDto,false\n          hotspotConfiguration,#/components/schemas/Wifi hotspot configuration,false\n          mloEnabled,boolean,false\nflags:\n  help: boolean\n  \"wifi-broadcast-id\": value\n  site: value\n  execute: boolean\n  confirm: value\n  \"request-id\": value\n  \"body-file\": value\nexamples[1]: artium-axi unifi-axi wifi broadcast update --help\nusage: \"artium-axi unifi-axi wifi broadcast update [flags]\"\nhelp[1]: \"UniFi managed reads and native write previews. Run each command with --help for selectors and limits.\\nExecution requires administrator Allow writes and exact native operation/variant grants; preview first, then repeat with --execute --confirm <confirmation> --request-id <stable-id>.\\nUpload private JSON through --body-file. Use write show/reconcile with the same request ID after uncertainty; never resend automatically.\\nLocal configuration, credential overrides, secret export and byte transports are unavailable in hosted execution.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi unifi-axi write show\ndescription: Read UniFi Network information and manage network configuration with confirmed writes.\nsummary: Inspect durable write ownership using reads only\nstatus: implemented\nflags:\n  help: boolean\n  \"request-id\": value\ncommands[77]: commands,doctor,write show,write reconcile,info,site list,country list,dpi application list,dpi category list,device pending list,acl-rule list,acl-rule create,acl-rule order show,acl-rule order set,acl-rule delete,acl-rule show,acl-rule update,client list,client show,client action,device-tag list,device list,device adopt,device remove,device show,device action,device interfaces ports action,device statistics latest,dns policy list,dns policy create,dns policy delete,dns policy show,dns policy update,firewall policy list,firewall policy create,firewall policy order show,firewall policy order set,firewall policy delete,firewall policy show,firewall policy patch,firewall policy update,firewall zone list,firewall zone create,firewall zone delete,firewall zone show,firewall zone update,hotspot voucher delete-many,hotspot voucher list,hotspot voucher create,hotspot voucher delete,hotspot voucher show,network list,network create,network delete,network show,network update,network references,radius profile list,switching lag list,switching lag show,switching mc-lag-domain list,switching mc-lag-domain show,switching switch-stack list,switching switch-stack show,traffic-list list,traffic-list create,traffic-list delete,traffic-list show,traffic-list update,vpn server list,vpn site-to-site-tunnel list,wan list,wifi broadcast list,wifi broadcast create,wifi broadcast delete,wifi broadcast show,wifi broadcast update\nexamples[1]: artium-axi unifi-axi write show --help\nusage: \"artium-axi unifi-axi write show [flags]\"\nhelp[1]: \"UniFi managed reads and native write previews. Run each command with --help for selectors and limits.\\nExecution requires administrator Allow writes and exact native operation/variant grants; preview first, then repeat with --execute --confirm <confirmation> --request-id <stable-id>.\\nUpload private JSON through --body-file. Use write show/reconcile with the same request ID after uncertainty; never resend automatically.\\nLocal configuration, credential overrides, secret export and byte transports are unavailable in hosted execution.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "command: artium-axi unifi-axi write reconcile\ndescription: Read UniFi Network information and manage network configuration with confirmed writes.\nsummary: Inspect durable write ownership using reads only\nstatus: implemented\nflags:\n  help: boolean\n  \"request-id\": value\ncommands[77]: commands,doctor,write show,write reconcile,info,site list,country list,dpi application list,dpi category list,device pending list,acl-rule list,acl-rule create,acl-rule order show,acl-rule order set,acl-rule delete,acl-rule show,acl-rule update,client list,client show,client action,device-tag list,device list,device adopt,device remove,device show,device action,device interfaces ports action,device statistics latest,dns policy list,dns policy create,dns policy delete,dns policy show,dns policy update,firewall policy list,firewall policy create,firewall policy order show,firewall policy order set,firewall policy delete,firewall policy show,firewall policy patch,firewall policy update,firewall zone list,firewall zone create,firewall zone delete,firewall zone show,firewall zone update,hotspot voucher delete-many,hotspot voucher list,hotspot voucher create,hotspot voucher delete,hotspot voucher show,network list,network create,network delete,network show,network update,network references,radius profile list,switching lag list,switching lag show,switching mc-lag-domain list,switching mc-lag-domain show,switching switch-stack list,switching switch-stack show,traffic-list list,traffic-list create,traffic-list delete,traffic-list show,traffic-list update,vpn server list,vpn site-to-site-tunnel list,wan list,wifi broadcast list,wifi broadcast create,wifi broadcast delete,wifi broadcast show,wifi broadcast update\nexamples[1]: artium-axi unifi-axi write reconcile --help\nusage: \"artium-axi unifi-axi write reconcile [flags]\"\nhelp[1]: \"UniFi managed reads and native write previews. Run each command with --help for selectors and limits.\\nExecution requires administrator Allow writes and exact native operation/variant grants; preview first, then repeat with --execute --confirm <confirmation> --request-id <stable-id>.\\nUpload private JSON through --body-file. Use write show/reconcile with the same request ID after uncertainty; never resend automatically.\\nLocal configuration, credential overrides, secret export and byte transports are unavailable in hosted execution.\\n\"\n",
+        "stderr": "",
+        "requests": [],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "voucher read": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api:\n  applicationVersion: 10.6.109\n  contract: 10.6.109\n  status: verified\n  writesAvailable: false\nselectedSite: <uuid>\nvoucher:\n  id: <uuid>\n  code: \"[REDACTED]\"\n  name: Synthetic\n  createdAt: \"<time>\"\n  expired: false\n  authorizedGuestCount: 0\n  timeLimitMinutes: 60\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/hotspot/vouchers/55555555-5555-4555-8555-555555555555",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 401 and text": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-401-text\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-text\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-401-text\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-text\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-text\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 401 and string": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-401-string\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-string\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-401-string\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-string\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-string\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 401 and cut-off": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-401-cut-off\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-cut-off\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-401-cut-off\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-cut-off\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-cut-off\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 401 and list": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-401-list\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-401-list\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 401 and plain list": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-401-plain list\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-plain-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-401-plain list\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-plain-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-plain-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 401 and object": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-401-object\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-object\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\n  code: DENIED\n  message: Object SYNTHETIC-DENIAL-TEXT\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-401-object\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-object\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\n  code: DENIED\n  message: Object SYNTHETIC-DENIAL-TEXT\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-401-object\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 401\n  code: DENIED\n  message: Object SYNTHETIC-DENIAL-TEXT\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 403 and text": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-403-text\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-text\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-403-text\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-text\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-text\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 403 and string": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-403-string\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-string\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-403-string\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-string\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-string\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 403 and cut-off": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-403-cut-off\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-cut-off\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-403-cut-off\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-cut-off\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-cut-off\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 403 and list": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-403-list\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-403-list\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 403 and plain list": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-403-plain list\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-plain-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-403-plain list\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-plain-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-plain-list\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "write refused with 403 and object": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: denied-403-object\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-object\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\n  code: DENIED\n  message: Object SYNTHETIC-DENIAL-TEXT\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"denied-403-object\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-object\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\n  code: DENIED\n  message: Object SYNTHETIC-DENIAL-TEXT\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: denied-403-object\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 403\n  code: DENIED\n  message: Object SYNTHETIC-DENIAL-TEXT\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\nreconciliation:\n  outcome: rejected\n  readOnly: true\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "JWT with the API key in a read": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "api:\n  applicationVersion: 10.6.109\n  contract: 10.6.109\n  status: verified\n  writesAvailable: false\nselectedSite: <uuid>\nnetwork:\n  id: <uuid>\n  name: Synthetic network\n  vlanId: 7\n  enabled: true\n  default: false\n  management: UNMANAGED\n  metadata:\n    origin: USER_DEFINED\n  tokens[6]: \"shown [REDACTED] shown\",\"shown [REDACTED] shown\",\"shown [REDACTED] shown\",\"shown [REDACTED] shown\",\"shown [REDACTED] shown\",\"shown [REDACTED] shown\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks/77777777-7777-4777-8777-777777777777",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "true",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "JWT with the API key in a refused write": [
+      {
+        "outcome": "ran",
+        "exitCode": 0,
+        "stdout": "preview:\n  outcome: preview\n  operation: OP-049\n  grants[2]: createNetwork,\"createNetwork:UNMANAGED\"\n  method: POST\n  origin: \"https://unifi.example.test\"\n  path: /proxy/network/integration/v1/sites/<uuid>/networks\n  site: <uuid>\n  targets: []\n  body:\n    management: UNMANAGED\n    name: jwt\n    enabled: true\n    vlanId: 8\n  confirmation: <hex>\n  identity: <hex>\n  applicationVersion: 10.6.109\nhelp[1]: Repeat the same request with --execute --confirm <confirmation> --request-id <stable-id>. Concurrent vendor changes can occur after the final read.\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: jwt\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 409\n  message: \"shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown\"\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          },
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks?offset=0&limit=25",
+            "body": ""
+          },
+          {
+            "method": "POST",
+            "path": "/proxy/network/integration/v1/sites/22222222-2222-4222-8222-222222222222/networks",
+            "body": "{\"management\":\"UNMANAGED\",\"name\":\"jwt\",\"enabled\":true,\"vlanId\":8}"
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "outcome": "ran",
+        "exitCode": 1,
+        "stdout": "write:\n  requestId: jwt\n  version: 1\n  auditId: <uuid>\n  outcome: rejected\n  binding: <hex>\n  identity: <hex>\n  confirmation: <hex>\n  operation: OP-049\n  site: <uuid>\n  target: null\n  bodyHash: <hex>\n  bodyKeys[5]: dhcpGuarding,enabled,management,name,vlanId\n  selectors:\nerror:\n  code: WRITE_REJECTED\n  message: The vendor refused this request. This request ID is final; preview a corrected request with a new ID.\nupstream:\n  status: 409\n  message: \"shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown shown [REDACTED] shown\"\nhelp[1]: \"Preview a corrected request, then execute it with a new request ID.\"\n",
+        "stderr": "",
+        "requests": [
+          {
+            "method": "GET",
+            "path": "/proxy/network/integration/v1/info",
+            "body": ""
+          }
+        ],
+        "handed": [
+          {
+            "environment": {
+              "UNIFI_AXI_CONFIG": "/proc/self/cwd/unifi-axi/config.json",
+              "UNIFI_AXI_HOSTED": "1",
+              "UNIFI_AXI_READ_ONLY": "false",
+              "UNIFI_AXI_WRITE_LOG": "<dir>/writes.log"
+            },
+            "files": {
+              "unifi-axi/config.json": {
+                "version": 1,
+                "defaultProfile": "<hex>",
+                "profiles": {
+                  "<hex>": {
+                    "origin": "https://unifi.example.test",
+                    "apiKey": {
+                      "env": "ARTIUM_SECRET_0"
+                    },
+                    "siteId": "<uuid>",
+                    "writes": {
+                      "allowWrites": true,
+                      "operations": [
+                        "createNetwork",
+                        "createNetwork:UNMANAGED"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       }
     ]
   }

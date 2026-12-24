@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { createUnifiAdapter, unifiProfile } from '../../src/server/adapters/unifi.js'
-import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Vendor } from './harness.js'
-import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, newlyShown, recordHiddenFields } from './hidden-fields.js'
+import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Recording, type Vendor } from './harness.js'
+import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 const hiddenChunks = hiddenFieldChunks('U', 600)
 const site = '22222222-2222-4222-8222-222222222222', net = '11111111-1111-4111-8111-111111111111', broadcast = '44444444-4444-4444-8444-444444444444'
+const control = (i: number) => `shown-control-${i}`
 const hiddenId = (i: number) => `33333333-3333-4333-8333-${String(i).padStart(12, '0')}`
 const hiddenOf = (id: string) => { const m = /^33333333-3333-4333-8333-(\d{12})$/.exec(id); return m ? hiddenChunks[Number(m[1])] : undefined }
 const network = { id: net, name: 'Synthetic network', vlanId: 7, enabled: true, default: false, management: 'UNMANAGED', metadata: { origin: 'USER_DEFINED' } }
@@ -17,6 +18,16 @@ const wifi = { id: broadcast, name: 'Synthetic', type: 'STANDARD', enabled: true
   network: { type: 'NATIVE' }, securityConfiguration: { type: 'WPA2_PERSONAL', passphrase: 'CANARY-vendor-passphrase' }, metadata: { origin: 'USER_DEFINED' } }
 const voucher = { id: '55555555-5555-4555-8555-555555555555', code: 'CANARY-vendor-voucher', name: 'Synthetic', createdAt: '2026-01-01T00:00:00Z', expired: false, authorizedGuestCount: 0, timeLimitMinutes: 60 }
 const page = (data: unknown[]) => ({ data, offset: 0, limit: 25, count: data.length, totalCount: data.length })
+// A refused write whose answer is not a JSON object, and a readable object beside them. 0.1 printed only the status for all but the object.
+const denial = 'SYNTHETIC-DENIAL-TEXT'
+const deniedBodies = { text: `Denied: ${denial}`, string: JSON.stringify(`Denied: ${denial}`), 'cut-off': `{"code":"DENIED","message":"${denial}`,
+  list: JSON.stringify([{ code: 'DENIED', message: denial }]), 'plain list': JSON.stringify([denial]), object: JSON.stringify({ code: 'DENIED', message: `Object ${denial}` }) }
+const deniedKinds = Object.keys(deniedBodies) as (keyof typeof deniedBodies)[]
+// The API key in the header or payload of a JWT, at each of the three base64 alignments. 0.1 hid each token whole.
+const base64 = (value: string) => Buffer.from(value).toString('base64url')
+const keyJwts = ['', 'a', 'ab'].flatMap(pad => { const held = JSON.stringify({ [`k${pad}`]: 'CANARY-unifi-key' }), plain = JSON.stringify({ alg: 'HS256' })
+  return [[base64(held), base64(plain), 'JWTMARK'].join('.'), [base64(plain), base64(held), 'JWTMARK'].join('.')] })
+const jwtNetwork = '77777777-7777-4777-8777-777777777777'
 // While set, each voucher list answers the next generated chunk.
 const hiddenVouchers = { next: -1 }
 const vendor: Vendor = ({ method, path, body }, res) => {
@@ -26,16 +37,21 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (p === '/v1/info') return send(200, { applicationVersion: '10.6.109' })
   if (p === '/v1/sites') return send(200, page([{ id: site, internalReference: 'default', name: 'Synthetic' }]))
   if (method === 'GET' && p === `${sites}/networks`) return send(200, page([network]))
-  if (method === 'GET' && chunk && named[1] === 'networks') return send(200, { ...chunk.body, ...network, id: named[2] })
-  if (method === 'GET' && chunk) return send(200, { ...chunk.body, ...wifi, id: named[2] })
+  if (method === 'GET' && chunk && named[1] === 'networks') return send(200, { ...chunk.body, ...network, id: named[2], name: control(Number(named[2]!.slice(-12))) })
+  if (method === 'GET' && chunk) return send(200, { ...chunk.body, ...wifi, id: named[2], name: control(Number(named[2]!.slice(-12))) })
+  if (method === 'GET' && p === `${sites}/networks/${jwtNetwork}`) return send(200, { ...network, id: jwtNetwork, tokens: keyJwts.map(jwt => `shown ${jwt} shown`) })
+  if (method === 'GET' && p === `${sites}/hotspot/vouchers/${voucher.id}`) return send(200, voucher)
   if (method === 'GET' && p === `${sites}/networks/${net}`) return send(200, network)
   if (method === 'GET' && p === `${sites}/wifi/broadcasts/${broadcast}`) return send(200, wifi)
-  if (method === 'GET' && p === `${sites}/hotspot/vouchers`) return send(200, page([hiddenVouchers.next < 0 ? voucher : { ...hiddenChunks[hiddenVouchers.next++]!.body, ...voucher }]))
+  if (method === 'GET' && p === `${sites}/hotspot/vouchers`) return send(200, page([hiddenVouchers.next < 0 ? voucher : { ...hiddenChunks[hiddenVouchers.next]!.body, ...voucher, name: control(hiddenVouchers.next++) }]))
   if (method === 'POST' && p === `${sites}/networks`) {
     const name = (JSON.parse(body) as { name: string }).name, hidden = /^(answer|refused)-(\d+)$/.exec(name), part = hidden && hiddenChunks[Number(hidden[2])]
     if (name === 'unavailable') return send(503, { statusCode: 503, statusName: 'SERVICE_UNAVAILABLE', message: 'Synthetic outage' })
     if (name === 'rejected') return send(409, { statusCode: 409, statusName: 'CONFLICT', code: 'SYNTHETIC_CONFLICT', message: 'Rejected CANARY-unifi-key' })
-    if (hidden?.[1] === 'refused') return send(409, { statusCode: 409, statusName: 'CONFLICT', message: JSON.stringify(part!.body), ...part!.body })
+    const denied = /^denied-(401|403)-(.+)$/.exec(name)
+    if (denied) { res.statusCode = Number(denied[1]); res.end(deniedBodies[denied[2] as keyof typeof deniedBodies]); return }
+    if (name === 'jwt') return send(409, { statusCode: 409, statusName: 'CONFLICT', message: keyJwts.map(jwt => `shown ${jwt} shown`).join(' ') })
+    if (hidden?.[1] === 'refused') return send(409, { statusCode: 409, statusName: 'CONFLICT', ...part!.body, message: `${control(Number(hidden[2]))} ${JSON.stringify(part!.body)}` })
     return send(201, { ...network, id: '66666666-6666-4666-8666-666666666666', name, ...part?.body })
   }
   send(404, { statusCode: 404, statusName: 'NOT_FOUND', message: 'Unknown synthetic route' })
@@ -66,8 +82,17 @@ const cases: ParityCase[] = [
   { name: 'read flags', access: { settings: {} }, steps: [{ args: ['--site', site] }, { args: ['--full'] }, { args: ['doctor', '--full'] }, { args: ['site', 'list', '--full', '--limit', '1'] }, { args: ['network', 'show', '--network-id', net, '--full'] }] },
   { name: 'commands held back from hosted runs', access: granted(), steps: [{ args: ['hotspot', 'guest', 'list'] }, { args: ['hotspot', 'guest', 'show', '--guest-id', net] }, { args: ['internal', '--help'] }] },
   { name: 'blocked flags', access: { settings: {} }, steps: [{ args: ['network', 'show', '--network-id', net, '--secret-output', 'out.json'] }, { args: ['site', 'list', '--api-key', 'CANARY-override'] }] },
-  { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['commands'] }, { args: ['network', 'create', '--help'] }, { args: ['hotspot', 'voucher', 'list', '--help'] }] },
+  { name: 'agent-visible help', access: { settings: {} }, steps: [{ args: ['--help'] }, { args: ['commands'] }, { args: ['network', 'create', '--help'] }, { args: ['hotspot', 'voucher', 'list', '--help'] },
+    { args: ['hotspot', 'voucher', 'create', '--help'] }, { args: ['wifi', 'broadcast', 'create', '--help'] }, { args: ['wifi', 'broadcast', 'update', '--help'] }, { args: ['write', 'show', '--help'] }, { args: ['write', 'reconcile', '--help'] }] },
+  { name: 'voucher read', access: { settings: {} }, steps: [{ args: ['hotspot', 'voucher', 'show', '--voucher-id', voucher.id] }] },
 ]
+// 0.2.2 prints text in these that 0.1.4 hid, so each group has a test of its own.
+const refusedWrites = [401, 403].flatMap(status => deniedKinds.map((kind): ParityCase => {
+  const name = `denied-${status}-${kind}`, id = name.replace(' ', '-')
+  return { name: `write refused with ${status} and ${kind}`, access: granted(), steps: [create(name), confirmed(name, id), { args: ['write', 'show', '--request-id', id] }, { args: ['write', 'reconcile', '--request-id', id] }] }
+}))
+const keyJwtCases: ParityCase[] = [{ name: 'JWT with the API key in a read', access: { settings: {} }, steps: [show(jwtNetwork)] },
+  { name: 'JWT with the API key in a refused write', access: granted(), steps: [create('jwt'), confirmed('jwt', 'jwt'), { args: ['write', 'show', '--request-id', 'jwt'] }] }]
 
 const text = (from: string, to: string, value: string) => { expect(value).toContain(from); return value.replace(from, to) }
 const replaced = (steps: Record<number, [string, string][]>) => (recorded: Observation[]) => recorded.map((o, i) => !steps[i] || o.outcome !== 'ran' ? o
@@ -75,19 +100,31 @@ const replaced = (steps: Record<number, [string, string][]>) => (recorded: Obser
 const hint = 'secrets:\n  hidden: true\n  help: "Set showSecrets: true in the profile, or UNIFI_AXI_SHOW_SECRETS=true for an environment profile, to show vendor secrets."\n'
 const writeDenied: [string, string] = ['message: "Execution requires writes.allowWrites and exact grants: createNetwork, createNetwork:UNMANAGED; read-only overrides take precedence."',
   'message: "Writes are refused by UNIFI_AXI_READ_ONLY, by writes.allowWrites: false, by a writes.operations list without createNetwork, createNetwork:UNMANAGED, or in hosted execution without writes.allowWrites: true."']
+const final: [string, string] = ['This request ID is final; preview a corrected request with a new ID.', 'This request ID is final. Preview a corrected request with a new ID.']
+const refusedFinal = (status: number): [string, string] => [`message: The vendor refused this request. ${final[0]}`, `message: "The vendor refused this request with HTTP ${status}, so nothing was changed. ${final[1]}"`]
 const permission: [string, string] = ['permission: Local Integration API key; effective upstream permissions unverified.\n',
   'versions[3]: 10.6.109,11.0.97,11.1.61\npermission: The controller decides what the API key may do. The profile can restrict writes further.\n']
+
+const writeOutput: [string, string] = ['output: "Preview by default. Execution requires exact grants, matching confirmation and a stable request ID."',
+  'output: "Preview by default. Execution requires a matching confirmation and a stable request ID. UNIFI_AXI_READ_ONLY, a profile write restriction, or hosted execution without writes.allowWrites: true refuses it."']
+const secretWriteOutput: [string, string] = [writeOutput[0], `${writeOutput[1]}\nsecrets: The preview always hides secrets. The receipt holds no secrets. --secret-output <absolute-path> writes them to a new private file.`]
 
 /** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse of a request to UniFi or prints a value 0.1 hid. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // The wifi and voucher reads hide the same vendor secrets as before and now say so with the tool's showSecrets hint.
   'reads with writes off': replaced({ 5: [['    origin: USER_DEFINED\n', `    origin: USER_DEFINED\n${hint}`]], 6: [['complete: true\n', `complete: true\n${hint}`]] }),
   'unlisted native variant is refused': replaced({ 1: [writeDenied] }),
-  'vendor rejection of a sent write': replaced({ 1: [['This request ID is final; preview a corrected request with a new ID.', 'This request ID is final. Preview a corrected request with a new ID.']] }),
+  'vendor rejection of a sent write': replaced({ 1: [final] }),
   'agent-visible help': replaced({
     0: [['Implemented writes require preview, exact grants, confirmation and a stable request ID."', 'Reads and writes are allowed without a setting, and the controller decides what the API key may do. Writes preview first and need a confirmation and a stable request ID."']],
-    2: [permission, ['output: "Preview by default. Execution requires exact grants, matching confirmation and a stable request ID."', 'output: "Preview by default. Execution requires a matching confirmation and a stable request ID. UNIFI_AXI_READ_ONLY, a profile write restriction, or hosted execution without writes.allowWrites: true refuses it."']],
-    3: [permission, ['output: Validated read data with actual Network version and selected contract.\n', 'output: Validated read data with actual Network version and selected contract.\nsecrets: "Vendor secrets appear as [REDACTED]. Set showSecrets: true in the profile, or UNIFI_AXI_SHOW_SECRETS=true for an environment profile, to show vendor secrets. --secret-output <absolute-path> writes them to a new private file."\n']] }),
+    2: [permission, writeOutput],
+    3: [permission, ['output: Validated read data with actual Network version and selected contract.\n', 'output: Validated read data with actual Network version and selected contract.\nsecrets: "Vendor secrets appear as [REDACTED]. Set showSecrets: true in the profile, or UNIFI_AXI_SHOW_SECRETS=true for an environment profile, to show vendor secrets. --secret-output <absolute-path> writes them to a new private file."\n']],
+    4: [permission, secretWriteOutput], 5: [permission, secretWriteOutput], 6: [permission, secretWriteOutput],
+    7: [['summary: Inspect durable write ownership using reads only', 'summary: Show durable write ownership using controller reads only']],
+    8: [['summary: Inspect durable write ownership using reads only', 'summary: Reconcile durable write ownership using controller reads and record the observation in the local journal']] }),
+  'voucher read': recorded => recorded.map(o => o.outcome === 'ran' ? { ...o, stdout: `${o.stdout}${hint}` } : o),
+  ...Object.fromEntries([401, 403].flatMap(status => deniedKinds.map(kind => [`write refused with ${status} and ${kind}`, replaced({ 1: [refusedFinal(status)], 2: [refusedFinal(status)], 3: [refusedFinal(status)] })]))),
+  'JWT with the API key in a refused write': replaced({ 1: [final], 2: [final] }),
 }
 
 // 0.2 allows writes when the writes block is absent outside a hosted run, so Artium now passes writes off whenever the credential has none.
@@ -95,6 +132,8 @@ const writesOff = (o: Observation): Observation => o.outcome !== 'ran' ? o : { .
   const profiles = (file as { profiles?: Record<string, Record<string, unknown>> }).profiles
   return [name, profiles ? { ...(file as object), profiles: Object.fromEntries(Object.entries(profiles).map(([key, profile]) => [key, { ...profile, writes: profile.writes ?? { allowWrites: false, operations: [] } }])) } : file]
 })) })) }
+
+const expected = (group: readonly ParityCase[], recording: Recording) => Object.fromEntries(group.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(recording.cases[c.name]!.map(writesOff))]))
 
 const credential = { origin: 'https://unifi.example.test', apiKey: 'CANARY-unifi-key', siteId: site }
 let harness: Awaited<ReturnType<typeof parityHarness>>
@@ -104,11 +143,17 @@ beforeAll(async () => {
 afterAll(() => harness?.close())
 
 test('re-pinned unifi-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const observed = await harness.observe(cases), earlier = earlierRecording('unifi-axi')
+  const earlier = earlierRecording('unifi-axi'), observed = await harness.observe(earlier ? cases : [...cases, ...refusedWrites, ...keyJwtCases])
   if (record('unifi-axi', observed, 'dist/axi-credential.schema.json') || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
-  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(writesOff))])))
+  expect(observed).toEqual(expected(cases, earlier.recording))
 }, 300_000)
+
+for (const [title, group] of [['hides the vendor text of a write refused with 401 or 403 that 0.1.4 hid', refusedWrites], ['hides a JWT that carries the API key whole', keyJwtCases]] as const)
+  test(`re-pinned unifi-axi ${title}`, async () => {
+    const earlier = earlierRecording('unifi-axi')
+    if (earlier) expect(await harness.observe(group)).toEqual(expected(group, earlier.recording))
+  }, 300_000)
 
 test('re-pinned unifi-axi prints no returned value the earlier version hid', async () => {
   const surfaces: Record<string, ParityCase> = {
@@ -122,6 +167,8 @@ test('re-pinned unifi-axi prints no returned value the earlier version hid', asy
   const observed = await harness.observe(Object.values(surfaces))
   hiddenVouchers.next = -1
   const bySurface = Object.fromEntries(Object.entries(surfaces).map(([surface, c]) => [surface, surface.startsWith('write') ? observed[c.name]!.filter((_, i) => i % 2) : observed[c.name]!]))
+  // The receipt of an executed write prints no returned field, so its outcome is the control value there.
+  expect(missingControls(bySurface, (surface, i) => surface === 'write answer' ? 'outcome: accepted' : control(i))).toEqual([])
   const counts = hiddenFieldCounts(bySurface, hiddenChunks), runs = hiddenFieldRuns(bySurface), earlier = earlierRecording('unifi-axi')
   if (!earlier) { recordHiddenFields('unifi-axi', { version: JSON.parse(readFileSync(join(process.env.ARTIUM_PARITY_RECORD_PACKAGE!, 'package.json'), 'utf8')).version as string, runs, counts }); return }
   const before = earlierHiddenFields('unifi-axi')
