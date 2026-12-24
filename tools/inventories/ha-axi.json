@@ -2,112 +2,228 @@
   "generatedBy": "scripts/ha-inventory.ts",
   "tool": "ha-axi",
   "package": "@knowttl/ha-axi",
-  "version": "0.1.0-alpha.7",
-  "integrity": "sha512-Cra2jdrj7Yfjfb5MdIZoGDNoJaPFZDeoYcnvU3Q2svp4zDafTYyIKfSVZBt2DcPmuMe0ZArMQhj/EjiSuLOqYQ==",
+  "version": "0.1.0-alpha.8",
+  "integrity": "sha512-lXC3Ub2lICERZFB2OLUwNOlVxDM9LII3RN31G9OHL1uzAfN6DQCpSnBIja53QLZ/7/xuuG8Rg128kaerljUs+Q==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "2239c5cc53915715e6711d94713c8a9a6a78a40f468061064f80ebe81379f7b1"
+      "sha256": "621282a9990a422e06d22eb9b67df34bc8c6f2031ad144c397f3f6a5f7353f1a"
     },
     {
       "path": "artium-inventory.json",
-      "sha256": "eb5645a8ee8e213f4c473221c23cffaaf5f951805f7b02d22e1e362de3d84d78"
+      "sha256": "bccc47343f0a1899e0da494194fd89e8572d9d201eb9ec38f869503d6698e85a"
     },
     {
       "path": "axi-credential.schema.json",
-      "sha256": "62960e9cefc55d1290e768d5677748c8e01f65c0d6faa7f04b091b89bd678b7e"
+      "sha256": "fc4800f2bc95f58bbcc4f4da4b3a21508aef934824beb4396ae786762750d2e8"
     },
     {
       "path": "skills/ha-axi/SKILL.md",
-      "sha256": "0afe8c286f2389567a45cbe6fe1f7944ab8950b6694e43a49c055324a6561bd4"
+      "sha256": "9c39dfbb56e9b4ebb3f81fa22c4a744c3b68111b1a987d599400440367d41d21"
     },
     {
       "path": "dist/cli.js",
-      "sha256": "6be95957371430e024ee90485c586a717a8d81153bf156b4fca317e561e88bb8"
-    },
-    {
-      "path": "dist/core/output/command.js",
-      "sha256": "50a2140ff5767388116f04db894e0096ad407ae128999e5668116e4377fa9d98"
+      "sha256": "6a0253b724a5ee9c2f33afc0936c4640c5d0e00b36e74045ee643dc53eebca74"
     },
     {
       "path": "dist/core/credentials/config.js",
-      "sha256": "ef1a359c26fb5f8a3bb33f3241ead9e6b6cc918dddf5b4b778b8a1b2d3d4bc52"
+      "sha256": "b10a8ca58de3eda7e8a356bbfdc479985b6cf70b1b44018117e9e1000779c2de"
     },
     {
-      "path": "dist/core/transport/rest.js",
-      "sha256": "f5db1f1d1fb6f41163578349d4c95716abdf32bc1582d07722d7155814ac9ba2"
+      "path": "dist/core/credentials/errors.js",
+      "sha256": "5bf650349398f979d24a99f437e11212ab2921fd516240881c88509f2816e1eb"
     },
     {
-      "path": "dist/core/transport/ws.js",
-      "sha256": "6ad79acd3fb272a3095431b7fd20271d3bcb7900a1bed0fe0daee5c6aa8a33e7"
+      "path": "dist/core/credentials/paths.js",
+      "sha256": "cb20c2e98b1bde837f3475e59245b2a3ad2f59a663cec4dd5f6ad50ecae6a765"
     },
     {
-      "path": "dist/core/transport/mutate.js",
-      "sha256": "689cea06dfc9e22aed09949045e44d27be4030f625478cfe249ffee26ca25e84"
+      "path": "dist/core/credentials/private-file.js",
+      "sha256": "a70eff16d657af47694be94568cee414c40dd48696fcec7abab04a029671d0bf"
+    },
+    {
+      "path": "dist/core/credentials/redact.js",
+      "sha256": "d3bffbf0823a71be8dbca840a2736f98eeee21106d7d4bfd2c813c3b134d4c36"
+    },
+    {
+      "path": "dist/core/output/command.js",
+      "sha256": "bfd8d0cc8c35f49f8ad212131ec606ce9cb3fcf9680c4d45ee8829569ae61b3f"
+    },
+    {
+      "path": "dist/core/registry/credential.js",
+      "sha256": "8f291b63f699fe846d73cf867496e8077d96d302e64051081af56f9ba8a48e02"
+    },
+    {
+      "path": "dist/core/registry/types.js",
+      "sha256": "bf30dce62353ba7a6928725264a9bcdb03b12fadf39af6dd62b265dd632fbfb0"
     },
     {
       "path": "dist/core/transport/mutate-ws.js",
-      "sha256": "ef8b41a610ddf6715c67a1e648cce7d9e337f8d8d1869e6cda154985ad19c1c6"
+      "sha256": "2b83b42debb50d80b8eae0de5850abfa74a3e63912951070400a643f94ca6f2c"
+    },
+    {
+      "path": "dist/core/transport/mutate.js",
+      "sha256": "139051383ba157c4e63a404312105814802f7768b657d00722b4318041696136"
+    },
+    {
+      "path": "dist/core/transport/rest.js",
+      "sha256": "7e68150c55324dddb5a69d43ae45564d0595c7844380814dc6ddc682c8eeeb28"
+    },
+    {
+      "path": "dist/core/transport/ws.js",
+      "sha256": "1ee1d2a7b8e21007c327fed95a497a43b5e1d5d442c17e36c2ea0a49b23be54c"
     },
     {
       "path": "dist/core/writes/coordinator.js",
-      "sha256": "922a262ddd0daf9c402c2fad442da1bc7d0f14c57b1bd230973be4d70866952c"
+      "sha256": "f0535bc3842b528f0af8b648ab68bbe75a03901284f8d08c1430b547173a2db1"
+    },
+    {
+      "path": "dist/core/writes/digest.js",
+      "sha256": "19a8f1981ef3b3bb388a8f9d1d360459c3ae5bb7a1faab92917c4c3dc63f1a79"
     },
     {
       "path": "dist/core/writes/journal.js",
-      "sha256": "e111018e318f7bc26e46b05342b30b19f3257eec469d8abed0b93210fe50e337"
+      "sha256": "143e5e7567dfc2041994a9057bc9bd2a13e1ae8ad4619a470fd14af7c0e4c2e6"
     },
     {
       "path": "dist/core/writes/passthrough.js",
-      "sha256": "fe5c1663bdf1a973f92424a083d561035d18e283febf40e873e0431fa53985cd"
-    },
-    {
-      "path": "dist/features/core/commands.js",
-      "sha256": "a8478345ff524c130ca45230cdc8b842d0b01af00505fd93486d68b977f0d09f"
-    },
-    {
-      "path": "dist/features/diagnostics/commands.js",
-      "sha256": "e0221872f22d3ee14fa8f8a1cafdb9899d124cad5762779f876e02391b6fc805"
-    },
-    {
-      "path": "dist/features/states/commands.js",
-      "sha256": "30ba80ed8b4fe9165db7d1d50900275e52f1897bef49b55f290a7b54e121c457"
+      "sha256": "43bbb12f06450055c8257725b3bbfca46dec0980bad740383227b155bedfeb53"
     },
     {
       "path": "dist/features/actions/commands.js",
-      "sha256": "e6cbec5dbeaa3b163c1409df4b2e758f8b2d96bb7b804cca56d857f40d8d0b01"
+      "sha256": "4a0d9c2511a9e14126d4656f0bd9fbe0c3ad6ca6230a38be42a65b66eee1aa8a"
+    },
+    {
+      "path": "dist/features/actions/feature.js",
+      "sha256": "d40e0e64bf086803559a038a2f5d1193ed8fab2c16939d3e51bd5b5004a64008"
     },
     {
       "path": "dist/features/automations/commands.js",
-      "sha256": "c8c3500bc52259bc4bf9fc6830cd4695f5858555b121d30ad9e6a4fdcf1e8f76"
+      "sha256": "724219adff44225f1b4d987fbf777f1ea5b96a1b8a6eb146826cd333c69908b2"
     },
     {
-      "path": "dist/features/stored-configs/resource.js",
-      "sha256": "20d3b6bd89a66fc84b4df4590d4e0bc139417152f0c0f2eba5aae9243d760914"
+      "path": "dist/features/automations/feature.js",
+      "sha256": "f95da9313d0aadfa9203284841ac29b51237827960b219c1d324f8d6a6c97c25"
     },
     {
-      "path": "dist/features/registries/resource.js",
-      "sha256": "a80cd903457acc0878757ef3b4084578b616f46674656ed0788e8eab1644f5f9"
+      "path": "dist/features/core/commands.js",
+      "sha256": "e246f0d12aa9090b3b7ddc53c4b1ac6362cac80efa609b1abb6b91c28cf69223"
+    },
+    {
+      "path": "dist/features/core/feature.js",
+      "sha256": "450c59728ca5a9bdf4a31738e3b10ac5f1b78e30e5270a391f303d60aaf3e851"
+    },
+    {
+      "path": "dist/features/core/home.js",
+      "sha256": "879f152dd113161e31cc23de88d73fbaecfc204866d355906e3fb9961d23c1fe"
+    },
+    {
+      "path": "dist/features/core/writes-status.js",
+      "sha256": "f58ea88502d121258910ee3de284dddd25c1f1c487e926b67b658b885e0d4cf5"
+    },
+    {
+      "path": "dist/features/dashboards/commands.js",
+      "sha256": "b2585615cfa96ab88604ef0126ef36df35a5f4eb76964d66cded15a5664682a9"
+    },
+    {
+      "path": "dist/features/dashboards/feature.js",
+      "sha256": "96bc1dd7653fc0bed93d2972512bcf96fe79c733376f70c6e4acbda411cec03e"
+    },
+    {
+      "path": "dist/features/dashboards/types.js",
+      "sha256": "781049d789037d583cf2ddf23608885863138e1a40d7d380fb9e3d31151e9a89"
+    },
+    {
+      "path": "dist/features/diagnostics/commands.js",
+      "sha256": "10a08be0ce1ad8bb1744928c768ea9e683a586a6d2b8805fa33bd0836a40816f"
+    },
+    {
+      "path": "dist/features/diagnostics/feature.js",
+      "sha256": "dc1dd0b239c43f151370627dd176f1106cad21ab9d7ed5d0745aa8cea2e12ee3"
     },
     {
       "path": "dist/features/helpers/commands.js",
-      "sha256": "c73906f2d33e1e9b813152a9a37e87fb0523fcbb62da821f02f6839d4b50abb9"
+      "sha256": "301c15f5ecc2d7127541ea0d6fc9644253e94ecf16d49fb99a67791f6bebd327"
+    },
+    {
+      "path": "dist/features/helpers/feature.js",
+      "sha256": "e724acc0a0538ba806e1ecef6e3e18be4c8e27e5a51b5fbfeee7a73f2b1f4223"
     },
     {
       "path": "dist/features/helpers/types.js",
       "sha256": "6f8dd0c0014c9435520206c898534d6b0f94b337a97b8f2f12d836fff96f7de6"
     },
     {
-      "path": "dist/features/dashboards/commands.js",
-      "sha256": "526fb9d8117ff41629367b0fd86cebc5f28a0bd7f8baf5ef5df701bcfe72f403"
+      "path": "dist/features/integrations/commands.js",
+      "sha256": "09d3e4556f312e3e60f58cc263fd0d27b40d693e74f5922d492f9eb181bfc572"
+    },
+    {
+      "path": "dist/features/integrations/feature.js",
+      "sha256": "5711bee5baaca3c0cdfed80cd7265c79c3eb2b2af35d69539cf767379cc56a17"
+    },
+    {
+      "path": "dist/features/integrations/flows.js",
+      "sha256": "a30a137d1e9507e14e25880676b6e6cf5582db14561287376be90eaa9f55553c"
+    },
+    {
+      "path": "dist/features/integrations/lifecycle.js",
+      "sha256": "0d9b2f8729aa7699946717290a58e641dbf402ef4cc9636345cfc069e3f5c430"
+    },
+    {
+      "path": "dist/features/integrations/schema.js",
+      "sha256": "ceb084b5ef1f90ef9cc5b7723a82a466eef6e15e7cabb201a6246970f65b800b"
     },
     {
       "path": "dist/features/raw/classify.js",
-      "sha256": "84fa031b7118073d9b93f87262ab67356695f598a7c5f5c882714f42f59673d9"
+      "sha256": "623d312381f489322288b2267aa3fab4c86ef010c4f1bd5d6cab1a41d5ad1b5a"
     },
     {
       "path": "dist/features/raw/commands.js",
-      "sha256": "5ef0e71da4db3caff3c12deca5911b8889cbfb1c02ccd9bf7519ddbf704ec452"
+      "sha256": "f6b23bcb34332fa47853b27c3cccda269f8f6b244a9c737d66d3ca4f9d0c433b"
+    },
+    {
+      "path": "dist/features/raw/feature.js",
+      "sha256": "6efae0a8b3da64c82fc6d08ab4ae946c94283ccc620ba6b8d990eb8ea9abfd34"
+    },
+    {
+      "path": "dist/features/registries/commands.js",
+      "sha256": "877cf6deb3365d94bc6e17e34153289961f85e322a7957a05f26ccc957d6f880"
+    },
+    {
+      "path": "dist/features/registries/feature.js",
+      "sha256": "1ae24a0be84f211b21bbd71e7c0d6bbf701c4c370c06587848191f1fa9c92472"
+    },
+    {
+      "path": "dist/features/registries/kinds.js",
+      "sha256": "a5387e356d24ef63ba6bc4cf285df43e483d18d0a2651db0a9127e13515a4e1f"
+    },
+    {
+      "path": "dist/features/registries/resource.js",
+      "sha256": "23c3c30b469b83178634e3027789e46244c5de0ad170c344260bb93c9d758491"
+    },
+    {
+      "path": "dist/features/states/commands.js",
+      "sha256": "c41d84f04f7d90d5affedb044bea1420b683c4ab42653fdb6e6e53d4af5e5d01"
+    },
+    {
+      "path": "dist/features/states/feature.js",
+      "sha256": "a594627ff285e89cfd670ede8c95843de1f368a4ebd22e66f63b4a39836db8dc"
+    },
+    {
+      "path": "dist/features/stored-configs/commands.js",
+      "sha256": "46a68c10be7ecf1ae084b9b246570c740921f12d0cc989712ea376af3b13942b"
+    },
+    {
+      "path": "dist/features/stored-configs/feature.js",
+      "sha256": "85a9ca1ef3547a92eeae36953639920adb0454fb02750c258615f21273e58b8e"
+    },
+    {
+      "path": "dist/features/stored-configs/resource.js",
+      "sha256": "dd702953df9311c2377a7f0c032bd7b18178ce10160163ba833c4a60f892b062"
+    },
+    {
+      "path": "dist/generated/registry.js",
+      "sha256": "84f5f41c98614222bbf86998307e8b060c834e9f4579d856bf0e6fc65087ecd5"
     }
   ],
   "credentialSchema": {
@@ -182,7 +298,10 @@
                 "helpers.update",
                 "helpers.delete",
                 "dashboards.write",
-                "dashboards.delete"
+                "dashboards.delete",
+                "integrations.flow",
+                "integrations.manage",
+                "integrations.delete"
               ]
             }
           }
@@ -192,6 +311,10 @@
           "operations"
         ],
         "additionalProperties": false
+      },
+      "showSecrets": {
+        "description": "Show secrets that Home Assistant returns, such as webhook IDs and integration passwords. Absent or false hides them. The tool's own token stays hidden.",
+        "type": "boolean"
       }
     },
     "required": [
@@ -447,13 +570,6 @@
       }
     },
     {
-      "command": "integrations list",
-      "effect": "read",
-      "flags": {
-        "help": "boolean"
-      }
-    },
-    {
       "command": "template render",
       "effect": "read",
       "flags": {
@@ -524,6 +640,13 @@
         "execute": "boolean",
         "confirm": "value",
         "request-id": "value"
+      }
+    },
+    {
+      "command": "integrations list",
+      "effect": "read",
+      "flags": {
+        "help": "boolean"
       }
     },
     {
@@ -913,7 +1036,6 @@
       "dashboards delete",
       "logs list",
       "repairs list",
-      "integrations list",
       "template render",
       "history get",
       "logbook list",
@@ -921,6 +1043,7 @@
       "helpers create",
       "helpers update",
       "helpers delete",
+      "integrations list",
       "api",
       "ws",
       "registries entities list",

@@ -583,8 +583,10 @@ A read-only token, a read grant or a passthrough pick without API writes refuses
 A `ws` command has no HTTP path, so Artium refuses it whenever the route list for its effect is nonempty.
 Delegated discovery applies the same rule independently to WebSocket reads and writes.
 The pinned tool still refuses Supervisor, backup, HACS, integration config flow and auth families for every method.
-The hosted inventory does not admit `integrations flows step`.
-Independently of the inventory, Artium refuses `--secret-env` for that command with `FLAG_BLOCKED`, so a flow field can never read the server environment.
+Artium runs the tool with `HA_AXI_HOSTED=1` and names the write setting on every call, so the wider defaults of a direct run never apply.
+Of the tool's `integrations` commands the hosted inventory admits only `integrations list`, without `--domain`.
+The tool's `showSecrets` setting is not offered, and a credential that carries it is refused.
+Independently of the inventory, Artium refuses `--secret-env` for `integrations flows step` with `FLAG_BLOCKED`, so a flow field can never read the server environment.
 It also refuses any `--secret-file <field>=<value>` whose value is not the name of a file uploaded with the call, because only uploaded files live in the private per-call `TMPDIR`.
 Absolute, relative, `..` and symlink paths are refused.
 See [credential setup](tool-credentials.md#home-assistant) and [command usage](commands.md#home-assistant).

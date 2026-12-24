@@ -10,7 +10,7 @@ import type { ToolName } from '../store/credential-store.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { Adapter, PreparedCall } from './types.js'
-import { nativeSettingsSchemas, toolAllowsWrites, falconWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolAllowsWrites, falconWriteOperations, haWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
@@ -59,7 +59,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.required = ['auth', 'origin', 'apiKey']; delete s.properties.streamOrigin
   } },
   'gitea-axi': { patch: s => { delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin } } },
-  'ha-axi': { patch: s => { s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$' } },
+  'ha-axi': { patch: s => {
+    s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$'
+    // The tool also has grants for integrations and shows vendor secrets on request. Artium offers neither.
+    delete s.properties.showSecrets; s.properties.writes.properties.operations.items.enum = s.properties.writes.properties.operations.items.enum.filter((o: string) => haWriteOperations.includes(o))
+  } },
   'unifi-axi': { patch: s => { s.properties.origin = { ...canonicalOrigin }; s.required = ['origin', 'apiKey']; delete s.properties.allowSecretExport } },
   'proxmox-axi': { strip: ['hostWrites'], caFile: { field: 'caBundle', file: 'proxmox-axi/ca.pem', value: '/proc/self/cwd/proxmox-axi/ca.pem' }, patch: s => {
     s.properties.origin = { ...canonicalOrigin }; s.properties.writes.properties.operations.items.enum = proxmoxWriteOperations; s.properties.writes.properties.operations.maxItems = proxmoxWriteOperations.length
