@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
@@ -81,6 +81,10 @@ const storedSettingsReaders: Record<string, string> = {
   'server/health/health.ts': 'Health checks and connection tests are started by Artium, not by a person, so they run on the stored settings',
 }
 const settingsColumn = /\b(?:native_settings|raw_api_mode|raw_api_routes|restrict_commands)\b/i
+// The store reads the settings of a call through these modules, so none may load the access policy, directly or through another module.
+// Limit: type-only imports and dynamic import() are not followed.
+const settingsModules = ['server/policy/call-settings.ts', 'server/policy/answering-model.ts', 'server/store/access-settings.ts', 'server/store/statements.ts', 'server/store/db.ts']
+const accessPolicy = 'server/policy/policy.ts'
 
 // Proposal section 6.3: a form the shared submit sends is marked data-api, and only actionForm marks it, from the list of access change routes,
 // so a form posting to an access change always previews it in the confirmation. Another builder of such forms could leave the mark out.
@@ -155,10 +159,35 @@ function truthinessOnly(node: ts.Node): boolean {
 // Setting dataset.api marks a form as the data-api attribute does.
 const datasetMark = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'api' && ownerName(node) === 'dataset'
 const authorizeRead = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'authorizeOperation' && (ts.isBindingElement(node) || !truthinessOnly(node))
+function runtimeImports(source: ts.SourceFile, name: string): string[] {
+  const found: string[] = []
+  for (const node of source.statements) {
+    const from = ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly ? node.moduleSpecifier : ts.isExportDeclaration(node) && !node.isTypeOnly ? node.moduleSpecifier : undefined
+    if (!from || !ts.isStringLiteral(from) || !from.text.startsWith('.')) continue
+    const bindings = ts.isImportDeclaration(node) ? node.importClause?.namedBindings : undefined
+    if (ts.isImportDeclaration(node) && !node.importClause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length && bindings.elements.every(e => e.isTypeOnly)) continue
+    found.push(join(dirname(name), from.text).split(sep).join('/').replace(/\.js$/, '.ts'))
+  }
+  return found
+}
+function reachesPolicy(imports: Map<string, string[]>, start: string): string[] | undefined {
+  const via = new Map<string, string>([[start, '']])
+  const queue = [start]
+  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+    for (const next of imports.get(file) ?? []) {
+      if (via.has(next)) continue
+      via.set(next, file)
+      if (next === accessPolicy) { const path = [next]; for (let at = file; at; at = via.get(at)!) path.unshift(at); return path }
+      queue.push(next)
+    }
+  }
+  return undefined
+}
 const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
 
 export function accessPolicyFailures(root: string): string[] {
   const failures: string[] = []
+  const imports = new Map<string, string[]>()
   const inspect = (directory: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name)
@@ -166,6 +195,7 @@ export function accessPolicyFailures(root: string): string[] {
       if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) continue
       const name = relative(root, path).split(sep).join('/')
       const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
+      imports.set(name, runtimeImports(source, name))
       const reads = new Set<string>(), written = new Set<string>(), limits = new Set<string>()
       let forms = false, settings = false, stored = false
       const visit = (node: ts.Node) => {
@@ -192,6 +222,10 @@ export function accessPolicyFailures(root: string): string[] {
     }
   }
   inspect(root)
+  for (const name of settingsModules) {
+    const path = reachesPolicy(imports, name)
+    if (path) failures.push(`${name}: loads the access policy through ${path.join(' -> ')}, so the store would import the gates it serves`)
+  }
   return failures
 }
 
@@ -199,5 +233,5 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)))
   const failures = accessPolicyFailures(root)
   if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
-  console.log('Access policy: only the listed owners query or write access, read tool limits or stored tool settings, and only actionForm builds submitted forms')
+  console.log('Access policy: only the listed owners query or write access, read tool limits or stored tool settings, only actionForm builds submitted forms, and the call settings modules do not load the access policy')
 }

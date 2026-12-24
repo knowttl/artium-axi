@@ -7,7 +7,8 @@ import type { Adapter } from '../adapters/types.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
 import { shodanOperationsAllowed, toolReadOnly, type ShodanOperations } from '../policy/policy.js'
 import { prepareLimitRefusal, toolLimits } from '../policy/tool-limits.js'
-import { commandSettings, keepsStoredSettings, type ToolSettings } from '../policy/tool-settings.js'
+import type { ToolSettings } from '../policy/call-settings.js'
+import { commandSettings, keepsStoredSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 
 // What "Restrict commands" changes for a tool, asked command by command of the run's own steps with the settings before and after the switch, so the preview never keeps a second copy of the rules.

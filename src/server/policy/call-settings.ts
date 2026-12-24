@@ -22,7 +22,7 @@ export interface AppliedToolSettings {
 }
 
 type ToolRow = { native_settings: string; raw_api_mode: string; raw_api_routes: string | null; restrict_commands?: number }
-const brand = (settings: Record<string, unknown>) => settings as ToolSettings
+export const brand = (settings: Record<string, unknown>) => settings as ToolSettings
 /** No settings, for a tool with no row. */
 export const noToolSettings: ToolSettings = brand({})
 export const parsed = (stored: string): Record<string, unknown> => { const v: unknown = JSON.parse(stored); return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {} }

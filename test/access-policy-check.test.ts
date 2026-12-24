@@ -69,6 +69,23 @@ test.each([
 })
 
 test.each([
+  ['a direct import', { 'server/policy/call-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
+  ['a re-export', { 'server/store/statements.ts': "export { decideAccess } from '../policy/policy.js'" }, 'server/store/statements.ts: loads the access policy through server/store/statements.ts -> server/policy/policy.ts'],
+  ['an import through another module', { 'server/store/db.ts': "import { toolSettings } from '../policy/tool-settings.js'\nvoid toolSettings", 'server/policy/tool-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, 'server/store/db.ts: loads the access policy through server/store/db.ts -> server/policy/tool-settings.ts -> server/policy/policy.ts'],
+])('it fails when a call settings module loads the access policy by %s', (_label, files, failure) => {
+  const r = tree(files)
+  expect(r.status).toBe(1)
+  expect(r.output).toContain(failure)
+})
+
+test.each([
+  ['a type-only import', "import type { AnsweringModel } from './policy.js'"],
+  ['type-only named imports', "import { type AnsweringModel } from './policy.js'"],
+])('it passes when a call settings module takes %s from the access policy', (_label, source) => {
+  expect(tree({ 'server/policy/call-settings.ts': source })).toMatchObject({ status: 0 })
+})
+
+test.each([
   ['an owner reading the tables', 'server/policy/policy.ts', "stmt(db, 'SELECT level FROM role_instance_levels')"],
   ['a contract owner writing them', 'server/store/role-access.ts', "stmt(db, 'DELETE FROM role_instance_levels WHERE role_id = ?')"],
   ['an adapter reading its write switch', 'server/adapters/planted.ts', "import { toolAllowsWrites } from '../../shared/api.js'\nexport const open = toolAllowsWrites('gh-axi', {})"],

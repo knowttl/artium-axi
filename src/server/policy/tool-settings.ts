@@ -4,12 +4,10 @@ import { toolManifests } from '../../shared/tool-manifests.js'
 import { userGrantPolicies } from '../../shared/user-grants.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { Adapter } from '../adapters/types.js'
-import { protectedCommand, shodanCredentialGrants } from './credential-commands.js'
+import { protectedCommand, settingsKeptTools, shodanCredentialGrants } from './credential-commands.js'
 import { toolWriteCatalogues } from './policy.js'
-import { applied, parsed, row, toolUnrestricted, withCallSettings, type AppliedToolSettings } from './call-settings.js'
+import { applied, brand, parsed, row, toolUnrestricted, withCallSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
 export { callToolSettings, noToolSettings, processToolSettings, storedToolSettings, toolUnrestricted, withCallSettings, withStoredSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
-
-
 
 /**
  * The settings that apply to the tool, or with `commands` to one call whose own and nested commands those are.

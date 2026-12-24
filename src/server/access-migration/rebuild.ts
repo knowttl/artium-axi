@@ -6,7 +6,7 @@ import { log } from '../log.js'
 import { stmt, type ToolName } from '../store/db.js'
 import { accessModel, readPersonRole, readRoleAccess, setPersonRole, type AccessLevel, type InstanceTool, type PersonRole, type RoleAccess, type RoleToolAccess } from '../store/role-access.js'
 import { readOperationDecisions, type OperationDecision } from './decisions.js'
-import { noToolSettings, storedToolSettings, type ToolSettings } from '../policy/tool-settings.js'
+import { noToolSettings, storedToolSettings, type ToolSettings } from '../policy/call-settings.js'
 
 // Shadow rebuild (proposal sections 7.1 and 6.1): computes the role model from the old records and writes only new tables and columns, plus generated roles, which old readers never see (legacy_roles).
 // The same old records always give the same new records, including the ids of generated roles, which are derived from their content.
