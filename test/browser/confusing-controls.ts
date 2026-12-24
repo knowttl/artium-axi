@@ -361,20 +361,28 @@ test('a role access save sent to sign in goes there, since nothing was saved', (
     await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
     const before = await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked);
-    await page.eval(() => {
-      const action = document.querySelector('form[data-role-editor]').getAttribute('action'), orig = window.fetch.bind(window);
-      window.fetch = async (url, opts) => url === action && opts?.method === 'PUT' ? orig('/admin/credentials') : orig(url, opts);
-    });
     await tick(rawVectra);
     await settle();
     await holdNavigation();
     await clickText('[role=region][aria-label="Unsaved changes"] button', 'Review and save');
     await page.wait('#sheet-review[open] [data-review-save]:enabled');
+    // The person signs out everywhere from another device while the review is open, so the server answers the save with its redirect to sign in.
+    const ended = await page.eval(async () => {
+      const form = new DOMParser().parseFromString(await (await fetch('/account')).text(), 'text/html').querySelector('form[action="/v1/account/sessions/revoke"]');
+      const body = JSON.stringify({ _csrf: form.elements._csrf.value, _confirm: form.dataset.confirmToken });
+      return (await fetch(form.getAttribute('action'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).status;
+    });
+    check(ended === 200, 'The session did not end: ' + ended);
     await page.click('#sheet-review [data-review-save]');
     let to = null;
     for (let tries = 0; to === null && tries < 50; tries++) { await settle(); to = await page.eval(() => window.__heldNavigation); }
     await page.eval(() => { for (const f of document.querySelectorAll('form[data-tracked]')) f.reset(); });
-    check(typeof to === 'string' && new URL(to).pathname !== '/admin/roles/synthetic-role', 'A sign-in redirect of the save was not followed: ' + JSON.stringify(to));
+    check(to === base + '/login', 'A sign-in redirect of the save was not followed: ' + JSON.stringify(to));
+    await page.open(base + '/login');
+    await page.fill('[name=username]', 'synthetic-user');
+    await page.fill('[name=password]', 'CANARY-browser-password');
+    await page.click('button');
+    await page.wait('nav[aria-label=Administration] a[href="/admin"][aria-current=page]');
     await page.open(base + '/admin/roles/synthetic-role');
     await hydrated();
     check(await page.eval(() => document.querySelector('input[name="raw.vectra-axi"]').checked) === before, 'The redirected save saved the role');
