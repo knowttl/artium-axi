@@ -127,13 +127,17 @@ const holdsLogin = (url: string) => { const { username, password } = new URL(url
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const trimmed = (value: unknown): unknown => typeof value === 'string' ? value.trim() : Array.isArray(value) ? value.map(trimmed) : isObject(value) ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, trimmed(v)])) : value
-// A save fills in the members a certificate setting leaves out and removes one set to null, so neither is refused here.
+// A save fills in the members a certificate setting leaves out, and null removes the whole setting.
 const tlsFields = ['tls', 'certificatePin']
 
 function checkStructured(tool: string, key: string, schema: StructuredField, value: unknown, clears: boolean): void {
   const tls = tlsFields.includes(key)
-  if (tls && value === null) return
-  const given = tls && clears && isObject(value) ? Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null)) : value
+  if (tls && value === null) {
+    if (!clears) throw refuseNull(key)
+    return
+  }
+  // The connection address is the only member a save clears by itself.
+  const given = key === 'tls' && clears && isObject(value) ? Object.fromEntries(Object.entries(value).filter(([k, v]) => k !== 'connectAddress' || v !== null)) : value
   // zod reads maxItems only next to items.
   const rule = z.fromJSONSchema({ ...schema, ...(schema.type === 'array' ? { items: schema.items ?? {} } : {}), ...(tls ? { required: [] } : {}) } as Parameters<typeof z.fromJSONSchema>[0])
   // The reasons of the schema can repeat a key of the value, so they are left out.
@@ -152,7 +156,7 @@ function checkValue(tool: keyof typeof credentialFields, key: string, value: unk
     return checkAddress(key, value)
   }
   const structured = (structuredCredentialFields as Record<string, Record<string, StructuredField>>)[tool]?.[key]
-  if (structured) return checkStructured(tool, key, structured, flagText ? coerceFieldValue({ type: structured.type }, key, value as string) : value, clears)
+  if (structured) return checkStructured(tool, key, structured, flagText ? coerceFieldValue({ type: structured.type, clearable: tlsFields.includes(key) }, key, value as string) : value, clears)
   if (tool !== 'rest-axi') return checkSingleValue(key, value)
   const name = key as keyof typeof restFieldTypes, typed = flagText ? coerceFieldValue({ type: restFieldTypes[name], clearable: name !== 'baseUrl' }, key, value as string) : value
   if (typed === null && name !== 'baseUrl') {
@@ -266,7 +270,7 @@ function nonSecretInput(schema: Pick<ToolSchemaResponse, 'fields' | 'secretField
       )
     }
     // The server lists the members of a certificate setting and not the setting itself.
-    const type = jsonFields.get(key), spec = fieldByName.get(key) ?? (type && { type })
+    const type = jsonFields.get(key), spec = fieldByName.get(key) ?? (type && { type, clearable: tlsFields.includes(key) })
     nonSecretFields[key] = coerceFieldValue(spec, key, rawValue)
   }
   return nonSecretFields
