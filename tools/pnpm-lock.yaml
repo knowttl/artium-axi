@@ -39,8 +39,8 @@ importers:
         specifier: 0.1.7
         version: 0.1.7
       '@knowttl/ldap-axi':
-        specifier: 0.3.4
-        version: 0.3.4
+        specifier: 1.0.0
+        version: 1.0.0
       '@knowttl/mg-axi':
         specifier: 0.1.22
         version: 0.1.22
@@ -57,11 +57,11 @@ importers:
         specifier: 0.1.1
         version: 0.1.1
       '@knowttl/tenable-axi':
-        specifier: 0.1.9
-        version: 0.1.9
+        specifier: 0.2.3
+        version: 0.2.3
       '@knowttl/unifi-axi':
-        specifier: 0.1.4
-        version: 0.1.4
+        specifier: 0.2.3
+        version: 0.2.3
       '@knowttl/vectra-axi':
         specifier: 0.1.15
         version: 0.1.15
@@ -84,10 +84,6 @@ packages:
   '@azure/msal-node@7.0.1':
     resolution: {integrity: sha512-mrHLCwXird58rdk7LjvlUn5YybvVb3qXwlw3tvSWqHllmatFeQYuFhX/cJ7CoGgpdAOmNzm6Un4KDu+v/O3Tcw==}
     engines: {node: '>=20'}
-
-  '@decimalturn/toml-patch@3.3.2':
-    resolution: {integrity: sha512-UUsjKkIJWC4JwhAK7IUMZeN4TjjtCWapAkdIuvllT3/fYcNooDQ0HtwgGDV77ew+arh/15hazN9M9/oSNV+PDg==}
-    engines: {node: '>=16'}
 
   '@fast-csv/format@4.3.5':
     resolution: {integrity: sha512-8iRn6QF3I8Ak78lNAa+Gdl5MJJBM5vRHivFtMRUWINdevNo00K7OXxS2PshawLKTejVwieIlPmK5YlLu6w4u8A==}
@@ -149,8 +145,8 @@ packages:
     engines: {node: 24.14.0, npm: 11.9.0}
     hasBin: true
 
-  '@knowttl/ldap-axi@0.3.4':
-    resolution: {integrity: sha512-mFhX4IZCOyNz3Fg+6IdE3C7dRmEuBQf/3OMYFV6WRbMu1qtNU6HRUg7KwyfdDDjHQruMKT4fSUjk8XS5B0owNw==}
+  '@knowttl/ldap-axi@1.0.0':
+    resolution: {integrity: sha512-frsYmbCh3lblMsr8PFxBVyUWf0mwFY7whopvapqbteZE2Pp+6Jdq+JEuXKCMF4MXghhSWJ6xWcuiQ/0fb4V5Eg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -179,13 +175,13 @@ packages:
     engines: {node: '>=24.14.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
-  '@knowttl/tenable-axi@0.1.9':
-    resolution: {integrity: sha512-3D97OcdVO3igbchmIu46H+bLbScDTXcokPHp8AP5+N39Fuo7+RCmco38B33PZ7/KvUAZuA76FIYbFjdOC1/cqA==}
+  '@knowttl/tenable-axi@0.2.3':
+    resolution: {integrity: sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/unifi-axi@0.1.4':
-    resolution: {integrity: sha512-/09wbMYF/WZcgSZMXwikhw38lTOVD3tFP/0b1W3rDXu2DWF3I72BIC+l1JmSCMwPyB3yqHr+zF5Z8HtLbTXigw==}
+  '@knowttl/unifi-axi@0.2.3':
+    resolution: {integrity: sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1219,8 +1215,6 @@ snapshots:
       '@azure/msal-common': 16.14.2
       jsonwebtoken: 9.0.3
 
-  '@decimalturn/toml-patch@3.3.2': {}
-
   '@fast-csv/format@4.3.5':
     dependencies:
       '@types/node': 14.18.63
@@ -1312,11 +1306,10 @@ snapshots:
       ajv: 8.20.0
       protobufjs: 7.6.6
 
-  '@knowttl/ldap-axi@0.3.4':
+  '@knowttl/ldap-axi@1.0.0':
     dependencies:
       '@toon-format/toon': 2.3.1
       ldapts: 9.2.0
-      toml-eslint-parser: 1.0.3
     optionalDependencies:
       node-addon-api: 8.9.2
       node-gyp: 12.4.0
@@ -1356,16 +1349,14 @@ snapshots:
       ajv: 8.17.1
       tr46: 6.0.0
 
-  '@knowttl/tenable-axi@0.1.9':
+  '@knowttl/tenable-axi@0.2.3':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13
-      smol-toml: 1.9.1
       zod: 4.3.6
 
-  '@knowttl/unifi-axi@0.1.4':
+  '@knowttl/unifi-axi@0.2.3':
     dependencies:
-      '@decimalturn/toml-patch': 3.3.2
       '@toon-format/toon': 2.3.1
 
   '@knowttl/vectra-axi@0.1.15':

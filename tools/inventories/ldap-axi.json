@@ -1,22 +1,22 @@
 {
   "generatedBy": "scripts/ldap-inventory.ts",
   "tool": "ldap-axi",
-  "version": "0.3.4",
-  "integrity": "sha512-mFhX4IZCOyNz3Fg+6IdE3C7dRmEuBQf/3OMYFV6WRbMu1qtNU6HRUg7KwyfdDDjHQruMKT4fSUjk8XS5B0owNw==",
+  "version": "1.0.0",
+  "integrity": "sha512-frsYmbCh3lblMsr8PFxBVyUWf0mwFY7whopvapqbteZE2Pp+6Jdq+JEuXKCMF4MXghhSWJ6xWcuiQ/0fb4V5Eg==",
   "parserEvidence": "Installed pinned command schemas and reviewed CLI globals and entry routes",
-  "skillSha256": "293794b0132b11a249ca1e84d58ab8caa464c37daaf1d1f9a707c203a215698c",
+  "skillSha256": "7c81f058d4732e8c9b048b51ca30524616debe813b3ebea133246e2930b16460",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "5e892c343ca6874ca5d36a63adac93a1343675a9048244e27bdffa575348306e"
+      "sha256": "6c47065deb9762583663bef49d5a51d3dff17c771b07ffd8097a79d58e23f339"
     },
     {
       "path": "README.md",
-      "sha256": "3c03a4f6c011615d96f4f54e93aa0f9196ff79f3c68a17a0172edf1fd64aba31"
+      "sha256": "7e95f4c48c7e95d1103007b65cfbcdd4178981367f966314b565ef32fc94baee"
     },
     {
       "path": "axi-credential.schema.json",
-      "sha256": "76b9f5f449d844dcd4365b966ed907515582f72fc920b936dae825ebf1b7cc53"
+      "sha256": "a63f9bd2acddae9e41333b4c32abea43ea526d307ce2a26944481e606674461b"
     },
     {
       "path": "dist/src/cli.js",
@@ -24,15 +24,15 @@
     },
     {
       "path": "dist/src/schema.js",
-      "sha256": "f612fc77e1036c35cd2feab779adff216df267915b7778b0a3b286cfea113825"
+      "sha256": "f068682349515128e3b0b34044acfac11a6b79ffae88a92a9644332693dc1c0f"
     },
     {
       "path": "dist/src/config.js",
-      "sha256": "cbc48584b6ff2a2a70375e9e8e6242a87543a3e6e6f7e1c055a2d29c42b677f9"
+      "sha256": "669a2a99f963b8a0b5c7e921269657659d913874470e9a91fbea74c444864786"
     },
     {
       "path": "dist/src/secrets.js",
-      "sha256": "9f2ccf86515cec1dd65f2dd5850188232374535f7fe56a788fdc7b94d91c8532"
+      "sha256": "02ff361d784885aa4a90ad13c74f780fba870b7c7e7f847a96dbfc407bf794ee"
     },
     {
       "path": "dist/src/directory/auth.js",
@@ -113,7 +113,8 @@
       },
       "caFile": {
         "type": "string",
-        "minLength": 1
+        "pattern": "^(?:/|[A-Za-z]:[\\\\/])",
+        "description": "Absolute local path to a PEM CA file"
       },
       "startTls": {
         "type": "boolean",
@@ -138,6 +139,10 @@
           "none",
           "confidentiality"
         ]
+      },
+      "showSecrets": {
+        "type": "boolean",
+        "description": "Request and show secret attributes such as userPassword and LAPS passwords when the directory lets this identity read them. Absent or false hides them. The bind password stays hidden."
       }
     }
   },

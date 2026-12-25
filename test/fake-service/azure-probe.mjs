@@ -44,7 +44,8 @@ try {
   allowRawApi(db, 'az-axi')
   const store = createCredentialStore(db, provider)
   store.replaceCredential('az-axi', credential, 0, 'synthetic-development-user', Date.now())
-  db.exec(`UPDATE tools SET enabled = 1, pinned_version = '0.1.6', native_settings = '{"allowWrites":true}' WHERE name = 'az-axi'`)
+  db.exec(`UPDATE tools SET enabled = 1, pinned_version = '0.1.6', native_settings = '{"allowWrites":true}' WHERE name = 'az-axi';
+    UPDATE credentials SET read_only = 0 WHERE tool = 'az-axi'`)
   const apiRunner = await Runner.create(join(directory, 'api-calls'), trustedCa)
   const nativeApiAdapter = createAzAdapter(new EmbeddedSecretSource(store), writeLog,
     new AzureTokenCache(new FakeTokenTransport()))

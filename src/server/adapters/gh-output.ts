@@ -1,6 +1,7 @@
 import { decode, encode } from '@toon-format/toon'
 import inventory from '../../../tools/inventories/gh-axi.json' with { type: 'json' }
 import { ArtiumError } from '../../shared/errors.js'
+import { writeGrantsApply } from '../../shared/write-grants.js'
 import { RunnerError, type RunnerResult } from '../runner/runner.js'
 import type { PreparedCall } from './types.js'
 
@@ -15,7 +16,7 @@ function managedHelp(command: string): string {
     const pos = r.command === 'api' ? ' [GET] <relative-path>' : r.positionals === 'variadic' ? (r.effect === 'write' ? ' <argument> <argument> [<argument> ...]' : ' [<query> ...]') : ' [<argument>]'.repeat(Number(r.positionals))
     const flags = Object.entries(r.flags).map(([n, t]) => n === 'repo' ? (r.repository ? '-R OWNER/NAME' : '[-R OWNER/NAME]') : n.endsWith('owner') && r.effect === 'write' && r.command.startsWith('project ') ? `--${n} OWNER` : `[--${n}${t === 'value' ? ' <value>' : t === 'boolean-value' ? '[=true|false]' : ''}]`).join(' ')
     return `artium-axi gh-axi ${r.command}${pos} ${flags}`
-  }), help: ['Artium supplies the managed GitHub host and credential. Use -R OWNER/NAME for repository commands. Writes default off and require an administrator-enabled exact operation. Preview without --confirm, then repeat the exact request with its returned --confirm value. API requests accept GET and relative paths only. Deletes, secret set, merge --admin, local git and downloads are refused. Only release upload reads client files. Only gist create/edit with --filename accepts stdin. Ask an Artium administrator to reconnect the GitHub credential or check its permissions.'] }) + '\n'
+  }), help: ['Artium supplies the managed GitHub host and credential. Use -R OWNER/NAME for repository commands. Writes require an administrator-enabled exact operation ' + writeGrantsApply + '. Preview without --confirm, then repeat the exact request with its returned --confirm value. API requests accept GET and relative paths only. Deletes, secret set, merge --admin, local git and downloads are refused. Only release upload reads client files. Only gist create/edit with --filename accepts stdin. Ask an Artium administrator to reconnect the GitHub credential or check its permissions.'] }) + '\n'
 }
 
 export function hostedGhOutput(invocation: PreparedCall['invocation'], result: RunnerResult): RunnerResult {

@@ -21,7 +21,8 @@ Contents:
 - [Storage and execution boundaries](#storage-and-execution-boundaries)
 
 
-All tools start disabled.
+All tools start disabled, and every new instance starts locked read only.
+A new install starts with [Restrict commands](#restrict-commands) off, so on an unlocked instance the vendor's own permissions decide which commands a **Read/write** role can run.
 Administrator capability alone grants no tool access; upstream permissions remain an additional boundary.
 
 ## Credential instances
@@ -74,6 +75,8 @@ These keep their stored settings with the setting off:
 - The Check Point event actions on the stored write list.
   Only the stored ones are known, so only they apply, but with the setting off they apply even when the stored write switch is off.
 - The Shodan notifier grants that set the provider's secrets.
+- The Shodan `sessions`, `scans`, `writes` and `exports` objects, which hold the budgets.
+  Without its object, every operation of that kind stays blocked.
 - Every Kubernetes limit, because its manifest writes can create a Secret that a command name cannot show.
 
 Turning the setting off or on previews, for every command the tool offers, how Artium answers it before and after, from the same classify, limit and prepare steps a call runs.
@@ -84,7 +87,8 @@ When the tool is not installed on the server, the preview says it cannot work ou
 Preview, confirmation and dry-run steps, instance locks, disabled tools and instances, host, URL and header protections, secret redaction and delegated token scopes do not change.
 A delegated token never gets more than its scope or more than the person who created it.
 New stores and newly added tools start with **Restrict commands** off.
-Existing tools keep their saved setting once migration 47 has run.
+The stored **Allow writes** setting starts off for tools that offer it.
+Existing tools keep their saved setting after the [upgrade migration](runbook.md#backup-restore-and-upgrade-rollback).
 
 ## Agent session context
 
@@ -145,7 +149,7 @@ The pinned Tenable tool still refuses security administration payloads and acces
 See [audit action classification](admin-guide.md#audit-screen-and-api) for passthrough writes.
 AWX `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, Allow destructive deletes, Allow security administration, a preview, `--confirm` or a native journal; AWX permissions still decide what the token may do.
 For these writes, Artium sets `AWX_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
-Artium refuses `bulk/job_launch/` with `FLAG_BLOCKED` before the pinned AWX CLI starts, and enables credential passwords in launch, ad hoc command and relaunch bodies only while administrator Allow writes is on.
+Artium refuses `bulk/job_launch/` with `FLAG_BLOCKED` before the pinned AWX CLI starts, and enables credential passwords in launch, ad hoc command and relaunch bodies only when administrator Allow writes is on or [Restrict commands](#restrict-commands) is off.
 Artium blocks raw token issuance before sending a request.
 Use the named `user token-create` command for security approval and protected token delivery.
 For AWX named security administration and deletes, including bulk host deletes, a successful `--dry-run` is required for the same caller, sign-in family, delegation, tool instance, settings and request before `--confirm`; each preview can be used once and is lost when the server restarts.
@@ -229,7 +233,8 @@ Ordinary data results, including AWX stdout downloads and Technitium zone, allow
 Delegated protected results are bound to the exchanged session family; another exchange of the same reusable token cannot retrieve them.
 Delegated `artium-axi download` requires a writable token with the exact transfer operation selected at minting.
 Tool-wide grants and read-only tokens do not authorize downloads.
-Recent authentication is not required for local or delegated transfers (SSO full sessions retain browser identity confirmation via `--sso`); the administrator's operation grant, confirmation and SHA-256 checks remain required, and transfer audit records identify the token.
+Recent authentication is not required for local or delegated transfers (SSO full sessions retain browser identity confirmation via `--sso`); confirmation and SHA-256 checks remain required, and transfer audit records identify the token.
+While [Restrict commands](#restrict-commands) is on, the administrator's operation grant is required too.
 The [shared classifier](../src/server/adapters/classify.ts) and [adapter regression tests](../src/server/adapters/classify.test.ts) define and exercise the classification boundary.
 
 ## BeyondTrust Endpoint Privilege Management
@@ -237,9 +242,10 @@ The [shared classifier](../src/server/adapters/classify.ts) and [adapter regress
 BeyondTrust PM Cloud reads use bounded native paging, events and opaque cursors.
 `artium-axi beyondtrust-axi` and `artium-axi beyondtrust-axi home` now read a bounded live computer, group and policy summary; denied and incomplete reads are explicit.
 `home --offline` suppresses upstream API calls, but Artium still loads managed credentials.
-Every write requires configured writes.allowWrites and an exact writes.operations entry; unselected operations stay disabled.
+While [Restrict commands](#restrict-commands) is on, every write requires configured writes.allowWrites and an exact writes.operations entry, and unselected operations stay disabled.
+The commands that can set a SCIM user's password always require them.
 Preview before --execute and exact --confirm.
-Delete operations, including computer deactivate and policy application removal, also require writes.allowDeletes and exact --confirm-delete.
+Delete operations, including computer deactivate and policy application removal, always require exact --confirm-delete, and also writes.allowDeletes while [Restrict commands](#restrict-commands) is on.
 Bulk computer, group and policy application commands accept explicit UUIDs up to the 64-argument run limit.
 Computer authorise, deactivate and delete, and group add-computers and remove-computers, also accept supported filters.
 Filter previews show the matching count and first 20 hosts without a count maximum; confirmation binds the count and execution re-applies the filter.
@@ -253,7 +259,7 @@ Reconcile OUTCOME_UNKNOWN using reads and audit evidence before further changes.
 
 File inputs use --file uploads and a fixed private runner leaf; hosted limits remain 1 MiB per file and 4 MiB total.
 Server file paths and stdin are unavailable.
-Downloads require authenticated artium-axi download, exact selected operation and host-owned confirmation, with independently verified bytes and SHA-256; see [selectors and client usage](client-reference.md#beyondtrust-pm-cloud).
+Downloads require authenticated artium-axi download and host-owned confirmation, and the exact selected operation while [Restrict commands](#restrict-commands) is on, with independently verified bytes and SHA-256; see [selectors and client usage](client-reference.md#beyondtrust-pm-cloud).
 Native downloads are limited to 50 MiB and do not have a native mutation journal.
 Local configuration, `setup hooks`, host overrides and ordinary tool-run downloads stay blocked.
 Live service commissioning remains unverified.
@@ -316,7 +322,7 @@ Related collections are bounded without paging; section failures retain successf
 Falcon investigation reads include detection lineage, process details and trees, existing sandbox reports, FileVantage changes and device-control policy details.
 Falcon `host logins` and `host network` accept `--hostname <name>` to resolve a host before reading its history.
 The pinned TypeScript runtime admits passive reads, including existing search status and RTR session and audit history.
-Search start/stop, host USB and identity activity searches, Identity Protection policy rule create and delete, Identity Protection traffic inspection exclusion removal, MalQuery submission and RTR execution require exact administrator-selected command grants, with writes off by default.
+Search start/stop, host USB and identity activity searches, Identity Protection policy rule create and delete, Identity Protection traffic inspection exclusion removal, MalQuery submission and RTR execution require exact administrator-selected command grants while [Restrict commands](#restrict-commands) is on.
 Falcon `identity graphql` runs one Identity Protection GraphQL query or mutation.
 Artium classifies top-level `mutation` and `subscription` operations as writes, and the native parser refuses subscriptions and documents containing more than one operation.
 Falcon `raw write` sends one POST, PUT, PATCH or DELETE and is always write-classified outside help.
@@ -371,7 +377,8 @@ See [Raw API access](#raw-api-access) for Gitea route restrictions.
 The pinned Gitea tool answers each with `CAPABILITY_GAP` on Gitea 1.23.4, which exposes Actions task summaries only and no code search, so admitting them would add commands that always fail.
 Admit them when a pinned tool release implements them.
 `run list` is the supported Actions read, and local git workflows are unavailable through this adapter.
-With **Restrict commands** on, named writes require an administrator to enable Allow writes and select exact native operation IDs.
+While [Restrict commands](#restrict-commands) is on, named writes require an administrator to enable Allow writes and select exact native operation IDs.
+`secret set` always requires them.
 The caller must also pass the matching `--allow-write` operation IDs and first use `--preview`.
 Inspect the returned plan, then replace `--preview` with `--confirm UUID` on the identical command to execute it.
 Gitea binds confirmation to the managed identity, credential revision, policy, target, payload and observed preconditions.
@@ -382,7 +389,7 @@ Secret set accepts protected `--input` file or explicit stdin; raw secret PUT re
 Secret values are excluded from arguments, public output and audit; see [upload audit metadata](admin-guide.md#audit-screen-and-api) for protected input exclusions.
 Secret readback verifies name identity; variables are non-secret and retain native value readback, including empty values.
 Attachment uploads accept opaque caller files through `--file` or `--attach`, within Artium's 1 MiB per-file, 4 MiB total and eight-file input limits.
-Use `artium-axi download` for separately selected `gitea.issue.download`, `gitea.pr.download` or `gitea.release.download`, type `attachment` and selector `OWNER/REPO/ITEM-OR-TAG/ASSET-ID`.
+Use `artium-axi download` for `gitea.issue.download`, `gitea.pr.download` or `gitea.release.download`, each selected like a named write, type `attachment` and selector `OWNER/REPO/ITEM-OR-TAG/ASSET-ID`.
 Downloads require host-owned exact confirmation and independent byte and SHA-256 verification, with a 10000000-byte limit.
 Release tags may contain slashes; asset IDs select exactly one attachment.
 Ordinary tool-run downloads and server-controlled paths are unavailable.
@@ -397,7 +404,7 @@ Doctor authenticates without opening a remote command channel.
 Hosts must be enabled, and the person's role must give the specific host, with an optional sudo permission.
 Host listing and ordinary connections require an ordinary account binding.
 A sudo-only host with sudo permission and a sudo account can be reached with sudo even though it is absent from host listings.
-Unknown and unauthorized host handles both return `NOT_FOUND`.
+Unknown and unauthorized host handles, and a host without the requested sudo permission, all return the same `NOT_FOUND` text, so the answer never shows whether a hidden host exists.
 Private keys, optional passphrases and passwords remain in the dedicated encrypted SSH credential store and become SecretRefs in a private profile under the [credential custody contract](credential-standard.md#9-hosted-contract-artium-axi).
 Generic tenant credentials cannot configure or override SSH bindings.
 Ordinary accounts and credentials never fall back to sudo bindings.
@@ -467,7 +474,7 @@ Native `--` cluster writes, such as `native -- patch` and `native -- delete --ra
 They send directly without administrator **Allow writes**, preview, confirmation or a native journal, and need raw API mode `read-writes`, a raw role grant and a match to any configured write routes.
 Artium sets `KUBERNETES_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
 Native writes refuse file, stdin and remote manifest input, `exec`, `attach`, `create token` and raw Secret routes; use the guarded workflow or a byte session for those.
-Guarded writes default off and require administrator **Allow writes**.
+Guarded writes start off and require administrator **Allow writes**, whatever [Restrict commands](#restrict-commands) says.
 Use `prepare -- <mutation>`, inspect `preview <request-key>`, then `confirm <request-key> --digest <exact-digest>` through `artium-axi kubernetes-axi`.
 Preparation freezes native targets and UID/resourceVersion preconditions without forwarding mutations; preview reads the saved snapshot offline.
 Preview is a read: the pinned tool accepts only the request key, reads the saved snapshot offline and never contacts the cluster, so a **Read only** role, also on a locked instance, can open a saved preview.
@@ -504,6 +511,7 @@ Synthetic verification does not establish live cluster commissioning.
 ## Network appliance reads
 
 UniFi admits the pinned package's implemented read commands, including application information, sites, inventory and policies.
+Six implemented commands are held back until a release decides who may use them: `hotspot guest list`, `hotspot guest show`, `hotspot guest unauthorize`, `hotspot guest unauthorize-many`, `hotspot guest password issue` and `hotspot guest password revoke`.
 The package retains its version, schema and contract-conflict checks.
 Proxmox admits every plain read and offline discovery command in the [pinned inventory](../tools/inventories/proxmox-axi.json), except private-result reads and local authentication, profile and configuration commands.
 Firewall option reads are available at cluster, node, QEMU and LXC scopes.
@@ -512,7 +520,9 @@ Use `artium-axi unifi-axi info --help` or `artium-axi proxmox-axi get /version -
 See credential setup for [UniFi](tool-credentials.md#unifi) and [Proxmox](tool-credentials.md#proxmox), including managed authentication and TLS settings.
 Credentials, endpoints, profiles, local configuration and session authentication cannot be selected by callers.
 UniFi byte transports remain unavailable; Proxmox byte routes use the managed stream workflow below.
-With **Restrict commands** on, UniFi native writes need administrator Allow writes and exact vendor operation grants, including required management or action variant grants.
+UniFi admits all implemented native writes.
+While [Restrict commands](#restrict-commands) is on, they need administrator Allow writes and exact vendor operation grants, including required management or action variant grants.
+Creating hotspot vouchers and creating or updating a Wi-Fi broadcast always need them.
 Native previews do not mutate; execution requires the matching `--confirm`, `--execute` and a stable `--request-id`.
 Upload one private JSON body with `--body-file`; server paths, stdin and hosted secret export are unavailable.
 Confirmation binds the payload, observed state, caller, sign-in family and current credential/settings revision.
@@ -521,8 +531,9 @@ Use `artium-axi unifi-axi write show --request-id <id>` and `write reconcile --r
 Reconciliation can retain an unknown outcome; inspect remote state before preparing another write.
 Proxmox admits the JSON write/batch operation IDs in the [reviewed inventory](../tools/inventories/proxmox-axi.json), including secret-producing and user-only operations.
 Authentication is administrator-managed, without a separate user sign-in; see [credential setup](tool-credentials.md#proxmox) for supported authentication choices and TFA restrictions.
-When the saved limits apply, both the native profile `writes.operations` and the independent administrator `hostWrites` operation list must permit every operation and batch child, including in previews.
-Bounded version reads select the actual server contract even with an explicit catalogue selector.
+While [Restrict commands](#restrict-commands) is on, both the native profile `writes.operations` and the independent administrator `hostWrites` operation list must permit every operation and batch child.
+The operations that handle credentials always need both.
+Native previews also require both grants, and bounded version reads select the actual server contract even with an explicit catalogue selector.
 Use `--preview`, inspect the receipt, then repeat identical inputs with its exact `--confirm <id.fingerprint>` within five minutes.
 Caller, sign-in family, credential/settings revision, identity, contract, policy, ordered inputs, trust and secret revisions bind the native confirmation.
 Each confirmation is claimed once; rejection, cancellation and uncertain acknowledgement never permit a resend.
@@ -551,8 +562,9 @@ Local synthetic verification does not establish live appliance commissioning.
 ## Technitium DNS
 
 Artium admits the reads, discovery commands and native write grants in the [reviewed inventory](../tools/inventories/technitium-axi.json), including conditional `OP-077.import`.
-When the saved limits apply, Host Write permission selects exact operations independently of the managed profile's native `writes.allowWrites` and operation grants.
-Both gates then apply before credential access, including previews and reconciliation.
+Host Write permission selects exact operations independently of the managed profile's native `writes.allowWrites` and operation grants.
+While [Restrict commands](#restrict-commands) is on, both gates apply before credential access, including previews and reconciliation.
+The commands that handle credentials always need both.
 Native previews bind the selected credential, TLS settings, input, secret values, baseline and upload digest; execution requires the exact confirmation and uses durable host-owned journals to prevent replay.
 Selected-field setters require the native exact baseline and a single-writer window because the upstream API has no atomic conditional setter.
 `user login`, its `auth login` alias, explicit `user`/`pass`/`totp` acquisition in `user create-token`, `--reconcile-profile`, caller credentials, endpoints, profiles, state overrides and result destinations are refused before credential access.
@@ -569,8 +581,7 @@ The [reviewed inventory](../tools/inventories/ha-axi.json) lists the hosted comm
 Artium refuses `--config` and `--profile` before credential access.
 The hosted credential is HTTPS only; the native plain-HTTP LAN option is unavailable through Artium.
 Diagnostics, states, actions, automations, scripts, scenes, registries, helpers and dashboards read commands always run with `HA_AXI_READ_ONLY=true`, so the pinned tool refuses any request it classifies as a write before sending it.
-Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) require permission to write on the selected instance through the caller's role.
-With **Restrict commands** on, they also require administrator write enablement with the matching grant ID in `writes.operations`.
+Dedicated write commands (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) require permission to write on the selected instance through the caller's role, and administrator write enablement with the matching grant ID in `writes.operations` while [Restrict commands](#restrict-commands) is on.
 Dedicated writes preview without `--execute` (running with `HA_AXI_READ_ONLY=true`) and require `--execute --confirm <digest>` to dispatch with the tool's durable intent journal; commands whose targets support state inspection perform readback verification, while fire-and-forget writes such as `events fire` record `executed_unverified`.
 `api <METHOD> <path>` and `ws <type>` are open passthroughs governed by [Raw API access](#raw-api-access).
 Artium classifies `api` GET requests without a body, the inventory's read-only POST routes and the inventory's WebSocket read types as reads; every other `api` or `ws` request is a write.
@@ -630,8 +641,8 @@ See [credential setup](tool-credentials.md#shodan), [commands](commands.md#shoda
 
 ## Write gates by tool
 
-The administrator write switches and operation lists below describe the saved limits.
-See [Restrict commands](#restrict-commands) for when those limits apply.
+The administrator write settings in this table, such as `writes.allowWrites`, `writes.operations` and `allowWrites`, decide while [Restrict commands](#restrict-commands) is on.
+With it off, they limit only what that section lists, and the native preview, confirmation and journal steps stay.
 
 | Tool | Write capability and unlock |
 | --- | --- |
@@ -646,15 +657,15 @@ See [Restrict commands](#restrict-commands) for when those limits apply.
 | Gitea | See the [native write capability boundary](#gitea-reads). |
 | Kubernetes | See the [native mutation capability boundary](#kubernetes-reads). |
 | SSH | See the [discovery, authentication and execution boundary](#ssh-reads). |
-| GitHub | Reviewed reads plus exact administrator-selected collaboration and repository writes, off by default, using classic or fine-grained PATs, admin-connected device-flow OAuth tokens or GitHub App installation tokens on GitHub.com, `*.ghe.com` or GHES. Artium previews each write without sending it; repeat the exact request with its returned `--confirm` value to execute. Installation tokens cannot access gists or user-only endpoints. Deletes, secret set, merge --admin, API non-GET, GraphQL escape paths, local git, setup/update, watch and downloads stay blocked, and only `release upload` reads client files. Published `project field-create` and `project field-delete` remain unavailable pending separate admission. Issue lock/unlock is unsupported by the pinned upstream combination; repo-edit and project visibility changes are unavailable. Only gist create/edit with `--filename` accepts stdin. Repository commands require `-R OWNER/NAME`; URL selectors and host-qualified repository names are refused. Repo creation requires a positional `OWNER/NAME`; project writes require `--owner OWNER`, or `--source-owner` and `--target-owner` for `project copy`, for recovery scope. Repo list/create, gist commands, search repos and api reject the `-R` selector. The bare dashboard and `home` remain refused because pinned gh-axi swallows dashboard read errors. SSH keys authenticate git transport, never the API used by gh-axi. See [GitHub setup](tool-credentials.md#github) for the operation tiers, device flow and token lifecycle. |
+| GitHub | Reviewed reads plus exact administrator-selected collaboration and repository writes, using classic or fine-grained PATs, admin-connected device-flow OAuth tokens or GitHub App installation tokens on GitHub.com, `*.ghe.com` or GHES. Artium previews each write without sending it; repeat the exact request with its returned `--confirm` value to execute. Installation tokens cannot access gists or user-only endpoints. Deletes, secret set, merge --admin, API non-GET, GraphQL escape paths, local git, setup/update, watch and downloads stay blocked, and only `release upload` reads client files. Published `project field-create` and `project field-delete` remain unavailable pending separate admission. Issue lock/unlock is unsupported by the pinned upstream combination; repo-edit and project visibility changes are unavailable. Only gist create/edit with `--filename` accepts stdin. Repository commands require `-R OWNER/NAME`; URL selectors and host-qualified repository names are refused. Repo creation requires a positional `OWNER/NAME`; project writes require `--owner OWNER`, or `--source-owner` and `--target-owner` for `project copy`, for recovery scope. Repo list/create, gist commands, search repos and api reject the `-R` selector. The bare dashboard and `home` remain refused because pinned gh-axi swallows dashboard read errors. SSH keys authenticate git transport, never the API used by gh-axi. See [GitHub setup](tool-credentials.md#github) for the operation tiers, device flow and token lifecycle. |
 | Azure | Reviewed resource mutations; administrator `allowWrites: true` plus native command gates. ARM `api` writes follow [Raw API access](#raw-api-access) instead and send without `--execute`; credential-returning actions and non-ARM writes stay refused. |
 | Graph | See the [Graph capability boundary](#microsoft-graph) and [Raw API access](#raw-api-access) for named and raw write gates. |
 | Vectra | Named writes need administrator `writes.allowWrites: true` and an explicit operations allow-list, native preview, `--execute`, exact `--confirm` and redacted journaling. Artium enforces the native read-only override for named writes while write access is off. API `post`, `put`, `patch` and `delete` writes need none of these; see [Raw API access](#raw-api-access). |
 | Azure DevOps | Reviewed mutations with administrator `allowWrites: true`, including work-item deletion/permanent destruction, link removal, PR/ref writes, pipeline definition administration, build tagging/cancellation, folders, release creation, repository creation/update/deletion/import and policy administration. Release creation may trigger deployment. Only authorized named write children receive `ADO_AXI_WRITES=1`; reads never receive it and instead run with `ADO_AXI_READ_ONLY=true`, so the native tool refuses any raw `api` write in a read child. Native revision prechecks and explicit deletion confirmations still apply. Raw `api` defaults to GET; POST/PATCH/PUT/DELETE need a bounded JSON body and [Raw API access](#raw-api-access) in `read-writes` mode, but not `allowWrites`, and every decision is journaled. Attachments, stdin and local file paths remain unsupported. Pipeline artifact downloads are protected results, described below. The dedicated `wiki list` and `wiki page get` reads are admitted like other reads; `wiki page create` and `wiki page update` are writes under the same administrator `allowWrites: true` gate and accept `--content` only, because `--file` would read a path on the server and is refused. Native page-existence and ETag preconditions still apply, so create never overwrites and update needs the current ETag. Raw `api --paginate` follows continuation tokens for GET only. See the [reviewed ADO boundary](../tools/inventories/ado-axi.json). |
-| AWX | Administrator-controlled `allowWrites: true` per tenant permits operational and configuration writes. Security administration additionally requires `allowSecurityAdministration: true`, off by default, for organization create/edit/delete, user/admin/team associations, user/team/role administration and token creation/revocation. Security-administration resource deletes require both security administration and destructive delete grants. Existing installations with writes on lose security-administration ability until an administrator enables Allow security administration. Allow writes defaults off and gates write previews as well as execution; reads and help remain allowed. Execution requires `--confirm`, coordination and audit, plus AWX permission for the operation and referenced resources. Named deletes and bulk host create/delete additionally require the separate administrator `allowDeletes: true` setting, off by default. Preview with `--dry-run`, then repeat with `--confirm`. The native delete gate is supplied only when this separate setting is enabled. Existing installations with writes on lose delete and bulk ability until an administrator enables Allow destructive deletes. Legacy `allowConfigurationWrites` is accepted for saved-setting compatibility but ignored and grants no access. TD-066 carries bounded file bytes into private runner files, including credential inputs, password files, bulk hosts and notification configuration/messages. Structured values and SCM URLs use private materialization and an in-memory upstream invocation, never hosted process arguments; follow [client input handling](client-reference.md#command-surface-and-subcommands) to keep secrets out of local CLI arguments too. Credential inputs-file and password-file preserve stdin (-). Named-command structured inputs remain opaque in previews and responses, with redacted placeholders and input byte lengths; raw request body redaction has the limitations described under [Raw API access](#raw-api-access). Protocol metadata remains intact. Project previews preserve SCM type, branch and credential references while hiding URLs; project detail reads also hide stored URLs. Failures and cancellation remove private files. Arbitrary server paths, client-local configuration and unsafe overrides remain blocked. No caller flags or ambient environment variables grant write access. See [Raw API access](#raw-api-access) for the separate raw write boundary. See the [recovery runbook](runbook.md#retention-and-export) for uncertain outcomes. The [generated inventory](../tools/inventories/awx-axi.json) owns the exact reviewed command and flag boundary. |
-| Tenable One | Business writes and export-job creation require administrator `writes.allowWrites: true` and an explicit operations allow-list, and retain native preview, `--execute`, exact `--confirm` and durable journaling. `raw write` needs none of these; see [Raw API access](#raw-api-access). Downloads, `raw get --out` and local configuration stay blocked. |
+| AWX | Administrator-controlled `allowWrites: true` per tenant permits operational and configuration writes. Security administration additionally requires `allowSecurityAdministration: true` for organization create/edit/delete, user/admin/team associations, user/team/role administration and token creation/revocation. Commands that handle credentials, such as token creation, always need these stored settings. Security-administration resource deletes require both security administration and destructive delete grants. Existing installations with writes on lose security-administration ability until an administrator enables Allow security administration. Allow writes gates write previews as well as execution. Reads and help remain allowed. Execution requires `--confirm`, coordination and audit, plus AWX permission for the operation and referenced resources. Named deletes and bulk host create/delete additionally require the separate administrator `allowDeletes: true` setting. Preview with `--dry-run`, then repeat with `--confirm`. The native delete gate is supplied only when this separate setting is enabled. Existing installations with writes on lose delete and bulk ability until an administrator enables Allow destructive deletes. Legacy `allowConfigurationWrites` is accepted for saved-setting compatibility but ignored and grants no access. TD-066 carries bounded file bytes into private runner files, including credential inputs, password files, bulk hosts and notification configuration/messages. Structured values and SCM URLs use private materialization and an in-memory upstream invocation, never hosted process arguments; follow [client input handling](client-reference.md#command-surface-and-subcommands) to keep secrets out of local CLI arguments too. Credential inputs-file and password-file preserve stdin (-). Named-command structured inputs remain opaque in previews and responses, with redacted placeholders and input byte lengths; raw request body redaction has the limitations described under [Raw API access](#raw-api-access). Protocol metadata remains intact. Project previews preserve SCM type, branch and credential references while hiding URLs; project detail reads also hide stored URLs. Failures and cancellation remove private files. Arbitrary server paths, client-local configuration and unsafe overrides remain blocked. No caller flags or ambient environment variables grant write access. See [Raw API access](#raw-api-access) for the separate raw write boundary. See the [recovery runbook](runbook.md#retention-and-export) for uncertain outcomes. The [generated inventory](../tools/inventories/awx-axi.json) owns the exact reviewed command and flag boundary. |
+| Tenable One | Business writes and export-job creation require administrator `writes.allowWrites: true` and an explicit operations allow-list, and retain native preview, `--execute`, exact `--confirm` and durable journaling. An export start preview sends no request and no longer needs the operation, but creating the export job still does. `raw write` needs none of these; see [Raw API access](#raw-api-access). Downloads, `raw get --out` and local configuration stay blocked. |
 | Check Point Email Security | Email and exception writes require administrator `writes.allowWrites: true`, exact selected operations and native preview, execute, confirmation and journal gates. Name-only event actions require their exact `event.action.<name>` scope. The six malware/URL/DLP remove/clear operations and click-time clear remain refused. Three separately selected downloads use [authenticated CLI saving](client-reference.md#check-point-email-and-attachment-saving) with host-owned confirmation and independent SHA-256 verification; native download journal fields remain empty. Ordinary tool-run downloads and credential/origin overrides stay blocked. Live API contracts remain uncommissioned. |
-| Hybrid Analysis | Sandbox submissions, YARA create/update/delete, consuming hunting matches and the four reviewed archive downloads require administrator `writes.allowWrites: true`, independently selected operations, native preview, `--execute`, exact `--confirm` and durable journaling. Downloads are limited to `hash-download-bin`, `report-download-bin`, `report-download-dropped-files` and `report-download-memory`, through the [authenticated CLI verified-save path](client-reference.md#hybrid-analysis-archive-saving) after the [operator prerequisites](runbook.md#scope-and-prerequisites) pass. All operations default off; enabling other writes never enables downloads or grants upstream entitlement. API `post`, `put`, `patch` and `delete` writes need none of these grants; see [Raw API access](#raw-api-access). The browser provides warnings, command guidance and metadata/save status only. Ordinary tool-run downloads, local configuration and credential/origin overrides are blocked. |
+| Hybrid Analysis | Sandbox submissions, YARA create/update/delete, consuming hunting matches and the four reviewed archive downloads require administrator `writes.allowWrites: true`, independently selected operations, native preview, `--execute`, exact `--confirm` and durable journaling. Downloads are limited to `hash-download-bin`, `report-download-bin`, `report-download-dropped-files` and `report-download-memory`, through the [authenticated CLI verified-save path](client-reference.md#hybrid-analysis-archive-saving) after the [operator prerequisites](runbook.md#scope-and-prerequisites) pass. Each operation is selected on its own, so enabling other writes never enables downloads or grants upstream entitlement. API `post`, `put`, `patch` and `delete` writes need none of these grants; see [Raw API access](#raw-api-access). The browser provides warnings, command guidance and metadata/save status only. Ordinary tool-run downloads, local configuration and credential/origin overrides are blocked. |
 
 Hybrid Analysis quick scans transmit the supplied sample or URL as read exceptions without a write gate; sandbox submission previews disclose that samples and reports can become visible to the community.
 Consuming hunting matches is account-wide across all rules, with no rule selector, and irreversibly marks every returned match delivered; reconcile ambiguous outcomes using the audit ID, durable native journal and returned read-back guidance before retrying.

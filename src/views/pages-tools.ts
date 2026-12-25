@@ -74,7 +74,7 @@ export function renderInstances({ csrf, name, product, panel: { page, testGuide,
     ${panel({ title: 'Choosing an instance', children: html`<p>Agents name an instance with <code>${!takesInstanceFlag(name) ? 'artium-axi rest-axi describe <name>' : `artium-axi --instance <name> ${name}`}</code>.${takesInstanceFlag(name) ? ' With one usable instance the flag is optional.' : ''}</p>` })}
     ${rows.filter(r => r.instance).map(r => { const i = r.instance!; return sheet({
       name: `edit-${r.name}`, open: i.editOpen, closeHref: page, title: `Edit ${r.name}`, description: 'The name never changes. To rename an instance, add a new one and delete this one.',
-      submit: 'Save instance', action: i.path, method: 'PATCH', csrf, trackChanges: true, confirmation: { title: `Save ${r.name}?`, action: 'Save', consequence: `Save the description and lock of ${r.name}? Agents see the new description on their next listing.` },
+      submit: 'Save instance', action: i.path, method: 'PATCH', csrf, trackChanges: true, confirmation: { title: `Save ${r.name}?`, action: 'Save', consequence: 'Agents see a changed description on their next listing. A changed lock applies to everyone on their next call.' },
       children: html`<div class="stack gap-3">${hid('expectedId', i.id)}${revisionInput(i.revision)}${textArea({ label: 'Description', name: 'description', value: i.description, rows: 3, maxLength: 500, description: 'Agents read this to choose between instances. Say what the instance is for.' })}${chk('readOnly', 'Instance locked read only', { desc: 'Blocks every change through this instance for everyone, even where a role gives Read/write.', checked: i.readOnly, bool: true })}${r.href ? html`<p class="supporting">Change the connection and certificates on <a href="${r.href}">the instance page</a>.</p>` : ''}</div>`,
     }) })}
     ${addInstance ? sheet({
@@ -137,7 +137,7 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
           ${moreMenu(`More actions for ${h.id}`, html`
             ${btn({ href: `${page}?sheet=accounts-${h.id}`, label: 'Accounts', variant: 'ghost', icon: 'key', attrs: sheetTriggerAttrs(`sheet-accounts-${h.id}`) })}
             ${actionForm({ action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: h.readOnly ? { title: `Unlock ${h.id}?`, action: 'Unlock', consequence: `Roles that give ${h.id} can run commands on it again.` } : { title: `Lock ${h.id}?`, action: 'Lock', consequence: `No command runs on ${h.id} for anyone, whatever their role gives. Connections can still open.` }, children: html`${hostAs(h, { readOnly: !h.readOnly })}${btn({ type: 'submit', label: h.readOnly ? 'Unlock' : 'Lock: block commands', variant: 'ghost', icon: h.readOnly ? 'unlock' : 'lock' })}` })}
-            ${actionForm({ action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: h.enabled ? { title: `Turn off ${h.id}?`, action: 'Turn off', consequence: `${h.id} is hidden from everyone and its connections close.` } : { title: `Turn on ${h.id}?`, action: 'Turn on', consequence: `Roles that give ${h.id} can list and use it again.` }, children: html`${hostAs(h, { enabled: !h.enabled })}${btn({ type: 'submit', label: h.enabled ? 'Turn off' : 'Turn on', variant: 'ghost' })}` })}
+            ${actionForm({ action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: h.enabled ? { title: `Turn off ${h.id}?`, action: 'Turn off', consequence: 'It is hidden from everyone and its connections close.' } : { title: `Turn on ${h.id}?`, action: 'Turn on', consequence: `Roles that give ${h.id} can list and use it again.` }, children: html`${hostAs(h, { enabled: !h.enabled })}${btn({ type: 'submit', label: h.enabled ? 'Turn off' : 'Turn on', variant: 'ghost' })}` })}
             <hr />
             ${actionForm({ action: '/v1/admin/ssh/host-delete', method: 'POST', csrf, confirmation: { title: `Delete ${h.id}?`, action: 'Delete host', consequence: 'Its accounts and every level a role gives it are removed.', typedName: h.id }, children: html`${sshProof}${revisionInput(h.revision)}${hid('id', h.id)}${btn({ type: 'submit', label: 'Delete…', variant: 'ghost', className: 'danger', icon: 'trash' })}` })}
           `, { sm: true })}
@@ -153,7 +153,7 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
     }))}
     ${rows.map(({ host: h, accounts, accountsOpen }) => sheet({
       name: `accounts-${h.id}`, open: accountsOpen, closeHref: page, title: `Accounts for ${h.id}`, description: 'Ordinary and sudo accounts must use different usernames and credentials.',
-      submit: 'Save account', action: '/v1/admin/ssh/binding', method: 'POST', csrf, confirmation: { title: `Save this account on ${h.id}?`, action: 'Save account', consequence: 'Ordinary and sudo accounts and credentials must differ.' },
+      submit: 'Save account', action: '/v1/admin/ssh/binding', method: 'POST', csrf, confirmation: { title: `Save this account on ${h.id}?`, action: 'Save account', consequence: `It replaces any account of the same kind saved on ${h.id}.` },
       children: html`<div class="stack gap-3">${sshProof}${revisionInput(h.revision)}${hid('host', h.id)}
         ${metaList([['Ordinary account', describeAccount(accounts.ordinary)], ['Sudo account', describeAccount(accounts.sudo)]])}
         ${chk('sudo', 'Sudo account', { bool: true, desc: 'Save the separate sudo account instead of the ordinary one.' })}
@@ -162,8 +162,8 @@ export function renderSshToolHosts({ csrf, panel: { page, credentials, add, rows
       </div>`,
     }))}
     ${sheet({
-      name: 'add-host', open: add.open, closeHref: page, title: 'Add host', description: 'Register an SSH server under its own name, with keys you verified independently.',
-      submit: 'Add host', action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: { title: 'Add this SSH host?', action: 'Add host', consequence: 'Add its accounts next, under More, Accounts.' },
+      name: 'add-host', open: add.open, closeHref: page, title: 'Add host', description: 'Register an SSH server under its own name, with keys you verified independently. Add its accounts next, under More, Accounts.',
+      submit: 'Add host', action: '/v1/admin/ssh/hosts', method: 'POST', csrf, confirmation: { title: 'Add this SSH host?', action: 'Add host', consequence: 'It has no accounts yet.' },
       children: html`<div class="stack gap-3">${sshProof}${revisionInput(0)}
         ${textInput({ label: 'Name', id: 'new-host-id', name: 'id', required: true, autoComplete: 'off', spellCheck: false, controlClassName: 'mono', description: 'Agents type this name, and it never changes.' })}
         ${chk('enabled', 'Host turned on', { bool: true, desc: 'Leave off until its accounts are set.' })}${hostLockBox('new-host', true)}
@@ -184,9 +184,27 @@ export interface WritesProps {
 }
 const SAVED = 'Saving keeps the credential and other settings. Audited.'
 
-/** With `stillApply`, the panel sits under "Limits that still apply", where it decides only the commands and operations listed there. */
-export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply = false }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: boolean }): RawHtml {
-  const p = stillApply ? { ...given, switches: given.switches.map(s => s.name === 'enabled' ? { ...s, text: 'Decides only the commands and operations listed above. Everything else follows the role\'s level and the vendor\'s permissions.' } : s) } : given
+/**
+ * What the panel decides under "Limits that still apply".
+ * `listed`: the commands and operations listed there. `eventActions`: only which Check Point event actions run, and Allow writes decides nothing.
+ */
+const stillApplyTexts = {
+  listed: {
+    confirmation: 'These settings decide only the commands and operations listed under Limits that still apply.',
+    switches: 'While Restrict commands is off, this can only affect the commands and operations listed above.', operations: 'For the commands and operations listed above, unselected operations stay blocked.',
+  },
+  eventActions: {
+    confirmation: 'The selected event actions can run whether Allow writes is on or off. The other write settings decide nothing while Restrict commands is off.',
+    switches: 'Decides nothing while Restrict commands is off. The selected event actions can run either way.', operations: 'Unselected event actions stay blocked. The other operations need no selection while Restrict commands is off.',
+  },
+}
+
+export function renderWrites({ csrf, name, api, product, revision, panel: given, stillApply }: { csrf: string, name: string, api: string, product: string, revision: number, panel: WritesProps, stillApply?: keyof typeof stillApplyTexts }): RawHtml {
+  const still = stillApply && stillApplyTexts[stillApply], p = still ? {
+    ...given, confirmation: `${still.confirmation} Other native settings stay unchanged. This change is audited.`,
+    grant: 'Other named commands follow the role\'s level and the vendor\'s permissions, within the budgets and scopes set in Advanced. Raw API calls follow their own settings.',
+    switches: given.switches.map(s => ({ ...s, text: still.switches })),
+  } : given
   const opsPanel = () => {
     if (!p.operations) return raw('')
     const { supported, familyNote, q, show, deleteCount, groups } = p.operations
@@ -208,7 +226,7 @@ export function renderWrites({ csrf, name, api, product, revision, panel: given,
         })}</div>
       </details>`
     })
-    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. ${stillApply ? 'For the commands and operations listed above, unselected operations stay blocked.' : 'Unselected operations stay blocked.'} At least one is required to turn writes on.${familyNote}`,
+    return panel({ title: 'Allowed operations', description: html`<span data-ops-selected="">${total}</span> of ${supported} selected. ${still ? still.operations : 'Unselected operations stay blocked.'} At least one is required to turn writes on.${familyNote}`,
       children: html`<div class="stack gap-3"${attrs({ 'data-require-checked': p.minimum ? 'operations' : undefined, 'data-require-when': p.minimum ? 'enabled' : undefined, 'data-require-message': p.minimum ?? undefined })}><p class="field-error" data-field-error="" role="alert" hidden></p><div class="filters row center wrap gap-2">${textInput({ label: 'Filter operations', hideLabel: true, type: 'search', name: 'q', value: q, startIcon: 'search', size: 'sm', placeholder: 'Filter operations, for example note or close', form: 'ops-filter' })}<div class="seg" role="radiogroup" aria-label="Show">${(['all', 'selected', 'deletes'] as const).map(v => html`<label><input class="sr-only" type="radio" name="show" value="${v}" form="ops-filter"${show === v ? raw(' checked') : ''} />${labels[v]}</label>`)}</div>${btn({ type: 'submit', label: 'Apply', variant: 'secondary', size: 'sm', attrs: { form: 'ops-filter', 'data-hide-on-hydrate': '' } })}</div>${selCtrl('shown operations')}<div class="ops">${list}</div><p class="supporting" data-ops-empty=""${any ? raw(' hidden') : ''}>No operations match this filter.</p></div>` })
   }
   return html`<div class="split has-aside" data-write-access="">
@@ -296,9 +314,9 @@ export function renderLimits({ csrf, name, api, product, revision, panel: l }: {
     ${renderRestrict({ csrf, api, product, revision, restrict: r })}
     <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>
       ${unavailable ? html`<p class="supporting" data-preview-unavailable="">${unavailable} The stored write settings are shown below as they are kept.</p>` : ''}
-      <p class="supporting">${writes ? 'The write settings below still decide the commands that handle credentials and the commands that read a stored setting. ' : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
+      <p class="supporting">${writes ? `The write settings below still decide ${[keptCommands.length ? 'the commands that handle credentials' : '', storedSettings.length ? 'the commands that read a stored setting' : ''].filter(Boolean).join(' and ')}. ` : storedSettings.length ? 'The commands that read a stored setting keep it, set in Advanced. ' : ''}${l.rawApi ? 'Raw API calls still follow the Raw API settings below. ' : ''}Budgets and scopes set in Advanced still apply.</p>
       ${namesList('Commands that handle credentials or confidential data', keptCommands)}${namesList('Commands that read a stored setting', storedSettings)}${namesList('Commands still refused', stillRefused)}${namesList('Commands whose answer depends on the request', depends)}
-      ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: !unavailable }) : ''}
+      ${writes || unavailable ? renderWrites({ csrf, name, api, product, revision, panel: l.writes, stillApply: unavailable ? undefined : keptCommands.length ? 'listed' : 'eventActions' }) : ''}
       ${raw_}
     </section>
   </div>`
@@ -316,7 +334,7 @@ export interface ToolProps {
   csrf: string, name: string, api: string, product: string, mark: string, version: string, revision: number, enabled: boolean, state: Status, writes: Status, checkedAt: string | null
   setup: { title: string, detail: string, at: string | null, state: 'done' | 'fail' | 'todo' }[], tabs: (TabLink & { icon: IconName })[]
   panel: { tab: 'instances', instances: InstancesProps } | { tab: 'hosts', hosts: SshToolHostsProps } | { tab: 'access', access: ToolAccessProps } | { tab: 'limits', limits: LimitsProps }
-    | { tab: 'advanced', writeState: string, guide: string, settings: string }
+    | { tab: 'advanced', writeState: string, vendorDecides: boolean, guide: string, settings: string }
 }
 
 function describeJson(text: string) {
@@ -336,7 +354,7 @@ export function renderTool({ csrf, name, api, product, mark, version, revision, 
   else {
     const js = describeJson(p.settings)
     body = html`<div class="stack gap-4">
-      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. Omitting write settings disables the permissions those settings control. Use Safety limits for everyday changes.` })}
+      ${banner({ status: 'warning', title: 'This replaces all native settings', description: `Saving keeps the credential and clears cached health. ${p.vendorDecides ? 'Restrict commands is off, so the vendor\'s own permissions decide most named commands. Omitting write settings can still block the commands Safety limits lists under Limits that still apply.' + (name === 'shodan-axi' ? ' Omitting the sessions, scans, writes or exports object blocks every command of that kind.' : '') : 'Omitting write settings disables the permissions those settings control.'} Use Safety limits for everyday changes.` })}
       ${trackedForm({ action: api, method: 'PATCH', csrf, confirmation: { title: `Replace the native settings for ${product}?`, action: 'Replace settings', consequence: 'The credential is kept.' },
         children: panel({ title: 'Native settings (JSON)', description: `Current: ${p.writeState}.`, children: html`<div class="stack gap-3">${revisionInput(revision)}<p>${p.guide}</p>${textArea({ label: 'Native settings (JSON object)', name: 'nativeSettings', value: p.settings, rows: 10, spellCheck: false, required: true, attrs: { 'data-type': 'json', 'data-json-check': '' } })}<p class="note" data-json-status="" data-valid="${String(js.valid)}" aria-live="polite">${js.message}</p><span class="supporting">{} clears settings.</span></div>` }) })}
     </div>`

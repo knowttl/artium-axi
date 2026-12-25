@@ -76,7 +76,7 @@ function changeRoleProps(db: Database.Database, ctx: AccessCheckContext, user: {
     props.preview = { lines, peopleAffected: effect.peopleAffected }
     props.ready = {
       roleId: chosen, roleName: chosen === null ? 'No role' : name(chosen), fingerprint: effect.fingerprint, title: `Change ${user.displayName}'s role?`,
-      consequence: `Change ${user.displayName}'s role from ${name(current)} to ${name(chosen)}? ${lines.length ? `${lines.length} access ${lines.length === 1 ? 'change applies' : 'changes apply'}` : 'What they can use stays the same, and it applies'} on their next call.`,
+      consequence: `${lines.length ? `${lines.length} access ${lines.length === 1 ? 'change applies' : 'changes apply'} on their next call.` : 'What they can use stays the same.'} Their role goes from ${name(current)} to ${name(chosen)}.`,
     }
   } catch (e) { if (!(e instanceof ArtiumError)) throw e; props.error = `${e.message} ${e.next}` }
   return props

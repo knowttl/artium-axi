@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import inventory from '../../tools/inventories/awx-axi.json' with { type: 'json' }
+import { discoveryHelp } from '../../src/shared/discovery-help.js'
 import { awxProfile, createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { earlierRecording, parityHarness, record, type Access, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
@@ -192,9 +192,9 @@ const cases: ParityCase[] = [
   { name: 'raw launch passwords on other launch routes with writes off', access: { settings: {}, ...rawOn }, steps: ['jobs/42/relaunch.json', 'ad_hoc_commands.json', 'job_templates/12/launch.', 'job_templates/12/launch%20', 'labels/a%3Bb/'].map(p => raw(p, passwords)) },
   { name: 'raw bulk job launch spelling with passwords and writes off', access: { settings: {}, ...rawOn }, steps: [raw('bulk/job_launch.json', { jobs: [{ unified_job_template: 12, ...passwords }] })] },
   { name: 'raw token issuance', access: { settings: all, ...rawOn }, steps: [raw('tokens/'), raw('users/9/personal_tokens/')] },
-  { name: 'delegated read-only token', access: { settings: all, ...rawOn, delegated: { readOnly: true, tool: {} } }, steps: [{ args: ['job', 'list'] }, { args: ['job', 'cancel', '43', '--dry-run'] }, { args: ['job', 'cancel', '43', '--confirm'] }, { args: ['api', 'get', 'labels/7/'] }, raw('labels/')] },
-  { name: 'delegated token with writes', access: { settings: all, ...rawOn, delegated: { readOnly: false, tool: {} } }, steps: [...both('job', 'cancel', '43'), ...both('inventory', 'delete', '5'), raw('labels/'), raw('bulk/job_launch/', bulkBody)] },
-  { name: 'delegated token with a read grant on raw calls', access: { settings: all, ...rawOn, delegated: { readOnly: false, tool: { commands: ['api get', 'api post'] } } }, steps: [{ args: ['api', 'get', 'labels/7/'] }, raw('labels/')] },
+  { name: 'delegated read-only token', access: { settings: all, ...rawOn, delegated: { readOnly: true, scope: { tools: [{ tool: 'awx-axi' }] } } }, steps: [{ args: ['job', 'list'] }, { args: ['job', 'cancel', '43', '--dry-run'] }, { args: ['job', 'cancel', '43', '--confirm'] }, { args: ['api', 'get', 'labels/7/'] }, raw('labels/')] },
+  { name: 'delegated token with writes', access: { settings: all, ...rawOn, delegated: { readOnly: false, scope: { tools: [{ tool: 'awx-axi' }] } } }, steps: [...both('job', 'cancel', '43'), ...both('inventory', 'delete', '5'), raw('labels/'), raw('bulk/job_launch/', bulkBody)] },
+  { name: 'delegated token with a read grant on raw calls', access: { settings: all, ...rawOn, delegated: { readOnly: false, scope: { tools: [{ tool: 'awx-axi', commands: ['api get', 'api post'] }] } } }, steps: [{ args: ['api', 'get', 'labels/7/'] }, raw('labels/')] },
   { name: 'vendor refuses a preflight', access: { settings: all }, steps: steps(...['901', '903', '953'].map(id => ['template', 'launch', id, '--confirm']), ['inventory', 'show', '903'], ['job', 'stdout', '903'], ['job', 'stdout', '903', '--download', 'job.log']) },
   { name: 'vendor refuses a sent write', access: { settings: all }, steps: steps(...['401', '403', '413', '423', '400'].flatMap(id => [['job', 'cancel', id, '--confirm'], ['inventory', 'edit', id, '--name', 'Renamed', '--confirm']])) },
   { name: 'vendor refuses a schedule with extra vars', access: { settings: all }, steps: [...['401', '403'].map(status => ['create', `schedule-${status}`]), ['edit', '31'], ['edit', '32']].flatMap(command => [['--extra-vars', scheduleVars], ['--extra-vars', '@vars.json'], ['--extra-vars', '{}'], []].map((extra): Step =>
@@ -228,7 +228,7 @@ const swap = (o: Ran, from: string | RegExp, to: string): Ran => {
 const swapText = (o: Ran, from: string, to: string): Ran => ({ ...o, results: o.results!.map(text => { if (!text.includes(from)) throw new Error(`Recorded result lacks ${from}`); return text.replaceAll(from, () => to) }) })
 const reworded = (from: string | RegExp, to: string) => (o: Ran) => swap(o, from, to)
 const refused = (code: string) => (o: Ran): Observation => ({ outcome: 'refused', code, requests: o.requests })
-const managedHelp = `help[1]: ${JSON.stringify(inventory.discovery.help.split('\n')[1] + ' Ask an administrator to update the managed credential.')}\n`
+const managedHelp = `help[1]: ${JSON.stringify(discoveryHelp('awx-axi').split('\n')[1] + ' Ask an administrator to update the managed credential.')}\n`
 // AWX's own 401 and 403 answers to a write now say that nothing was changed, and still give AWX's reason.
 const refusedWrite = (subject: string, request: string, status: 401 | 403, reason: string) => (o: Ran) => {
   const now = swap(o, `error: "${subject}: ${reason}"\n`, `error: "the controller refused ${request} with HTTP ${status} and nothing was changed: ${reason}"\n`)
