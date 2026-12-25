@@ -70,7 +70,12 @@ function sshLines(t: EffectTarget, subject: string): EffectLine[] {
   const reached = (x: AnswerShape | null) => (x?.ordinary?.list.allowed ?? false) || sudoOnly(x)
   if (reached(a) !== reached(b)) return [reached(a) ? { kind: 'gain', text: `gain ${subject}${sudo(a) || sudoOnly(a) ? ' with sudo' : ''}`, write: true } : { kind: 'lose', text: `lose ${subject}`, write: false }]
   if (sudo(a) !== sudo(b)) return [sudo(a) ? { kind: 'gain', text: `gain sudo on ${subject}`, write: true } : { kind: 'lose', text: `lose sudo on ${subject}`, write: false }]
-  const limit = [a?.ordinary?.command, a?.sudo?.command].find(c => c && !c.allowed && c.decidedBy && !roleDeciders.has(c.decidedBy))?.decidedBy
+  const limitOf = (x: AnswerShape | null) => [x?.ordinary?.command, x?.sudo?.command].find(c => c && !c.allowed && c.decidedBy && !roleDeciders.has(c.decidedBy))?.decidedBy
+  if (!a) {
+    const limit = limitOf(b)
+    return [{ kind: 'note', text: `the role no longer gives ${subject}${limit ? `, which was already No access because of ${deciderWords[limit] ?? limit}` : ''}`, write: false }]
+  }
+  const limit = limitOf(a)
   return [{ kind: 'note', text: `${subject}: what can run there changes${limit ? `, limited by ${deciderWords[limit] ?? limit}` : ''}`, write: false }]
 }
 
@@ -85,6 +90,8 @@ function instanceLines(t: EffectTarget, subject: string): EffectLine[] {
   if (lines.length) return lines
   if (a && (a.roleLevel ?? 'none') !== (b?.roleLevel ?? 'none') && a.decidedBy && a.decidedBy !== 'role')
     return [{ kind: 'note', text: `the role gives ${levelWords[a.roleLevel ?? 'none']} on ${subject}, still ${levelWords[to]} because of ${deciderWords[a.decidedBy] ?? a.decidedBy}`, write: false }]
+  if (!a && (b?.roleLevel ?? 'none') !== 'none' && b?.decidedBy && b.decidedBy !== 'role')
+    return [{ kind: 'note', text: `the role no longer gives access on ${subject}, which was already ${levelWords[from]} because of ${deciderWords[b.decidedBy] ?? b.decidedBy}`, write: false }]
   return [{ kind: 'note', text: `what ${subject} allows changes`, write: false }]
 }
 

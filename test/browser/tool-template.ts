@@ -195,6 +195,49 @@ test('Vectra: with Restrict commands off, Safety limits fits 390px and a long co
   resize(1280, 800)
 })
 
+test('Vectra: with Restrict commands on, Safety limits operation rows and badges stay inside the panel at 390px and stay single-line at 1440px', () => {
+  try {
+    resize(390, 844)
+    browser(`${helpers}
+      await page.open(base + '/admin/tools/vectra-axi?tab=limits');
+      await hydrated();
+      check(await fitsWidth(), 'Safety limits overflows 390px');
+      const clipped = await page.eval(() => {
+        const targets = ['qux.detection.tag.bulk-delete', 'qux.account.tag.bulk-delete'];
+        const seen = [], bad = [];
+        for (const op of document.querySelectorAll('details.ops-group[open] label.op')) {
+          const value = op.querySelector('input[name=operations]')?.value;
+          if (targets.includes(value)) seen.push(value);
+          const panel = op.closest('.ops-body').getBoundingClientRect();
+          for (const child of op.children) {
+            const r = child.getBoundingClientRect();
+            if (r.left < panel.left - 1 || r.right > panel.right + 1 || r.right > innerWidth) bad.push(value + ':' + child.textContent.trim());
+          }
+        }
+        return { seen, bad };
+      });
+      check(clipped.seen.length === 2, 'Expected both bulk-delete rows open: ' + JSON.stringify(clipped.seen));
+      check(clipped.bad.length === 0, 'Operation row children clipped at 390px: ' + JSON.stringify(clipped.bad));
+    `)
+    resize(1440, 900)
+    browser(`${helpers}
+      await page.open(base + '/admin/tools/vectra-axi?tab=limits');
+      await hydrated();
+      const wrapped = await page.eval(() => {
+        const targets = ['qux.detection.tag.bulk-delete', 'qux.account.tag.bulk-delete'];
+        const bad = [];
+        for (const value of targets) {
+          const op = document.querySelector('label.op:has(input[value=' + JSON.stringify(value) + '])');
+          const ys = [...op.children].map(c => { const r = c.getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+          if (Math.max(...ys) - Math.min(...ys) > 4) bad.push(value + ':' + ys.join(','));
+        }
+        return bad;
+      });
+      check(wrapped.length === 0, 'Operation rows wrapped at 1440px: ' + JSON.stringify(wrapped));
+    `)
+  } finally { resize(1280, 800) }
+})
+
 test('each tool page fits 390px in both themes, with the tabs and the sheet inside the screen', () => {
   for (const theme of ['light', 'dark']) {
     resize(390, 844)
@@ -475,6 +518,27 @@ test('a menu works by keyboard: Enter opens it, Tab goes through its items, and 
     for (const item of items) { await page.press('Tab'); check(await focused() === item, 'Tab reached ' + await focused() + ' instead of ' + item); }
     await page.press('Tab');
     check(!(await isOpen(button)), 'Leaving the menu with Tab left it open');
+  `)
+})
+
+test('Tab past the last focusable menu item in the document closes the menu, while a non-Tab blur keeps it open', () => {
+  browser(`${helpers}${menuHelpers}
+    await page.open(base + '/admin/tools/vectra-axi');
+    await loaded();
+    const button = await page.eval(() => { const buttons = [...document.querySelectorAll('table.tbl summary[aria-label^="More actions for "]')]; return 'summary[aria-label="' + buttons.at(-1).getAttribute('aria-label') + '"]'; });
+    await inPage(b => document.querySelector(b).focus(), button);
+    await page.press('Enter');
+    check(await isOpen(button), 'Enter did not open the last row menu');
+    const items = await inPage(b => [...document.querySelector(b).nextElementSibling.querySelectorAll('a, button')].map(e => e.textContent.trim()), button);
+    check(items.length === 3, 'Expected 3 menu items, got: ' + JSON.stringify(items));
+    for (const item of items) { await page.press('Tab'); check(await focused() === item, 'Tab reached ' + await focused() + ' instead of ' + item); }
+    await page.press('Tab');
+    check(!(await isOpen(button)), 'Tab past the last item in the document left the menu open');
+    await inPage(b => document.querySelector(b).focus(), button);
+    await page.press('Enter');
+    check(await isOpen(button), 'Enter did not reopen the menu');
+    await inPage(b => { const item = document.querySelector(b).nextElementSibling.querySelector('button'); item.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null })); }, button);
+    check(await isOpen(button), 'A non-Tab focusout closed the open menu');
   `)
 })
 

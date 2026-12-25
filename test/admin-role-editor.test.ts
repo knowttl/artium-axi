@@ -275,4 +275,30 @@ describe('the change and effect wording', () => {
     expect(effectLines({ targets: [], later: [{ tool: 'gh-axi', before: 'none', after: 'read' }, { tool: 'gh-axi', before: 'write', after: 'read' }] }, names.tools).map(l => [l.kind, l.text]))
       .toEqual([['gain', 'gain read access to GitHub instances added later'], ['lose', 'drop to read only on GitHub instances added later']])
   })
+
+  test('names what changes when a disabled person or turned-off target loses a role level, instance or SSH host, without altering other fallbacks', () => {
+    const blocked = (roleLevel: 'read' | 'write', decidedBy: string) => ({ level: 'none' as const, roleLevel, decidedBy, rawApi: { level: 'none' as const } })
+    const unreachedHost = (decidedBy: string) => ({ roleLevel: 'write' as const, roleSudo: false, ordinary: { list: { allowed: false, decidedBy }, command: { allowed: false, decidedBy } }, sudo: { command: { allowed: false, decidedBy } } })
+    const unlockedHost = (allowed: boolean, decidedBy: string) => ({ ordinary: { list: { allowed: true, decidedBy: 'role' }, command: { allowed, decidedBy } }, sudo: { command: { allowed: false, decidedBy: 'role' } } })
+    const sameLevel = { level: 'write' as const, roleLevel: 'write' as const, decidedBy: 'role', rawApi: { level: 'none' as const } }
+    expect(effectLines({ targets: [
+      { tool: 'gh-axi', targetName: 'production', before: blocked('write', 'person-disabled'), after: null },
+      { tool: 'gh-axi', targetName: 'eu-prod', before: blocked('read', 'tool-off'), after: null },
+      { tool: 'gh-axi', targetName: 'lab', before: blocked('read', 'instance-off'), after: null },
+      { tool: 'gh-axi', targetName: 'production', before: null, after: blocked('write', 'person-disabled') },
+      { tool: 'ssh-axi', targetName: 'bastion-01', before: unreachedHost('person-disabled'), after: null },
+      { tool: 'ssh-axi', targetName: 'bastion-01', before: unreachedHost('role'), after: null },
+      { tool: 'gh-axi', targetName: 'production', before: sameLevel, after: sameLevel },
+      { tool: 'ssh-axi', targetName: 'bastion-01', before: unlockedHost(false, 'instance-lock'), after: unlockedHost(true, 'role') },
+    ], later: [] }, names.tools).map(l => [l.kind, l.text])).toEqual([
+      ['note', 'the role no longer gives access on GitHub production, which was already No access because of the person being disabled'],
+      ['note', 'the role no longer gives access on GitHub eu-prod, which was already No access because of the tool being turned off'],
+      ['note', 'the role no longer gives access on GitHub lab, which was already No access because of the instance being turned off'],
+      ['note', 'the role gives Read/write on GitHub production, still No access because of the person being disabled'],
+      ['note', 'the role no longer gives SSH bastion-01, which was already No access because of the person being disabled'],
+      ['note', 'the role no longer gives SSH bastion-01'],
+      ['note', 'what GitHub production allows changes'],
+      ['note', 'SSH bastion-01: what can run there changes'],
+    ])
+  })
 })
