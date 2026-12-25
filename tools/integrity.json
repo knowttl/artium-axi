@@ -56,8 +56,8 @@
     "integrity": "sha512-1VT+C8JuSR3yEmJHqpEFIqSFfDjyLSOZymkboVABa/ZyzNwzPs4gRvwnlpPDILypHHpPIcZTFvmKPQp5+qLUwg=="
   },
   "@knowttl/tenable-axi": {
-    "version": "0.1.9",
-    "integrity": "sha512-3D97OcdVO3igbchmIu46H+bLbScDTXcokPHp8AP5+N39Fuo7+RCmco38B33PZ7/KvUAZuA76FIYbFjdOC1/cqA=="
+    "version": "0.2.3",
+    "integrity": "sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA=="
   },
   "@knowttl/awx-axi": {
     "version": "0.2.0",

@@ -92,7 +92,12 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.allOf = [...s.allOf ?? [], { if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } }, then: applicationMode }]
   } },
   'hybrid-axi': { patch: s => { s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' } } },
-  'tenable-axi': { patch: s => { s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' } } },
+  'tenable-axi': { patch: s => {
+    s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' }
+    delete s.properties.showSecrets
+    const w = s.properties.writes; w.required = ['allowWrites', 'operations']; w.default = { allowWrites: false, operations: [] }
+    delete w.description; delete w.properties.allowWrites.description; delete w.properties.operations.description
+  } },
   'awx-axi': { strip: ['allowWrites', 'allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], patch: s => {
     s.required = ['origin']
     Object.assign(s.properties, {

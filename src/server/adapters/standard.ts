@@ -151,7 +151,7 @@ export function createTenableAdapter(source: SecretSource, writeLog: string): Ad
       return { args: norm, fileArguments, invocation: { command: route?.command ?? (help ? 'home' : 'version'), help }, effect: !help && route?.effect === 'write' && (route.command === 'raw write' || hasExec) ? 'write' as const : 'read' as const }
     },
     async prepare(norm, _a, ref) {
-      const cred = tenableWriteSettings(await loadCheckedCredential('tenable-axi', source, ref, tenableCredentialSchema)), profile = tenableProfile.prepare('tenable-axi', cred, writeLog, isReadOnlyCall('tenable-axi', cred, source, ref, norm.invocation.command === 'raw write'))
+      const checked = tenableWriteSettings(await loadCheckedCredential('tenable-axi', source, ref, tenableCredentialSchema)), cred = { ...checked, writes: checked.writes ?? { allowWrites: false, operations: [] } }, profile = tenableProfile.prepare('tenable-axi', cred, writeLog, isReadOnlyCall('tenable-axi', cred, source, ref, norm.invocation.command === 'raw write'))
       const content = profile.files[0].content, id = createHash('sha256').update(JSON.stringify([ref.id, ref.revision, content])).digest('hex'), dir = join(dirname(writeLog), 'profiles'), cfg = join(dir, `${id}.json`)
       if (!(await access(cfg).then(() => true, () => false))) {
         await mkdir(dir, { recursive: true, mode: 0o700 }); const tmp = join(dir, `${randomUUID()}.tmp`)
