@@ -104,7 +104,10 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     delete s.properties.showSecrets; s.properties.allowWrites = { type: 'boolean', default: false }
     s.allOf = [{ if: { properties: { allowWrites: { const: true } }, required: ['allowWrites'] }, then: { required: ['subscriptions'], properties: { subscriptions: { minItems: 1 } } } }, ...s.allOf ?? []]
   } },
-  'hybrid-axi': { patch: s => { s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' } } },
+  'hybrid-axi': { patch: s => {
+    s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' }
+    s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.default = { allowWrites: false, operations: [] }; delete s.properties.allowDownloads; delete s.properties.showSecrets
+  } },
   'tenable-axi': { patch: s => {
     s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' }
     delete s.properties.showSecrets

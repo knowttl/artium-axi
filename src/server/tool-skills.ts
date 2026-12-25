@@ -17,7 +17,7 @@ const overlays = {
   'beyondtrust-axi': { sha256: beyondtrustInventory.skillSha256, sections: [] },
   'gh-axi': { sha256: ghInventory.skillSha256, sections: [] },
   'checkpoint-axi': { sha256: checkpointInventory.skillSha256, sections: [] },
-  'hybrid-axi': { sha256: 'b7c53fabc7bb5901968f18716473aba6a5aa49939410b908e3f1464d17323260', sections: [] },
+  'hybrid-axi': { sha256: '72f6af24055242963f4498bc554bdab3a9c5453a9075fb3a8b7e24b6adb358af', sections: [] },
   'tenable-axi': { sha256: '4aec3632dbd03e7d4fa44df3d2fae8740d4628ca94f4c4da39521038b8733ef1', sections: [] },
   'awx-axi': { sha256: awxInventory.skillSha256, sections: ['Output and errors'] },
   'ado-axi': { sha256: adoInventory.skillSha256, sections: [] },
