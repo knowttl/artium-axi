@@ -106,7 +106,7 @@ test.each<AuditEvent>([
   { ...context, event: 'token-reuse', outcome: 'failure' },
   { ...context, event: 'password-change', outcome: 'success' },
   { ...context, event: 'credential-test', outcome: 'success', checkedAt: 1000, credentialRevision: 1, errorCode: null },
-  { ...context, event: 'admin-change', outcome: 'success', action: 'disable-user', targetId: 'person' },
+  { ...context, event: 'admin-change', outcome: 'success', action: 'archive-user', targetId: 'person' },
   { ...context, userId: null, tool: null, event: 'maintenance', outcome: 'success', cutoff: 100, deletedCount: 7 },
 ])('persists and streams the safe $event record', event => {
   // Extra request/output fields at a runtime boundary must never enter storage or the stream.
@@ -255,12 +255,12 @@ test('retention rolls deletion back when its maintenance audit cannot persist', 
 })
 
 test('an admin change commits with its event and rolls back on audit failure', () => {
-  audit.change({ ...context, event: 'admin-change', outcome: 'success', action: 'disable-user', targetId: 'person' }, () => {
+  audit.change({ ...context, event: 'admin-change', outcome: 'success', action: 'archive-user', targetId: 'person' }, () => {
     db.exec('UPDATE users SET disabled = 1')
   })
   expect(db.prepare('SELECT disabled FROM users').get()).toEqual({ disabled: 1 })
   db.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'synthetic full storage'); END")
-  expect(() => audit.change({ ...context, event: 'admin-change', outcome: 'success', action: 'enable-user', targetId: 'person' }, () => {
+  expect(() => audit.change({ ...context, event: 'admin-change', outcome: 'success', action: 'unlock-user', targetId: 'person' }, () => {
     db.exec('UPDATE users SET disabled = 0')
   })).toThrow(expect.objectContaining({ code: 'AUDIT_UNAVAILABLE' }))
   expect(db.prepare('SELECT disabled FROM users').get()).toEqual({ disabled: 1 })
@@ -269,7 +269,7 @@ test('an admin change commits with its event and rolls back on audit failure', (
 
 test('a rejected mutation retains its own error and publishes no event', () => {
   const failure = new Error('synthetic revision conflict')
-  expect(() => audit.change({ ...context, event: 'admin-change', outcome: 'success', action: 'disable-user', targetId: 'person' }, () => {
+  expect(() => audit.change({ ...context, event: 'admin-change', outcome: 'success', action: 'archive-user', targetId: 'person' }, () => {
     db.exec('UPDATE users SET disabled = 1')
     throw failure
   })).toThrow(failure)

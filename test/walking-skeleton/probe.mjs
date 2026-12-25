@@ -145,7 +145,7 @@ try {
       const falconHelp = await cli(['falcon-axi', '--help'])
       assert.equal(falconHelp.code, 0, falconHelp.stdout + falconHelp.stderr)
       assert.match(falconHelp.stdout, /Passive reads are available/)
-      assert.match(falconHelp.stdout, /exact administrator grants, off by default/)
+      assert.match(falconHelp.stdout, /exact administrator grants, and rtr run also requires [^.]* while the tool's Restrict commands setting is on, and always for commands that handle credentials\./)
       assert.doesNotMatch(falconHelp.stdout, /^  (?:profile|config|setup)\b/m)
       const clean = text => text.replace(/^(?:duration_ms|elapsed_ms|durationMs):.*\n/gm, '')
       const { decode } = await import(createRequire('/opt/artium/package.json').resolve('@toon-format/toon'))

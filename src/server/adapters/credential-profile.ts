@@ -15,6 +15,7 @@ import { nativeSettingsSchemas, toolAllowsWrites, falconRtrSettingsSchema, falco
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
+import { writeGrantsApply } from '../../shared/write-grants.js'
 import { shodanAllowedOperations, shodanExportPolicy, shodanQueryPolicy, shodanScanPolicy, shodanStreamPolicy, shodanWritePolicy } from '../../shared/shodan-stream.js'
 export { isCanonicalHttpsOrigin } from './credential-input.js'
 
@@ -38,7 +39,7 @@ function getSharedAjv(is2020: boolean): Ajv {
 const hostWritesSchema = (ops: readonly string[]) => ({ type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', maxItems: ops.length, items: { type: 'string', enum: ops } } } })
 const canonicalOrigin = { type: 'string', format: 'canonical-https-origin' }
 const noWriteLogTools = new Set<ToolName>(['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'])
-const dlDesc = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download with Allow writes on and the exact download operation selected.'
+const dlDesc = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download. While Restrict commands is on, it needs Allow writes and the exact download operation selected.'
 
 interface ToolProfilePatch { patch?: (s: Schema) => void; strip?: readonly string[]; extraEnv?: Record<string, string>; caFile?: { field: string, file: string, value: string, always?: boolean }; appendTrustedCaAt?: readonly string[]; refuseOnSave?: (value: Record<string, unknown>) => string | undefined }
 const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
@@ -61,7 +62,10 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   } },
   'gitea-axi': { patch: s => { delete s.properties.allowInsecureHttp; delete s.if; delete s.then; s.properties.origin = { ...canonicalOrigin }; s.properties.tokenOrigin = { ...canonicalOrigin } } },
   'ha-axi': { patch: s => { s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$' } },
-  'unifi-axi': { patch: s => { s.properties.origin = { ...canonicalOrigin }; s.required = ['origin', 'apiKey']; delete s.properties.allowSecretExport } },
+  'unifi-axi': { patch: s => {
+    s.properties.origin = { ...canonicalOrigin }; s.required = ['origin', 'apiKey']; delete s.properties.allowSecretExport; delete s.properties.showSecrets; delete s.properties.internalApi
+    const w = s.properties.writes; w.required = ['allowWrites', 'operations']; delete w.description; delete w.properties.allowWrites.description; delete w.properties.operations.description
+  } },
   'proxmox-axi': { strip: ['hostWrites'], caFile: { field: 'caBundle', file: 'proxmox-axi/ca.pem', value: '/proc/self/cwd/proxmox-axi/ca.pem' }, patch: s => {
     s.properties.origin = { ...canonicalOrigin }; s.properties.writes.properties.operations.items.enum = proxmoxWriteOperations; s.properties.writes.properties.operations.maxItems = proxmoxWriteOperations.length
     s.properties.hostWrites = hostWritesSchema(proxmoxWriteOperations); s.properties.auth = { enum: ['api-token', 'password'] }; s.required = ['origin', 'auth']
@@ -72,7 +76,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   'gh-axi': { patch: s => { s.properties.token.not = { pattern: '^(gho_|ghu_|ghs_|ghr_)' } } },
   'beyondtrust-axi': { extraEnv: { BEYONDTRUST_AXI_CONFIG: '/proc/self/cwd/beyondtrust-axi/config.json' }, patch: s => {
     s.required = ['host', 'clientId', 'clientSecret']; s.properties.clientSecret.description = 'Enter the API account client secret itself. Leave blank to keep a stored secret for the same identity.'
-    s.properties.downloads.description = dlDesc; s.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. Writes and deletes are disabled by default.'
+    s.properties.downloads.description = dlDesc; s.properties.writes.description = 'Use Allow writes and select exact operations to permit writes and managed downloads. Deletes also require Allow deletes. These settings decide ' + writeGrantsApply + '.'
     s.properties.downloads.default = { allow: false }; s.properties.writes.required = ['allowWrites', 'operations']; s.properties.writes.default = { allowWrites: false, operations: [], allowDeletes: false }
     s.properties.writes.properties.allowDeletes.default = false; delete s.properties.showSecrets
   } },
@@ -91,7 +95,12 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.allOf = [...s.allOf ?? [], { if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } }, then: applicationMode }]
   } },
   'hybrid-axi': { patch: s => { s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' } } },
-  'tenable-axi': { patch: s => { s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' } } },
+  'tenable-axi': { patch: s => {
+    s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' }
+    delete s.properties.showSecrets
+    const w = s.properties.writes; w.required = ['allowWrites', 'operations']; w.default = { allowWrites: false, operations: [] }
+    delete w.description; delete w.properties.allowWrites.description; delete w.properties.operations.description
+  } },
   'awx-axi': { strip: ['allowWrites', 'allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], patch: s => {
     s.required = ['origin']
     Object.assign(s.properties, {
@@ -100,11 +109,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
       username: { type: 'string', minLength: 1, title: 'Username', description: 'Controller username. Used once to mint a token and not stored.' },
       password: { type: 'string', minLength: 1, pattern: '\\S', 'x-secret': true, 'x-ephemeral': true, title: 'Password', description: 'Controller password. Used once to mint a token, then discarded. It is not stored or logged.' },
       allowWrites: { type: 'boolean', title: 'Allow AWX writes' },
-      allowDeletes: { type: 'boolean', title: 'Allow destructive deletes', description: 'Off by default. Deletes and bulk host operations also require Allow writes, --dry-run preview and --confirm.' },
-      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Off by default. Security administration also requires Allow writes, --dry-run preview and --confirm. Resource deletes additionally require Allow destructive deletes.' },
-      allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. Only administrator allowWrites grants mutation access.' },
+      allowDeletes: { type: 'boolean', title: 'Allow destructive deletes', description: 'Deletes and bulk host operations need this and Allow writes while Restrict commands is on. Preview with --dry-run, then repeat with --confirm.' },
+      allowSecurityAdministration: { type: 'boolean', title: 'Allow security administration', description: 'Security administration needs this and Allow writes ' + writeGrantsApply + '. Preview with --dry-run, then repeat with --confirm. Resource deletes also need Allow destructive deletes while Restrict commands is on.' },
+      allowConfigurationWrites: { type: 'boolean', deprecated: true, description: 'Legacy setting, ignored. It grants no access.' },
     })
-    delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.if; delete s.else
+    delete s.properties.verifySsl; delete s.properties.allowHttp; delete s.properties.showSecrets; delete s.if; delete s.else
     s.allOf = [...s.allOf ?? [], { if: { required: ['signIn'], properties: { signIn: { const: 'password' } } }, then: { required: ['username', 'password'], not: { anyOf: [{ required: ['token'] }] } }, else: { required: ['token'], not: { anyOf: [{ required: ['username'] }, { required: ['password'] }] } } }]
   } },
   'falcon-axi': { strip: ['allowWrites', 'writes'], patch: s => {
@@ -119,7 +128,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     refuseOnSave: v => typeof v.url === 'string' && /[\s\p{Cc}@]/u.test(v.url) ? 'url must not contain white space, control characters or an @ sign. Enter it as ldaps://host or ldap://host with StartTLS.' : undefined, patch: s => {
     s.required = [...new Set([...s.required ?? [], 'auth', 'bindDn', 'bindPassword'])]; s.properties.auth = { const: 'simple', title: 'Authentication' }; s.properties.url = { ...s.properties.url, format: 'ldap-url' }
     s.properties.caFile = { type: 'string', minLength: 1, description: 'Trusted CA PEM contents, not a server file path' }
-    for (const n of ['gssapiService', 'gssapiProtection', 'flavor']) delete s.properties[n]
+    for (const n of ['gssapiService', 'gssapiProtection', 'flavor', 'showSecrets']) delete s.properties[n]
     s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp]://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp][Ss]://' } } }, then: { properties: { startTls: { const: false } } } }]
   } },
   'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => { if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] } } },
@@ -143,6 +152,8 @@ export function loadCredentialProfile(tool: ToolName, file: string | undefined =
 }
 
 const unescPtr = (s: string) => s.replace(/~1/g, '/').replace(/~0/g, '~')
+// ldap-axi 1.0 refuses the characters the URL parser drops, which addresses stored before the save check may hold.
+const parserUrl = (s: string) => s.replace(/^[\0-\x20]+|[\0-\x20]+$/g, '').replace(/[\t\n\r]/g, '').replace(/^(ldaps?:\/\/):?@/, '$1')
 
 export class CredentialProfile {
   readonly credentialSchema: z.ZodType<Record<string, unknown>>
@@ -216,21 +227,25 @@ export class CredentialProfile {
     return m
   }
 
-  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
+  /** `defaults` are settings the tool needs explicitly but a saved value may leave out. They apply after the saved-value check, only where the value has none. */
+  prepare(tool: ToolName, value: unknown, writeLog: string | undefined, readOnly: boolean, hostFields: Record<string, unknown> = {}, defaults: Record<string, unknown> = {}): Pick<PreparedCall, 'environment' | 'files' | 'secrets'> {
     if (!noWriteLogTools.has(tool) && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Native write log path must be absolute')
     const patch = toolProfilePatches[tool], ck = value && typeof value === 'object' && !Array.isArray(value) ? JSON.stringify([tool, value, hostFields]) : undefined
     const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
     for (const f of patch?.strip ?? []) delete parsed.value[f]
     Object.assign(parsed.value, hostFields)
+    if (tool === 'ldap-axi') parsed.value.url = parserUrl(parsed.value.url as string)
     const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
     for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }
-    if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
-    if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
+    // The check sees the CA file path the tool reads, not the stored PEM.
     const files: PreparedCall['files'] = []
     if (patch?.caFile && (patch.caFile.always || typeof parsed.value[patch.caFile.field] === 'string')) {
       files.push({ name: patch.caFile.file, content: typeof parsed.value[patch.caFile.field] === 'string' ? parsed.value[patch.caFile.field] as string : '', appendTrustedCa: true })
       parsed.value[patch.caFile.field] = patch.caFile.value
     }
+    if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
+    for (const [key, setting] of Object.entries(defaults)) parsed.value[key] ??= structuredClone(setting)
+    if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
     return { environment, secrets, files: [...files, { name: `${tool}/config.json`, ...(patch?.appendTrustedCaAt ? { appendTrustedCaAt: patch.appendTrustedCaAt } : {}), content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: parsed.value } }) }] }
   }
 

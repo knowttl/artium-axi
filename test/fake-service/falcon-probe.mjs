@@ -106,6 +106,8 @@ await withFakeService(async ({ directory: certificates, send }) => {
     seedStore.replaceCredential('falcon-axi', { clientId: 'CANARY-falcon-id', clientSecret: 'CANARY-falcon-secret',
       region: configuration.region, writes: { allowWrites: false, operations: ['rtr run', 'malquery search'] },
       rtr: { enabled: true, commands: ['ps'] } }, 0, 'synthetic-development-user', Date.now())
+    // Without the lock and with the limits on, the refusals below come from the saved write settings.
+    db.exec("UPDATE credentials SET read_only = 0 WHERE tool = 'falcon-axi'; UPDATE tools SET restrict_commands = 1 WHERE name = 'falcon-axi'")
     const store = createCredentialStore(db, provider)
     const adapter = createFalconAdapter(new EmbeddedSecretSource(store), join(directory, 'writes.log'))
     const app = createApp({ db, audit: new Audit(db, Date.now, () => {}), runner, adapters: [adapter], credentialStore: store,
@@ -144,6 +146,7 @@ await withFakeService(async ({ directory: certificates, send }) => {
         ['rtr', 'run', 'a'.repeat(32), '--command', 'ps', '--execute', '--confirm', `${'a'.repeat(32)}:ps`]]) {
         const response = await invoke(args)
         assert.equal(response.json().error.code, 'FLAG_BLOCKED', response.body)
+        assert.match(response.json().error.message, /Safety limits do not allow this action/)
       }
       assert.equal((await evidence()).requests.length, beforeDenials)
       const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers, payload: { password: 'CANARY-local-password' } })
