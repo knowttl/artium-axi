@@ -275,4 +275,26 @@ describe('the change and effect wording', () => {
     expect(effectLines({ targets: [], later: [{ tool: 'gh-axi', before: 'none', after: 'read' }, { tool: 'gh-axi', before: 'write', after: 'read' }] }, names.tools).map(l => [l.kind, l.text]))
       .toEqual([['gain', 'gain read access to GitHub instances added later'], ['lose', 'drop to read only on GitHub instances added later']])
   })
+
+  test('names what changes when a disabled person or turned-off tool loses a role level or instance, without altering other fallbacks', () => {
+    const blocked = (roleLevel: 'read' | 'write', decidedBy: string) => ({ level: 'none' as const, roleLevel, decidedBy, rawApi: { level: 'none' as const } })
+    const disabledHost = { roleLevel: 'write' as const, roleSudo: false, ordinary: { list: { allowed: false, decidedBy: 'person-disabled' }, command: { allowed: false, decidedBy: 'person-disabled' } }, sudo: { command: { allowed: false, decidedBy: 'person-disabled' } } }
+    const unlockedHost = (allowed: boolean, decidedBy: string) => ({ ordinary: { list: { allowed: true, decidedBy: 'role' }, command: { allowed, decidedBy } }, sudo: { command: { allowed: false, decidedBy: 'role' } } })
+    const sameLevel = { level: 'write' as const, roleLevel: 'write' as const, decidedBy: 'role', rawApi: { level: 'none' as const } }
+    expect(effectLines({ targets: [
+      { tool: 'gh-axi', targetName: 'production', before: blocked('write', 'person-disabled'), after: null },
+      { tool: 'gh-axi', targetName: 'lab', before: blocked('read', 'person-disabled'), after: null },
+      { tool: 'gh-axi', targetName: 'eu-prod', before: blocked('read', 'tool-off'), after: null },
+      { tool: 'ssh-axi', targetName: 'bastion-01', before: disabledHost, after: null },
+      { tool: 'gh-axi', targetName: 'production', before: sameLevel, after: sameLevel },
+      { tool: 'ssh-axi', targetName: 'bastion-01', before: unlockedHost(false, 'instance-lock'), after: unlockedHost(true, 'role') },
+    ], later: [] }, names.tools).map(l => [l.kind, l.text])).toEqual([
+      ['note', 'the role gives No access on GitHub production, still No access because of the person being disabled'],
+      ['note', 'the role gives No access on GitHub lab, still No access because of the person being disabled'],
+      ['note', 'the role gives No access on GitHub eu-prod, still No access because of the tool being turned off'],
+      ['note', 'SSH bastion-01: what can run there changes, limited by the person being disabled'],
+      ['note', 'what GitHub production allows changes'],
+      ['note', 'SSH bastion-01: what can run there changes'],
+    ])
+  })
 })

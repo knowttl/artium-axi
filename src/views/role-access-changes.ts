@@ -70,7 +70,8 @@ function sshLines(t: EffectTarget, subject: string): EffectLine[] {
   const reached = (x: AnswerShape | null) => (x?.ordinary?.list.allowed ?? false) || sudoOnly(x)
   if (reached(a) !== reached(b)) return [reached(a) ? { kind: 'gain', text: `gain ${subject}${sudo(a) || sudoOnly(a) ? ' with sudo' : ''}`, write: true } : { kind: 'lose', text: `lose ${subject}`, write: false }]
   if (sudo(a) !== sudo(b)) return [sudo(a) ? { kind: 'gain', text: `gain sudo on ${subject}`, write: true } : { kind: 'lose', text: `lose sudo on ${subject}`, write: false }]
-  const limit = [a?.ordinary?.command, a?.sudo?.command].find(c => c && !c.allowed && c.decidedBy && !roleDeciders.has(c.decidedBy))?.decidedBy
+  const target = a ?? b
+  const limit = [target?.ordinary?.command, target?.sudo?.command].find(c => c && !c.allowed && c.decidedBy && !roleDeciders.has(c.decidedBy))?.decidedBy
   return [{ kind: 'note', text: `${subject}: what can run there changes${limit ? `, limited by ${deciderWords[limit] ?? limit}` : ''}`, write: false }]
 }
 
@@ -83,8 +84,9 @@ function instanceLines(t: EffectTarget, subject: string): EffectLine[] {
   if (rank(rawTo) > rank(rawFrom)) lines.push({ kind: 'gain', text: `gain raw API ${rawTo === 'write' ? rawFrom === 'read' ? 'changes' : 'reads and changes' : 'reads'} on ${subject}`, write: rawTo === 'write' })
   if (rank(rawTo) < rank(rawFrom)) lines.push({ kind: 'lose', text: rawTo === 'none' ? `lose raw API calls on ${subject}` : `lose raw API changes on ${subject}`, write: false })
   if (lines.length) return lines
-  if (a && (a.roleLevel ?? 'none') !== (b?.roleLevel ?? 'none') && a.decidedBy && a.decidedBy !== 'role')
-    return [{ kind: 'note', text: `the role gives ${levelWords[a.roleLevel ?? 'none']} on ${subject}, still ${levelWords[to]} because of ${deciderWords[a.decidedBy] ?? a.decidedBy}`, write: false }]
+  const decidedBy = a?.decidedBy ?? b?.decidedBy
+  if ((a?.roleLevel ?? 'none') !== (b?.roleLevel ?? 'none') && decidedBy && decidedBy !== 'role')
+    return [{ kind: 'note', text: `the role gives ${levelWords[a?.roleLevel ?? 'none']} on ${subject}, still ${levelWords[to]} because of ${deciderWords[decidedBy] ?? decidedBy}`, write: false }]
   return [{ kind: 'note', text: `what ${subject} allows changes`, write: false }]
 }
 
