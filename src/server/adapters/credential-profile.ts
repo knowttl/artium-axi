@@ -99,6 +99,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     s.properties.enabledPacks = { ...s.properties.enabledPacks, items: { enum: ['entra', 'security', 'mail'] }, minItems: 1, maxItems: 3, contains: { const: 'entra' } }
     s.allOf = [...s.allOf ?? [], { if: { required: ['enabledPacks'], properties: { enabledPacks: { contains: { const: 'mail' } } } }, then: applicationMode }]
   } },
+  // The tool's own rules now follow Artium's settings, so the 0.1 ones stay here: showSecrets is unknown, writes are off unless allowed, and allowing them needs subscriptions.
+  'az-axi': { patch: s => {
+    delete s.properties.showSecrets; s.properties.allowWrites = { type: 'boolean', default: false }
+    s.allOf = [{ if: { properties: { allowWrites: { const: true } }, required: ['allowWrites'] }, then: { required: ['subscriptions'], properties: { subscriptions: { minItems: 1 } } } }, ...s.allOf ?? []]
+  } },
   'hybrid-axi': { patch: s => { s.required = ['apiKey']; s.properties.apiKey = { ...s.properties.apiKey, pattern: '^[^;=,\\s\\p{Cc}]+$', title: 'API key' } } },
   'tenable-axi': { patch: s => {
     s.required = ['accessKey', 'secretKey']; for (const n of ['accessKey', 'secretKey']) s.properties[n] = { ...s.properties[n], pattern: '^[^;=,\\s\\p{Cc}]+$' }

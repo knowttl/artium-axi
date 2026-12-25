@@ -24,6 +24,8 @@ updateInventory()
 const root = new URL('../tools/', import.meta.url)
 const load = (tool, path) => import(new URL(`node_modules/@knowttl/${tool}/dist/${path}`, root))
 const pins = JSON.parse(readFileSync(new URL('integrity.json', root), 'utf8'))
+// Hosted runs have fewer flags and other help, and the registry decides that when it loads.
+process.env.AZ_AXI_HOSTED = '1'
 const az = await load('az-axi', 'lib/registry.js')
 const azArgs = await load('az-axi', 'lib/args.js')
 const azConfig = await load('az-axi', 'lib/config.js')
@@ -202,7 +204,8 @@ for (const [tool, commands] of Object.entries(inventories)) {
         api: 'fixed ARM, Logs or Graph origin enforced by pinned client; ARM writes send once without preview, --execute or write log; AZ_AXI_READ_ONLY, credential-returning actions and Logs or Graph writes refused by pinned client',
         metadata: 'account/vault/registry names and opaque markers enforced by pinned clients' },
       activation: 'Enabled in runtime registry. Unknown write outcomes are not retried; native settings and gates remain enforced.',
-      parserSources: ['lib/args.js', 'lib/argv.js', 'lib/router.js'].map(path => ({ path: `dist/${path}`,
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/az-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`,
         sha256: createHash('sha256').update(readFileSync(new URL(`node_modules/@knowttl/az-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     ...(tool === 'az-axi' ? { tokenResourceSources: ['lib/registry.js', 'lib/client.js', 'lib/principals.js',
