@@ -484,6 +484,14 @@ export const falconWritePolicy = { read: (s: Record<string, unknown>) => fcCap.r
 const fcAuth = (c: string, s: Record<string, unknown>) => falconWritePolicy.authorize(s, a => a === c)
 // A previewed operation is prepared with its write enabled, so its limits apply to the preview too.
 const fcPrepareLimits = (call: ReturnType<typeof parseFc>, s: Record<string, unknown>) => { if ((call.executing || call.operation && fcPreviewed.has(call.operation)) && !fcOpenSet.has(call.invocation.command)) fcAuth(call.operation!, s) }
+// 2.0 allows writes and RTR when a profile leaves them out, unless it runs hosted, so Artium always passes both. A hosted run keeps RTR to the read commands itself.
+function fcExplicit(prep: ReturnType<CredentialProfile['prepare']>, operation?: string) {
+  const cfg = JSON.parse(String(prep.files[0].content)), native = cfg.profiles.artium
+  native.writes = operation ? { allowWrites: true, operations: [operation.replaceAll(' ', '-')] } : { allowWrites: false, operations: [] }
+  native.rtr ??= { enabled: false }
+  prep.files[0].content = JSON.stringify(cfg)
+  return prep
+}
 export const falconCredentialFiles = z.object({ clientIdFile: z.string().min(1), clientSecretFile: z.string().min(1), region: z.string().min(1), memberCid: z.string().min(1).optional() }).strict()
 export type FalconCredentialFiles = z.infer<typeof falconCredentialFiles>
 function graphqlWrites(src: string): boolean {
@@ -529,8 +537,7 @@ export function createFalconAdapter(source: SecretSource, writeLog = fcDefaultLo
       if (ref.tool !== 'falcon-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const previewed = Boolean(call.operation && fcPreviewed.has(call.operation)), open = fcOpenSet.has(call.invocation.command)
       fcPrepareLimits(call, source.getSettings?.(ref) ?? {})
-      const prep = profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open)
-      if (previewed) { const cfg = JSON.parse(String(prep.files[0].content)); cfg.profiles.artium.writes = { allowWrites: true, operations: [call.operation!.replaceAll(' ', '-')] }; prep.files[0].content = JSON.stringify(cfg) }
+      const prep = fcExplicit(profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open), previewed ? call.operation! : undefined)
       return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...call.args], invocation: call.invocation, fileArguments: call.fileArguments.map(i => i + 1), effect: call.effect, ...prep, files: [...prep.files, ...(call.queryFile ? [call.queryFile] : [])], environment: { ...prep.environment, FALCON_AXI_CREDENTIAL_REVISION: `${ref.id}:${ref.revision}` }, limits: { ...fcLimits, ...(call.device ? { falconRtrDevice: call.device } : {}) } }
     },
   })
@@ -540,7 +547,7 @@ export async function prepareFalcon(args: readonly string[], configuration: Falc
   const { clientIdFile, clientSecretFile, region, memberCid } = parsed.data
   const [clientId, clientSecret] = await Promise.all([readFile(clientIdFile, 'utf8'), readFile(clientSecretFile, 'utf8')]).then(vs => vs.map(v => v.trim())).catch(() => { throw new ArtiumError('CREDENTIAL_INVALID') })
   if (!clientId || !clientSecret) throw new ArtiumError('CREDENTIAL_INVALID')
-  return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...args], invocation, effect: 'read', limits: fcLimits, ...falconProfile.prepare('falcon-axi', { clientId, clientSecret, region, ...(memberCid ? { memberCid } : {}) }, fcDefaultLog, true) }
+  return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...args], invocation, effect: 'read', limits: fcLimits, ...fcExplicit(falconProfile.prepare('falcon-axi', { clientId, clientSecret, region, ...(memberCid ? { memberCid } : {}) }, fcDefaultLog, true)) }
 }
 
 // Gitea

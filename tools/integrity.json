@@ -12,8 +12,8 @@
     "integrity": "sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w=="
   },
   "@knowttl/falcon-axi": {
-    "version": "1.4.0",
-    "integrity": "sha512-9z9cA0OqOw/ZxBDM1MmFvdOQ0DtCRes77GBrMxZXQ5HUy1WWteNh9U/HllLD6Glntmp7/YVN8J44ZnwXeIJadA=="
+    "version": "2.0.1",
+    "integrity": "sha512-UtDV5SIHLHbAtagVm/E4BpRKrVpd7rolnJPfxJDZdXDVX/HHCRzAdgeO63pgWYGxNZg+MAX66+HYXBTiolrIOw=="
   },
   "@knowttl/unifi-axi": {
     "version": "0.2.3",

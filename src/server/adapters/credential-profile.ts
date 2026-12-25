@@ -11,7 +11,7 @@ import type { ToolName } from '../store/credential-store.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { Adapter, PreparedCall } from './types.js'
-import { nativeSettingsSchemas, toolAllowsWrites, falconWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolAllowsWrites, falconRtrSettingsSchema, falconWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
@@ -119,6 +119,9 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
   'falcon-axi': { strip: ['allowWrites', 'writes'], patch: s => {
     s.required = ['clientId', 'clientSecret', 'region']; s.properties.allowWrites = { type: 'boolean', title: 'Allow RTR execution' }
     s.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', minItems: 1, maxItems: falconWriteOperations.length, items: { enum: falconWriteOperations } } } }
+    delete s.properties.showSecrets
+    // 2.0 lets RTR be on by default and adds write commands. A saved setting keeps its switch and the read commands.
+    const { rtr } = s.properties; if (rtr) { rtr.required = ['enabled']; rtr.properties.enabled.default = false; rtr.properties.commands.items.enum = falconRtrSettingsSchema.shape.commands.unwrap().element.options }
   } },
   'ldap-axi': { caFile: { field: 'caFile', file: 'ldap-axi/ldap-ca.pem', value: '/proc/self/cwd/ldap-axi/ldap-ca.pem', always: true },
     // Stored addresses with these characters still run, so only a save refuses them.
