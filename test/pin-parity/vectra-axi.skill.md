@@ -19,7 +19,7 @@ Run `artium-axi tools` for current access and `artium-axi vectra-axi detection l
 
 ## Safety
 
-Named write commands are disabled by default. Every named write previews first and sends only with `--execute` plus a typed `--confirm` naming the exact target; the administrator must enable the operation in its managed write scope.
+Named write commands are disabled by default. Every named write previews first and sends only with `--execute` plus a typed `--confirm` naming the exact target; the administrator must enable the operation in its managed write scope while the tool's Restrict commands setting is on, and always for commands that handle credentials.
 `artium-axi vectra-axi api post|put|patch|delete <path>` sends immediately with no scope, preview, confirmation or audit journal; read back the target after it.
 `api` writes need the Raw API read-writes mode and a role raw grant; a read-only instance or token, or a delegated pick without API writes, refuses them.
 Unknown outcomes are never replayed: ambiguous named-write timeouts report the audit id, and ambiguous raw writes report `OUTCOME_UNKNOWN`, with read-back guidance instead of resending.

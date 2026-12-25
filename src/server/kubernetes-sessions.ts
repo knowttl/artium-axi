@@ -116,7 +116,7 @@ export function registerKubernetesWorkspaces(app: PluginApp, db: Database.Databa
   const mgr = new SessionLeaseManager<Workspace>(), admitted = new WeakMap<FastifyRequest, { credentialId: string; instance?: string }>()
   const root = initScratchDir(app, join(dirname(db.name), 'tool-logs', 'kubernetes-axi', 'workspaces'), 'workspace-'), prefix = '/v1/tools/kubernetes-axi/workspaces'
   const ownerFor = (req: FastifyRequest, cmd?: string) => { const o = kubernetesOwner(db, req); if (cmd) authorizeKubernetesOwner(db, o, adapter, cmd); return o }
-  const record = (req: FastifyRequest, owner: KubernetesOwner, id: string, action: string) => audit.record({ event: 'admin-change', userId: owner.user, delegationId: owner.delegation?.id, tool: 'kubernetes-axi', requestId: req.id, ...admitted.get(req), clientAddress: req.ip, outcome: 'success', action: 'kubernetes-workspace-' + action, targetId: id })
+  const record = (req: FastifyRequest, owner: KubernetesOwner, id: string, action: 'create' | 'show' | 'upload' | 'download' | 'retrieve' | 'delete') => audit.record({ event: 'admin-change', userId: owner.user, delegationId: owner.delegation?.id, tool: 'kubernetes-axi', requestId: req.id, ...admitted.get(req), clientAddress: req.ip, outcome: 'success', action: `kubernetes-workspace-${action}`, targetId: id })
   const access = (w: Workspace) => { if (w.controller.signal.aborted || w.expiresAt <= Date.now()) throw new ArtiumError('TOKEN_EXPIRED'); if (kubernetesBinding(db, w.owner, w.credential.id).hash !== w.binding) throw new ArtiumError('REVISION_CONFLICT') }
   const discard = (w: Workspace) => w.closing ??= (async () => { mgr.delete(w.id); w.controller.abort(); await Promise.allSettled([...w.active]); await rm(w.directory, { recursive: true, force: true }) })()
   async function selected(req: FastifyRequest, id: string, cmd: string) {
@@ -219,7 +219,7 @@ export function registerKubernetesSessions(app: PluginApp, db: Database.Database
   const root = join(dirname(db.name), 'tool-logs', 'kubernetes-axi', 'byte-sessions'), prefix = '/v1/tools/kubernetes-axi/sessions', initialized = initScratchDir(app, root, 'session-')
   const isActive = (s: Session) => ['starting', 'prepared', 'running'].includes(s.state)
   const access = (s: Session) => { if (s.expiresAt <= Date.now()) throw new ArtiumError('TOKEN_EXPIRED'); if (kubernetesBinding(db, s.owner, s.credentialId, s.kind).hash !== s.binding) throw new ArtiumError('REVISION_CONFLICT') }
-  const record = (req: FastifyRequest, s: Session, action: string) => audit.record({ event: 'admin-change', userId: s.owner.user, delegationId: s.owner.delegation?.id, tool: 'kubernetes-axi', requestId: req.id, clientAddress: req.ip, outcome: 'success', action: 'kubernetes-session-' + action, targetId: s.id })
+  const record = (req: FastifyRequest, s: Session, action: 'show' | 'confirm' | 'output' | 'artifact' | 'tunnel' | 'cancel') => audit.record({ event: 'admin-change', userId: s.owner.user, delegationId: s.owner.delegation?.id, tool: 'kubernetes-axi', requestId: req.id, clientAddress: req.ip, outcome: 'success', action: `kubernetes-session-${action}`, targetId: s.id })
   async function stop(s: Session, state: 'cancelled' | 'expired' | 'failed') {
     if (isActive(s)) s.state = state
     s.controller.abort(); s.acknowledge(); s.portsAcknowledge(); s.changed.emit('change')

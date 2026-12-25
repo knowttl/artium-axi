@@ -8,16 +8,16 @@
     "integrity": "sha512-fj4GIjmokY7YCsp3UZsi6LnqmHQ9kcJWDHBvKks63OcaFvJlm02qB5juyQOkjrQUEES6A2C/PHwOjCtjfpZqiw=="
   },
   "@knowttl/gitea-axi": {
-    "version": "0.1.5",
-    "integrity": "sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w=="
+    "version": "0.2.1",
+    "integrity": "sha512-Q4fBPuN2A8UhRm0RmC57gciYd4rh3NAgvmWt8SCCSXp/XsQ64ZH9ntZoSK2vxhURBO16BzMp28/h4cVxSs6oWg=="
   },
   "@knowttl/falcon-axi": {
-    "version": "1.4.0",
-    "integrity": "sha512-9z9cA0OqOw/ZxBDM1MmFvdOQ0DtCRes77GBrMxZXQ5HUy1WWteNh9U/HllLD6Glntmp7/YVN8J44ZnwXeIJadA=="
+    "version": "2.0.1",
+    "integrity": "sha512-UtDV5SIHLHbAtagVm/E4BpRKrVpd7rolnJPfxJDZdXDVX/HHCRzAdgeO63pgWYGxNZg+MAX66+HYXBTiolrIOw=="
   },
   "@knowttl/unifi-axi": {
-    "version": "0.1.4",
-    "integrity": "sha512-/09wbMYF/WZcgSZMXwikhw38lTOVD3tFP/0b1W3rDXu2DWF3I72BIC+l1JmSCMwPyB3yqHr+zF5Z8HtLbTXigw=="
+    "version": "0.2.3",
+    "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg=="
   },
   "@knowttl/proxmox-axi": {
     "version": "0.1.4",
@@ -56,31 +56,31 @@
     "integrity": "sha512-1VT+C8JuSR3yEmJHqpEFIqSFfDjyLSOZymkboVABa/ZyzNwzPs4gRvwnlpPDILypHHpPIcZTFvmKPQp5+qLUwg=="
   },
   "@knowttl/tenable-axi": {
-    "version": "0.1.9",
-    "integrity": "sha512-3D97OcdVO3igbchmIu46H+bLbScDTXcokPHp8AP5+N39Fuo7+RCmco38B33PZ7/KvUAZuA76FIYbFjdOC1/cqA=="
+    "version": "0.2.3",
+    "integrity": "sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA=="
   },
   "@knowttl/awx-axi": {
-    "version": "0.2.0",
-    "integrity": "sha512-vyztN/dLayFULTPMTZZ50N68BLfVEyKZLvaCq7kQde89jU8wwrU3nZeWwFxtiIYCEJ3qKTU7YUpJ/uTxQdhaxQ=="
+    "version": "0.3.1",
+    "integrity": "sha512-UudunXjS3jtEnve2gw4Esn1iDTijL2gMucUJT4XqVL93nJT/cxjVDnqKHqG+8bKQ+pk9KU6xlsCTxylfqVMnrg=="
   },
   "@knowttl/ado-axi": {
-    "version": "0.5.4",
-    "integrity": "sha512-wZ4+8CWdKID/B3UxfoUX5SPSTYFhHhvXJuXkYXboZXE4qLd6BfHa9quoFH5pfm6x7UmgzVhu7AdZ5YTwviGQHA=="
+    "version": "0.6.0",
+    "integrity": "sha512-ULxB4RuBON6sbUeJ0Sx2Kk/QmauaIYbVjNM20DPBIhQHRtmePihpXh9ykLy7jDXbyphFfUvJMfA8/zdRfVL6bQ=="
   },
   "@knowttl/az-axi": {
-    "version": "0.1.18",
-    "integrity": "sha512-Qz7+2O5WPPq4LHfLWdCgXvoYEzfyEci7rqNXzmQrgT9nZxehkFMgdSqIOKYsmzOZsewgj7B6QK70zYDqBsOORg=="
+    "version": "0.2.1",
+    "integrity": "sha512-/mH8bSoZyQ/IzboWLSLyfaIn1mtiFjqi3SkTbD8dUwxHm74j30vImZfdm4UDONpKMRoaC2eL+bkrEFSq4MwVxg=="
   },
   "@knowttl/vectra-axi": {
     "version": "0.2.2",
     "integrity": "sha512-sJ1dakDgtV3qelVqgrdPN2h1OsgX5hpCGs/RqzJnZ3h6fOGF7BGIMT4Oulm7iU84HUwoEw9VzrubGcUJC3nHUQ=="
   },
   "@knowttl/ldap-axi": {
-    "version": "0.3.4",
-    "integrity": "sha512-mFhX4IZCOyNz3Fg+6IdE3C7dRmEuBQf/3OMYFV6WRbMu1qtNU6HRUg7KwyfdDDjHQruMKT4fSUjk8XS5B0owNw=="
+    "version": "1.0.0",
+    "integrity": "sha512-frsYmbCh3lblMsr8PFxBVyUWf0mwFY7whopvapqbteZE2Pp+6Jdq+JEuXKCMF4MXghhSWJ6xWcuiQ/0fb4V5Eg=="
   },
   "@knowttl/mg-axi": {
-    "version": "0.1.22",
-    "integrity": "sha512-mzLhBjXnsXmVSP5QbkED8zsrtEXhU0dO3R4GwlYOQOnGuxKvLzVW8jNdvfzwUYSlhiDwF4v6NezSr29VLoGzFg=="
+    "version": "0.2.1",
+    "integrity": "sha512-TrXJCDErdASuxZGhGSDfoyMC6I1YE94fMac6SX7HInirkiPBkL9M+izeLQPaj60V89m0FoKkbCjyNjzAG5lc4w=="
   }
 }

@@ -21,10 +21,10 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi tools show <tool> --json` | Print the tool and a `commandEffects` list of `{command, readOnly, destructive?}`, plus the permitted command list for delegated sessions. The text form adds a `neverWrites` line, and a `destructive` line where the inventory states that effect. See [command effects](#command-effects). |
 | `artium-axi doctor` | Check the server, certificate, token, client version and cached tool health, including the server's category for each failed tool. |
 | `artium-axi update` | Download and verify the server client, replace this file and retain a .bak backup; npm installs use npm instead. |
-| `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>] [--sso]` | Preview or explicitly verify and save administrator-enabled artifacts; see the [supported capability boundaries](safety.md) and `artium-axi download --help` for operations and guards. |
+| `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>] [--sso]` | Preview or explicitly verify and save artifacts; see the [supported capability boundaries](safety.md) and `artium-axi download --help` for operations and guards. |
 | `artium-axi setup --host <claude\|codex\|opencode\|pi> [--hook] [--force]` | Install skills for the signed-in account's granted tools and optional ambient context for Claude Code, Codex or OpenCode on Linux. |
 | `artium-axi session-context` | Emit current tool grants without session identity, including instance selection guidance when needed, or an explicit unavailable diagnostic; exits 0 so hosts can deliver failure context. |
-| `artium-axi unifi-axi [<args>]` | Read UniFi data and preview administrator-selected native writes; execute with exact confirmation and a stable request ID. |
+| `artium-axi unifi-axi [<args>]` | Read UniFi data and preview native writes; execute with exact confirmation and a stable request ID. |
 | `artium-axi proxmox-axi [<args>]` | Use managed authentication for reads and JSON writes, with independent grants, native confirmation, private results and durable recovery. |
 | `artium-axi proxmox-axi result take <operation> <id>` | Retrieve a one-time private result through `PROXMOX_AXI_RESULT_FD`; follow the [private delivery contract](client-reference.md#proxmox-private-results). |
 | `artium-axi proxmox-axi stream limits` | Inspect authenticated host byte, staging, deadline and concurrency limits. |
@@ -32,7 +32,7 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi technitium-axi [<args>]` | Read Technitium DNS data and use native confirmed writes with managed credentials and private result retrieval. |
 | `artium-axi ha-axi [<args>]` | Read and administer Home Assistant (diagnostics, states, actions, events, automations, scripts, scenes, registries, helpers, dashboards) and send `api` and `ws` passthrough requests under [Raw API access](safety.md#raw-api-access); see [usage](#home-assistant). |
 | `artium-axi shodan-axi [<args>]` | Read Shodan data, run a bounded stream session or perform confirmed writes with managed credentials; see [usage](#shodan). |
-| `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform administrator-enabled native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
+| `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
 | `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources, send [native passthrough writes](safety.md#kubernetes-reads) or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
 | `artium-axi ssh-axi [<args>]` | Discover granted SSH hosts, check authentication and run [confirmed managed commands](#ssh). |
 | `artium-axi --managed-session <command> [<args>]` | Supply and persist caller-owned sessions through private pipes; see `artium-axi --managed-session --help`. |
@@ -138,7 +138,7 @@ Use inline `--body` for supported writes and `--notes` for release creation and 
 The [reviewed GitHub inventory](../tools/inventories/gh-axi.json) owns the accepted command and flag boundary.
 
 For AWX, the [generated parity matrix](awx-parity-matrix.md) compares pinned upstream commands and flags with the reviewed Artium boundary.
-With the [tenant write switch](safety.md#write-gates-by-tool) enabled, use `--dry-run` to preview a named configuration command, then `--confirm` to execute it.
+Under the [AWX write gates](safety.md#write-gates-by-tool), use `--dry-run` to preview a named configuration command, then `--confirm` to execute it.
 Configuration commands without `--help`, `--dry-run` or `--confirm` are refused; operational commands without `--confirm` remain previews.
 Named command previews are read-classified, and `--dry-run` takes precedence over `--confirm`.
 Raw `api` writes have separate [permissions and preview rules](safety.md#raw-api-access).
@@ -187,7 +187,7 @@ Use `credential edit <id|name> --inputs-file machine.json --dry-run` to preview 
 Keep SSH keys and passwords in the protected file or stdin, never command arguments.
 `team credential-create <team-id|name> --name synthetic-machine --credential-type Machine --inputs-file machine.json --dry-run` previews team credential creation using an uploaded file; this upstream command does not accept stdin.
 `credential copy <id|name> --name synthetic-copy --dry-run` previews a controller-side copy without downloading its secrets.
-For each preview, replace `--dry-run` with `--confirm` to execute under the [tenant write switch](safety.md#write-gates-by-tool).
+For each preview, replace `--dry-run` with `--confirm` to execute under the [AWX write gates](safety.md#write-gates-by-tool).
 For unknown outcomes, follow [AWX recovery guidance](runbook.md#retention-and-export).
 Credential list/show remain available with writes disabled and return metadata without credential inputs.
 
@@ -302,7 +302,7 @@ With a full session, `artium-axi ha-axi help` shows native help with effects for
 With a delegated session, the CLI's global help lists the effective commands across the token's usable instances, including when `--instance` is supplied.
 Run `artium-axi ha-axi <command> --help` from an admitted command to see native global help, filtered to the effective commands for the selected instance in a delegated session.
 Managed reads cover diagnostics (`config check`, `logs list`, `repairs list`, `integrations list`, `template render`, `history get`, `logbook list`), states, actions, automations, scripts, scenes, registries, helpers and dashboards.
-Dedicated writes (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) preview without `--execute`, then run with `--execute --confirm <digest>` and an optional `--request-id <id>` under the selected administrator write grants and native intent journal.
+Dedicated writes (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) preview without `--execute`, then run with `--execute --confirm <digest>` and an optional `--request-id <id>` under the [write grants that apply](safety.md#restrict-commands) and the native intent journal.
 Send a REST request with `artium-axi ha-axi api GET states` or `artium-axi ha-axi api POST services/light/turn_on --body-file ./body.json`.
 Use a separate `--query 'name=value'` flag for each REST query parameter.
 Send one WebSocket command with `artium-axi ha-axi ws get_states` or `artium-axi ha-axi ws call_service --payload-file ./payload.json`.

@@ -5,6 +5,7 @@ import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
 import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit } from '../audit/audit.js'
 import type { AuthAttempts } from '../auth/attempts.js'
 import { readUsername } from '../auth/bootstrap.js'
@@ -82,8 +83,8 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
   registerRoleRuleAdmin(shell, db, audit, authorize); registerKeyVaultAdmin(shell, audit, authorize, tools.keyVaults); registerInvitationAdmin(shell, db, audit, authorize)
   registerAccessMigrationAdmin(shell, db, audit, authorize)
 
-  const change = <T>(req: FastifyRequest, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void, tool: ToolName | null = null): T => auditAdminChange(audit, authorize, req, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool })
-  const accessChange = <T>(save: AccessSave, reach: AccessReach, action: string, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void): T => save.adminChange(reach, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool: null })
+  const change = <T>(req: FastifyRequest, action: AdminChangeAction, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void, tool: ToolName | null = null): T => auditAdminChange(audit, authorize, req, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool })
+  const accessChange = <T>(save: AccessSave, reach: AccessReach, action: AdminChangeAction, id: string, read: (id: string) => T, mut: (actor: string, now: number) => void): T => save.adminChange(reach, action, id, (actor, now) => { mut(actor, now); return read(id) }, { tool: null })
 
   on(adminAuditRoute, async req => { authorize(req); return adminAuditRoute.response.parse(audit.query(parseBody(adminAuditRoute.input, req.query))) })
   on(adminAuditExportRoute, async (req, reply) => {
