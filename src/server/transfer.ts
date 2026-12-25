@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { z } from 'zod'
-import { delegationScopeSchema, transferLimits, transferPrepareSchema, transferScopeSchema, transferTool } from '../shared/api.js'
+import { transferLimits, transferPrepareSchema, transferScopeSchema, transferTool } from '../shared/api.js'
+import { parseDelegationScope } from './auth/delegations.js'
 import type { TransferScope } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { hybridWritePolicy } from './adapters/hybrid.js'
@@ -45,7 +46,7 @@ export function checkTransferAccess(db: Database.Database, owner: TransferOwner,
   const principal = verifyFamilyPrincipal(db, owner.sessionFamilyId, now)
   if (principal.userId !== owner.userId) throw new ArtiumError('TOKEN_INVALID')
   if (principal.delegation) {
-    const scope = delegationScopeSchema.parse(JSON.parse(principal.delegation.scopeJson))
+    const scope = parseDelegationScope(principal.delegation.scopeJson)
     if (principal.delegation.readOnly || !scope.tools.some(item => item.tool === transferTool(operation) && item.commands?.includes(operation)
       && (instanceId === undefined || !item.instances || item.instances.includes(instanceId)))) throw new ArtiumError('DELEGATED_SCOPE_DENIED')
   } else if (principal.source === 'sso' && (owner.reauthenticatedAt == null || owner.reauthenticatedAt > now

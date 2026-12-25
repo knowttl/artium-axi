@@ -76,7 +76,7 @@ test.each(toolSchema.options)('%s explains supported certificate identity settin
   const html = CredentialEditor(credentialEditor(tool, profile, {}, false))
   if (tool === 'ssh-axi') { expect(html).not.toContain('Certificate verification'); return }
   const settings = { connectAddress: tool === 'unifi-axi' ? 'tls.connectAddress' : undefined,
-    serverName: ['technitium-axi', 'kubernetes-axi'].includes(tool) ? 'tlsServerName' : undefined }
+    serverName: tool === 'kubernetes-axi' ? 'tlsServerName' : undefined }
   for (const [kind, label] of [['connectAddress', 'Connect via IP address'], ['serverName', 'Certificate name to verify']] as const) {
     expect(html).toContain(label)
     if (settings[kind]) expect(html).toContain(`data-profile-field="${settings[kind]}"`)
@@ -87,7 +87,6 @@ test.each(toolSchema.options)('%s explains supported certificate identity settin
 test.each([
   ['ldap-axi', { caFile: 'CANARY-LDAP-CA' }, 'CANARY-LDAP-CA', undefined, 'caFile', undefined],
   ['vectra-axi', { caBundle: 'CANARY-VECTRA-CA' }, 'CANARY-VECTRA-CA', undefined, 'caBundle', undefined],
-  ['technitium-axi', { caFile: 'CANARY-DNS-CA' }, 'CANARY-DNS-CA', undefined, 'caFile', undefined],
   ['proxmox-axi', { caBundle: 'CANARY-PROXMOX-CA', certificatePin: { sha256: 'CANARY-PIN' } }, 'CANARY-PROXMOX-CA', 'CANARY-PIN', 'caBundle', 'certificatePin'],
   ['kubernetes-axi', { certificateAuthority: 'CANARY-CLUSTER-CA' }, 'CANARY-CLUSTER-CA', undefined, 'certificateAuthority', undefined],
   ['unifi-axi', { tls: { trustedCertificatePem: 'CANARY-UNIFI-CA', peerFingerprintSha256: 'CANARY-UNIFI-PIN' } }, 'CANARY-UNIFI-CA', 'CANARY-UNIFI-PIN', 'tls.trustedCertificatePem', 'tls'],

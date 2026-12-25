@@ -18,14 +18,14 @@ test('every tool has a hosted marker with the prefix of its other variables', ()
   expect(Object.fromEntries(toolSchema.options.map(tool => [tool, hostedMarker(tool)]))).toEqual({
     'falcon-axi': 'FALCON_AXI_HOSTED', 'vectra-axi': 'VECTRA_AXI_HOSTED', 'az-axi': 'AZ_AXI_HOSTED', 'mg-axi': 'MG_AXI_HOSTED', 'ldap-axi': 'LDAP_AXI_HOSTED',
     'ado-axi': 'ADO_AXI_HOSTED', 'awx-axi': 'AWX_AXI_HOSTED', 'tenable-axi': 'TENABLE_AXI_HOSTED', 'hybrid-axi': 'HYBRID_AXI_HOSTED', 'checkpoint-axi': 'CHECKPOINT_AXI_HOSTED',
-    'beyondtrust-axi': 'BEYONDTRUST_AXI_HOSTED', 'gh-axi': 'GH_AXI_HOSTED', 'unifi-axi': 'UNIFI_AXI_HOSTED', 'proxmox-axi': 'PROXMOX_AXI_HOSTED', 'technitium-axi': 'TECHNITIUM_AXI_HOSTED',
+    'beyondtrust-axi': 'BEYONDTRUST_AXI_HOSTED', 'gh-axi': 'GH_AXI_HOSTED', 'unifi-axi': 'UNIFI_AXI_HOSTED', 'proxmox-axi': 'PROXMOX_AXI_HOSTED',
     'shodan-axi': 'SHODAN_AXI_HOSTED', 'gitea-axi': 'GITEA_AXI_HOSTED', 'kubernetes-axi': 'KUBERNETES_AXI_HOSTED', 'ssh-axi': 'SSH_AXI_HOSTED', 'ha-axi': 'HA_AXI_HOSTED', 'rest-axi': 'REST_AXI_HOSTED',
   })
 })
 
 test('a spawned, forked or synchronously run tool sees its marker as 1, even when the environment it is given sets it otherwise', async () => {
-  const env = { PATH: process.env.PATH, TECHNITIUM_AXI_HOSTED: '0' }
-  const child = spawnTool('technitium-axi', process.execPath, ['-e', print('TECHNITIUM_AXI_HOSTED')], { env }), out: Buffer[] = []
+  const env = { PATH: process.env.PATH, PROXMOX_AXI_HOSTED: '0' }
+  const child = spawnTool('proxmox-axi', process.execPath, ['-e', print('PROXMOX_AXI_HOSTED')], { env }), out: Buffer[] = []
   child.stdout.on('data', (b: Buffer) => out.push(b)); await once(child, 'close')
   expect(Buffer.concat(out).toString()).toBe('1')
   const worker = join(directory, 'worker.cjs'); writeFileSync(worker, print('SSH_AXI_HOSTED'))

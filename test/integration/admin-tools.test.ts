@@ -56,7 +56,6 @@ const sampleValues = {
     subscriptions: ['synthetic-subscription'], allowWrites: true },
   'awx-axi': { origin: 'https://controller.example', token: 'CANARY-awx-token' },
   'proxmox-axi': { origin: 'https://cluster.example', auth: 'api-token', tokenId: 'reader@pve!automation', token: 'CANARY-proxmox-token' },
-  'technitium-axi': { origin: 'https://dns.example', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' },
   'kubernetes-axi': { origin: 'https://cluster.example', auth: 'token', certificateAuthority: 'CANARY-CA-PEM', token: 'CANARY-kubernetes-token' },
 } as const
 
@@ -174,7 +173,6 @@ test('enable/disable requires admin + reauth, enforces revisions, and audits sta
 
 test.each([
   { tool: 'proxmox-axi', initial: sampleValues['proxmox-axi'], changedIdentity: { ...sampleValues['proxmox-axi'], tokenId: 'other@pve!automation', token: undefined } },
-  { tool: 'technitium-axi', initial: sampleValues['technitium-axi'], changedIdentity: { ...sampleValues['technitium-axi'], tokenKind: 'session', token: undefined } },
 ])('$tool credential save hides secrets and rejects identity change without a replacement secret', async ({ tool, initial, changedIdentity }) => {
   const saved = await request('PUT', `/${tool}/credential`, { value: initial, expectedRevision: 0, expectedToolRevision: 1 })
   expect(saved.status).toBe(200)

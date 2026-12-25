@@ -22,7 +22,7 @@ let cachedLdapCommands: string[] | undefined, cachedFalconBlockedRe: RegExp | un
 const ldapCommands = () => cachedLdapCommands ??= inv['ldap-axi'].commands.filter(r => r.command !== 'home').map(r => r.command)
 const ldapCredentialGuidance = 'Artium uses stored simple-bind credentials over verified LDAPS or StartTLS; an administrator manages the connection. Ambient Kerberos tickets and keytabs are not used.'
 const falconBlockedRe = () => cachedFalconBlockedRe ??= new RegExp(`^  (?:${inv['falcon-axi'].blockedCommands.join('|')})(?=\\s|$)[^\\r\\n]*(?:\\r?\\n|$)`, 'gm')
-const authErrors: Record<string, { codes: string[], help: string }> = { 'technitium-axi': { codes: ['AUTH_REQUIRED', 'PROFILE_REQUIRED', 'PROFILE_NOT_FOUND', 'PROFILE_AMBIGUOUS', 'CONFIG_INVALID', 'TRANSPORT_FAILED', 'TWO_FACTOR_REQUIRED'], help: 'Ask an administrator to update the managed credential and connection settings.' }, 'ha-axi': { codes: ['AUTH_FAILED', 'CONFIG_INVALID', 'PROFILE_NOT_FOUND'], help: 'Ask an administrator to update the managed Home Assistant credential.' } }
+const authErrors: Record<string, { codes: string[], help: string }> = { 'ha-axi': { codes: ['AUTH_FAILED', 'CONFIG_INVALID', 'PROFILE_NOT_FOUND'], help: 'Ask an administrator to update the managed Home Assistant credential.' } }
 const structuredCatalog: Record<string, { cmdFlags?: { exampleDrop: RegExp, requireKnown?: boolean }, home: { bin?: boolean, matchBin?: boolean, description?: string } }> = {
   'beyondtrust-axi': { cmdFlags: { exampleDrop: /--(?:config|profile|out)\b/ }, home: { bin: true } }, 'checkpoint-axi': { cmdFlags: { exampleDrop: /--(?:config|profile|out)\b/ }, home: { bin: true, matchBin: true, description: 'Investigate Check Point Email Security with managed credentials.' } },
   'hybrid-axi': { cmdFlags: { exampleDrop: /--(?:config|profile|origin|output)\b/, requireKnown: true }, home: { description: 'Investigate Hybrid Analysis with a managed API key.' } }, 'tenable-axi': { home: { description: 'Investigate Tenable One with managed API keys.' } },
@@ -56,16 +56,12 @@ export function rewriteSuggestions(output: string, tool: string, truncated = fal
   if (tool === 'gh-axi') return rewriteGhSuggestions(output, invocation, truncated)
   const flags = managedFlagsFor(tool); if (!flags) return output
   const hasHelp = output.includes('help'), hasTool = output.includes(tool), hasCommands = output.includes('commands'), hasFlags = output.includes('flags')
-  if (!hasHelp && !hasTool && !((tool in authErrors && output.includes('error')) || ((tool === 'technitium-axi' || tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') && (hasFlags || hasCommands)) || (tool in structuredCatalog && (hasFlags || hasCommands || output.includes('bin'))) || (tool === 'awx-axi' && (output.includes('awx:') || output.includes('Subcommands:') || output.includes('auth:'))) || (tool === 'ado-axi' && output.startsWith('Dedicated write commands require ADO_AXI_WRITES=1 ')) || (tool === 'ldap-axi' && ldapHelp.test(output)))) return output
+  if (!hasHelp && !hasTool && !((tool in authErrors && output.includes('error')) || ((tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') && (hasFlags || hasCommands)) || (tool in structuredCatalog && (hasFlags || hasCommands || output.includes('bin'))) || (tool === 'awx-axi' && (output.includes('awx:') || output.includes('Subcommands:') || output.includes('auth:'))) || (tool === 'ado-axi' && output.startsWith('Dedicated write commands require ADO_AXI_WRITES=1 ')) || (tool === 'ldap-axi' && ldapHelp.test(output)))) return output
 
   const rx = toolRegexes(tool, flags)
-  if (tool in authErrors && (output.includes('error') || (tool === 'technitium-axi' && (hasFlags || hasCommands)))) try {
+  if (tool in authErrors && output.includes('error')) try {
     const { json, doc } = parseDoc(output), code = doc.error && typeof doc.error === 'object' ? (doc.error as { code?: unknown }).code : undefined
     if (typeof code === 'string' && authErrors[tool].codes.includes(code)) return (json ? JSON.stringify : encode)({ ...doc, help: [authErrors[tool].help] }) + '\n'
-    if (tool === 'technitium-axi') {
-      if (typeof doc.command === 'string' && Array.isArray(doc.flags)) { const r = inv['technitium-axi'].commands.find(e => e.command === doc.command); if (r) return (json ? JSON.stringify : encode)({ ...doc, command: `artium-axi technitium-axi ${r.command}`, flags: Object.keys(r.flags).map(n => `--${n}`), examples: [`artium-axi technitium-axi ${r.command} --help`], help: [discoveryHelp('technitium-axi')] }) + '\n' }
-      if (Array.isArray(doc.commands)) return (json ? JSON.stringify : encode)({ description: 'Read Technitium DNS data with managed credentials.', commands: inv['technitium-axi'].discovery.commands, help: [discoveryHelp('technitium-axi')] }) + '\n'
-    }
   } catch {}
   if ((tool === 'unifi-axi' || tool === 'proxmox-axi' || tool === 'gitea-axi') && (hasFlags || hasCommands)) try {
     const { json, doc } = parseDoc(output)

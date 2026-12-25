@@ -8,7 +8,6 @@ import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
 import { inputLimits, parseRunRequest, type RunInput } from '../shared/cli-api.js'
 import { ArtiumError } from '../shared/errors.js'
 import { falconGraphqlQueryIndex, ghReleaseUploadFileIndexes, hasHaHelpOption, inputFileFlags, normalizeGiteaFileArguments, validateFileInput } from '../shared/file-input.js'
-import { technitiumToolInput } from './technitium-input.js'
 import { scanRestCallCliInput } from '../shared/rest-axi.js'
 
 async function readBounded(stream: Readable, limit: number, stdinAlt?: string): Promise<Buffer> {
@@ -23,7 +22,6 @@ async function readBounded(stream: Readable, limit: number, stdinAlt?: string): 
 
 export async function toolInput(tool: string, original: string[]) {
   parseRunRequest({ args: original })
-  if (tool === 'technitium-axi') { const p = await technitiumToolInput(original); if (p) return p }
   if (tool === 'rest-axi') {
     const s = scanRestCallCliInput(original), rest: RunInput = {}
     if (s.useStdin) rest.stdin = (await readBounded(process.stdin, inputLimits.stdinBytes, '--stdin')).toString('utf8')

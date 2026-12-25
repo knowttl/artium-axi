@@ -9,7 +9,6 @@ import { mgWritePolicy } from '../src/server/adapters/mg.js'
 import { tenableWritePolicy } from '../src/server/adapters/tenable.js'
 import { vectraWritePolicy } from '../src/server/adapters/vectra.js'
 import { proxmoxWritePolicy } from '../src/server/adapters/proxmox.js'
-import { technitiumWritePolicy } from '../src/server/adapters/technitium.js'
 import { haWritePolicy } from '../src/server/adapters/ha.js'
 
 type WriteOperationMap = Record<string, { groups: { operations: Record<string, unknown> }[] }>
@@ -25,7 +24,6 @@ const policies = {
   'gh-axi': ghWritePolicy,
   'falcon-axi': falconWritePolicy,
   'proxmox-axi': proxmoxWritePolicy,
-  'technitium-axi': technitiumWritePolicy,
   'ha-axi': haWritePolicy,
 }
 

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3'
 import type { z } from 'zod'
-import { accessLevels, roleAccessSchema, roleToolAccessSchema } from '../../shared/api.js'
+import { accessLevels, roleAccessSchema, roleToolAccessSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { stmt, type ToolName } from './db.js'
 
@@ -18,12 +18,13 @@ export type RoleToolAccess = z.infer<typeof roleToolAccessSchema>
 /** `ruleId` is the SSO rule that set the role, or null when an admin set it by hand. */
 export interface PersonRole { roleId: string; ruleId: string | null }
 
+const activeTools: ReadonlySet<string> = new Set(toolSchema.options)
 export function readRoleAccess(db: Database.Database, roleId: string): RoleAccess {
   const access: RoleAccess = { tools: {}, sshHosts: {} }
-  for (const r of stmt(db, 'SELECT tool, later_level, raw_api FROM role_tool_access WHERE role_id = ? ORDER BY tool').all(roleId) as { tool: InstanceTool; later_level: AccessLevel; raw_api: number }[])
-    access.tools[r.tool] = { laterLevel: r.later_level, rawApi: r.raw_api === 1, instances: {} }
-  for (const r of stmt(db, 'SELECT tool, credential_id, level FROM role_instance_levels WHERE role_id = ? ORDER BY tool, credential_id').all(roleId) as { tool: InstanceTool; credential_id: string; level: InstanceLevel }[])
-    (access.tools[r.tool] ??= { laterLevel: 'none', rawApi: false, instances: {} }).instances[r.credential_id] = r.level
+  for (const r of stmt(db, 'SELECT tool, later_level, raw_api FROM role_tool_access WHERE role_id = ? ORDER BY tool').all(roleId) as { tool: string; later_level: AccessLevel; raw_api: number }[])
+    if (activeTools.has(r.tool)) access.tools[r.tool as InstanceTool] = { laterLevel: r.later_level, rawApi: r.raw_api === 1, instances: {} }
+  for (const r of stmt(db, 'SELECT tool, credential_id, level FROM role_instance_levels WHERE role_id = ? ORDER BY tool, credential_id').all(roleId) as { tool: string; credential_id: string; level: InstanceLevel }[])
+    if (activeTools.has(r.tool)) (access.tools[r.tool as InstanceTool] ??= { laterLevel: 'none', rawApi: false, instances: {} }).instances[r.credential_id] = r.level
   for (const r of stmt(db, 'SELECT host_id, sudo FROM role_ssh_hosts WHERE role_id = ? ORDER BY host_id').all(roleId) as { host_id: string; sudo: number }[])
     access.sshHosts[r.host_id] = { sudo: r.sudo === 1 }
   return access
@@ -50,7 +51,7 @@ export interface RoleAccessVersion { revision: number; actor: string | null; sav
 export function readRoleAccessVersions(db: Database.Database, roleId: string, beforeRevision: number | undefined, limit: number): { versions: RoleAccessVersion[]; nextBeforeRevision: number | null } {
   const rows = stmt(db, 'SELECT revision, actor, saved_at AS savedAt, access FROM role_access_versions WHERE role_id = ? AND revision < ? ORDER BY revision DESC LIMIT ?').all(roleId, beforeRevision ?? Number.MAX_SAFE_INTEGER, limit + 1) as { revision: number; actor: string | null; savedAt: number; access: string }[]
   const page = rows.slice(0, limit)
-  return { versions: page.map(r => ({ ...r, access: JSON.parse(r.access) as RoleAccess })), nextBeforeRevision: rows.length > limit ? page.at(-1)!.revision : null }
+  return { versions: page.map(r => { const parsed = JSON.parse(r.access) as RoleAccess; return { ...r, access: { ...parsed, tools: Object.fromEntries(Object.entries(parsed.tools).filter(([t]) => activeTools.has(t))) } } }), nextBeforeRevision: rows.length > limit ? page.at(-1)!.revision : null }
 }
 const sqliteRefused = (e: unknown) => e instanceof Error && /FOREIGN KEY|INSTANCE_TOOL_MISMATCH|ROLE_RULE_MISMATCH/.test(e.message)
 function insertInstanceLevel(db: Database.Database, roleId: string, tool: InstanceTool, credentialId: string, level: InstanceLevel) {

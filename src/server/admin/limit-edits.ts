@@ -30,9 +30,9 @@ export const showSecretsMeasure = (adapterOf: AdapterOf): OperationMeasure => sw
 
 // Settings that decide no call by command: budgets, a description, a switch the adapter ignores, the session kinds effectiveAccess answers, and the ones the commands' own notes or checks read.
 const otherwiseShown: Partial<Record<ToolName, readonly string[]>> = {
-  'az-axi': ['description'], 'awx-axi': ['allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], 'kubernetes-axi': ['sessions', 'allowedSessionKinds'], 'falcon-axi': ['rtr'], 'mg-axi': ['enabledPacks'], 'proxmox-axi': ['writes'], 'technitium-axi': ['writes'],
+  'az-axi': ['description'], 'awx-axi': ['allowConfigurationWrites', 'allowDeletes', 'allowSecurityAdministration'], 'kubernetes-axi': ['sessions', 'allowedSessionKinds'], 'falcon-axi': ['rtr'], 'mg-axi': ['enabledPacks'], 'proxmox-axi': ['writes'],
 }
-const listKey = (tool: ToolName) => tool === 'proxmox-axi' || tool === 'technitium-axi' ? 'hostWrites' : 'writes'
+const listKey = (tool: ToolName) => tool === 'proxmox-axi' ? 'hostWrites' : 'writes'
 // Every list in a tool's settings is a set, so another order is the same setting.
 const sortedLists = (value: unknown): unknown => Array.isArray(value) ? [...value].sort() : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sortedLists(v)])) : value
 /** The limits besides the write switch and allow-list, whose effect on a call only the request shows. */

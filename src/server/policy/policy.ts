@@ -8,7 +8,7 @@ import vcInv from '../../../tools/inventories/vectra-axi.json' with { type: 'jso
 import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, ghWriteOperations, haWriteOperations, nativeSettingsSchemas, proxmoxWriteOperations, rawApiRoutesSchema, technitiumWriteOperations, toolAllowsWrites, toolWriteAllowList, unifiWriteOperations, type rawApiModeSchema } from '../../shared/api.js'
+import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, ghWriteOperations, haWriteOperations, nativeSettingsSchemas, proxmoxWriteOperations, rawApiRoutesSchema, toolAllowsWrites, toolSchema, toolWriteAllowList, unifiWriteOperations, type rawApiModeSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
 import { kubernetesHostedRoutes, kubernetesSessionKind } from '../../shared/kubernetes.js'
@@ -77,14 +77,17 @@ export function checkInstanceChange(db: Database.Database, userId: string, tool:
 export const instanceChangeable = (db: Database.Database, userId: string, tool: ToolName, credentialId: string): boolean => { const a = instanceAccessOf(db, userId, tool, credentialId); return !!a && (a.level === 'write' || a.rawApi.level === 'write') }
 /** Whether the person can make a named change on the instance right now, after every limit. Raw API writes do not count. */
 export const instanceNamedChangeable = (db: Database.Database, userId: string, tool: ToolName, credentialId: string): boolean => instanceAccessOf(db, userId, tool, credentialId)?.level === 'write'
+const activeTools: ReadonlySet<string> = new Set(toolSchema.options)
 /** The tools the person has in the role model, in name order. */
-export const roleModelTools = (db: Database.Database, userId: string): ToolName[] => (stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: ToolName }[]).map(r => r.name).filter(t => hasTool(db, userId, t))
+export const roleModelTools = (db: Database.Database, userId: string): ToolName[] => (stmt(db, 'SELECT name FROM tools ORDER BY name').all() as { name: string }[]).map(r => r.name).filter((t): t is ToolName => activeTools.has(t) && hasTool(db, userId, t as ToolName))
 /** Per tool, the instances the role reaches, gives Raw API on and gives Read/write on. The SSH tool has an entry with no instances when the role gives any host. */
 export function roleInstanceGrants(db: Database.Database, userId: string): Map<ToolName, { instances: Set<string>; rawApi: Set<string>; writes: Set<string> }> {
   const grants = new Map<ToolName, { instances: Set<string>; rawApi: Set<string>; writes: Set<string> }>()
-  for (const { id, tool } of stmt(db, "SELECT id, tool FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { id: string; tool: InstanceTool }[]) {
-    const a = effectiveAccess(db, userId, tool, id); if (!reaches(a)) continue
-    let g = grants.get(tool); if (!g) grants.set(tool, g = { instances: new Set(), rawApi: new Set(), writes: new Set() })
+  for (const { id, tool } of stmt(db, "SELECT id, tool FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { id: string; tool: string }[]) {
+    if (!activeTools.has(tool)) continue
+    const t = tool as InstanceTool
+    const a = effectiveAccess(db, userId, t, id); if (!reaches(a)) continue
+    let g = grants.get(t); if (!g) grants.set(t, g = { instances: new Set(), rawApi: new Set(), writes: new Set() })
     g.instances.add(id); if (rawApiGiven(a)) g.rawApi.add(id); if (a.roleLevel === 'write') g.writes.add(id)
   }
   if (hasTool(db, userId, 'ssh-axi')) grants.set('ssh-axi', { instances: new Set(), rawApi: new Set(), writes: new Set() })
@@ -302,7 +305,7 @@ export const rawApiCapabilities: Partial<Record<InstanceTool, { writes: boolean;
 export const openWriteCommands: Partial<Record<InstanceTool, readonly string[]>> = { 'falcon-axi': ['identity graphql'], 'rest-axi': ['call'] }
 /** Each allow-list tool's grantable write operations, mirrored from its adapter write policy. A test keeps them equal to the adapters. */
 export const toolWriteCatalogues: Partial<Record<InstanceTool, readonly string[]>> = {
-  'gitea-axi': giteaWriteOperations, 'unifi-axi': unifiWriteOperations, 'ha-axi': haWriteOperations, 'gh-axi': ghWriteOperations, 'proxmox-axi': proxmoxWriteOperations, 'technitium-axi': technitiumWriteOperations,
+  'gitea-axi': giteaWriteOperations, 'unifi-axi': unifiWriteOperations, 'ha-axi': haWriteOperations, 'gh-axi': ghWriteOperations, 'proxmox-axi': proxmoxWriteOperations,
   'falcon-axi': falconWriteOperations.filter(o => !falconOpenOperations.includes(o)), 'beyondtrust-axi': btInv.nativeWriteSettings.supportedOperations, 'checkpoint-axi': cpInv.nativeWriteSettings.supportedOperations,
   'hybrid-axi': hyInv.nativeWriteSettings.supportedOperations, 'tenable-axi': tnInv.nativeWriteSettings.supportedOperations, 'mg-axi': mgInv.nativeWriteSettings.supportedOperations, 'vectra-axi': vcInv.nativeWriteSettings.supportedOperations,
 }

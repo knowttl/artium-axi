@@ -92,12 +92,12 @@ const tokenScopes = (tools: readonly InstanceTool[]): [string, TokenScope, boole
     ['wide write', { tools: wide }, false, ['has-writer', 'has-reader', 'p']],
     ['instance', { tools: [{ tool: 'gitea-axi', instances: ['gitea-axi-open'] }, { tool: 'proxmox-axi', instances: ['proxmox-axi-locked'] }] }, false],
     ['exact', { tools: [{ tool: 'gitea-axi', commands: ['repo list', 'issue create'] }, { tool: 'ha-axi', commands: ['states list', 'states set'] }] }, false],
-    ['credential', { tools: [{ tool: 'technitium-axi', commands: ['user create-token'] }, { tool: 'kubernetes-axi', commands: ['create token'] }, { tool: 'awx-axi', commands: ['user token-create'] }] }, false, ['has-mixed', 'p']],
+    ['credential', { tools: [{ tool: 'kubernetes-axi', commands: ['create token'] }, { tool: 'awx-axi', commands: ['user token-create'] }] }, false, ['has-mixed', 'p']],
   ]
 }
 const tokenOperations: [ToolName, string, 'read' | 'write', string | undefined][] = [
   ['gitea-axi', 'repo list', 'read', undefined], ['gitea-axi', 'issue create', 'write', 'gitea-axi-open'], ['gitea-axi', 'issue create', 'write', 'gitea-axi-locked'], ['ha-axi', 'states set', 'write', undefined],
-  ['technitium-axi', 'user create-token', 'write', undefined], ['kubernetes-axi', 'create token', 'write', undefined], ['awx-axi', 'user token-create', 'write', undefined], ['proxmox-axi', 'get /version', 'read', 'proxmox-axi-locked'],
+  ['kubernetes-axi', 'create token', 'write', undefined], ['awx-axi', 'user token-create', 'write', undefined], ['proxmox-axi', 'get /version', 'read', 'proxmox-axi-locked'],
 ]
 
 /** Every access answer the matrix covers: per person and instance or host, per tool and command, and per delegated token. */
@@ -249,15 +249,15 @@ test('with "Restrict commands" off, every protected command keeps today\'s setti
     const before = protectedAnswers(db), beforeToken = token(db), beforeWrites = writeAnswers(db, all)
     unrestrict(db)
     const after = protectedAnswers(db)
-    expect(Object.keys(after).length).toBeGreaterThan(60)
+    expect(Object.keys(after).length).toBeGreaterThan(35)
     expect(after).toEqual(before)
     expect(Object.values(after).every(a => !a.vendorDecides)).toBe(true)
     expect(token(db)).toEqual(beforeToken)
-    expect(setOnly.length).toBeGreaterThan(20)
+    expect(setOnly.length).toBeGreaterThan(10)
     expect(setOnly.filter(({ adapter, command }) => !decides(adapter, [...command.split(' '), ...adapter.name === 'proxmox-axi' ? ['--preview'] : []])).map(({ adapter, command }) => `${adapter.name} ${command}`)).toEqual([])
     // Every other command the vendor decides on: the settings checked here and handed to the tool process no longer refuse it.
     const writes = writeAnswers(db, all), refusal = (a: unknown) => (a as { refusal: unknown }).refusal, opened = Object.keys(writes).filter(k => refusal(writes[k]) !== refusal(beforeWrites[k]) || (writes[k] as { settings: string }).settings !== (beforeWrites[k] as { settings: string }).settings)
-    expect(new Set(opened.map(k => k.split(' ')[0]))).toEqual(new Set(['ado-axi', 'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'proxmox-axi', 'shodan-axi', 'ssh-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi']))
+    expect(new Set(opened.map(k => k.split(' ')[0]))).toEqual(new Set(['ado-axi', 'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'proxmox-axi', 'shodan-axi', 'ssh-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi']))
     expect(opened.filter(k => !(writes[k] as { vendorDecides: boolean }).vendorDecides)).toEqual([])
     // Still refused by the settings: commands the inventory blocks outright, Check Point event actions (kept as listed), and Check Point exceptions here only because the sample names no exception type.
     const blocked = (k: string) => { const [tool, ...words] = k.split(' '); return (['commands', 'writeCommands'] as const).some(sec => (((toolManifests[tool as ToolName] as Routes)[sec] ?? []) as readonly { command: string; effect?: string }[]).some(r => r.command === words.join(' ') && r.effect === 'blocked')) }
@@ -267,16 +267,13 @@ test('with "Restrict commands" off, every protected command keeps today\'s setti
   const cp = adapters.find(a => a.name === 'checkpoint-axi')!, typed = ['exception', 'create', 'anomaly'], cpRefusal = () => outcome(() => (toolLimits(cp, typed, undefined, requestToolSettings(db, cp, typed, undefined).native).refusal as Error | undefined)?.message ?? null)
   expect(cpRefusal()).toBe(null)
   db.prepare('UPDATE tools SET restrict_commands = 1').run(); expect(cpRefusal()).toMatch(/not enabled for the tool/); unrestrict(db)
-  const px = adapters.find(a => a.name === 'proxmox-axi')!, tech = adapters.find(a => a.name === 'technitium-axi')!
+  const px = adapters.find(a => a.name === 'proxmox-axi')!
   const execute = (...children: { path: string; method: string }[]) => ['create', '/nodes/{node}/execute', '--api-node', 'n1', '--api-commands', JSON.stringify(children), '--preview']
   expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }))).toBe(true)
   expect(decides(px, execute({ path: 'qemu/100/status/start', method: 'POST' }, { path: 'qemu/100/vncproxy', method: 'POST' }))).toBe(false)
   expect(decides(px, execute({ path: 'certificates/custom', method: 'POST' }, { path: 'qemu/100/config', method: 'PUT' }))).toBe(true)
   expect(decides(px, ['put', '/access/password', '--preview'])).toBe(false)
   expect(decides(px, ['SET', '/access/password', '--preview'])).toBe(false)
-  expect(decides(tech, ['user', 'create-token'])).toBe(false)
-  expect(decides(tech, ['USER', 'CREATE-TOKEN'])).toBe(false)
-  expect(decides(tech, ['settings', 'get'])).toBe(false)
   for (const tool of all) expect(toolSettings(db, tool).rawApiMode).toBe(storedToolSettings(db, tool).rawApiMode)
   expect(toolSettings(db, 'kubernetes-axi').vendorDecides).toBe(false)
 }, 300_000)

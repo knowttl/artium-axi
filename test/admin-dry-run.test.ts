@@ -153,7 +153,7 @@ test.each([
   }
 })
 
-test.each(['gitea-axi origin', 'gitea-axi tokenOrigin', 'beyondtrust-axi host', 'ldap-axi url', 'ado-axi org', 'technitium-axi tlsServerName'])('an address that is not text, %s, is refused before any request and never repeated', async target => {
+test.each(['gitea-axi origin', 'gitea-axi tokenOrigin', 'beyondtrust-axi host', 'ldap-axi url', 'ado-axi org', 'kubernetes-axi tlsServerName'])('an address that is not text, %s, is refused before any request and never repeated', async target => {
   const [tool, field] = target.split(' ') as [string, string], file = join(directory, 'config.json')
   for (const value of [[login], { [login]: true }]) for (const input of [['--config-json', JSON.stringify({ [field]: value })], ['--config-json-file', file]]) for (const mode of [['--dry-run'], ['--access-fingerprint', fingerprint], []]) {
     writeFileSync(file, JSON.stringify({ [field]: value }))

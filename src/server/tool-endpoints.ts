@@ -7,7 +7,7 @@ import { diagnosticError } from './health/diagnostic.js'
 
 const restEndpointUrl = createRestUrlSchema(true)
 const restEndpoints = z.object({ baseUrl: restEndpointUrl, auth: z.object({ type: z.string(), tokenUrl: restEndpointUrl.optional() }).optional() })
-const originTools = new Set<ToolName>(['kubernetes-axi', 'vectra-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi'])
+const originTools = new Set<ToolName>(['kubernetes-axi', 'vectra-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'shodan-axi', 'gitea-axi', 'ha-axi'])
 const falconRegions: Record<string, string> = { 'us-1': 'api.crowdstrike.com', 'us-2': 'api.us-2.crowdstrike.com', 'eu-1': 'api.eu-1.crowdstrike.com', 'us-gov-1': 'api.laggar.gcw.crowdstrike.com', 'us-gov-2': 'api.us-gov-2.crowdstrike.mil' }
 
 export function toolEndpoints(tool: ToolName, credential: Record<string, unknown>): URL[] {

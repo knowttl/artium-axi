@@ -78,7 +78,7 @@ test('toolFailure classifies native, TLS, network, auth, contract, and precedenc
   expect(toolFailure('', 'connect ECONNREFUSED 192.0.2.1:443', 1)).toMatchObject({ code: 'UPSTREAM_NETWORK_FAILED', diagnostic: { stage: 'TCP' } })
   expect(toolFailure('', 'getaddrinfo ENOTFOUND appliance.test', 1)).toMatchObject({ code: 'UPSTREAM_NETWORK_FAILED', diagnostic: { stage: 'DNS' } })
   expect(toolFailure('', JSON.stringify({ error: { code: 'UPSTREAM_ERROR', message: 'Rejected', httpStatus: 403 } }), 1)).toMatchObject({ code: 'UPSTREAM_AUTH_FAILED', diagnostic: { stage: 'authentication', upstreamStatus: 403 } })
-  for (const prose of ['The UniFi Network application rejected the request', 'The Technitium DNS server rejected the zone import', 'Imported 401 devices and 403 clients', 'config loaded but invalid payload']) {
+  for (const prose of ['The UniFi Network application rejected the request', 'The Proxmox server rejected the migration', 'Imported 401 devices and 403 clients', 'config loaded but invalid payload']) {
     expect(toolFailure('', prose, 1).code).toBe('TOOL_FAILED')
   }
 })

@@ -21,7 +21,7 @@ function exporter(tool: InstanceTool) {
   }
 }
 const only = (operations: readonly string[]) => ({ writes: { allowWrites: true, operations }, hostWrites: { allowWrites: true, operations } })
-const stored = (tool: InstanceTool, operations: readonly string[]) => tool === 'proxmox-axi' ? { writes: { operations }, hostWrites: only(operations).hostWrites } : tool === 'technitium-axi' ? only(operations) : { writes: only(operations).writes }
+const stored = (tool: InstanceTool, operations: readonly string[]) => tool === 'proxmox-axi' ? { writes: { operations }, hostWrites: only(operations).hostWrites } : { writes: only(operations).writes }
 
 // The write operations that create, return, rotate or set a credential, or that return confidential data, with the command that runs each. Written out by hand from the commands of the pinned tools, so a change to Artium's own list shows here.
 const protectedOperations: Partial<Record<InstanceTool, Readonly<Record<string, string>>>> = {
@@ -29,16 +29,6 @@ const protectedOperations: Partial<Record<InstanceTool, Readonly<Record<string, 
   'unifi-axi': { createVouchers: 'hotspot voucher create', createWifiBroadcast: 'wifi broadcast create', updateWifiBroadcast: 'wifi broadcast update' },
   'beyondtrust-axi': { 'scim.user.create': 'scim user create', 'scim.user.replace': 'scim user replace', 'scim.user.patch': 'scim user patch' },
   'vectra-axi': { 'qux.setting.syslog.set': 'setting syslog set', 'qux.setting.kafka.set': 'setting kafka set', 'rux.notification-destination.create': 'notification destination create', 'rux.notification-destination.edit': 'notification destination edit' },
-  'technitium-axi': {
-    'OP-003': 'user create-token', 'OP-004': 'user create-single-use-token', 'OP-008': 'user change-password',
-    'OP-009': 'user 2fa init', 'OP-010': 'user 2fa enable', 'OP-011': 'user 2fa disable',
-    'OP-022': 'zone create', 'OP-035': 'zone dnssec sign', 'OP-043': 'zone dnssec properties add-private-key',
-    'OP-047': 'zone dnssec properties rollover-dns-key', 'OP-049': 'zone record add', 'OP-051': 'zone record update',
-    'OP-076': 'app config set', 'OP-080': 'settings set', 'OP-085': 'settings restore',
-    'OP-099': 'admin session create-token', 'OP-102': 'admin user create', 'OP-104': 'admin user set',
-    'OP-115': 'admin sso set', 'OP-121': 'admin cluster primary join', 'OP-124': 'admin cluster primary update-secondary',
-    'OP-127': 'admin cluster init-join', 'OP-142': 'admin ldap set', 'OP-143': 'admin ldap test',
-  },
   'proxmox-axi': {
     'OP-DELETE-931ab3181e': 'delete /access/tfa/{userid}/{id}', 'OP-POST-daaf2db49a': 'create /access/tfa/{userid}', 'OP-PUT-c8c0c420be': 'set /access/tfa/{userid}/{id}',
     'OP-PUT-58526f2846': 'set /access/password', 'OP-POST-774b7e437e': 'create /access/users/{userid}/token/{tokenid}', 'OP-PUT-cda6ced4ac': 'set /access/users/{userid}/token/{tokenid}',
@@ -52,10 +42,10 @@ const protectedOperations: Partial<Record<InstanceTool, Readonly<Record<string, 
 /** The ones above that only set a credential and never return one, which follow the vendor with "Restrict commands" off. */
 const setOnlyOperations: Partial<Record<InstanceTool, readonly string[]>> = {
   'gitea-axi': ['updateRepoSecret', 'updateOrgSecret'], 'unifi-axi': ['createWifiBroadcast', 'updateWifiBroadcast'], 'beyondtrust-axi': ['scim.user.create', 'scim.user.replace', 'scim.user.patch'], 'vectra-axi': ['qux.setting.syslog.set', 'qux.setting.kafka.set'],
-  'technitium-axi': ['OP-022', 'OP-035', 'OP-043', 'OP-047', 'OP-049', 'OP-051', 'OP-102', 'OP-115', 'OP-142'], 'proxmox-axi': ['OP-POST-cc95340692', 'OP-PUT-224f55de4f', 'OP-PUT-41cd6542bd'],
+  'proxmox-axi': ['OP-POST-cc95340692', 'OP-PUT-224f55de4f', 'OP-PUT-41cd6542bd'],
 }
 /** One write operation of each tool that handles no credential. */
-const ordinaryOperation: Partial<Record<InstanceTool, string>> = { 'gitea-axi': 'issueCreateIssue', 'unifi-axi': 'deleteNetwork', 'beyondtrust-axi': 'group.create', 'vectra-axi': 'qux.group.create', 'technitium-axi': 'OP-119', 'proxmox-axi': 'OP-POST-345014c6ff' }
+const ordinaryOperation: Partial<Record<InstanceTool, string>> = { 'gitea-axi': 'issueCreateIssue', 'unifi-axi': 'deleteNetwork', 'beyondtrust-axi': 'group.create', 'vectra-axi': 'qux.group.create', 'proxmox-axi': 'OP-POST-345014c6ff' }
 
 describe('with "Restrict commands" off', () => {
   test.each(Object.keys(protectedOperations) as InstanceTool[])('%s lists a protected change only when the stored settings allow it, except one that only sets a credential', tool => {
@@ -90,8 +80,6 @@ const gated: [string, InstanceTool, string, Record<string, unknown>, Record<stri
   ['the operation a BeyondTrust forced delete also needs', 'beyondtrust-axi', 'policy.delete.force', { writes: { ...list('policy.delete.force'), allowDeletes: true } }, { writes: { ...list('policy.delete.force', 'policy.delete'), allowDeletes: true } }],
   ['a Microsoft Graph pack', 'mg-axi', 'mail.rule.create', { enabledPacks: ['entra'], writes: list('mail.rule.create') }, { enabledPacks: ['entra', 'mail'], writes: list('mail.rule.create') }],
   ['the own list of Proxmox', 'proxmox-axi', 'OP-POST-345014c6ff', { hostWrites: list('OP-POST-345014c6ff') }, { hostWrites: list('OP-POST-345014c6ff'), writes: { operations: ['OP-POST-345014c6ff'] } }],
-  ['the own list of Technitium', 'technitium-axi', 'OP-119', { hostWrites: list('OP-119') }, { hostWrites: list('OP-119'), writes: list('OP-119') }],
-  ['the write switch of that list', 'technitium-axi', 'OP-119', { hostWrites: list('OP-119'), writes: { ...list('OP-119'), allowWrites: false } }, { hostWrites: list('OP-119'), writes: list('OP-119') }],
 ]
 describe('a change behind a second gate', () => {
   test.each(gated)('is listed only while %s is on', (_name, tool, operation, shut, open) => {

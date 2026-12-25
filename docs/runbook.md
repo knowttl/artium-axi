@@ -299,7 +299,7 @@ Trust is only as safe as the network path during inspection: an intercepted cert
 The window highlights weak keys, validity and hostname problems, and fingerprints that differ from previously trusted certificates at the endpoint.
 When the certificate does not match the name being verified, inspection offers a name change for supported settings if the certificate has a usable DNS name.
 The action keeps the connection address and saves the certificate name for verification; it does not grant trust or automatically test the connection.
-Technitium and Kubernetes retain their IP or DNS connection address and update **Certificate name to verify**.
+Kubernetes retains its IP or DNS connection address and updates **Certificate name to verify**.
 Kubernetes requires a saved exact pin for that endpoint before calls or credential tests can use the managed name; inspection remains available to establish that trust.
 UniFi changes the origin to the certificate name and retains the connection IP; for initial setup, choose **Trust this certificate** to fill its trusted certificate and fingerprint, then inspect again to use the name.
 UniFi cannot preserve a DNS connection address with this action, and unsupported tools show a refusal reason.
@@ -695,7 +695,7 @@ Restore invalidates the original sessions, so restored execution metadata preser
 
 ## Retention and export
 
-Technitium, AWX, Azure DevOps, Kubernetes and Proxmox protected results stay in process memory and are not persisted or backed up.
+AWX, Azure DevOps, Kubernetes and Proxmox protected results stay in process memory and are not persisted or backed up.
 The executable limits are owned by `protectedResultLimits` in [server configuration](../src/server/config.ts); consult it for result size, per-user and server-wide capacity, and reference lifetime.
 Delegated families together may reserve at most two protected results per creator within the shared per-user capacity.
 Proxmox S4 results additionally enforce the native frame bound described in the [private delivery contract](client-reference.md#proxmox-private-results); SPICE uses the raw-byte subtype described there.
@@ -708,8 +708,6 @@ An AWX `job stdout --download` above the result size returns `OUTPUT_TOO_LARGE`;
 An Azure DevOps pipeline artifact over the protected result limit returns `SIZE_LIMIT` and states the limit in bytes.
 Use the Azure DevOps web interface for larger artifacts or when the command returns `REDIRECT_REFUSED`.
 A consumed, expired, wrong-user, wrong-operation or superseded-credential reference returns `NOT_FOUND`; delegated results also require the original exchanged session family.
-For Technitium, repeat the permitted read to obtain a new reference.
-Never repeat a Technitium mutation to recover an expired result; follow the recovery guidance below.
 For an unavailable AWX stdout result, repeat `job stdout <id> --download <name>` to obtain a new reference; controller permission denials or missing jobs return an upstream error without a result.
 For an expired or consumed Azure DevOps artifact result, repeat the [artifact download command](commands.md#azure-devops-pipeline-artifacts) to obtain a new reference.
 Retrieval also rechecks authentication and current tool access, so reauthenticate or ask an administrator to restore access when those checks fail.
@@ -717,7 +715,7 @@ For AWX, a missing token result does not undo token creation: inspect controller
 The pinned CLI has no token-list command; use the controller's token administration to reconcile, and revoke an unwanted token through the [managed revoke flow](commands.md) when its numeric ID is known.
 After an interrupted user rename, reconcile with `user list` and `user show <new-username>` before retrying.
 For Proxmox, an unavailable result or interrupted private delivery does not undo the mutation or authorize credential recreation or confirmation replay; reconcile the native journal and inspect provider state before preparing another write.
-See [AWX result retrieval](commands.md) and its [security boundary](safety.md#write-gates-by-tool), [Technitium result retrieval](commands.md#technitium-dns) and its [confidentiality boundary](safety.md#storage-and-execution-boundaries), [Kubernetes credential delivery](commands.md) and its [capability boundary](safety.md#kubernetes-reads), or [Proxmox private delivery](client-reference.md#proxmox-private-results).
+See [AWX result retrieval](commands.md) and its [security boundary](safety.md#write-gates-by-tool), [Kubernetes credential delivery](commands.md) and its [capability boundary](safety.md#kubernetes-reads), or [Proxmox private delivery](client-reference.md#proxmox-private-results).
 
 SQLite audit retention runs at startup and daily, deleting events strictly older than the captured 90-day cutoff in batches of at most 500.
 Each batch commits its count and cutoff with the deletion.
@@ -738,18 +736,6 @@ Keep their shared journals and adjacent lock files intact, including across rest
 Check Point's shared journal uses audit IDs rather than the legacy Vectra intent-key format and remains outside automatic retention.
 Successful reads for these tools report `read`; executed writes report `write` only when the output's native audit ID matches an intent in the journal, otherwise `unknown`.
 Tenable's adjacent `profiles/` directory stores stable configuration files containing secret references; secret values remain in per-call environment variables.
-
-Technitium retains native intent and outcome entries at `<database directory>/tool-logs/technitium-axi/writes.log.d/<confirmation-digest>.json`.
-Preserve this private directory with database backups; deleting entries discards replay protection, and no automatic retention prunes them.
-Entries retain operation identity, state and keyed hashes, plus preflight topology for cluster recovery; input secrets and response bytes are not journaled.
-Keep the original input, confirmation digest and native audit ID after any uncertain write or failed result delivery.
-When a validated completed receipt is available but later publication, private-file handling, cleanup or terminal auditing fails, the Artium error's `recovery.receipt` preserves the native audit ID, status and recovery fields without response bytes.
-Use that receipt even when the outer error reports an access or credential refusal; completion does not restore result access or authorize replay.
-When terminal auditing succeeds, `native_audit_id` and `native_journal_result` retain the same completed outcome for administrator inspection.
-For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; the current host and native write grants are required as they are for the write itself.
-Reconciliation never resends the mutation and cannot recover private response bytes.
-Other operations require trusted read inspection of the selected target; changed-binding cluster recovery remains subject to the [capability boundary](safety.md#technitium-dns).
-After timeout or cancellation, a cleanup failure remains secondary to the original uncertainty guidance; never replay a mutation or obtain a fresh preview to bypass its journal claim.
 
 Shodan stream sessions keep bounded output in server memory; events expire individually according to the effective retention policy, and capacity pressure evicts the oldest unread events with loss reported on the next read.
 After worker cleanup, unread events remain available until their individual expiry, while session metadata remains until `retainedUntil`.

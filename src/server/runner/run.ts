@@ -190,8 +190,8 @@ export async function runTool<Credential>(
     const recordTerminal = (ev: Extract<AuditEvent, { event: 'run-terminal' }> & { outputBytes: RunnerResult['outputBytes'] }, primary?: unknown) => {
       try { audit.record(ev) } catch (e) {
         reservation?.cancel(); if (primary instanceof Error) { Object.defineProperty(primary, 'auditFailure', { value: e }); return }
-        const f = Object.assign(new RunnerError('AUDIT_UNAVAILABLE', undefined, ev.completedMutation ? `Native audit ID ${ev.completedMutation.receipt.auditId}; native status ${ev.completedMutation.receipt.status}. Keep the original input and confirmation. Inspect the native journal and trusted state; never replay.` : undefined),
-          { recovery: ev.completedMutation, durationMs: ev.durationMs, outputBytes: ev.outputBytes, truncated: completed?.truncated ?? { stdout: false, stderr: false }, processStarted: !!completed || !!ev.completedMutation })
+        const f = Object.assign(new RunnerError('AUDIT_UNAVAILABLE'),
+          { durationMs: ev.durationMs, outputBytes: ev.outputBytes, truncated: completed?.truncated ?? { stdout: false, stderr: false }, processStarted: !!completed })
         Object.defineProperty(f, 'cause', { value: e }); throw f
       }
     }
@@ -219,7 +219,7 @@ export async function runTool<Credential>(
         prepared.environment = { ...prepared.environment, [`${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`]: 'true' }
       const idScope = () => createHash('sha256').update(JSON.stringify({ userId, family: family(), reference })).digest('hex')
       const kubernetesRequests = prepared.kubernetesWorkflowRoot && reference ? { root: prepared.kubernetesWorkflowRoot, scope: idScope() } : undefined
-      const nativeScope = (adapter.name === 'unifi-axi' || adapter.name === 'technitium-axi') && reference ? idScope() : undefined
+      const nativeScope = adapter.name === 'unifi-axi' && reference ? idScope() : undefined
       const credConfirm = prepared.invocation?.command === 'confirm' && !prepared.invocation.help && kubernetesRequests && continuation && !continuation.help && credentialIssuingCommand(adapter.name, continuationCommand ?? await kubernetesRequestCommand(kubernetesRequests.root, kubernetesRequests.scope, continuation.key) ?? '')
       const protectedResult = prepared.protectedResult?.source === 'pipe' && kubernetesRequests && !credConfirm ? undefined : prepared.protectedResult
       const recheck = (beforeSpawn = false) => {
@@ -258,7 +258,7 @@ export async function runTool<Credential>(
           return { stdout, stderr: '', exitCode: 0, durationMs: Date.now() - started, outputBytes: { stdout: Buffer.byteLength(stdout), stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
         }
         const invoke = (overrides: Partial<RunnerLimits> = {}) => withCallSettings(adapter.name, callSettings, () => runner.run(adapter.name, identity.userId, prepared.executable, prepared.args, preparedJournal.environment, prepared.secrets,
-          { ...prepared.limits, delegated: !!delegationId, publicContent: prepared.publicContent, kubernetesRequests, mutationReceipt: prepared.mutationReceipt, unifiScope: adapter.name === 'unifi-axi' ? nativeScope : undefined, trustedIpc: prepared.trustedIpc, signal: context.signal, credentialTrust: reference ? readCredentialTrust(db, reference) : [],
+          { ...prepared.limits, delegated: !!delegationId, publicContent: prepared.publicContent, kubernetesRequests, unifiScope: adapter.name === 'unifi-axi' ? nativeScope : undefined, trustedIpc: prepared.trustedIpc, signal: context.signal, credentialTrust: reference ? readCredentialTrust(db, reference) : [],
             protectedResult: protectedResult?.source === 'file' ? { ...protectedResult, receive: b => { privateBytes = b } } : undefined,
             protectedPipe: protectedResult?.source === 'pipe' ? { ...protectedResult, receive: b => { privateBytes = Buffer.from(b) } } : undefined, ...overrides },
           { ...input, fileArguments: prepared.fileArguments, decodedFiles }, prepared.files, () => {
@@ -274,8 +274,6 @@ export async function runTool<Credential>(
       if (!prepared.preview) completed = { ...result, outputBytes: { ...result.outputBytes } }
       if (adapter.name === 'ha-axi' && prepared.invocation?.help && result.exitCode === 0) { const stdout = haHostedHelp(result.stdout, delegation ? delegatedDiscovery(db, userId, delegation, [adapter], resolver, reference?.id)[0]?.commands ?? [] : undefined); result = { ...result, stdout, outputBytes: { ...result.outputBytes, stdout: Buffer.byteLength(stdout) } } }
       if (awxKey && args.includes('--dry-run') && result.exitCode === 0 && !result.timedOut && !result.truncated.stdout && !result.truncated.stderr) previews.add(awxKey)
-      if (result.exitCode !== 0 && result.completedMutation) throw Object.assign(new RunnerError('UNKNOWN_OUTCOME'), { processStarted: true, durationMs: result.durationMs, outputBytes: result.outputBytes, truncated: result.truncated, recovery: result.completedMutation })
-      if (protectedResult?.source === 'projection' && result.exitCode === 0) privateBytes = Buffer.from(result.stdout)
       if (privateBytes && reservation && reference) {
         const cur = recheck(); if (!cur || cur.revision !== reference.revision) throw new ArtiumError('NOT_FOUND')
         const json = result.stdout.trimStart().startsWith('{'), proj = (json ? JSON.parse(result.stdout) : decode(result.stdout)) as Record<string, unknown>, ref = reservation.commit(privateBytes)
@@ -289,30 +287,29 @@ export async function runTool<Credential>(
       if (journal.auditId && result.exitCode !== 0 && !toolFailureCode(result.stdout, result.stderr)) result = unknownWriteResult(await journal.auditId(), result.durationMs, result.outputBytes)
     } catch (error) {
       reservation?.cancel(); recordApiDecision('refused'); recordApiResult(completed)
-      const re = error instanceof RunnerError ? error : undefined, ex = completed ?? (re?.processStarted ? re : undefined), rec = completed?.completedMutation ?? re?.recovery
-      if (write && journal?.auditId && ex && !completed && !rec) result = unknownWriteResult(await journal.auditId(), ex.durationMs ?? Date.now() - started, ex.outputBytes ?? { stdout: 0, stderr: 0 })
+      const re = error instanceof RunnerError ? error : undefined, ex = completed ?? (re?.processStarted ? re : undefined)
+      if (write && journal?.auditId && ex && !completed) result = unknownWriteResult(await journal.auditId(), ex.durationMs ?? Date.now() - started, ex.outputBytes ?? { stdout: 0, stderr: 0 })
       else {
         const unk = (!!write || !!passthroughWrite) && !!ex && (!!completed || (!!re && ['TIMEOUT', 'CANCELLED', 'PROCESS_SIGNAL', 'SECRET_IN_OUTPUT', 'OUTPUT_LIMIT', 'UNKNOWN_OUTCOME', 'TEMP_UNAVAILABLE'].includes(re.code)))
         if (write && unk) {
           const cmd = write.checkArgs.length && ['artium-axi', adapter.name, ...write.checkArgs].map(v => /^[a-zA-Z0-9_./:=,+@%-]+$/.test(v) ? v : `'${v.replaceAll("'", "'\\''")}'`).join(' ')
           const f = Object.assign(new RunnerError(completed && error instanceof ArtiumError ? error.code : 'UNKNOWN_OUTCOME', `Unknown outcome for ${write.operation} ${write.target}.`,
-            rec ? `Native audit ID ${rec.receipt.auditId}; native status ${rec.receipt.status}. Keep the original input and confirmation. Reconcile this audit ID with the original binding or inspect state with a trusted read; never replay.`
-              : `The operation may have changed state and was not retried. ${cmd ? `Check current state before trying again: ${cmd}${write.afterCheck ? '. ' : ''}` : ''}${write.afterCheck ?? ''}`),
-          { durationMs: ex.durationMs, outputBytes: ex.outputBytes, processStarted: true, truncated: ex.truncated, recovery: rec })
+            `The operation may have changed state and was not retried. ${cmd ? `Check current state before trying again: ${cmd}${write.afterCheck ? '. ' : ''}` : ''}${write.afterCheck ?? ''}`),
+          { durationMs: ex.durationMs, outputBytes: ex.outputBytes, processStarted: true, truncated: ex.truncated })
           Object.defineProperty(f, 'cause', { value: error }); error = f
         } else if (passthroughWrite && unk) {
           const f = Object.assign(new RunnerError(completed && error instanceof ArtiumError ? error.code : 'UNKNOWN_OUTCOME', `Unknown outcome for ${adapter.name} ${passthroughWrite}.`, 'The request may have changed remote state and was not retried. Check current remote state with a read before sending it again.'),
             { durationMs: ex.durationMs, outputBytes: ex.outputBytes, processStarted: true, truncated: ex.truncated })
           Object.defineProperty(f, 'cause', { value: error }); error = f
         }
-        recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(false) ?? 'unknown', outcome: unk ? 'UNKNOWN_OUTCOME' : error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR', errorCode: nativeErrorCode ?? (completed && error instanceof ArtiumError ? error.code : undefined), exitCode: rec?.exitCode ?? completed?.exitCode ?? null, nativeAuditId: rec?.receipt.auditId, completedMutation: rec, durationMs: ex?.durationMs ?? Date.now() - started, outputBytes: ex?.outputBytes ?? { stdout: 0, stderr: 0 }, failure }, error)
+        recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(false) ?? 'unknown', outcome: unk ? 'UNKNOWN_OUTCOME' : error instanceof ArtiumError ? error.code : 'INTERNAL_ERROR', errorCode: nativeErrorCode ?? (completed && error instanceof ArtiumError ? error.code : undefined), exitCode: completed?.exitCode ?? null, durationMs: ex?.durationMs ?? Date.now() - started, outputBytes: ex?.outputBytes ?? { stdout: 0, stderr: 0 }, failure }, error)
         throw error
       }
     } finally { privateBytes?.fill(0) }
     recordApiResult(completed)
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
     const unc = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN' || ((passthroughWrite ? passthroughUncertainty[adapter.name] : undefined) ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN', 'WRITE_INCOMPLETE']).includes(errorCode) || (passthroughWrite && adapter.name === 'ha-axi' && haRawResult(result.stdout).uncertain))
-    recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown', outcome: unc ? 'UNKNOWN_OUTCOME' : 'completed', exitCode: result.exitCode, nativeAuditId: result.completedMutation?.receipt.auditId ?? await journal?.auditId?.(), completedMutation: result.completedMutation, errorCode, durationMs: result.durationMs, outputBytes: result.outputBytes, failure })
+    recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown', outcome: unc ? 'UNKNOWN_OUTCOME' : 'completed', exitCode: result.exitCode, nativeAuditId: await journal?.auditId?.(), errorCode, durationMs: result.durationMs, outputBytes: result.outputBytes, failure })
     return { ...result, instance: reference && instance }
   })
 }

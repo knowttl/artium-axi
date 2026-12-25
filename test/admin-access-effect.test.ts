@@ -257,10 +257,10 @@ describe('named settings', () => {
     settings(tool, before); return previewAccessChange(db, { kind: 'tool-settings', people: 'nobody', tools: [tool], operations: settingsMeasure(t => adapters.find(a => a.name === t), stored) }, {}, () => settings(tool, after)).operations
   }
 
-  // Both lists of Proxmox and Technitium, the BeyondTrust delete switch and the Microsoft Graph mail pack are on, so the allow-list alone decides.
+  // Both lists of Proxmox, the BeyondTrust delete switch and the Microsoft Graph mail pack are on, so the allow-list alone decides.
   const allowing = (tool: ToolName, operations: readonly string[]) => {
     const list = { allowWrites: true, operations }
-    return tool === 'proxmox-axi' || tool === 'technitium-axi' ? { writes: list, hostWrites: list } : tool === 'mg-axi' ? { writes: list, enabledPacks: ['entra', 'mail'] } : { writes: tool === 'beyondtrust-axi' ? { ...list, allowDeletes: true } : list }
+    return tool === 'proxmox-axi' ? { writes: list, hostWrites: list } : tool === 'mg-axi' ? { writes: list, enabledPacks: ['entra', 'mail'] } : { writes: tool === 'beyondtrust-axi' ? { ...list, allowDeletes: true } : list }
   }
   // The commands each operation runs, from the tool's inventory, or the operation's own code where no command's name shows it.
   const byCode = (...operations: string[]) => Object.fromEntries(operations.map(o => [o, [o]]))
@@ -271,7 +271,6 @@ describe('named settings', () => {
     'ha-axi': { 'actions.call': ['actions call'], 'dashboards.delete': ['dashboards delete'], 'helpers.create': ['helpers create'], 'registries.delete': ['registries areas delete', 'registries floors delete', 'registries labels delete'], 'scenes.write': ['scenes create', 'scenes update'], 'states.set': ['states set'] },
     'gh-axi': sameName('issue create', 'pr edit', 'label edit', 'release create', 'repo edit', 'issue transfer'),
     'proxmox-axi': { 'OP-DELETE-5e826ea6b0': ['delete /nodes/{node}/qemu/{vmid}'], 'OP-GET-48e0b9a8fa': ['get /nodes/{node}/scan/cifs'], 'OP-POST-45ae134aef': ['create /nodes/{node}/lxc/{vmid}/mtunnel', 'duplex create /nodes/{node}/lxc/{vmid}/mtunnel'], 'OP-POST-9db93dca1d': ['create /nodes/{node}/vncshell', 'duplex create /nodes/{node}/vncshell'], 'OP-POST-f9dce48db7': ['create /nodes/{node}/lxc/{vmid}/status/shutdown'] },
-    'technitium-axi': { 'OP-003': ['user create-token'], 'OP-029': ['zone delete'], 'OP-049': ['zone record add'], 'OP-073': ['app update'], 'OP-097': ['dhcp scope delete'], 'OP-122': ['admin cluster primary remove-secondary'], 'OP-077.import': ['dns-client resolve'] },
     'falcon-axi': sameName('host usb', 'search start', 'identity rule create', 'identity traffic-exclusion remove', 'rtr run'),
     'beyondtrust-axi': { ...byCode('policy.delete.force'), 'admin-request.create': ['admin-request create'], 'computer.delete': ['computer delete'], 'domain.update': ['domain update'], 'group.set-default': ['group set-default'], 'policy.discard-draft': ['policy discard-draft'], 'user.assign-roles': ['user assign-roles'], 'user.preferences': ['user preferences set'] },
     'checkpoint-axi': { ...byCode('exception.anomaly.create', 'exception.click-time.update', 'exception.phishing-allow.create', 'exception.phishing-block.update', 'exception.url.update'), 'attachment.download': ['attachment download'], 'exception.click-time.remove-items': ['exception remove-items'] },
@@ -372,7 +371,6 @@ describe('named settings', () => {
   const suspend = 'OP-POST-0c0c166e83', suspendCommand = 'create /nodes/{node}/lxc/{vmid}/status/suspend', execute = 'OP-POST-c4fdd6f30b', executeCommand = 'create /nodes/{node}/execute', batchRead = 'OP-GET-2b0a4d1f88'
 
   test.each<[ToolName, string, string, string]>([
-    ['technitium-axi', 'OP-029', 'OP-003', 'user create-token'],
     ['proxmox-axi', 'OP-DELETE-5e826ea6b0', suspend, suspendCommand],
   ])('a %s operation on one of its two write lists opens nothing until the other list has it too', (tool, listed, added, command) => {
     const one = lists([listed, added], [listed]), other = lists([listed], [listed, added]), full = lists([listed, added], [listed, added])
@@ -380,12 +378,6 @@ describe('named settings', () => {
       expect(both(tool, lists([listed], [listed]), half)).toEqual([[], []])
       expect(both(tool, half, full)).toMatchObject([[{ opened: [command], closed: [], depends: [] }], [{ opened: [], closed: [command], depends: [] }]])
     }
-  })
-
-  test('a Technitium operation on both write lists opens nothing while the tool-enforced list has changes off', () => {
-    const native = (allowWrites: boolean, ...operations: string[]) => ({ ...lists(operations, operations), writes: { allowWrites, operations } })
-    expect(both('technitium-axi', native(false, 'OP-029'), native(false, 'OP-029', 'OP-003'))).toEqual([[], []])
-    expect(both('technitium-axi', native(false, 'OP-003'), native(true, 'OP-003'))).toMatchObject([[{ opened: ['user create-token'], closed: [] }], [{ opened: [], closed: ['user create-token'] }]])
   })
 
   test('a Proxmox node execute opens nothing alone, and depends on the request once an operation it can run in its batch is allowed too', () => {
@@ -441,7 +433,6 @@ describe('named settings', () => {
     ['BeyondTrust delete', 'beyondtrust-axi', { writes: off }, { writes: { ...off, allowDeletes: true } }],
     ['Falcon RTR', 'falcon-axi', { writes: { allowWrites: false, operations: ['rtr run'] } }, { rtr: { enabled: true, commands: ['ls'] } }],
     ['Proxmox tool-enforced list', 'proxmox-axi', { hostWrites: off }, { writes: { operations: toolWriteCatalogues['proxmox-axi']!.slice(0, 3) } }],
-    ['Technitium tool-enforced list', 'technitium-axi', { hostWrites: off }, { writes: { allowWrites: true, operations: toolWriteCatalogues['technitium-axi']!.slice(0, 3) } }],
     ['Azure subscription', 'az-axi', { allowWrites: false }, { subscriptions: ['lab'] }],
     ['Check Point event action', 'checkpoint-axi', { writes: { allowWrites: false, operations: ['event.action.alpha'] } }, { writes: { allowWrites: false, operations: ['event.action.beta'] } }],
   ])('the %s setting opens and closes nothing while changes are off', (_name, tool, master, second) => {
@@ -520,7 +511,6 @@ describe('named settings', () => {
 
   // With Restrict commands off, an operation that a protected command runs still needs the allow-list, and one that only ordinary commands run does not.
   test.each<[ToolName, string, string, string]>([
-    ['technitium-axi', 'OP-003', 'user create-token', 'OP-005'],
     ['proxmox-axi', 'OP-PUT-58526f2846', 'set /access/password', 'OP-DELETE-5e826ea6b0'],
     ['unifi-axi', 'createVouchers', 'hotspot voucher create', 'adoptDevice'],
     ['vectra-axi', 'rux.notification-destination.create', 'notification destination create', 'qux.account.assignment.create'],
@@ -537,7 +527,7 @@ describe('named settings', () => {
   })
 
   test.each<[ToolName, string]>([
-    ['gitea-axi', 'updateRepoSecret'], ['unifi-axi', 'createWifiBroadcast'], ['beyondtrust-axi', 'scim.user.create'], ['vectra-axi', 'qux.setting.kafka.set'], ['technitium-axi', 'OP-102'],
+    ['gitea-axi', 'updateRepoSecret'], ['unifi-axi', 'createWifiBroadcast'], ['beyondtrust-axi', 'scim.user.create'], ['vectra-axi', 'qux.setting.kafka.set'],
   ])('with Restrict commands off, the allow-list decides nothing for the %s operation %s, which only sets a secret', (tool, operation) => {
     db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
     const all = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]!; expect(all).toContain(operation)

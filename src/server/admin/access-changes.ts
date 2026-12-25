@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import { accessChangeRoutes, previewPath } from '../../shared/access-change-routes.js'
+import { toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
@@ -86,11 +87,12 @@ function answerOf(access: InstanceAccess | SshHostAccess): TargetAnswer {
 }
 /** One target the person's role gives a level on, with what effectiveAccess answers for it now. */
 export interface RoleTarget { tool: ToolName; targetId: string; targetName: string; answer: TargetAnswer }
+const activeTools: ReadonlySet<string> = new Set(toolSchema.options)
 /** Every target the person's role gives a level on, answered by effectiveAccess. Empty when they have no role. */
 export function roleTargets(db: Database.Database, userId: string, environment: NodeJS.ProcessEnv, tools?: ReadonlySet<ToolName>): RoleTarget[] {
   const rows = stmt(db, `SELECT l.tool, c.id, c.name FROM users u JOIN role_instance_levels l ON l.role_id = u.role_id JOIN credentials c ON c.id = l.credential_id WHERE u.id = ?
-    UNION ALL SELECT 'ssh-axi' AS tool, h.id, h.id AS name FROM users u JOIN role_ssh_hosts g ON g.role_id = u.role_id JOIN ssh_hosts h ON h.id = g.host_id WHERE u.id = ? ORDER BY 1, 3`).all(userId, userId) as { tool: ToolName; id: string; name: string }[]
-  return rows.flatMap(r => { if (tools && !tools.has(r.tool)) return []; const access = effectiveAccess(db, userId, r.tool, r.id, environment); return access ? [{ tool: r.tool, targetId: r.id, targetName: r.name, answer: answerOf(access) }] : [] })
+    UNION ALL SELECT 'ssh-axi' AS tool, h.id, h.id AS name FROM users u JOIN role_ssh_hosts g ON g.role_id = u.role_id JOIN ssh_hosts h ON h.id = g.host_id WHERE u.id = ? ORDER BY 1, 3`).all(userId, userId) as { tool: string; id: string; name: string }[]
+  return rows.flatMap(r => { if (!activeTools.has(r.tool)) return []; const tool = r.tool as ToolName; if (tools && !tools.has(tool)) return []; const access = effectiveAccess(db, userId, tool, r.id, environment); return access ? [{ tool, targetId: r.id, targetName: r.name, answer: answerOf(access) }] : [] })
 }
 // Only targets the person's role gives are measured: on any other target the role level is No access, so every limit leaves the answer at No access.
 function personState(db: Database.Database, userId: string, tools: ReadonlySet<ToolName> | undefined, environment: NodeJS.ProcessEnv): PersonState {
@@ -99,10 +101,10 @@ function personState(db: Database.Database, userId: string, tools: ReadonlySet<T
   const account = { administrator: user.administrator === 1, enabled: user.disabled === 0 && user.archived_at === null, breakGlass: user.break_glass === 1 }
   if (!user.role_id) return { ...noPerson, account }
   const targets = new Map(roleTargets(db, userId, environment, tools).map(t => [`${t.tool}\0${t.targetId}`, t]))
-  const later = new Map((stmt(db, "SELECT tool, later_level FROM role_tool_access WHERE role_id = ? AND later_level != 'none'").all(user.role_id) as { tool: ToolName; later_level: AccessLevel }[]).map(r => [r.tool, r.later_level]))
+  const later = new Map((stmt(db, "SELECT tool, later_level FROM role_tool_access WHERE role_id = ? AND later_level != 'none'").all(user.role_id) as { tool: string; later_level: AccessLevel }[]).filter(r => activeTools.has(r.tool)).map(r => [r.tool as ToolName, r.later_level]))
   return { account, role: user.role_id, targets, later }
 }
-const roleLaterLevels = (db: Database.Database) => new Map((stmt(db, 'SELECT a.role_id, r.name, a.tool, a.later_level FROM role_tool_access a JOIN roles r ON r.id = a.role_id').all() as { role_id: string; name: string; tool: ToolName; later_level: AccessLevel }[]).map(r => [`${r.role_id}\0${r.tool}`, r]))
+const roleLaterLevels = (db: Database.Database) => new Map((stmt(db, 'SELECT a.role_id, r.name, a.tool, a.later_level FROM role_tool_access a JOIN roles r ON r.id = a.role_id').all() as { role_id: string; name: string; tool: string; later_level: AccessLevel }[]).filter(r => activeTools.has(r.tool)).map(r => [`${r.role_id}\0${r.tool}`, r as { role_id: string; name: string; tool: ToolName; later_level: AccessLevel }]))
 // Sorted keys, so grouping and fingerprints never depend on the order fields were built in.
 export const canonical = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) : v)
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b)

@@ -266,7 +266,8 @@ type InstanceRow = Omit<CredentialInstance, 'enabled' | 'readOnly'> & { enabled:
 const toInstance = ({ enabled, read_only, ...row }: InstanceRow): CredentialInstance => ({ ...row, enabled: enabled === 1, readOnly: read_only === 1 })
 
 function migrateNativeSettingsRow(db: Database.Database, row: EncryptedCredential, plaintext: Buffer, key: MasterKey): void {
-  const keys = Object.keys(nativeSettingsSchemas[toolSchema.parse(row.tool)].shape); if (!keys.length) return
+  const parsed = toolSchema.safeParse(row.tool); if (!parsed.success) return
+  const keys = Object.keys(nativeSettingsSchemas[parsed.data].shape); if (!keys.length) return
   let value: Record<string, unknown>; try { value = JSON.parse(plaintext.toString('utf8')) } catch { return }
   if (!value || typeof value !== 'object') return
   const settings = Object.fromEntries(Object.entries(value).filter(([k]) => keys.includes(k))); if (!Object.keys(settings).length) return
@@ -284,7 +285,8 @@ export function createCredentialStore(db: Database.Database, provider: KeyProvid
   if (!nativeSettingsMigrated.has(db)) {
     db.transaction(() => {
       for (const row of stmt(db, 'SELECT * FROM credentials').all() as EncryptedCredential[]) {
-        if (!Object.keys(nativeSettingsSchemas[toolSchema.parse(row.tool)].shape).length) continue
+        const parsed = toolSchema.safeParse(row.tool)
+        if (!parsed.success || !Object.keys(nativeSettingsSchemas[parsed.data].shape).length) continue
         const pt = decryptCredential(row, key); try { migrateNativeSettingsRow(db, row, pt, key) } finally { pt.fill(0) }
       }
     }).immediate(); nativeSettingsMigrated.add(db)

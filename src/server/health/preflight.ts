@@ -60,7 +60,7 @@ export async function preflight(tool: ToolName, credential: Record<string, unkno
   if (tool === 'kubernetes-axi' && credential.tlsServerName && !trust.some(c => c.mode === 'pin' && certificateEndpoint(c.endpoint).href === certificateEndpoint(String(credential.origin)).href))
     throw new ArtiumError('INVALID_INPUT', 'A managed Kubernetes certificate name requires an exact certificate pin for the saved endpoint.')
   const tls = tool === 'unifi-axi' ? credential.tls as (NativeTls & { trustedCertificatePem?: string }) | undefined : undefined
-  const native: NativeTls = tool === 'proxmox-axi' ? { certificatePin: credential.certificatePin as NativeTls['certificatePin'] } : ['technitium-axi', 'kubernetes-axi'].includes(tool) ? { serverName: credential.tlsServerName as string | undefined } : tls ?? {}
+  const native: NativeTls = tool === 'proxmox-axi' ? { certificatePin: credential.certificatePin as NativeTls['certificatePin'] } : tool === 'kubernetes-axi' ? { serverName: credential.tlsServerName as string | undefined } : tls ?? {}
   const ca = credential.caBundle ?? credential.caFile ?? credential.certificateAuthority ?? tls?.trustedCertificatePem
   for (const ep of toolEndpoints(tool, credential)) await preflightEndpoint(ep, typeof ca === 'string' ? ca : undefined, undefined, tool === 'ldap-axi' && credential.tlsMaxVersion === '1.2' ? 'TLSv1.2' : undefined, trust.filter(c => certificateEndpoint(c.endpoint).href === certificateEndpoint(ep).href), native)
 }

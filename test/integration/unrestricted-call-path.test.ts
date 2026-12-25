@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { createAwxAdapter } from '../../src/server/adapters/awx.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
-import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
+import { createHaAdapter, createUnifiAdapter } from '../../src/server/adapters/standard.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
 import { createApp } from '../../src/server/app.js'
@@ -13,6 +13,7 @@ import { Audit } from '../../src/server/audit/audit.js'
 import { authorizeDelegatedCall } from '../../src/server/auth/delegations.js'
 import { checkAccess } from '../../src/server/admin/access-check.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
+import { ProtectedResults } from '../../src/server/protected-results.js'
 import { effectiveAccess, shodanBinding, shodanScanBinding, sshBinding } from '../../src/server/policy/policy.js'
 import { callToolSettings } from '../../src/server/policy/tool-settings.js'
 import { runTool } from '../../src/server/runner/run.js'
@@ -60,35 +61,38 @@ let requests = 0
 async function realCall(adapter: Adapter<unknown>, args: string[], files?: { name: string; contentBase64: string }[], token = issueTestAccessToken(db, user), beforeStart = () => {}) {
   const started = vi.spyOn(runner, 'run').mockImplementation(async (...a: Parameters<Runner['run']>) => { beforeStart(); a[9]?.(); return nativeResult })
   try {
-    const result = await runTool(db, audit, runner, token, { args, ...(files ? { files } : {}) }, adapter, resolver, { requestId: `unrestricted-${requests++}`, clientAddress: '192.0.2.1' })
+    const result = await runTool(db, audit, runner, token, { args, ...(files ? { files } : {}) }, adapter, resolver, { requestId: `unrestricted-${requests++}`, clientAddress: '192.0.2.1', protectedResults: new ProtectedResults() })
     return started.mock.calls.length === 1 && result.exitCode === 0 ? 'allowed' : `not run: exit ${result.exitCode}`
   } catch (e) { return `denied:${(e as { code?: string }).code}` } finally { started.mockRestore() }
 }
 
-describe('Technitium', () => {
-  const credential = { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }
-  const input = [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: {} })).toString('base64') }]
-  const adapter = () => createTechnitiumAdapter(source, join(directory, 'writes.log'))
+describe('UniFi', () => {
+  const credential = { origin: 'https://unifi.example.test', apiKey: 'CANARY-unifi-key' }
+  const input = [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ count: 1, timeLimitMinutes: 60 })).toString('base64') }]
+  const adapter = () => createUnifiAdapter(source, join(directory, 'writes.log'))
+  const write = ['device', 'remove', '--site', '22222222-2222-4222-8222-222222222222', '--device-id', '11111111-1111-4111-8111-111111111111', '--execute', '--confirm', 'a'.repeat(64), '--request-id', '00000000-0000-4000-8000-000000000001']
+  const createVouchers = ['hotspot', 'voucher', 'create', '--site', '22222222-2222-4222-8222-222222222222', '--body-file', 'input.json', '--execute', '--confirm', 'a'.repeat(64), '--request-id', '00000000-0000-4000-8000-000000000002']
 
   test('a read and a write run with the settings of the call, up to the last check before the process starts', async () => {
-    configure('technitium-axi', credential, {})
-    expect(await realCall(adapter(), ['status'])).toBe('allowed')
-    expect(await realCall(adapter(), ['allowed', 'add', '--input-file', 'input.json'], input)).toBe('allowed')
+    configure('unifi-axi', credential, {})
+    expect(await realCall(adapter(), ['info'])).toBe('allowed')
+    expect(await realCall(adapter(), write)).toBe('allowed')
   })
 
   test('turning "Restrict commands" on after the call was prepared stops it before the process starts', async () => {
-    configure('technitium-axi', credential, {})
-    expect(await realCall(adapter(), ['allowed', 'add', '--input-file', 'input.json'], input, undefined, () => restrict('technitium-axi', true))).toBe('denied:FLAG_BLOCKED')
+    configure('ha-axi', { origin: 'https://ha.example.test', token: 'CANARY-ha-token' }, {})
+    const haWrite = ['automations', 'delete', 'auto_1', '--execute', '--confirm', 'a'.repeat(64), '--request-id', '00000000-0000-4000-8000-000000000001']
+    expect(await realCall(createHaAdapter(source, join(directory, 'ha-writes.log')), haWrite, undefined, undefined, () => restrict('ha-axi', true))).toBe('denied:FLAG_BLOCKED')
   })
 
   test('a Read only role still gets no write, and a protected command keeps the stored settings', async () => {
-    configure('technitium-axi', credential, {}, 'read')
-    expect(await realCall(adapter(), ['allowed', 'add', '--input-file', 'input.json', '--execute', '--confirm', confirmation], input)).toBe('denied:READ_ONLY_ACCESS')
-    replaceRoleAccess(db, 'call-role', { tools: { 'technitium-axi': { laterLevel: 'none', rawApi: false, instances: { [instanceId('technitium-axi')]: 'write' } } }, sshHosts: {} }, null, 1000)
-    const off = await realCall(adapter(), ['user', 'create-token', '--user', 'synthetic', '--token-name', 'synthetic'])
-    restrict('technitium-axi', true)
+    configure('unifi-axi', credential, {}, 'read')
+    expect(await realCall(adapter(), write)).toBe('denied:READ_ONLY_ACCESS')
+    replaceRoleAccess(db, 'call-role', { tools: { 'unifi-axi': { laterLevel: 'none', rawApi: false, instances: { [instanceId('unifi-axi')]: 'write' } } }, sshHosts: {} }, null, 1000)
+    const off = await realCall(adapter(), createVouchers, input)
+    restrict('unifi-axi', true)
     expect(off).toMatch(/^denied:/)
-    expect(off).toBe(await realCall(adapter(), ['user', 'create-token', '--user', 'synthetic', '--token-name', 'synthetic']))
+    expect(off).toBe(await realCall(adapter(), createVouchers, input))
   })
 })
 
@@ -147,10 +151,10 @@ test('a delegated call is checked with the settings of the whole call, so a nest
 })
 
 test('reading an unrestricted tool\'s settings outside a call fails closed, and a restricted tool reads its stored settings as before', async () => {
-  configure('technitium-axi', { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }, { writes: { allowWrites: false } })
-  expect(await denial(() => callToolSettings(db, 'technitium-axi'))).toBe('denied:INTERNAL_ERROR')
-  restrict('technitium-axi', true)
-  expect(callToolSettings(db, 'technitium-axi')).toEqual({ writes: { allowWrites: false } })
+  configure('proxmox-axi', { origin: 'https://pve.example.test:8006', auth: 'api-token', tokenId: 'reader@pve!artium', token: 'CANARY-proxmox-token' }, { hostWrites: { allowWrites: false, operations: [] } })
+  expect(await denial(() => callToolSettings(db, 'proxmox-axi'))).toBe('denied:INTERNAL_ERROR')
+  restrict('proxmox-axi', true)
+  expect(callToolSettings(db, 'proxmox-axi')).toEqual({ hostWrites: { allowWrites: false, operations: [] } })
 })
 
 describe('hashes of a restricted tool use the stored text, as before', () => {

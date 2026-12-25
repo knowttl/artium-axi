@@ -26,7 +26,7 @@ export class ManagedSession {
   async once<T>(request: (token: string) => Promise<T>): Promise<T> { if (!this.session) throw new ArtiumError('TOKEN_INVALID'); return request(this.session.accessToken) }
   async authenticated(request: (token: string) => Promise<unknown>, refresh: (token: string) => Promise<unknown>) {
     if (!this.session) throw new ArtiumError('TOKEN_INVALID'); const s = this.session
-    try { return await request(s.accessToken) } catch (e) { if (!(e instanceof ArtiumError) || e.code !== 'TOKEN_EXPIRED' || e.recovery || !this.session.refreshToken) throw e }
+    try { return await request(s.accessToken) } catch (e) { if (!(e instanceof ArtiumError) || e.code !== 'TOKEN_EXPIRED' || !this.session.refreshToken) throw e }
     if (!this.refreshing && this.session.accessToken === s.accessToken) {
       this.refreshing = (async () => {
         const p = loginResponseSchema.safeParse(await refresh(s.refreshToken!)); if (!p.success || p.data.status !== 'authenticated' || !p.data.accessToken || !p.data.refreshToken) throw new ArtiumError('INVALID_RESPONSE')

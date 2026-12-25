@@ -108,7 +108,6 @@ function vendorDecided(tool: ToolName, s: Record<string, unknown>, showSecrets: 
     case 'awx-axi': return { ...s, allowWrites: true, allowDeletes: true, allowSecurityAdministration: true }
     case 'falcon-axi': return { ...s, allowWrites: true, writes: writes('writes', falconWriteOperations), rtr: { ...s.rtr as object | undefined, enabled: true, commands: [...rtrCommands] } }
     case 'proxmox-axi': return { ...s, writes: { ...s.writes as object | undefined, operations: [...catalogue] }, hostWrites: writes('hostWrites') }
-    case 'technitium-axi': return { ...s, writes: writes('writes'), hostWrites: writes('hostWrites') }
     case 'beyondtrust-axi': return { ...s, writes: writes('writes', catalogue, { allowDeletes: true }) }
     case 'mg-axi': return { ...s, enabledPacks: ['entra', 'security', 'mail'], writes: writes('writes') }
     case 'tenable-axi': return { ...s, writes: writes('writes', [...catalogue.filter(o => o !== 'raw-write'), ...listed('writes').filter(o => o === 'raw-write')]) }

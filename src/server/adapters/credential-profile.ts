@@ -12,7 +12,7 @@ import type { ToolName } from '../store/credential-store.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { Adapter, PreparedCall } from './types.js'
-import { nativeSettingsSchemas, toolAllowsWrites, falconRtrSettingsSchema, falconWriteOperations, haWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolAllowsWrites, falconRtrSettingsSchema, falconWriteOperations, haWriteOperations, proxmoxWriteOperations } from '../../shared/api.js'
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
@@ -39,7 +39,7 @@ function getSharedAjv(is2020: boolean): Ajv {
 
 const hostWritesSchema = (ops: readonly string[]) => ({ type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', maxItems: ops.length, items: { type: 'string', enum: ops } } } })
 const canonicalOrigin = { type: 'string', format: 'canonical-https-origin' }
-const noWriteLogTools = new Set<ToolName>(['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'])
+const noWriteLogTools = new Set<ToolName>(['ldap-axi', 'awx-axi', 'unifi-axi', 'proxmox-axi', 'shodan-axi', 'gitea-axi', 'ha-axi', 'kubernetes-axi'])
 const dlDesc = 'Artium manages download permissions. This value does not enable downloads. Use artium-axi download. While Restrict commands is on, it needs Allow writes and the exact download operation selected.'
 
 interface ToolProfilePatch { patch?: (s: Schema) => void; strip?: readonly string[]; extraEnv?: Record<string, string>; caFile?: { field: string, file: string, value: string, always?: boolean }; appendTrustedCaAt?: readonly string[]; refuseOnSave?: (value: Record<string, unknown>) => string | undefined }
@@ -51,11 +51,6 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     delete s.properties.showSecrets; s.properties.origin.format = 'canonical-https-origin'
     s.properties.certificateAuthority.description = 'Paste the cluster issuing CA PEM. Managed tokens and client certificates also support strict leaf pins for reads and mutation workflows. Hosted byte sessions require issuing CA trust.'
     s.properties.clientCertificate.description = 'Paste the client certificate PEM for certificate authentication. Changing it requires a new private key.'
-  } },
-  'technitium-axi': { strip: ['hostWrites'], caFile: { field: 'caFile', file: 'technitium-axi/technitium-ca.pem', value: 'technitium-ca.pem' }, patch: s => {
-    s.required = ['origin', 'auth', 'tokenKind', 'token']; s.properties.origin.format = 'canonical-https-origin'
-    s.properties.caFile = { type: 'string', minLength: 1, title: 'Trusted CA PEM', description: 'PEM certificate contents, not a file path.' }
-    s.properties.writes.properties.operations.items.enum = technitiumWriteOperations; s.properties.writes.properties.operations.maxItems = technitiumWriteOperations.length; s.properties.hostWrites = hostWritesSchema(technitiumWriteOperations)
   } },
   'shodan-axi': { strip: ['sessions', 'scans', 'writes', 'exports', 'queries', 'allowedOperations'], patch: s => {
     Object.assign(s.properties, { sessions: z.toJSONSchema(shodanStreamPolicy), scans: z.toJSONSchema(shodanScanPolicy), writes: z.toJSONSchema(shodanWritePolicy), exports: z.toJSONSchema(shodanExportPolicy), queries: z.toJSONSchema(shodanQueryPolicy), allowedOperations: z.toJSONSchema(shodanAllowedOperations), auth: { const: 'api-key' }, origin: { type: 'string', const: 'https://api.shodan.io' } })

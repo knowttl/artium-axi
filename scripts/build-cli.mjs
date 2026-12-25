@@ -67,9 +67,6 @@ function projectToolInventory(tool, data) {
     projected.writeOperations = data.writeOperations
     projected.streamCommands = data.streamCommands.map(({ command, operationId, path, effect, flags }) => ({ command, operationId, path, effect, flags }))
   }
-  if (tool === 'technitium-axi') {
-    projected.writeContracts = [{ secrets: [...new Set(data.writeContracts.flatMap(contract => contract.secrets))] }]
-  }
 
   const sourceCommands = data.commands ?? []
   const kept = new Set()
@@ -87,10 +84,6 @@ function projectToolInventory(tool, data) {
         ...(hasFileFlag(route) ? { shortFlags: route.shortFlags, repeatableFlags: route.repeatableFlags } : {}) })
     } else if (tool === 'unifi-axi' || tool === 'proxmox-axi') {
       keep(route, { command: route.command, flags: route.flags })
-    } else if (tool === 'technitium-axi') {
-      keep(route, { command: route.command, flags: route.flags,
-        ...(route.operation !== undefined ? { operation: route.operation } : {}),
-        ...(route.nativeInput !== undefined ? { nativeInput: route.nativeInput } : {}) })
     } else if (tool === 'gh-axi') {
       keep(route, { command: route.command, effect: route.effect, flags: route.flags, ...(route.repository ? { repository: route.repository } : {}) })
     } else if (tool === 'awx-axi') {

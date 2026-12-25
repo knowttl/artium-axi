@@ -6,7 +6,7 @@ import type Database from 'better-sqlite3'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { createAwxAdapter } from '../../src/server/adapters/awx.js'
-import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
+import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { credentialFetch } from '../../src/server/credential-tls.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
@@ -53,11 +53,11 @@ beforeAll(async () => {
 
   db = openStore(join(directory, 'artium.db'), provider)
   await seedToolUser(db)
-  db.exec("UPDATE users SET administrator = 1; UPDATE tools SET enabled = 1 WHERE name IN ('awx-axi', 'technitium-axi')")
+  db.exec("UPDATE users SET administrator = 1; UPDATE tools SET enabled = 1 WHERE name IN ('awx-axi', 'proxmox-axi')")
   store = createCredentialStore(db, provider)
   const source = new EmbeddedSecretSource(store)
   runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(certDir, 'ca.crt') }))
-  app = createApp({ db, runner, audit: new Audit(db, Date.now, () => {}), adapters: [createAwxAdapter(source), createTechnitiumAdapter(source)],
+  app = createApp({ db, runner, audit: new Audit(db, Date.now, () => {}), adapters: [createAwxAdapter(source), createProxmoxAdapter(source)],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {} })
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password: 'CANARY-local-password' } })
   const reauth = await app.inject({ method: 'POST', url: '/v1/auth/reauth', headers: { authorization: `Bearer ${login.json().accessToken}` }, payload: { password: 'CANARY-local-password' } })
@@ -113,9 +113,9 @@ test('trusted certificate pin/trust, readCredentialTrust, credentialFetch verifi
 test('loadTrustedCa loads extra CA PEM for runner child processes without leaking secrets', async () => {
   const loaded = loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(certDir, 'ca.crt') })
   expect(loaded?.pem).toContain('BEGIN CERTIFICATE')
-  const adapter = createTechnitiumAdapter({ getCredential: async () => ({
-    origin: endpoint, auth: 'token', tokenKind: 'api', token: 'CANARY-tech-token', caFile: caPem,
+  const adapter = createProxmoxAdapter({ getCredential: async () => ({
+    origin: endpoint, auth: 'api-token', tokenId: 'reader@pve!automation', token: 'CANARY-proxmox-token', caBundle: caPem,
   }) })
-  const call = await adapter.prepare(['zone', 'list'], { id: 'synthetic', tool: 'technitium-axi', revision: 1 })
-  expect(call.secrets).toContain('CANARY-tech-token')
+  const call = await adapter.prepare(['get', '/version'], { id: 'synthetic', tool: 'proxmox-axi', revision: 1 })
+  expect(call.secrets).toContain('CANARY-proxmox-token')
 })

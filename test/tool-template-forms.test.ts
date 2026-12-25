@@ -9,9 +9,9 @@ import { createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
 import { createHybridAdapter } from '../src/server/adapters/hybrid.js'
 import { createMgAdapter } from '../src/server/adapters/mg.js'
+import { createProxmoxAdapter } from '../src/server/adapters/proxmox.js'
 import { createShodanAdapter } from '../src/server/adapters/shodan.js'
 import { createSshAdapter } from '../src/server/adapters/ssh.js'
-import { createTechnitiumAdapter } from '../src/server/adapters/technitium.js'
 import { createTenableAdapter } from '../src/server/adapters/tenable.js'
 import { createVectraAdapter } from '../src/server/adapters/vectra.js'
 import { createAppShell } from '../src/server/app.js'
@@ -63,7 +63,7 @@ beforeAll(async () => {
   // Hybrid Analysis is the tool the forms post to. The others are installed so the Restrict commands preview can ask them what each command needs.
   const source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
   app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createAzAdapter(source, log), createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
-    createFalconAdapter(source, log), createTenableAdapter(source, log), createTechnitiumAdapter(source, log), createBeyondtrustAdapter(source, log)],
+    createFalconAdapter(source, log), createTenableAdapter(source, log), createProxmoxAdapter(source, log), createBeyondtrustAdapter(source, log)],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
   reset = createStoreSnapshot(db)
@@ -374,8 +374,8 @@ describe('Restrict commands', () => {
     db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'beyondtrust-axi'").run(JSON.stringify(stored(true)))
     // Its credential commands only set a password, so no stored write setting still applies and the page shows none.
     expect((await toolPage('/admin/tools/beyondtrust-axi?tab=limits')).all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/beyondtrust-axi/write-access')).toBe(false)
-    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'technitium-axi'").run(JSON.stringify(Object.fromEntries(['writes', 'hostWrites'].map(k => [k, { allowWrites: true, operations: [...toolWriteCatalogues['technitium-axi']!] }]))))
-    const p = await toolPage('/admin/tools/technitium-axi?tab=limits'), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/technitium-axi/write-access')!
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'proxmox-axi'").run(JSON.stringify({ writes: { operations: [...toolWriteCatalogues['proxmox-axi']!] }, hostWrites: { allowWrites: true, operations: [...toolWriteCatalogues['proxmox-axi']!] } }))
+    const p = await toolPage('/admin/tools/proxmox-axi?tab=limits'), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/proxmox-axi/write-access')!
     expect(words(nodes(form).find(e => e.tagName === 'label' && words(e).startsWith('Allow writes'))!)).toBe('Allow writes On. While Restrict commands is off, this can only affect the commands and operations listed above.')
   })
 
@@ -487,7 +487,7 @@ describe('Restrict commands', () => {
     expect((await preview('ssh-axi')).holders).toEqual([{ level: 'write', roles: ['Analyst'], targets: [reaching('Analyst', 'build-host')], later: [], ...reached }])
   })
 
-  test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Technitium write lists', async () => {
+  test('the preview explains the settings a command also needs: Falcon RTR, Check Point event actions and both Proxmox write lists', async () => {
     const preview = async (tool: string, settings: unknown) => {
       db.prepare('UPDATE tools SET native_settings = ?, enabled = 1 WHERE name = ?').run(JSON.stringify(settings), tool)
       const page = await toolPage(`/admin/tools/${tool}`), revision = (await app.inject({ url: `/v1/admin/tools/${tool}`, headers: page.headers })).json().revision as number
@@ -507,10 +507,11 @@ describe('Restrict commands', () => {
     expect(tenable.opened).not.toContain('raw write')
     expect(tenable.settingChanges).toEqual([])
     expect(tenable.notes['raw write']).toBeUndefined()
-    // One write list on its own opens nothing today, and the command is named, not its operation code.
-    const technitium = await preview('technitium-axi', { writes: { allowWrites: true, operations: ['OP-003'] }, hostWrites: { allowWrites: false, operations: [] } })
-    expect(technitium.depends.length).toBeGreaterThan(0)
-    expect([...technitium.opened, ...technitium.depends].every(c => !/^OP-\d{3}$/.test(c) && !c.includes('allowWrites'))).toBe(true)
+    // One write list on its own opens nothing today, and a standalone command is named rather than its operation code.
+    const proxmox = await preview('proxmox-axi', { writes: { operations: ['OP-DELETE-5e826ea6b0'] }, hostWrites: { allowWrites: false, operations: [] } })
+    expect(proxmox.depends).toContain('delete /nodes/{node}/qemu/{vmid}')
+    expect(proxmox.depends).not.toContain('OP-DELETE-5e826ea6b0')
+    expect([...proxmox.opened, ...proxmox.depends].every(c => !c.includes('allowWrites'))).toBe(true)
   })
 
   test('a tool the switch changes nothing for, such as REST or LDAP, has no switch, no Restrict commands off badge and its usual write panel, and the route refuses it', async () => {
@@ -782,19 +783,6 @@ describe('Show secrets', () => {
     expect(stored()).toEqual({ showSecrets: true })
   })
 
-  test('for commands whose answer depends on the request, it names only those whose settings it changes, on the page and in the held step', async () => {
-    const id = store.createInstance('technitium-axi', { name: 'dns', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }, admin, 1000).id
-    db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(id)
-    db.prepare("UPDATE tools SET enabled = 1, restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
-    replaceRoleAccess(db, 'analyst', { tools: { 'technitium-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: 'write' } } }, sshHosts: {} }, null, 1000)
-    const changed = ['settings set', 'app config set', 'admin ldap test']
-    const p = await toolPage('/admin/tools/technitium-axi?tab=limits'), text = words(p.all.find(e => e.tagName === 'main')!)
-    expect(text).toContain(`Opens with Restrict commands off (${changed.length}) ${changed.join(' ')}`)
-    const r = await post(p.form('/v1/admin/tools/technitium-axi/show-secrets', 'Show secrets')!, p.headers)
-    expect(r.statusCode, r.body).toBe(200)
-    expect(previewed!.operations).toEqual([expect.objectContaining({ tool: 'technitium-axi', opened: [], closed: [], depends: changed })])
-  })
-
   // Azure's adapter is not installed here, Microsoft Graph is installed without its credential schema, and Check Point has nothing the switch could open.
   test.each(['az-axi', 'mg-axi', 'checkpoint-axi'])('a stored choice of on can always be turned off, although the switch opens nothing for %s here, and cannot be turned on again', async tool => {
     db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = ?").run(tool)
@@ -808,16 +796,6 @@ describe('Show secrets', () => {
     expect(again.form(`/v1/admin/tools/${tool}/show-secrets`, 'Show secrets')).toBeUndefined()
     const on = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/show-secrets/preview/patch`, headers: again.headers, payload: { _csrf: csrfOf(again), show: true, expectedRevision: 2 } })
     expect([on.statusCode, on.json().error.code]).toEqual([400, 'INVALID_INPUT'])
-  })
-
-  test('the commands listed as handling credentials are the ones the stored limits still refuse, never a read that runs anyway', async () => {
-    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
-    const listed = async () => { const p = await toolPage('/admin/tools/technitium-axi?tab=limits'); return nodes(p.all.find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials ('))!).filter(e => e.tagName === 'code').map(words) }
-    const off = await listed(), reads = ['user session get', 'settings get', 'settings backup', 'app config get', 'zone export', 'zone record get', 'admin cluster primary transfer-config']
-    expect(off).toEqual(expect.arrayContaining(['settings set', 'app config set', 'admin ldap test', 'user create-token', 'admin session create-token']))
-    expect(off.filter(c => reads.includes(c))).toEqual([])
-    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = 'technitium-axi'").run()
-    expect(await listed()).toEqual(off.filter(c => !['settings set', 'app config set', 'admin ldap test'].includes(c)))
   })
 
   test('a tool it changes nothing for gets no switch, and its route refuses', async () => {

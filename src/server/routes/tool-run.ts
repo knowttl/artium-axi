@@ -24,9 +24,9 @@ export interface ToolRunDeps {
   readonly runner: Runner; readonly resolver: IdentityResolver; readonly adapters: readonly Adapter<unknown>[]
   readonly protectedResults?: ProtectedResults; readonly proxmox?: ProxmoxAccess; readonly shutdownRunner?: boolean; readonly hooks?: ToolRunHooks; readonly reconciler?: { touch(): void }
 }
-type ResultTool = 'technitium-axi' | 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi'
+type ResultTool = 'awx-axi' | 'ado-axi' | 'kubernetes-axi' | 'proxmox-axi'
 type ResultTake = { tool: ResultTool; targetId: string; userId: string | null; delegationId: string | null; credentialId?: string; instance?: string }
-const resultTools: readonly ResultTool[] = ['technitium-axi', 'awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi']
+const resultTools: readonly ResultTool[] = ['awx-axi', 'ado-axi', 'kubernetes-axi', 'proxmox-axi']
 
 export function createToolRunHooks(db: Database.Database, audit: Audit): ToolRunHooks {
   const delegatedReads = new Map<AbortController, string>(), resultTakes = new WeakMap<object, ResultTake>()

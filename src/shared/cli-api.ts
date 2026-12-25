@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { diagnosticStages, validStructuredDiagnosticCode, type ValidatedDiagnosticCode } from './diagnostic.js'
 import { ArtiumError, errors } from './errors.js'
-import { completedMutationSchema } from './mutation-outcome.js'
 import { instanceNameSchema } from './instance.js'
 
 export { instanceNameSchema } from './instance.js'
@@ -84,11 +83,11 @@ export const deviceStartResponseSchema = obj({ deviceCode: str(), userCode: devi
 export const devicePollResponseSchema = z.union([obj({ status: z.literal('pending') }), loginResponseSchema])
 export const ssoReauthSchema = z.union([obj({}), devicePollSchema])
 export const ssoReauthResponseSchema = z.union([deviceStartResponseSchema, obj({ status: z.literal('pending') }), reauthResponseSchema])
-export const toolSchema = z.enum(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi', 'ldap-axi', 'ado-axi', 'awx-axi', 'tenable-axi', 'hybrid-axi', 'checkpoint-axi', 'beyondtrust-axi', 'gh-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi', 'kubernetes-axi', 'ssh-axi', 'ha-axi', 'rest-axi'])
+export const toolSchema = z.enum(['falcon-axi', 'vectra-axi', 'az-axi', 'mg-axi', 'ldap-axi', 'ado-axi', 'awx-axi', 'tenable-axi', 'hybrid-axi', 'checkpoint-axi', 'beyondtrust-axi', 'gh-axi', 'unifi-axi', 'proxmox-axi', 'shodan-axi', 'gitea-axi', 'kubernetes-axi', 'ssh-axi', 'ha-axi', 'rest-axi'])
 export const delegationScopeSchema = obj({ tools: z.array(obj({ tool: toolSchema, commands: z.array(str().min(1).max(200)).min(1).max(100).optional(), instances: z.array(str().min(1).max(64)).min(1).max(20).optional(), apiWrites: z.literal(true).optional() })).min(1).max(36) })
 export const meResponseSchema = z.union([
   obj({ username: str(), displayName: str(), administrator: bool(), roles: z.array(str()), accessExpiresAt: int(), sessionExpiresAt: int() }),
-  obj({ username: str(), displayName: str(), delegation: obj({ label: str(), expiresAt: int(), scope: delegationScopeSchema.extend({ tools: z.array(delegationScopeSchema.shape.tools.element.extend({ commands: z.array(str()), instances: z.array(instanceNameSchema).optional() })) }) }), accessExpiresAt: int(), sessionExpiresAt: int() }),
+  obj({ username: str(), displayName: str(), delegation: obj({ label: str(), expiresAt: int(), scope: obj({ tools: z.array(delegationScopeSchema.shape.tools.element.extend({ commands: z.array(str()), instances: z.array(instanceNameSchema).optional() })).max(36) }) }), accessExpiresAt: int(), sessionExpiresAt: int() }),
 ])
 export const createdDelegationSchema = obj({ id: z.uuid(), token: str().regex(/^artd_[A-Za-z0-9_-]{43}$/), expiresAt: int() })
 export const skillsResponseSchema = obj({ skills: z.array(obj({ name: toolSchema, content: str().min(1) })).refine(s => new Set(s.map(x => x.name)).size === s.length) })
@@ -119,7 +118,7 @@ export function parseRunRequest(request: unknown): RunRequest {
   throw new ArtiumError('INVALID_INPUT')
 }
 export const runSuccessSchema = obj({ source: toolSchema, instance: instanceNameSchema.optional(), stdout: str(), stderr: str(), exitCode: nonNeg(), durationMs: z.number().nonnegative(), outputBytes: obj({ stdout: nonNeg(), stderr: nonNeg() }), truncated: obj({ stdout: bool(), stderr: bool() }) })
-export const errorResponseSchema = obj({ error: obj({ code: errorCodeEnum, source: z.literal('artium-axi'), message: str().min(1).refine(v => !/[\r\n\0]/.test(v)), next: str().min(1), requestId: str().min(1), diagnostic: diagnosticSchema.optional(), recovery: completedMutationSchema.optional() }) })
+export const errorResponseSchema = obj({ error: obj({ code: errorCodeEnum, source: z.literal('artium-axi'), message: str().min(1).refine(v => !/[\r\n\0]/.test(v)), next: str().min(1), requestId: str().min(1), diagnostic: diagnosticSchema.optional() }) })
 export const runResponseSchema = z.union([runSuccessSchema, errorResponseSchema])
 export type InputFile = z.infer<typeof inputFileSchema>
 export type RunInput = z.infer<typeof runInputSchema>

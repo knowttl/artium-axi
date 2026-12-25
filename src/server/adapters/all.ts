@@ -19,7 +19,6 @@ import { createProxmoxAdapter } from './proxmox.js'
 import { createRestAdapter } from './rest.js'
 import { createShodanAdapter } from './shodan.js'
 import { createSshAdapter } from './ssh.js'
-import { createTechnitiumAdapter } from './technitium.js'
 import { createTenableAdapter } from './tenable.js'
 import { createUnifiAdapter } from './unifi.js'
 import { createVectraAdapter } from './vectra.js'
@@ -34,7 +33,7 @@ export async function createServerAdapters(d: ServerAdapterDependencies): Promis
   const { source, toolLog } = d
   return [createSshAdapter(d.sshHosts, toolLog('ssh-axi')), createFalconAdapter(source, toolLog('falcon-axi')), createVectraAdapter(source, d.vectraWriteLog),
     createAzAdapter(source, toolLog('az-axi'), d.azureTokens), createMgAdapter(source, toolLog('mg-axi')), createLdapAdapter(source),
-    createAdoAdapter(source, d.azureTokens), createGhAdapter(source), createTechnitiumAdapter(source, toolLog('technitium-axi')),
+    createAdoAdapter(source, d.azureTokens), createGhAdapter(source),
     createHaAdapter(source, toolLog('ha-axi')), createRestAdapter(d.db, d.store, d.environment, source), createShodanAdapter(source),
     createAwxAdapter(source), createTenableAdapter(source, toolLog('tenable-axi')), createHybridAdapter(source, toolLog('hybrid-axi')),
     createBeyondtrustAdapter(source, toolLog('beyondtrust-axi')), createCheckpointAdapter(source, toolLog('checkpoint-axi')),

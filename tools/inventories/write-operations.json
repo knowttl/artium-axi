@@ -1,914 +1,1839 @@
 {
-  "technitium-axi": {
+  "vectra-axi": {
     "groups": [
       {
-        "title": "Administration",
+        "title": "Detections",
+        "family": "qux",
         "operations": {
-          "OP-119": {
-            "label": "admin cluster init"
+          "qux.detection.note.add": {
+            "label": "Add note"
           },
-          "OP-120": {
-            "label": "admin cluster primary delete"
+          "qux.detection.note.edit": {
+            "label": "Edit note"
           },
-          "OP-121": {
-            "label": "admin cluster primary join"
+          "qux.detection.note.delete": {
+            "label": "Delete note",
+            "risk": [
+              "delete"
+            ]
           },
-          "OP-122": {
-            "label": "admin cluster primary remove-secondary"
+          "qux.detection.tag.set": {
+            "label": "Set tags"
           },
-          "OP-123": {
-            "label": "admin cluster primary delete-secondary"
+          "qux.detection.tag.bulk-set": {
+            "label": "Set tags on many",
+            "risk": [
+              "bulk"
+            ]
           },
-          "OP-124": {
-            "label": "admin cluster primary update-secondary"
+          "qux.detection.tag.bulk-delete": {
+            "label": "Delete tags from many",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
           },
-          "OP-126": {
-            "label": "admin cluster primary set-options"
+          "qux.detection.triage.set": {
+            "label": "Set triage"
           },
-          "OP-127": {
-            "label": "admin cluster init-join"
+          "qux.detection.triage.clear": {
+            "label": "Clear triage"
           },
-          "OP-128": {
-            "label": "admin cluster secondary leave"
+          "qux.detection.fixed.set": {
+            "label": "Mark fixed"
           },
-          "OP-129": {
-            "label": "admin cluster secondary notify"
+          "qux.detection.close": {
+            "label": "Close"
           },
-          "OP-130": {
-            "label": "admin cluster secondary resync"
+          "qux.detection.close-bulk": {
+            "label": "Close many",
+            "risk": [
+              "bulk"
+            ]
           },
-          "OP-131": {
-            "label": "admin cluster secondary update-primary"
+          "qux.detection.open": {
+            "label": "Reopen"
           },
-          "OP-132": {
-            "label": "admin cluster secondary promote"
-          },
-          "OP-133": {
-            "label": "admin cluster update-ip-address"
-          },
-          "OP-099": {
-            "label": "admin session create-token"
-          },
-          "OP-100": {
-            "label": "admin session delete"
-          },
-          "OP-102": {
-            "label": "admin user create"
-          },
-          "OP-104": {
-            "label": "admin user set"
-          },
-          "OP-105": {
-            "label": "admin user delete"
-          },
-          "OP-107": {
-            "label": "admin group create"
-          },
-          "OP-110": {
-            "label": "admin group delete"
-          },
-          "OP-113": {
-            "label": "admin permission set"
-          },
-          "OP-115": {
-            "label": "admin sso set"
-          },
-          "OP-116": {
-            "label": "admin sso user create"
-          },
-          "OP-117": {
-            "label": "admin sso user set"
-          },
-          "OP-142": {
-            "label": "admin ldap set"
-          },
-          "OP-109": {
-            "label": "admin group set"
-          },
-          "OP-143": {
-            "label": "admin ldap test"
+          "qux.detection.open-bulk": {
+            "label": "Reopen many",
+            "risk": [
+              "bulk"
+            ]
           }
         }
       },
       {
-        "title": "DHCP",
+        "title": "Hosts",
+        "family": "qux",
         "operations": {
-          "OP-087": {
-            "label": "dhcp lease remove"
+          "qux.host.note.add": {
+            "label": "Add note"
           },
-          "OP-088": {
-            "label": "dhcp lease convert-to-reserved"
+          "qux.host.note.edit": {
+            "label": "Edit note"
           },
-          "OP-089": {
-            "label": "dhcp lease convert-to-dynamic"
+          "qux.host.note.delete": {
+            "label": "Delete note",
+            "risk": [
+              "delete"
+            ]
           },
-          "OP-092": {
-            "label": "dhcp scope set"
+          "qux.host.tag.set": {
+            "label": "Set tags"
           },
-          "OP-093": {
-            "label": "dhcp scope add-reserved-lease"
+          "qux.host.tag.bulk-set": {
+            "label": "Set tags on many",
+            "risk": [
+              "bulk"
+            ]
           },
-          "OP-094": {
-            "label": "dhcp scope remove-reserved-lease"
+          "qux.host.tag.bulk-delete": {
+            "label": "Delete tags from many",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
           },
-          "OP-095": {
-            "label": "dhcp scope enable"
+          "qux.host.key-asset.set": {
+            "label": "Set key asset"
           },
-          "OP-096": {
-            "label": "dhcp scope disable"
+          "qux.host.assignment.create": {
+            "label": "Assign"
           },
-          "OP-097": {
-            "label": "dhcp scope delete"
+          "qux.host.assignment.reassign": {
+            "label": "Reassign"
+          },
+          "qux.host.assignment.resolve": {
+            "label": "Resolve assignment"
+          },
+          "qux.host.assignment.unassign": {
+            "label": "Unassign"
+          },
+          "qux.host.close": {
+            "label": "Close"
           }
         }
       },
       {
-        "title": "Users and sessions",
+        "title": "Accounts",
+        "family": "qux",
         "operations": {
-          "OP-003": {
-            "label": "user create-token"
+          "qux.account.note.add": {
+            "label": "Add note"
           },
-          "OP-004": {
-            "label": "user create-single-use-token"
+          "qux.account.note.edit": {
+            "label": "Edit note"
           },
-          "OP-005": {
-            "label": "user logout"
+          "qux.account.note.delete": {
+            "label": "Delete note",
+            "risk": [
+              "delete"
+            ]
           },
-          "OP-007": {
-            "label": "user session delete"
+          "qux.account.tag.set": {
+            "label": "Set tags"
           },
-          "OP-008": {
-            "label": "user change-password"
+          "qux.account.tag.bulk-set": {
+            "label": "Set tags on many",
+            "risk": [
+              "bulk"
+            ]
           },
-          "OP-009": {
-            "label": "user 2fa init"
+          "qux.account.tag.bulk-delete": {
+            "label": "Delete tags from many",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
           },
-          "OP-010": {
-            "label": "user 2fa enable"
+          "qux.account.assignment.create": {
+            "label": "Assign"
           },
-          "OP-011": {
-            "label": "user 2fa disable"
+          "qux.account.assignment.reassign": {
+            "label": "Reassign"
           },
-          "OP-013": {
-            "label": "user profile set"
+          "qux.account.assignment.resolve": {
+            "label": "Resolve assignment"
+          },
+          "qux.account.assignment.unassign": {
+            "label": "Unassign"
+          },
+          "qux.account.close": {
+            "label": "Close"
           }
         }
       },
       {
-        "title": "Dashboard",
+        "title": "Groups",
+        "family": "qux",
         "operations": {
-          "OP-019": {
-            "label": "dashboard stats delete-all"
+          "qux.group.create": {
+            "label": "Create"
+          },
+          "qux.group.edit": {
+            "label": "Edit"
+          },
+          "qux.group.member.set": {
+            "label": "Set members",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "qux.group.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
           }
         }
       },
       {
-        "title": "Cache",
+        "title": "Assignment outcomes",
+        "family": "qux",
         "operations": {
-          "OP-054": {
-            "label": "cache delete"
+          "qux.assignment-outcome.create": {
+            "label": "Create"
           },
-          "OP-055": {
-            "label": "cache flush"
+          "qux.assignment-outcome.edit": {
+            "label": "Edit"
+          },
+          "qux.assignment-outcome.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
           }
         }
       },
       {
-        "title": "Allowed domains",
+        "title": "Matches",
+        "family": "qux",
         "operations": {
-          "OP-057": {
-            "label": "allowed add"
+          "qux.match.enablement.set": {
+            "label": "Enable or disable"
           },
-          "OP-058": {
-            "label": "allowed delete"
+          "qux.match.assignment.set": {
+            "label": "Set assignment"
           },
-          "OP-059": {
-            "label": "allowed flush"
+          "qux.match.assignment.delete": {
+            "label": "Delete assignment",
+            "risk": [
+              "delete"
+            ]
           },
-          "OP-060": {
-            "label": "allowed import"
-          }
-        }
-      },
-      {
-        "title": "Blocked domains",
-        "operations": {
-          "OP-063": {
-            "label": "blocked add"
+          "qux.match.ruleset.upload": {
+            "label": "Upload ruleset"
           },
-          "OP-064": {
-            "label": "blocked delete"
-          },
-          "OP-065": {
-            "label": "blocked flush"
-          },
-          "OP-066": {
-            "label": "blocked import"
-          }
-        }
-      },
-      {
-        "title": "Zones",
-        "operations": {
-          "OP-022": {
-            "label": "zone create"
-          },
-          "OP-023": {
-            "label": "zone import"
-          },
-          "OP-025": {
-            "label": "zone clone"
-          },
-          "OP-026": {
-            "label": "zone convert"
-          },
-          "OP-027": {
-            "label": "zone enable"
-          },
-          "OP-028": {
-            "label": "zone disable"
-          },
-          "OP-029": {
-            "label": "zone delete"
-          },
-          "OP-030": {
-            "label": "zone resync"
-          },
-          "OP-032": {
-            "label": "zone options set"
-          },
-          "OP-034": {
-            "label": "zone permission set"
-          },
-          "OP-035": {
-            "label": "zone dnssec sign"
-          },
-          "OP-036": {
-            "label": "zone dnssec unsign"
-          },
-          "OP-039": {
-            "label": "zone dnssec properties convert-to-nsec"
-          },
-          "OP-040": {
-            "label": "zone dnssec properties convert-to-nsec3"
-          },
-          "OP-041": {
-            "label": "zone dnssec properties update-nsec3-params"
-          },
-          "OP-042": {
-            "label": "zone dnssec properties update-dns-key-ttl"
-          },
-          "OP-044": {
-            "label": "zone dnssec properties update-private-key"
-          },
-          "OP-045": {
-            "label": "zone dnssec properties delete-private-key"
-          },
-          "OP-046": {
-            "label": "zone dnssec properties publish-all-private-keys"
-          },
-          "OP-047": {
-            "label": "zone dnssec properties rollover-dns-key"
-          },
-          "OP-048": {
-            "label": "zone dnssec properties retire-dns-key"
-          },
-          "OP-140": {
-            "label": "zone dnssec properties activate-ksk-dns-key"
-          },
-          "OP-043": {
-            "label": "zone dnssec properties add-private-key"
-          },
-          "OP-049": {
-            "label": "zone record add"
-          },
-          "OP-051": {
-            "label": "zone record update"
-          },
-          "OP-052": {
-            "label": "zone record delete"
-          }
-        }
-      },
-      {
-        "title": "DNS client",
-        "operations": {
-          "OP-077.import": {
-            "label": "Resolve and import records"
+          "qux.match.ruleset.delete": {
+            "label": "Delete ruleset",
+            "risk": [
+              "delete"
+            ]
           }
         }
       },
       {
         "title": "Settings",
+        "family": "qux",
         "operations": {
-          "OP-080": {
-            "label": "settings set"
+          "qux.setting.internal-network.set": {
+            "label": "Set internal network"
           },
-          "OP-082": {
-            "label": "settings force-update-block-lists"
+          "qux.setting.kafka.set": {
+            "label": "Set Kafka"
           },
-          "OP-083": {
-            "label": "settings temporary-disable-blocking"
-          },
-          "OP-085": {
-            "label": "settings restore"
+          "qux.setting.syslog.set": {
+            "label": "Set syslog"
           }
         }
       },
       {
-        "title": "Applications",
+        "title": "Threat feeds",
+        "family": "qux",
         "operations": {
-          "OP-070": {
-            "label": "app download-and-install"
+          "qux.threat-feed.create": {
+            "label": "Create"
           },
-          "OP-071": {
-            "label": "app download-and-update"
+          "qux.threat-feed.edit": {
+            "label": "Edit"
           },
-          "OP-074": {
-            "label": "app uninstall"
+          "qux.threat-feed.file.set": {
+            "label": "Upload feed file"
           },
-          "OP-076": {
-            "label": "app config set"
+          "qux.threat-feed.file.delete": {
+            "label": "Delete feed file",
+            "risk": [
+              "delete"
+            ]
           },
-          "OP-072": {
-            "label": "app install"
-          },
-          "OP-073": {
-            "label": "app update"
+          "qux.threat-feed.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
           }
         }
       },
       {
-        "title": "Logs",
+        "title": "Triage rules",
+        "family": "qux",
         "operations": {
-          "OP-136": {
-            "label": "log delete"
+          "qux.triage-rule.create": {
+            "label": "Create"
           },
-          "OP-137": {
-            "label": "log delete-all"
+          "qux.triage-rule.edit": {
+            "label": "Edit"
+          },
+          "qux.triage-rule.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Proxies",
+        "family": "qux",
+        "operations": {
+          "qux.proxy.create": {
+            "label": "Create"
+          },
+          "qux.proxy.edit": {
+            "label": "Edit"
+          }
+        }
+      },
+      {
+        "title": "Detections",
+        "family": "rux",
+        "operations": {
+          "rux.detection.note.add": {
+            "label": "Add note"
+          },
+          "rux.detection.note.bulk-add": {
+            "label": "Add note to many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.detection.note.edit": {
+            "label": "Edit note"
+          },
+          "rux.detection.note.delete": {
+            "label": "Delete note",
+            "risk": [
+              "delete"
+            ]
+          },
+          "rux.detection.tag.set": {
+            "label": "Set tags"
+          },
+          "rux.detection.tag.bulk-set": {
+            "label": "Set tags on many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.detection.tag.bulk-delete": {
+            "label": "Delete tags from many",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "rux.detection.triage.set": {
+            "label": "Set triage"
+          },
+          "rux.detection.triage.clear": {
+            "label": "Clear triage"
+          },
+          "rux.detection.fixed.set": {
+            "label": "Mark fixed"
+          },
+          "rux.detection.close": {
+            "label": "Close"
+          },
+          "rux.detection.close-bulk": {
+            "label": "Close many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.detection.open": {
+            "label": "Reopen"
+          },
+          "rux.detection.open-bulk": {
+            "label": "Reopen many",
+            "risk": [
+              "bulk"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Hosts",
+        "family": "rux",
+        "operations": {
+          "rux.host.note.add": {
+            "label": "Add note"
+          },
+          "rux.host.note.bulk-add": {
+            "label": "Add note to many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.host.note.edit": {
+            "label": "Edit note"
+          },
+          "rux.host.note.delete": {
+            "label": "Delete note",
+            "risk": [
+              "delete"
+            ]
+          },
+          "rux.host.tag.set": {
+            "label": "Set tags"
+          },
+          "rux.host.tag.bulk-set": {
+            "label": "Set tags on many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.host.tag.bulk-delete": {
+            "label": "Delete tags from many",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "rux.host.key-asset.set": {
+            "label": "Set key asset"
+          },
+          "rux.host.assignment.create": {
+            "label": "Assign"
+          },
+          "rux.host.assignment.reassign": {
+            "label": "Reassign"
+          },
+          "rux.host.assignment.resolve": {
+            "label": "Resolve assignment"
+          },
+          "rux.host.assignment.unassign": {
+            "label": "Unassign"
+          },
+          "rux.host.close": {
+            "label": "Close"
+          }
+        }
+      },
+      {
+        "title": "Accounts",
+        "family": "rux",
+        "operations": {
+          "rux.account.note.add": {
+            "label": "Add note"
+          },
+          "rux.account.note.bulk-add": {
+            "label": "Add note to many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.account.note.edit": {
+            "label": "Edit note"
+          },
+          "rux.account.note.delete": {
+            "label": "Delete note",
+            "risk": [
+              "delete"
+            ]
+          },
+          "rux.account.tag.set": {
+            "label": "Set tags"
+          },
+          "rux.account.tag.bulk-set": {
+            "label": "Set tags on many",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.account.tag.bulk-delete": {
+            "label": "Delete tags from many",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "rux.account.assignment.create": {
+            "label": "Assign"
+          },
+          "rux.account.assignment.reassign": {
+            "label": "Reassign"
+          },
+          "rux.account.assignment.resolve": {
+            "label": "Resolve assignment"
+          },
+          "rux.account.assignment.unassign": {
+            "label": "Unassign"
+          },
+          "rux.account.close": {
+            "label": "Close"
+          }
+        }
+      },
+      {
+        "title": "Groups",
+        "family": "rux",
+        "operations": {
+          "rux.group.create": {
+            "label": "Create"
+          },
+          "rux.group.edit": {
+            "label": "Edit"
+          },
+          "rux.group.member.set": {
+            "label": "Set members",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "rux.group.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Assignment outcomes",
+        "family": "rux",
+        "operations": {
+          "rux.assignment-outcome.create": {
+            "label": "Create"
+          },
+          "rux.assignment-outcome.edit": {
+            "label": "Edit"
+          },
+          "rux.assignment-outcome.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Matches",
+        "family": "rux",
+        "operations": {
+          "rux.match.enablement.set": {
+            "label": "Enable or disable"
+          },
+          "rux.match.assignment.set": {
+            "label": "Set assignment"
+          },
+          "rux.match.assignment.delete": {
+            "label": "Delete assignment",
+            "risk": [
+              "delete"
+            ]
+          },
+          "rux.match.ruleset.upload": {
+            "label": "Upload ruleset"
+          },
+          "rux.match.ruleset.delete": {
+            "label": "Delete ruleset",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Threat feeds",
+        "family": "rux",
+        "operations": {
+          "rux.threat-feed.create": {
+            "label": "Create"
+          },
+          "rux.threat-feed.edit": {
+            "label": "Edit"
+          },
+          "rux.threat-feed.file.set": {
+            "label": "Upload feed file"
+          },
+          "rux.threat-feed.file.delete": {
+            "label": "Delete feed file",
+            "risk": [
+              "delete"
+            ]
+          },
+          "rux.threat-feed.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Triage rules",
+        "family": "rux",
+        "operations": {
+          "rux.triage-rule.create": {
+            "label": "Create"
+          },
+          "rux.triage-rule.edit": {
+            "label": "Edit"
+          },
+          "rux.triage-rule.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Notification destinations",
+        "family": "rux",
+        "operations": {
+          "rux.notification-destination.create": {
+            "label": "Create"
+          },
+          "rux.notification-destination.edit": {
+            "label": "Edit"
+          },
+          "rux.notification-destination.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Proxies",
+        "family": "rux",
+        "operations": {
+          "rux.proxy.create": {
+            "label": "Create"
+          },
+          "rux.proxy.edit": {
+            "label": "Edit"
+          },
+          "rux.proxy.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
           }
         }
       }
     ]
   },
-  "vectra-axi": {
-    "groups": [
-      { "title": "Detections", "family": "qux", "operations": {
-        "qux.detection.note.add": { "label": "Add note" },
-        "qux.detection.note.edit": { "label": "Edit note" },
-        "qux.detection.note.delete": { "label": "Delete note", "risk": ["delete"] },
-        "qux.detection.tag.set": { "label": "Set tags" },
-        "qux.detection.tag.bulk-set": { "label": "Set tags on many", "risk": ["bulk"] },
-        "qux.detection.tag.bulk-delete": { "label": "Delete tags from many", "risk": ["delete", "bulk"] },
-        "qux.detection.triage.set": { "label": "Set triage" },
-        "qux.detection.triage.clear": { "label": "Clear triage" },
-        "qux.detection.fixed.set": { "label": "Mark fixed" },
-        "qux.detection.close": { "label": "Close" },
-        "qux.detection.close-bulk": { "label": "Close many", "risk": ["bulk"] },
-        "qux.detection.open": { "label": "Reopen" },
-        "qux.detection.open-bulk": { "label": "Reopen many", "risk": ["bulk"] }
-      } },
-      { "title": "Hosts", "family": "qux", "operations": {
-        "qux.host.note.add": { "label": "Add note" },
-        "qux.host.note.edit": { "label": "Edit note" },
-        "qux.host.note.delete": { "label": "Delete note", "risk": ["delete"] },
-        "qux.host.tag.set": { "label": "Set tags" },
-        "qux.host.tag.bulk-set": { "label": "Set tags on many", "risk": ["bulk"] },
-        "qux.host.tag.bulk-delete": { "label": "Delete tags from many", "risk": ["delete", "bulk"] },
-        "qux.host.key-asset.set": { "label": "Set key asset" },
-        "qux.host.assignment.create": { "label": "Assign" },
-        "qux.host.assignment.reassign": { "label": "Reassign" },
-        "qux.host.assignment.resolve": { "label": "Resolve assignment" },
-        "qux.host.assignment.unassign": { "label": "Unassign" },
-        "qux.host.close": { "label": "Close" }
-      } },
-      { "title": "Accounts", "family": "qux", "operations": {
-        "qux.account.note.add": { "label": "Add note" },
-        "qux.account.note.edit": { "label": "Edit note" },
-        "qux.account.note.delete": { "label": "Delete note", "risk": ["delete"] },
-        "qux.account.tag.set": { "label": "Set tags" },
-        "qux.account.tag.bulk-set": { "label": "Set tags on many", "risk": ["bulk"] },
-        "qux.account.tag.bulk-delete": { "label": "Delete tags from many", "risk": ["delete", "bulk"] },
-        "qux.account.assignment.create": { "label": "Assign" },
-        "qux.account.assignment.reassign": { "label": "Reassign" },
-        "qux.account.assignment.resolve": { "label": "Resolve assignment" },
-        "qux.account.assignment.unassign": { "label": "Unassign" },
-        "qux.account.close": { "label": "Close" }
-      } },
-      { "title": "Groups", "family": "qux", "operations": {
-        "qux.group.create": { "label": "Create" },
-        "qux.group.edit": { "label": "Edit" },
-        "qux.group.member.set": { "label": "Set members", "risk": ["bulk"] },
-        "qux.group.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Assignment outcomes", "family": "qux", "operations": {
-        "qux.assignment-outcome.create": { "label": "Create" },
-        "qux.assignment-outcome.edit": { "label": "Edit" },
-        "qux.assignment-outcome.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Matches", "family": "qux", "operations": {
-        "qux.match.enablement.set": { "label": "Enable or disable" },
-        "qux.match.assignment.set": { "label": "Set assignment" },
-        "qux.match.assignment.delete": { "label": "Delete assignment", "risk": ["delete"] },
-        "qux.match.ruleset.upload": { "label": "Upload ruleset" },
-        "qux.match.ruleset.delete": { "label": "Delete ruleset", "risk": ["delete"] }
-      } },
-      { "title": "Settings", "family": "qux", "operations": {
-        "qux.setting.internal-network.set": { "label": "Set internal network" },
-        "qux.setting.kafka.set": { "label": "Set Kafka" },
-        "qux.setting.syslog.set": { "label": "Set syslog" }
-      } },
-      { "title": "Threat feeds", "family": "qux", "operations": {
-        "qux.threat-feed.create": { "label": "Create" },
-        "qux.threat-feed.edit": { "label": "Edit" },
-        "qux.threat-feed.file.set": { "label": "Upload feed file" },
-        "qux.threat-feed.file.delete": { "label": "Delete feed file", "risk": ["delete"] },
-        "qux.threat-feed.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Triage rules", "family": "qux", "operations": {
-        "qux.triage-rule.create": { "label": "Create" },
-        "qux.triage-rule.edit": { "label": "Edit" },
-        "qux.triage-rule.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Proxies", "family": "qux", "operations": {
-        "qux.proxy.create": { "label": "Create" },
-        "qux.proxy.edit": { "label": "Edit" }
-      } },
-      { "title": "Detections", "family": "rux", "operations": {
-        "rux.detection.note.add": { "label": "Add note" },
-        "rux.detection.note.bulk-add": { "label": "Add note to many", "risk": ["bulk"] },
-        "rux.detection.note.edit": { "label": "Edit note" },
-        "rux.detection.note.delete": { "label": "Delete note", "risk": ["delete"] },
-        "rux.detection.tag.set": { "label": "Set tags" },
-        "rux.detection.tag.bulk-set": { "label": "Set tags on many", "risk": ["bulk"] },
-        "rux.detection.tag.bulk-delete": { "label": "Delete tags from many", "risk": ["delete", "bulk"] },
-        "rux.detection.triage.set": { "label": "Set triage" },
-        "rux.detection.triage.clear": { "label": "Clear triage" },
-        "rux.detection.fixed.set": { "label": "Mark fixed" },
-        "rux.detection.close": { "label": "Close" },
-        "rux.detection.close-bulk": { "label": "Close many", "risk": ["bulk"] },
-        "rux.detection.open": { "label": "Reopen" },
-        "rux.detection.open-bulk": { "label": "Reopen many", "risk": ["bulk"] }
-      } },
-      { "title": "Hosts", "family": "rux", "operations": {
-        "rux.host.note.add": { "label": "Add note" },
-        "rux.host.note.bulk-add": { "label": "Add note to many", "risk": ["bulk"] },
-        "rux.host.note.edit": { "label": "Edit note" },
-        "rux.host.note.delete": { "label": "Delete note", "risk": ["delete"] },
-        "rux.host.tag.set": { "label": "Set tags" },
-        "rux.host.tag.bulk-set": { "label": "Set tags on many", "risk": ["bulk"] },
-        "rux.host.tag.bulk-delete": { "label": "Delete tags from many", "risk": ["delete", "bulk"] },
-        "rux.host.key-asset.set": { "label": "Set key asset" },
-        "rux.host.assignment.create": { "label": "Assign" },
-        "rux.host.assignment.reassign": { "label": "Reassign" },
-        "rux.host.assignment.resolve": { "label": "Resolve assignment" },
-        "rux.host.assignment.unassign": { "label": "Unassign" },
-        "rux.host.close": { "label": "Close" }
-      } },
-      { "title": "Accounts", "family": "rux", "operations": {
-        "rux.account.note.add": { "label": "Add note" },
-        "rux.account.note.bulk-add": { "label": "Add note to many", "risk": ["bulk"] },
-        "rux.account.note.edit": { "label": "Edit note" },
-        "rux.account.note.delete": { "label": "Delete note", "risk": ["delete"] },
-        "rux.account.tag.set": { "label": "Set tags" },
-        "rux.account.tag.bulk-set": { "label": "Set tags on many", "risk": ["bulk"] },
-        "rux.account.tag.bulk-delete": { "label": "Delete tags from many", "risk": ["delete", "bulk"] },
-        "rux.account.assignment.create": { "label": "Assign" },
-        "rux.account.assignment.reassign": { "label": "Reassign" },
-        "rux.account.assignment.resolve": { "label": "Resolve assignment" },
-        "rux.account.assignment.unassign": { "label": "Unassign" },
-        "rux.account.close": { "label": "Close" }
-      } },
-      { "title": "Groups", "family": "rux", "operations": {
-        "rux.group.create": { "label": "Create" },
-        "rux.group.edit": { "label": "Edit" },
-        "rux.group.member.set": { "label": "Set members", "risk": ["bulk"] },
-        "rux.group.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Assignment outcomes", "family": "rux", "operations": {
-        "rux.assignment-outcome.create": { "label": "Create" },
-        "rux.assignment-outcome.edit": { "label": "Edit" },
-        "rux.assignment-outcome.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Matches", "family": "rux", "operations": {
-        "rux.match.enablement.set": { "label": "Enable or disable" },
-        "rux.match.assignment.set": { "label": "Set assignment" },
-        "rux.match.assignment.delete": { "label": "Delete assignment", "risk": ["delete"] },
-        "rux.match.ruleset.upload": { "label": "Upload ruleset" },
-        "rux.match.ruleset.delete": { "label": "Delete ruleset", "risk": ["delete"] }
-      } },
-      { "title": "Threat feeds", "family": "rux", "operations": {
-        "rux.threat-feed.create": { "label": "Create" },
-        "rux.threat-feed.edit": { "label": "Edit" },
-        "rux.threat-feed.file.set": { "label": "Upload feed file" },
-        "rux.threat-feed.file.delete": { "label": "Delete feed file", "risk": ["delete"] },
-        "rux.threat-feed.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Triage rules", "family": "rux", "operations": {
-        "rux.triage-rule.create": { "label": "Create" },
-        "rux.triage-rule.edit": { "label": "Edit" },
-        "rux.triage-rule.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Notification destinations", "family": "rux", "operations": {
-        "rux.notification-destination.create": { "label": "Create" },
-        "rux.notification-destination.edit": { "label": "Edit" },
-        "rux.notification-destination.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Proxies", "family": "rux", "operations": {
-        "rux.proxy.create": { "label": "Create" },
-        "rux.proxy.edit": { "label": "Edit" },
-        "rux.proxy.delete": { "label": "Delete", "risk": ["delete"] }
-      } }
-    ]
-  },
   "beyondtrust-axi": {
     "groups": [
-      { "title": "Computers", "operations": {
-        "computer.authorise": { "label": "Authorise", "risk": ["bulk"] },
-        "computer.reject": { "label": "Reject" },
-        "computer.archive": { "label": "Archive" },
-        "computer.unarchive": { "label": "Unarchive" },
-        "computer.deactivate": { "label": "Deactivate", "risk": ["delete", "bulk"] },
-        "computer.delete": { "label": "Delete", "risk": ["delete", "bulk"] },
-        "computer.details.request": { "label": "Request details" },
-        "computer.logs.request": { "label": "Request logs" },
-        "computer.log.download": { "label": "Download logs" }
-      } },
-      { "title": "Computer groups", "operations": {
-        "group.create": { "label": "Create" },
-        "group.update": { "label": "Update" },
-        "group.set-default": { "label": "Set as default" },
-        "group.add-computers": { "label": "Add computers", "risk": ["bulk"] },
-        "group.import-computers": { "label": "Import computers", "risk": ["bulk"] },
-        "group.remove-computers": { "label": "Remove computers", "risk": ["delete", "bulk"] },
-        "group.assign-policy": { "label": "Assign policy" },
-        "group.clear-policy": { "label": "Clear policy" },
-        "group.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Policies", "operations": {
-        "policy.create": { "label": "Create" },
-        "policy.update": { "label": "Update" },
-        "policy.upload": { "label": "Upload" },
-        "policy.auto-assign": { "label": "Auto-assign" },
-        "policy.app.add": { "label": "Add applications" },
-        "policy.app.remove": { "label": "Remove applications", "risk": ["delete", "bulk"] },
-        "policy.discard-draft": { "label": "Discard draft", "risk": ["delete"] },
-        "policy.download": { "label": "Download" },
-        "policy.revision.download": { "label": "Download revision" },
-        "policy.delete": { "label": "Delete", "risk": ["delete"] },
-        "policy.delete.force": { "label": "Force delete", "risk": ["delete"] }
-      } },
-      { "title": "Users", "operations": {
-        "user.create": { "label": "Create" },
-        "user.update": { "label": "Update" },
-        "user.preferences": { "label": "Change preferences" },
-        "user.assign-roles": { "label": "Assign roles" },
-        "user.enable": { "label": "Enable" },
-        "user.disable": { "label": "Disable" },
-        "user.resend-invite": { "label": "Resend invitation" }
-      } },
-      { "title": "SCIM users", "operations": {
-        "scim.user.create": { "label": "Create" },
-        "scim.user.patch": { "label": "Patch" },
-        "scim.user.replace": { "label": "Replace" }
-      } },
-      { "title": "Admin and authentication requests", "operations": {
-        "admin-request.create": { "label": "Create admin request" },
-        "admin-request.decide": { "label": "Decide admin request" },
-        "auth-request.notify": { "label": "Send authentication notification" }
-      } },
-      { "title": "Domains", "operations": {
-        "domain.create": { "label": "Create" },
-        "domain.update": { "label": "Update" },
-        "domain.delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Integration", "operations": {
-        "app-switcher.connect": { "label": "Connect app switcher" },
-        "api-definition.download": { "label": "Download API definition" }
-      } }
+      {
+        "title": "Computers",
+        "operations": {
+          "computer.authorise": {
+            "label": "Authorise",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "computer.reject": {
+            "label": "Reject"
+          },
+          "computer.archive": {
+            "label": "Archive"
+          },
+          "computer.unarchive": {
+            "label": "Unarchive"
+          },
+          "computer.deactivate": {
+            "label": "Deactivate",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "computer.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "computer.details.request": {
+            "label": "Request details"
+          },
+          "computer.logs.request": {
+            "label": "Request logs"
+          },
+          "computer.log.download": {
+            "label": "Download logs"
+          }
+        }
+      },
+      {
+        "title": "Computer groups",
+        "operations": {
+          "group.create": {
+            "label": "Create"
+          },
+          "group.update": {
+            "label": "Update"
+          },
+          "group.set-default": {
+            "label": "Set as default"
+          },
+          "group.add-computers": {
+            "label": "Add computers",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "group.import-computers": {
+            "label": "Import computers",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "group.remove-computers": {
+            "label": "Remove computers",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "group.assign-policy": {
+            "label": "Assign policy"
+          },
+          "group.clear-policy": {
+            "label": "Clear policy"
+          },
+          "group.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Policies",
+        "operations": {
+          "policy.create": {
+            "label": "Create"
+          },
+          "policy.update": {
+            "label": "Update"
+          },
+          "policy.upload": {
+            "label": "Upload"
+          },
+          "policy.auto-assign": {
+            "label": "Auto-assign"
+          },
+          "policy.app.add": {
+            "label": "Add applications"
+          },
+          "policy.app.remove": {
+            "label": "Remove applications",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "policy.discard-draft": {
+            "label": "Discard draft",
+            "risk": [
+              "delete"
+            ]
+          },
+          "policy.download": {
+            "label": "Download"
+          },
+          "policy.revision.download": {
+            "label": "Download revision"
+          },
+          "policy.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          },
+          "policy.delete.force": {
+            "label": "Force delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Users",
+        "operations": {
+          "user.create": {
+            "label": "Create"
+          },
+          "user.update": {
+            "label": "Update"
+          },
+          "user.preferences": {
+            "label": "Change preferences"
+          },
+          "user.assign-roles": {
+            "label": "Assign roles"
+          },
+          "user.enable": {
+            "label": "Enable"
+          },
+          "user.disable": {
+            "label": "Disable"
+          },
+          "user.resend-invite": {
+            "label": "Resend invitation"
+          }
+        }
+      },
+      {
+        "title": "SCIM users",
+        "operations": {
+          "scim.user.create": {
+            "label": "Create"
+          },
+          "scim.user.patch": {
+            "label": "Patch"
+          },
+          "scim.user.replace": {
+            "label": "Replace"
+          }
+        }
+      },
+      {
+        "title": "Admin and authentication requests",
+        "operations": {
+          "admin-request.create": {
+            "label": "Create admin request"
+          },
+          "admin-request.decide": {
+            "label": "Decide admin request"
+          },
+          "auth-request.notify": {
+            "label": "Send authentication notification"
+          }
+        }
+      },
+      {
+        "title": "Domains",
+        "operations": {
+          "domain.create": {
+            "label": "Create"
+          },
+          "domain.update": {
+            "label": "Update"
+          },
+          "domain.delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Integration",
+        "operations": {
+          "app-switcher.connect": {
+            "label": "Connect app switcher"
+          },
+          "api-definition.download": {
+            "label": "Download API definition"
+          }
+        }
+      }
     ]
   },
   "checkpoint-axi": {
     "groups": [
-      { "title": "Emails and attachments", "operations": {
-        "email.quarantine": { "label": "Quarantine", "risk": ["bulk"] },
-        "email.restore": { "label": "Restore", "risk": ["bulk"] },
-        "email.download": { "label": "Download email" },
-        "attachment.download": { "label": "Download attachment" },
-        "attachment.download-all": { "label": "Download all attachments" }
-      } },
-      { "title": "Click-time protection exceptions", "operations": {
-        "exception.click-time.create": { "label": "Create" },
-        "exception.click-time.update": { "label": "Update" },
-        "exception.click-time.remove": { "label": "Remove", "risk": ["delete"] },
-        "exception.click-time.remove-items": { "label": "Remove items", "risk": ["delete", "bulk"] }
-      } },
-      { "title": "Phishing allow exceptions", "operations": {
-        "exception.phishing-allow.create": { "label": "Create" },
-        "exception.phishing-allow.update": { "label": "Update" },
-        "exception.phishing-allow.remove": { "label": "Remove", "risk": ["delete"] }
-      } },
-      { "title": "Phishing block exceptions", "operations": {
-        "exception.phishing-block.create": { "label": "Create" },
-        "exception.phishing-block.update": { "label": "Update" },
-        "exception.phishing-block.remove": { "label": "Remove", "risk": ["delete"] }
-      } },
-      { "title": "Spam allow exceptions", "operations": {
-        "exception.spam-allow.create": { "label": "Create" },
-        "exception.spam-allow.update": { "label": "Update" },
-        "exception.spam-allow.remove": { "label": "Remove", "risk": ["delete"] }
-      } },
-      { "title": "Anomaly exceptions", "operations": {
-        "exception.anomaly.create": { "label": "Create" },
-        "exception.anomaly.remove": { "label": "Remove", "risk": ["delete"] }
-      } },
-      { "title": "Malware, DLP and URL exceptions", "operations": {
-        "exception.malware.create": { "label": "Create malware exception" },
-        "exception.malware.update": { "label": "Update malware exception" },
-        "exception.dlp.create": { "label": "Create DLP exception" },
-        "exception.dlp.update": { "label": "Update DLP exception" },
-        "exception.url.create": { "label": "Create URL exception" },
-        "exception.url.update": { "label": "Update URL exception" }
-      } }
+      {
+        "title": "Emails and attachments",
+        "operations": {
+          "email.quarantine": {
+            "label": "Quarantine",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "email.restore": {
+            "label": "Restore",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "email.download": {
+            "label": "Download email"
+          },
+          "attachment.download": {
+            "label": "Download attachment"
+          },
+          "attachment.download-all": {
+            "label": "Download all attachments"
+          }
+        }
+      },
+      {
+        "title": "Click-time protection exceptions",
+        "operations": {
+          "exception.click-time.create": {
+            "label": "Create"
+          },
+          "exception.click-time.update": {
+            "label": "Update"
+          },
+          "exception.click-time.remove": {
+            "label": "Remove",
+            "risk": [
+              "delete"
+            ]
+          },
+          "exception.click-time.remove-items": {
+            "label": "Remove items",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Phishing allow exceptions",
+        "operations": {
+          "exception.phishing-allow.create": {
+            "label": "Create"
+          },
+          "exception.phishing-allow.update": {
+            "label": "Update"
+          },
+          "exception.phishing-allow.remove": {
+            "label": "Remove",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Phishing block exceptions",
+        "operations": {
+          "exception.phishing-block.create": {
+            "label": "Create"
+          },
+          "exception.phishing-block.update": {
+            "label": "Update"
+          },
+          "exception.phishing-block.remove": {
+            "label": "Remove",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Spam allow exceptions",
+        "operations": {
+          "exception.spam-allow.create": {
+            "label": "Create"
+          },
+          "exception.spam-allow.update": {
+            "label": "Update"
+          },
+          "exception.spam-allow.remove": {
+            "label": "Remove",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Anomaly exceptions",
+        "operations": {
+          "exception.anomaly.create": {
+            "label": "Create"
+          },
+          "exception.anomaly.remove": {
+            "label": "Remove",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Malware, DLP and URL exceptions",
+        "operations": {
+          "exception.malware.create": {
+            "label": "Create malware exception"
+          },
+          "exception.malware.update": {
+            "label": "Update malware exception"
+          },
+          "exception.dlp.create": {
+            "label": "Create DLP exception"
+          },
+          "exception.dlp.update": {
+            "label": "Update DLP exception"
+          },
+          "exception.url.create": {
+            "label": "Create URL exception"
+          },
+          "exception.url.update": {
+            "label": "Update URL exception"
+          }
+        }
+      }
     ]
   },
   "hybrid-axi": {
     "groups": [
-      { "title": "Submissions", "operations": {
-        "submitFile": { "label": "Submit file" },
-        "submitUrl": { "label": "Submit URL" },
-        "submitDroppedFile": { "label": "Submit dropped file" },
-        "convertQuickScan": { "label": "Convert quick scan to full analysis" }
-      } },
-      { "title": "Downloads", "operations": {
-        "hash-download-bin": { "label": "Download sample by hash" },
-        "report-download-bin": { "label": "Download report sample" },
-        "report-download-dropped-files": { "label": "Download dropped files" },
-        "report-download-memory": { "label": "Download memory dump" }
-      } },
-      { "title": "Hunting", "operations": {
-        "huntingMatches": { "label": "Fetch matches" },
-        "yaraCreate": { "label": "Create YARA rule" },
-        "yaraUpdate": { "label": "Update YARA rule" },
-        "yaraDelete": { "label": "Delete YARA rule", "risk": ["delete"] }
-      } }
+      {
+        "title": "Submissions",
+        "operations": {
+          "submitFile": {
+            "label": "Submit file"
+          },
+          "submitUrl": {
+            "label": "Submit URL"
+          },
+          "submitDroppedFile": {
+            "label": "Submit dropped file"
+          },
+          "convertQuickScan": {
+            "label": "Convert quick scan to full analysis"
+          }
+        }
+      },
+      {
+        "title": "Downloads",
+        "operations": {
+          "hash-download-bin": {
+            "label": "Download sample by hash"
+          },
+          "report-download-bin": {
+            "label": "Download report sample"
+          },
+          "report-download-dropped-files": {
+            "label": "Download dropped files"
+          },
+          "report-download-memory": {
+            "label": "Download memory dump"
+          }
+        }
+      },
+      {
+        "title": "Hunting",
+        "operations": {
+          "huntingMatches": {
+            "label": "Fetch matches"
+          },
+          "yaraCreate": {
+            "label": "Create YARA rule"
+          },
+          "yaraUpdate": {
+            "label": "Update YARA rule"
+          },
+          "yaraDelete": {
+            "label": "Delete YARA rule",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      }
     ]
   },
   "tenable-axi": {
     "groups": [
-      { "title": "Tags", "operations": {
-        "tags-create-tag-category": { "label": "Create category" },
-        "tags-edit-tag-category": { "label": "Edit category" },
-        "tags-delete-tag-category": { "label": "Delete category", "risk": ["delete"] },
-        "tags-create-tag-value": { "label": "Create value" },
-        "tags-update-tag-value": { "label": "Update value" },
-        "tags-delete-tag-value": { "label": "Delete value", "risk": ["delete"] },
-        "tags-delete-tag-values-bulk": { "label": "Delete many values", "risk": ["delete", "bulk"] },
-        "tags-assign-asset-tags": { "label": "Assign to assets", "risk": ["bulk"] }
-      } },
-      { "title": "Exports", "operations": {
-        "inventory-export-assets": { "label": "Export assets" },
-        "inventory-export-findings": { "label": "Export findings" },
-        "apa-export-attack-path": { "label": "Export attack paths" },
-        "apa-export-attack-technique": { "label": "Export attack techniques" },
-        "apa-export-mitre-heatmap": { "label": "Export MITRE heatmap" }
-      } },
-      { "title": "Combinations", "operations": {
-        "combinations-create": { "label": "Create" },
-        "combinations-update": { "label": "Update" },
-        "combinations-delete": { "label": "Delete", "risk": ["delete"] }
-      } },
-      { "title": "Initiatives", "operations": {
-        "initiatives-create": { "label": "Create" },
-        "initiatives-update": { "label": "Update" },
-        "initiatives-delete": { "label": "Delete", "risk": ["delete"] }
-      } }
+      {
+        "title": "Tags",
+        "operations": {
+          "tags-create-tag-category": {
+            "label": "Create category"
+          },
+          "tags-edit-tag-category": {
+            "label": "Edit category"
+          },
+          "tags-delete-tag-category": {
+            "label": "Delete category",
+            "risk": [
+              "delete"
+            ]
+          },
+          "tags-create-tag-value": {
+            "label": "Create value"
+          },
+          "tags-update-tag-value": {
+            "label": "Update value"
+          },
+          "tags-delete-tag-value": {
+            "label": "Delete value",
+            "risk": [
+              "delete"
+            ]
+          },
+          "tags-delete-tag-values-bulk": {
+            "label": "Delete many values",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "tags-assign-asset-tags": {
+            "label": "Assign to assets",
+            "risk": [
+              "bulk"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Exports",
+        "operations": {
+          "inventory-export-assets": {
+            "label": "Export assets"
+          },
+          "inventory-export-findings": {
+            "label": "Export findings"
+          },
+          "apa-export-attack-path": {
+            "label": "Export attack paths"
+          },
+          "apa-export-attack-technique": {
+            "label": "Export attack techniques"
+          },
+          "apa-export-mitre-heatmap": {
+            "label": "Export MITRE heatmap"
+          }
+        }
+      },
+      {
+        "title": "Combinations",
+        "operations": {
+          "combinations-create": {
+            "label": "Create"
+          },
+          "combinations-update": {
+            "label": "Update"
+          },
+          "combinations-delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Initiatives",
+        "operations": {
+          "initiatives-create": {
+            "label": "Create"
+          },
+          "initiatives-update": {
+            "label": "Update"
+          },
+          "initiatives-delete": {
+            "label": "Delete",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      }
     ]
   },
   "mg-axi": {
     "groups": [
-      { "title": "Entra ID", "operations": {
-        "entra.user.update": { "label": "Update user" },
-        "entra.user.revokeSessions": { "label": "Revoke user sessions" },
-        "entra.risky-user.dismiss": { "label": "Dismiss risky user" },
-        "entra.conditional-access.policy.update": { "label": "Update conditional access policy" }
-      } },
-      { "title": "Mail", "operations": {
-        "mail.message.mark": { "label": "Mark read or unread", "risk": ["bulk"] },
-        "mail.message.flag": { "label": "Flag", "risk": ["bulk"] },
-        "mail.message.tag": { "label": "Tag", "risk": ["bulk"] },
-        "mail.message.move": { "label": "Move", "risk": ["bulk"] },
-        "mail.message.copy": { "label": "Copy", "risk": ["bulk"] },
-        "mail.message.trash": { "label": "Move to trash", "risk": ["delete", "bulk"] },
-        "mail.message.export": { "label": "Export message" },
-        "mail.attachment.save": { "label": "Save attachment" },
-        "mail.folder.create": { "label": "Create folder" },
-        "mail.folder.delete": { "label": "Delete folder", "risk": ["delete", "bulk"] },
-        "mail.category.create": { "label": "Create category" },
-        "mail.rule.create": { "label": "Create rule" },
-        "mail.rule.update": { "label": "Update rule", "risk": ["bulk"] },
-        "mail.rule.delete": { "label": "Delete rule", "risk": ["delete", "bulk"] }
-      } },
-      { "title": "Groups", "operations": {
-        "mg.entra.group.member.add": { "label": "Add member" }
-      } }
+      {
+        "title": "Entra ID",
+        "operations": {
+          "entra.user.update": {
+            "label": "Update user"
+          },
+          "entra.user.revokeSessions": {
+            "label": "Revoke user sessions"
+          },
+          "entra.risky-user.dismiss": {
+            "label": "Dismiss risky user"
+          },
+          "entra.conditional-access.policy.update": {
+            "label": "Update conditional access policy"
+          }
+        }
+      },
+      {
+        "title": "Mail",
+        "operations": {
+          "mail.message.mark": {
+            "label": "Mark read or unread",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "mail.message.flag": {
+            "label": "Flag",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "mail.message.tag": {
+            "label": "Tag",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "mail.message.move": {
+            "label": "Move",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "mail.message.copy": {
+            "label": "Copy",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "mail.message.trash": {
+            "label": "Move to trash",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "mail.message.export": {
+            "label": "Export message"
+          },
+          "mail.attachment.save": {
+            "label": "Save attachment"
+          },
+          "mail.folder.create": {
+            "label": "Create folder"
+          },
+          "mail.folder.delete": {
+            "label": "Delete folder",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          },
+          "mail.category.create": {
+            "label": "Create category"
+          },
+          "mail.rule.create": {
+            "label": "Create rule"
+          },
+          "mail.rule.update": {
+            "label": "Update rule",
+            "risk": [
+              "bulk"
+            ]
+          },
+          "mail.rule.delete": {
+            "label": "Delete rule",
+            "risk": [
+              "delete",
+              "bulk"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Groups",
+        "operations": {
+          "mg.entra.group.member.add": {
+            "label": "Add member"
+          }
+        }
+      }
     ]
   },
   "gh-axi": {
     "groups": [
-      { "title": "Issues", "operations": {
-        "issue create": { "label": "Create" },
-        "issue edit": { "label": "Edit" },
-        "issue comment": { "label": "Comment" },
-        "issue close": { "label": "Close" },
-        "issue reopen": { "label": "Reopen" },
-        "issue pin": { "label": "Pin" },
-        "issue unpin": { "label": "Unpin" },
-        "issue subissue add": { "label": "Add sub-issues" },
-        "issue subissue remove": { "label": "Remove sub-issue" },
-        "issue transfer": { "label": "Transfer" }
-      } },
-      { "title": "Pull requests", "operations": {
-        "pr create": { "label": "Create" },
-        "pr edit": { "label": "Edit" },
-        "pr close": { "label": "Close" },
-        "pr reopen": { "label": "Reopen" },
-        "pr comment": { "label": "Comment" },
-        "pr review": { "label": "Review" },
-        "pr ready": { "label": "Mark ready" },
-        "pr update-branch": { "label": "Update branch" },
-        "pr merge": { "label": "Merge" },
-        "pr revert": { "label": "Revert" }
-      } },
-      { "title": "Discussions", "operations": {
-        "discussion comment": { "label": "Comment" }
-      } },
-      { "title": "Labels", "operations": {
-        "label create": { "label": "Create" },
-        "label edit": { "label": "Edit" }
-      } },
-      { "title": "Projects", "operations": {
-        "project create": { "label": "Create" },
-        "project edit": { "label": "Edit" },
-        "project close": { "label": "Close or reopen" },
-        "project copy": { "label": "Copy" },
-        "project item-add": { "label": "Add item" },
-        "project item-create": { "label": "Create item" },
-        "project item-edit": { "label": "Edit item" },
-        "project item-archive": { "label": "Archive item" }
-      } },
-      { "title": "Releases", "operations": {
-        "release create": { "label": "Create" },
-        "release edit": { "label": "Edit" },
-        "release upload": { "label": "Upload client files" }
-      } },
-      { "title": "Workflows and runs", "operations": {
-        "workflow run": { "label": "Run workflow" },
-        "workflow enable": { "label": "Enable workflow" },
-        "workflow disable": { "label": "Disable workflow" },
-        "run rerun": { "label": "Rerun" },
-        "run cancel": { "label": "Cancel run" }
-      } },
-      { "title": "Repositories", "operations": {
-        "repo create": { "label": "Create" },
-        "repo edit": { "label": "Edit" },
-        "repo fork": { "label": "Fork" }
-      } },
-      { "title": "Gists", "operations": {
-        "gist create": { "label": "Create" },
-        "gist edit": { "label": "Edit" },
-        "gist rename": { "label": "Rename" }
-      } },
-      { "title": "Variables", "operations": {
-        "variable set": { "label": "Set" }
-      } }
+      {
+        "title": "Issues",
+        "operations": {
+          "issue create": {
+            "label": "Create"
+          },
+          "issue edit": {
+            "label": "Edit"
+          },
+          "issue comment": {
+            "label": "Comment"
+          },
+          "issue close": {
+            "label": "Close"
+          },
+          "issue reopen": {
+            "label": "Reopen"
+          },
+          "issue pin": {
+            "label": "Pin"
+          },
+          "issue unpin": {
+            "label": "Unpin"
+          },
+          "issue subissue add": {
+            "label": "Add sub-issues"
+          },
+          "issue subissue remove": {
+            "label": "Remove sub-issue"
+          },
+          "issue transfer": {
+            "label": "Transfer"
+          }
+        }
+      },
+      {
+        "title": "Pull requests",
+        "operations": {
+          "pr create": {
+            "label": "Create"
+          },
+          "pr edit": {
+            "label": "Edit"
+          },
+          "pr close": {
+            "label": "Close"
+          },
+          "pr reopen": {
+            "label": "Reopen"
+          },
+          "pr comment": {
+            "label": "Comment"
+          },
+          "pr review": {
+            "label": "Review"
+          },
+          "pr ready": {
+            "label": "Mark ready"
+          },
+          "pr update-branch": {
+            "label": "Update branch"
+          },
+          "pr merge": {
+            "label": "Merge"
+          },
+          "pr revert": {
+            "label": "Revert"
+          }
+        }
+      },
+      {
+        "title": "Discussions",
+        "operations": {
+          "discussion comment": {
+            "label": "Comment"
+          }
+        }
+      },
+      {
+        "title": "Labels",
+        "operations": {
+          "label create": {
+            "label": "Create"
+          },
+          "label edit": {
+            "label": "Edit"
+          }
+        }
+      },
+      {
+        "title": "Projects",
+        "operations": {
+          "project create": {
+            "label": "Create"
+          },
+          "project edit": {
+            "label": "Edit"
+          },
+          "project close": {
+            "label": "Close or reopen"
+          },
+          "project copy": {
+            "label": "Copy"
+          },
+          "project item-add": {
+            "label": "Add item"
+          },
+          "project item-create": {
+            "label": "Create item"
+          },
+          "project item-edit": {
+            "label": "Edit item"
+          },
+          "project item-archive": {
+            "label": "Archive item"
+          }
+        }
+      },
+      {
+        "title": "Releases",
+        "operations": {
+          "release create": {
+            "label": "Create"
+          },
+          "release edit": {
+            "label": "Edit"
+          },
+          "release upload": {
+            "label": "Upload client files"
+          }
+        }
+      },
+      {
+        "title": "Workflows and runs",
+        "operations": {
+          "workflow run": {
+            "label": "Run workflow"
+          },
+          "workflow enable": {
+            "label": "Enable workflow"
+          },
+          "workflow disable": {
+            "label": "Disable workflow"
+          },
+          "run rerun": {
+            "label": "Rerun"
+          },
+          "run cancel": {
+            "label": "Cancel run"
+          }
+        }
+      },
+      {
+        "title": "Repositories",
+        "operations": {
+          "repo create": {
+            "label": "Create"
+          },
+          "repo edit": {
+            "label": "Edit"
+          },
+          "repo fork": {
+            "label": "Fork"
+          }
+        }
+      },
+      {
+        "title": "Gists",
+        "operations": {
+          "gist create": {
+            "label": "Create"
+          },
+          "gist edit": {
+            "label": "Edit"
+          },
+          "gist rename": {
+            "label": "Rename"
+          }
+        }
+      },
+      {
+        "title": "Variables",
+        "operations": {
+          "variable set": {
+            "label": "Set"
+          }
+        }
+      }
     ]
   },
   "falcon-axi": {
     "groups": [
-      { "title": "Search lifecycle", "operations": {
-        "search start": { "label": "Start search" },
-        "search stop": { "label": "Stop search" },
-        "host usb": { "label": "Search host USB activity" },
-        "identity activity": { "label": "Search identity activity" }
-      } },
-      { "title": "Identity policy rules", "operations": {
-        "identity rule create": { "label": "Create policy rule" },
-        "identity rule delete": { "label": "Delete policy rule", "risk": ["delete"] }
-      } },
-      { "title": "Identity traffic inspection", "operations": {
-        "identity traffic-exclusion remove": { "label": "Remove traffic exclusions", "risk": ["delete"] }
-      } },
-      { "title": "Remote response", "operations": {
-        "rtr run": { "label": "Run command" }
-      } },
-      { "title": "Malware search", "operations": {
-        "malquery search": { "label": "Search samples" }
-      } }
+      {
+        "title": "Search lifecycle",
+        "operations": {
+          "search start": {
+            "label": "Start search"
+          },
+          "search stop": {
+            "label": "Stop search"
+          },
+          "host usb": {
+            "label": "Search host USB activity"
+          },
+          "identity activity": {
+            "label": "Search identity activity"
+          }
+        }
+      },
+      {
+        "title": "Identity policy rules",
+        "operations": {
+          "identity rule create": {
+            "label": "Create policy rule"
+          },
+          "identity rule delete": {
+            "label": "Delete policy rule",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Identity traffic inspection",
+        "operations": {
+          "identity traffic-exclusion remove": {
+            "label": "Remove traffic exclusions",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Remote response",
+        "operations": {
+          "rtr run": {
+            "label": "Run command"
+          }
+        }
+      },
+      {
+        "title": "Malware search",
+        "operations": {
+          "malquery search": {
+            "label": "Search samples"
+          }
+        }
+      }
     ]
   },
   "proxmox-axi": {
     "groups": [
-      { "title": "Virtual machines", "operations": {
-        "OP-POST-f879c7c9f8": { "label": "Start virtual machine" },
-        "OP-POST-05ab7d9156": { "label": "Stop virtual machine" },
-        "OP-POST-1199595650": { "label": "Shut down virtual machine" },
-        "OP-POST-345014c6ff": { "label": "Reboot virtual machine" },
-        "OP-POST-efaca33d25": { "label": "Reset virtual machine" },
-        "OP-POST-97afa7ebdb": { "label": "Suspend virtual machine" },
-        "OP-POST-1f4b20b40f": { "label": "Resume virtual machine" },
-        "OP-PUT-41cd6542bd": { "label": "Update reviewed virtual-machine configuration" },
-        "OP-DELETE-5e826ea6b0": { "label": "Delete virtual machine", "risk": ["delete"] }
-      } },
-      { "title": "Containers", "operations": {
-        "OP-POST-eb7989b072": { "label": "Start container" },
-        "OP-POST-0c3592c269": { "label": "Stop container" },
-        "OP-POST-f9dce48db7": { "label": "Shut down container" },
-        "OP-POST-2bc4d554ca": { "label": "Reboot container" },
-        "OP-POST-0c0c166e83": { "label": "Suspend container" },
-        "OP-POST-411b1766e9": { "label": "Resume container" },
-        "OP-PUT-224f55de4f": { "label": "Update reviewed container configuration" },
-        "OP-DELETE-db1a319dfa": { "label": "Delete container", "risk": ["delete"] }
-      } },
-      { "title": "Pools", "operations": {
-        "OP-POST-73c42b39fb": { "label": "Create pool" },
-        "OP-PUT-efde0d0880": { "label": "Update pool" },
-        "OP-DELETE-eccba53f33": { "label": "Delete pool", "risk": ["delete"] }
-      } },
-      { "title": "Node configuration and scans", "operations": {
-        "OP-POST-cc95340692": { "label": "Install custom node certificate" },
-        "OP-GET-48e0b9a8fa": { "label": "Scan CIFS storage with protected credentials" },
-        "OP-GET-649f0e57fc": { "label": "Scan backup storage with protected credentials" }
-      } },
-      { "title": "Credentials and two-factor configuration", "operations": {
-        "OP-PUT-58526f2846": { "label": "Change user password" },
-        "OP-POST-daaf2db49a": { "label": "Create two-factor configuration with private result" },
-        "OP-DELETE-931ab3181e": { "label": "Delete two-factor configuration", "risk": ["delete"] },
-        "OP-PUT-c8c0c420be": { "label": "Update two-factor configuration" },
-        "OP-POST-774b7e437e": { "label": "Create API token with private result" },
-        "OP-PUT-cda6ced4ac": { "label": "Update API token with private result" }
-      } },
-      { "title": "Private console and migration setup", "operations": {
-        "OP-POST-45ae134aef": { "label": "Prepare container migration with private result" },
-        "OP-POST-129daba473": { "label": "Prepare container terminal with private result" },
-        "OP-POST-660f98e613": { "label": "Prepare container VNC with private result" },
-        "OP-POST-cb6766cea8": { "label": "Prepare virtual-machine migration with private result" },
-        "OP-POST-792d5f0b19": { "label": "Prepare virtual-machine terminal with private result" },
-        "OP-POST-7b3d9d8def": { "label": "Prepare virtual-machine VNC with private result" },
-        "OP-POST-04add518d5": { "label": "Prepare node terminal with private result" },
-        "OP-POST-9db93dca1d": { "label": "Prepare node VNC shell with private result" }
-      } },
-      { "title": "Batch read dependencies", "operations": {
-        "OP-GET-2b0a4d1f88": { "label": "Read containers within a batch" },
-        "OP-GET-ee0e17bebb": { "label": "Read virtual machines within a batch" },
-        "OP-GET-565126bd4f": { "label": "Read node status within a batch" },
-        "OP-GET-26fbb96ac4": { "label": "Read node storage within a batch" },
-        "OP-GET-a514de012d": { "label": "Read storage status within a batch" },
-        "OP-GET-d9cb0ebe59": { "label": "Read tasks within a batch" },
-        "OP-GET-56c10e173f": { "label": "Read task log within a batch" },
-        "OP-GET-32aec68edd": { "label": "Read task status within a batch" },
-        "OP-GET-22c6caf285": { "label": "Read node version within a batch" }
-      } },
-      { "title": "Managed transfers", "operations": {
-        "OP-POST-9a334b54b5": { "label": "Prepare container SPICE configuration" },
-        "OP-POST-6807588e8e": { "label": "Prepare virtual-machine SPICE configuration" },
-        "OP-POST-3764420a92": { "label": "Prepare node SPICE configuration" },
-        "OP-POST-c70b1f8290": { "label": "Upload storage content" }
-      } },
-      { "title": "Task control and batches", "operations": {
-        "OP-DELETE-d6b1eb65f2": { "label": "Cancel task" },
-        "OP-POST-c4fdd6f30b": { "label": "Execute reviewed node-relative batch", "risk": ["bulk"] }
-      } }
+      {
+        "title": "Virtual machines",
+        "operations": {
+          "OP-POST-f879c7c9f8": {
+            "label": "Start virtual machine"
+          },
+          "OP-POST-05ab7d9156": {
+            "label": "Stop virtual machine"
+          },
+          "OP-POST-1199595650": {
+            "label": "Shut down virtual machine"
+          },
+          "OP-POST-345014c6ff": {
+            "label": "Reboot virtual machine"
+          },
+          "OP-POST-efaca33d25": {
+            "label": "Reset virtual machine"
+          },
+          "OP-POST-97afa7ebdb": {
+            "label": "Suspend virtual machine"
+          },
+          "OP-POST-1f4b20b40f": {
+            "label": "Resume virtual machine"
+          },
+          "OP-PUT-41cd6542bd": {
+            "label": "Update reviewed virtual-machine configuration"
+          },
+          "OP-DELETE-5e826ea6b0": {
+            "label": "Delete virtual machine",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Containers",
+        "operations": {
+          "OP-POST-eb7989b072": {
+            "label": "Start container"
+          },
+          "OP-POST-0c3592c269": {
+            "label": "Stop container"
+          },
+          "OP-POST-f9dce48db7": {
+            "label": "Shut down container"
+          },
+          "OP-POST-2bc4d554ca": {
+            "label": "Reboot container"
+          },
+          "OP-POST-0c0c166e83": {
+            "label": "Suspend container"
+          },
+          "OP-POST-411b1766e9": {
+            "label": "Resume container"
+          },
+          "OP-PUT-224f55de4f": {
+            "label": "Update reviewed container configuration"
+          },
+          "OP-DELETE-db1a319dfa": {
+            "label": "Delete container",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Pools",
+        "operations": {
+          "OP-POST-73c42b39fb": {
+            "label": "Create pool"
+          },
+          "OP-PUT-efde0d0880": {
+            "label": "Update pool"
+          },
+          "OP-DELETE-eccba53f33": {
+            "label": "Delete pool",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Node configuration and scans",
+        "operations": {
+          "OP-POST-cc95340692": {
+            "label": "Install custom node certificate"
+          },
+          "OP-GET-48e0b9a8fa": {
+            "label": "Scan CIFS storage with protected credentials"
+          },
+          "OP-GET-649f0e57fc": {
+            "label": "Scan backup storage with protected credentials"
+          }
+        }
+      },
+      {
+        "title": "Credentials and two-factor configuration",
+        "operations": {
+          "OP-PUT-58526f2846": {
+            "label": "Change user password"
+          },
+          "OP-POST-daaf2db49a": {
+            "label": "Create two-factor configuration with private result"
+          },
+          "OP-DELETE-931ab3181e": {
+            "label": "Delete two-factor configuration",
+            "risk": [
+              "delete"
+            ]
+          },
+          "OP-PUT-c8c0c420be": {
+            "label": "Update two-factor configuration"
+          },
+          "OP-POST-774b7e437e": {
+            "label": "Create API token with private result"
+          },
+          "OP-PUT-cda6ced4ac": {
+            "label": "Update API token with private result"
+          }
+        }
+      },
+      {
+        "title": "Private console and migration setup",
+        "operations": {
+          "OP-POST-45ae134aef": {
+            "label": "Prepare container migration with private result"
+          },
+          "OP-POST-129daba473": {
+            "label": "Prepare container terminal with private result"
+          },
+          "OP-POST-660f98e613": {
+            "label": "Prepare container VNC with private result"
+          },
+          "OP-POST-cb6766cea8": {
+            "label": "Prepare virtual-machine migration with private result"
+          },
+          "OP-POST-792d5f0b19": {
+            "label": "Prepare virtual-machine terminal with private result"
+          },
+          "OP-POST-7b3d9d8def": {
+            "label": "Prepare virtual-machine VNC with private result"
+          },
+          "OP-POST-04add518d5": {
+            "label": "Prepare node terminal with private result"
+          },
+          "OP-POST-9db93dca1d": {
+            "label": "Prepare node VNC shell with private result"
+          }
+        }
+      },
+      {
+        "title": "Batch read dependencies",
+        "operations": {
+          "OP-GET-2b0a4d1f88": {
+            "label": "Read containers within a batch"
+          },
+          "OP-GET-ee0e17bebb": {
+            "label": "Read virtual machines within a batch"
+          },
+          "OP-GET-565126bd4f": {
+            "label": "Read node status within a batch"
+          },
+          "OP-GET-26fbb96ac4": {
+            "label": "Read node storage within a batch"
+          },
+          "OP-GET-a514de012d": {
+            "label": "Read storage status within a batch"
+          },
+          "OP-GET-d9cb0ebe59": {
+            "label": "Read tasks within a batch"
+          },
+          "OP-GET-56c10e173f": {
+            "label": "Read task log within a batch"
+          },
+          "OP-GET-32aec68edd": {
+            "label": "Read task status within a batch"
+          },
+          "OP-GET-22c6caf285": {
+            "label": "Read node version within a batch"
+          }
+        }
+      },
+      {
+        "title": "Managed transfers",
+        "operations": {
+          "OP-POST-9a334b54b5": {
+            "label": "Prepare container SPICE configuration"
+          },
+          "OP-POST-6807588e8e": {
+            "label": "Prepare virtual-machine SPICE configuration"
+          },
+          "OP-POST-3764420a92": {
+            "label": "Prepare node SPICE configuration"
+          },
+          "OP-POST-c70b1f8290": {
+            "label": "Upload storage content"
+          }
+        }
+      },
+      {
+        "title": "Task control and batches",
+        "operations": {
+          "OP-DELETE-d6b1eb65f2": {
+            "label": "Cancel task"
+          },
+          "OP-POST-c4fdd6f30b": {
+            "label": "Execute reviewed node-relative batch",
+            "risk": [
+              "bulk"
+            ]
+          }
+        }
+      }
     ]
   },
   "ha-axi": {
     "groups": [
-      { "title": "States, actions and events", "operations": {
-        "states.set": { "label": "Set entity state and attributes" },
-        "actions.call": { "label": "Call Home Assistant action" },
-        "events.fire": { "label": "Fire custom event" }
-      } },
-      { "title": "Automations, scripts and scenes", "operations": {
-        "automations.write": { "label": "Create or update UI automation" },
-        "automations.delete": { "label": "Delete UI automation", "risk": ["delete"] },
-        "scripts.write": { "label": "Create or update UI script" },
-        "scripts.delete": { "label": "Delete UI script", "risk": ["delete"] },
-        "scenes.write": { "label": "Create or update UI scene" },
-        "scenes.delete": { "label": "Delete UI scene", "risk": ["delete"] }
-      } },
-      { "title": "Registries", "operations": {
-        "registries.write": { "label": "Create or update registry entries" },
-        "registries.delete": { "label": "Delete area, floor or label", "risk": ["delete"] }
-      } },
-      { "title": "Helpers", "operations": {
-        "helpers.create": { "label": "Create helper" },
-        "helpers.update": { "label": "Update helper" },
-        "helpers.delete": { "label": "Delete helper", "risk": ["delete"] }
-      } },
-      { "title": "Dashboards", "operations": {
-        "dashboards.write": { "label": "Create, update or save dashboard" },
-        "dashboards.delete": { "label": "Delete storage dashboard", "risk": ["delete"] }
-      } }
+      {
+        "title": "States, actions and events",
+        "operations": {
+          "states.set": {
+            "label": "Set entity state and attributes"
+          },
+          "actions.call": {
+            "label": "Call Home Assistant action"
+          },
+          "events.fire": {
+            "label": "Fire custom event"
+          }
+        }
+      },
+      {
+        "title": "Automations, scripts and scenes",
+        "operations": {
+          "automations.write": {
+            "label": "Create or update UI automation"
+          },
+          "automations.delete": {
+            "label": "Delete UI automation",
+            "risk": [
+              "delete"
+            ]
+          },
+          "scripts.write": {
+            "label": "Create or update UI script"
+          },
+          "scripts.delete": {
+            "label": "Delete UI script",
+            "risk": [
+              "delete"
+            ]
+          },
+          "scenes.write": {
+            "label": "Create or update UI scene"
+          },
+          "scenes.delete": {
+            "label": "Delete UI scene",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Registries",
+        "operations": {
+          "registries.write": {
+            "label": "Create or update registry entries"
+          },
+          "registries.delete": {
+            "label": "Delete area, floor or label",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Helpers",
+        "operations": {
+          "helpers.create": {
+            "label": "Create helper"
+          },
+          "helpers.update": {
+            "label": "Update helper"
+          },
+          "helpers.delete": {
+            "label": "Delete helper",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      },
+      {
+        "title": "Dashboards",
+        "operations": {
+          "dashboards.write": {
+            "label": "Create, update or save dashboard"
+          },
+          "dashboards.delete": {
+            "label": "Delete storage dashboard",
+            "risk": [
+              "delete"
+            ]
+          }
+        }
+      }
     ]
   }
 }

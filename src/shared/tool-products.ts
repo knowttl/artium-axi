@@ -3,7 +3,7 @@ import type { toolSchema } from './api.js'
 
 // Product names, shared by the server pages and the browser, which names tools in every access preview.
 export const toolProducts: Record<z.infer<typeof toolSchema>, { name: string, mark: string }> = {
-  'ssh-axi': { name: 'SSH', mark: 'SH' }, 'technitium-axi': { name: 'Technitium DNS', mark: 'TD' }, 'shodan-axi': { name: 'Shodan', mark: 'SD' },
+  'ssh-axi': { name: 'SSH', mark: 'SH' }, 'shodan-axi': { name: 'Shodan', mark: 'SD' },
   'gitea-axi': { name: 'Gitea', mark: 'GT' }, 'kubernetes-axi': { name: 'Kubernetes', mark: 'K8' }, 'unifi-axi': { name: 'UniFi', mark: 'UN' },
   'proxmox-axi': { name: 'Proxmox', mark: 'PX' }, 'falcon-axi': { name: 'CrowdStrike Falcon', mark: 'FA' }, 'vectra-axi': { name: 'Vectra', mark: 'VE' },
   'mg-axi': { name: 'Microsoft Graph', mark: 'MG' }, 'ldap-axi': { name: 'LDAP', mark: 'LD' }, 'az-axi': { name: 'Azure', mark: 'AZ' },

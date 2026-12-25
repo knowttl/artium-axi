@@ -6,7 +6,7 @@ import { createAzAdapter } from '../../src/server/adapters/az.js'
 import { createGhAdapter } from '../../src/server/adapters/gh.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
-import { createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTechnitiumAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter } from '../../src/server/adapters/standard.js'
+import { createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter } from '../../src/server/adapters/standard.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import type { ToolName } from '../../src/server/store/db.js'
 
@@ -16,7 +16,7 @@ export async function accessAdapters(): Promise<Adapter<unknown>[]> {
   const source = { getCredential: async () => ({}) }, log = join(process.cwd(), 'synthetic-access-records.log')
   return [createAdoAdapter(source), createAwxAdapter(source), createAzAdapter(source, log), createBeyondtrustAdapter(source, log), createCheckpointAdapter(source, log),
     createFalconAdapter(source, log), createGhAdapter(source), createGiteaAdapter(source, log), createHaAdapter(source, log), createHybridAdapter(source, log), createLdapAdapter(source),
-    createMgAdapter(source, log), createProxmoxAdapter(source, log), createShodanAdapter(source), createTechnitiumAdapter(source, log), createTenableAdapter(source, log), createUnifiAdapter(source, log), createVectraAdapter(source, log),
+    createMgAdapter(source, log), createProxmoxAdapter(source, log), createShodanAdapter(source), createTenableAdapter(source, log), createUnifiAdapter(source, log), createVectraAdapter(source, log),
     await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))]
 }
 export function accessRecords(db: Database.Database) {

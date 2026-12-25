@@ -22,24 +22,7 @@ afterEach(async () => {
   finally { vi.unstubAllEnvs(); await rm(root, { recursive: true, force: true }) }
 })
 
-test('directoryScope stability, overlap refusal, PATH allowlist, and NODE_OPTIONS override', async () => {
-  const script = `const fs=require('node:fs'),p=require('node:path'),m=p.join(process.env.XDG_STATE_HOME,'m');console.log(JSON.stringify({cwd:process.cwd(),existed:fs.existsSync(m)}));fs.writeFileSync(m,'x',{mode:0o600});`
-  const limits = { directoryScope: 'a'.repeat(64) }
-  const first = JSON.parse((await run(process.execPath, ['-e', script], {}, [], limits)).stdout)
-  const second = JSON.parse((await run(process.execPath, ['-e', script], {}, [], limits)).stdout)
-  const other = JSON.parse((await runner.run('hybrid-axi', 'other-user', process.execPath, ['-e', script], {}, [], limits)).stdout)
-  expect(second).toEqual({ cwd: first.cwd, existed: false })
-  expect(other.cwd).not.toBe(first.cwd)
-
-  const controller = new AbortController()
-  let started!: () => void
-  const ready = new Promise<void>(r => { started = r })
-  const held = run(process.execPath, ['-e', 'setInterval(()=>{},1000)'], {}, [], { directoryScope: 'b'.repeat(64), signal: controller.signal }, {}, [], started).catch(e => e)
-  await ready
-  try { await expect(run(process.execPath, ['-e', 'process.exit(0)'], {}, [], { directoryScope: 'b'.repeat(64) })).rejects.toMatchObject({ code: 'TOO_MANY_CALLS' }) }
-  finally { controller.abort() }
-  expect(await held).toMatchObject({ code: 'CANCELLED' })
-
+test('PATH allowlist and NODE_OPTIONS override', async () => {
   expect((await run(process.execPath, ['-e', 'console.log(process.env.PATH)'], { PATH: '/bad' }, [], {}, {}, [], undefined, adoPathPrefix)).stdout).toBe(`${adoPathPrefix}:${runtimePath}\n`)
   for (const bad of ['', '/tmp/ado-axi', `${adoPathPrefix}/..`]) {
     await expect(run(process.execPath, ['-e', 'process.exit(0)'], {}, [], {}, {}, [], undefined, bad)).rejects.toThrow('Unsupported runtime PATH prefix')

@@ -12,7 +12,6 @@ import { createHaAdapter } from '../../src/server/adapters/ha.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createLdapAdapter } from '../../src/server/adapters/ldap.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
-import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
@@ -44,7 +43,6 @@ const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.allo
 const credentials: Partial<Record<ToolName, { value: Record<string, unknown>, secret: string, readArgs: string[], writeArgs?: string[] }>> = {
   'ha-axi': { value: { origin: 'https://home.example', token: 'CANARY-ha-token' }, secret: 'CANARY-ha-token', readArgs: ['actions', 'list'] },
   'beyondtrust-axi': { value: { host: 'example.pm.beyondtrustcloud.com', clientId: 'synthetic-client', clientSecret: 'CANARY-bt-secret' }, secret: 'CANARY-bt-secret', readArgs: ['about'] },
-  'technitium-axi': { value: { origin: 'https://dns.example', auth: 'token', tokenKind: 'api', token: 'CANARY-tech-token' }, secret: 'CANARY-tech-token', readArgs: ['zone', 'list'] },
   'checkpoint-axi': { value: { region: 'us', clientId: 'synthetic-client', clientSecret: 'CANARY-cp-secret' }, secret: 'CANARY-cp-secret', readArgs: ['doctor'] },
   'hybrid-axi': { value: { apiKey: 'CANARY-hybrid-key' }, secret: 'CANARY-hybrid-key', readArgs: ['doctor'] },
   'proxmox-axi': { value: { origin: 'https://cluster.example', auth: 'api-token', tokenId: 'reader@pve!auto', token: 'CANARY-pve-token' }, secret: 'CANARY-pve-token', readArgs: ['home'] },
@@ -66,7 +64,7 @@ beforeAll(async () => {
   network.response = { access_token: azureTestToken, token_type: 'Bearer', expires_in: 3600 }
   const cache = new AzureTokenCache(network)
   adapters = [
-    createHaAdapter(source), createBeyondtrustAdapter(source, join(directory, 'bt-writes.log')), createTechnitiumAdapter(source),
+    createHaAdapter(source), createBeyondtrustAdapter(source, join(directory, 'bt-writes.log')),
     createCheckpointAdapter(source, join(directory, 'cp-writes.log')), createHybridAdapter(source, join(directory, 'hybrid-writes.log')), createProxmoxAdapter(source),
     createTenableAdapter(source, join(directory, 'tenable-writes.log')), createVectraAdapter(source, join(directory, 'vectra-writes.log')),
     createLdapAdapter(source), createUnifiAdapter(source), createGiteaAdapter(source, join(directory, 'gitea-writes.log')),

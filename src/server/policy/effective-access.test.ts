@@ -9,7 +9,7 @@ import { createAzAdapter } from '../adapters/az.js'
 import { createGhAdapter } from '../adapters/gh.js'
 import { writePolicies } from '../admin/tools.js'
 import { createKubernetesAdapter } from '../adapters/kubernetes.js'
-import { checkpointWritePolicy, createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTechnitiumAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter,
+import { checkpointWritePolicy, createBeyondtrustAdapter, createCheckpointAdapter, createFalconAdapter, createGiteaAdapter, createHaAdapter, createHybridAdapter, createLdapAdapter, createMgAdapter, createShodanAdapter, createTenableAdapter, createUnifiAdapter, createVectraAdapter,
   vectraWritePolicy } from '../adapters/standard.js'
 import { createProxmoxAdapter } from '../adapters/proxmox.js'
 import { migrate } from '../store/db.js'
@@ -221,7 +221,7 @@ test('the raw API capability table matches every adapter', async () => {
   const source = { getCredential: async () => ({}) }, log = join(process.cwd(), 'synthetic-policy.log')
   const adapters = [createAdoAdapter(source), createAwxAdapter(source), createAzAdapter(source, log), createBeyondtrustAdapter(source, log), createCheckpointAdapter(source, log),
     createFalconAdapter(source, log), createGhAdapter(source), createGiteaAdapter(source, log), createHaAdapter(source, log), createHybridAdapter(source, log), createLdapAdapter(source),
-    createMgAdapter(source, log), createProxmoxAdapter(source, log), createShodanAdapter(source), createTechnitiumAdapter(source, log), createTenableAdapter(source, log), createUnifiAdapter(source, log), createVectraAdapter(source, log),
+    createMgAdapter(source, log), createProxmoxAdapter(source, log), createShodanAdapter(source), createTenableAdapter(source, log), createUnifiAdapter(source, log), createVectraAdapter(source, log),
     await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'))]
   const actual = Object.fromEntries(adapters.filter(a => a.rawApi).map(a => [a.name, { writes: a.rawApi!.writes, openWrites: Boolean(a.rawApi!.writes && a.openPassthroughs?.length) }]))
   expect(rawApiCapabilities).toEqual(actual)

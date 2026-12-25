@@ -27,9 +27,9 @@ export const accessExportSchema = z.strictObject({
   format: z.literal('artium-access-export'), version: z.literal(1), exportedAt: z.string(), accessModel: z.enum(['shadow', 'trial', 'trial-paused', 'final']),
   people: uniqueList(z.strictObject({ id: z.string(), username: z.string(), state: z.enum(personStates), administrator: z.boolean() }), p => p.id),
   invitations: uniqueList(z.strictObject({ id: z.string(), state: z.enum(invitationStates) }), i => i.id),
-  targets: uniqueList(z.strictObject({ tool: toolSchema, id: z.string(), name: z.string(), enabled: z.boolean(), locked: z.boolean() }), t => `${t.tool}\0${t.id}`),
+  targets: uniqueList(z.strictObject({ tool: z.string().min(1), id: z.string(), name: z.string(), enabled: z.boolean(), locked: z.boolean() }), t => `${t.tool}\0${t.id}`),
   /** The exports of releases up to 0.0.73 have no `limits`. */
-  tools: uniqueList(z.strictObject({ name: toolSchema, enabled: z.boolean(), limits: toolLimitsSchema.optional() }), t => t.name),
+  tools: uniqueList(z.strictObject({ name: z.string().min(1), enabled: z.boolean(), limits: toolLimitsSchema.optional() }), t => t.name),
   /** Every call a person can make, as `person\0tool\0target\0call\0detail`. */
   access: z.array(z.string()),
 })
@@ -41,6 +41,7 @@ function toolLimits(db: Database.Database, tool: ToolName): ToolLimits {
   return JSON.parse(canonicalSettings({ nativeSettings: { ...native, ...(showSecretsStored(db, tool) ? { showSecrets: true } : {}) }, restrictCommands: restrictCommandsStored(db, tool), rawApiMode, rawApiRoutes: parseRawApiRoutes(rawApiRoutes) })!) as ToolLimits
 }
 
+const activeTools: ReadonlySet<string> = new Set(toolSchema.options)
 /** What every person can reach per target and kind of call, who is disabled or archived, every invitation's state, every lock and on-or-off switch, and each tool's limits. */
 export function buildAccessExport(db: Database.Database, environment: NodeJS.ProcessEnv): AccessExport {
   const now = Date.now()
@@ -50,10 +51,10 @@ export function buildAccessExport(db: Database.Database, environment: NodeJS.Pro
       .map(p => ({ id: p.id, username: p.username, state: p.archived_at !== null ? 'archived' : p.disabled ? 'disabled' : 'enabled', administrator: p.administrator === 1 })),
     invitations: (stmt(db, 'SELECT id, claimed_at, revoked_at, expires_at FROM invitations ORDER BY id').all() as { id: string; claimed_at: number | null; revoked_at: number | null; expires_at: number }[])
       .map(i => ({ id: i.id, state: i.claimed_at !== null ? 'claimed' : i.revoked_at !== null ? 'revoked' : i.expires_at <= now ? 'expired' : 'pending' })),
-    targets: [...(stmt(db, "SELECT tool, id, name, enabled, read_only FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { tool: ToolName; id: string; name: string; enabled: number; read_only: number }[]),
+    targets: [...(stmt(db, "SELECT tool, id, name, enabled, read_only FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { tool: string; id: string; name: string; enabled: number; read_only: number }[]).filter(t => activeTools.has(t.tool)),
       ...(stmt(db, "SELECT 'ssh-axi' AS tool, id, id AS name, enabled, read_only FROM ssh_hosts ORDER BY id").all() as { tool: ToolName; id: string; name: string; enabled: number; read_only: number }[])]
-      .map(t => ({ tool: t.tool, id: t.id, name: t.name, enabled: t.enabled === 1, locked: t.read_only === 1 })),
-    tools: (stmt(db, 'SELECT name, enabled FROM tools ORDER BY name').all() as { name: ToolName; enabled: number }[]).map(t => ({ name: t.name, enabled: t.enabled === 1, limits: toolLimits(db, t.name) })),
+      .map(t => ({ tool: t.tool as ToolName, id: t.id, name: t.name, enabled: t.enabled === 1, locked: t.read_only === 1 })),
+    tools: (stmt(db, 'SELECT name, enabled FROM tools ORDER BY name').all() as { name: string; enabled: number }[]).filter(t => activeTools.has(t.name)).map(t => ({ name: t.name as ToolName, enabled: t.enabled === 1, limits: toolLimits(db, t.name as ToolName) })),
     access: allowedAccessKeys(db, environment),
   }
 }
@@ -104,16 +105,16 @@ function limitChanges({ nativeSettings: was, ...before }: ToolLimits, { nativeSe
 function exportLines(db: Database.Database, environment: NodeJS.ProcessEnv, exported: AccessExport): RestoreLine[] {
   const now = buildAccessExport(db, environment), lines: RestoreLine[] = []
   const tools = new Map(exported.tools.map(t => [t.name, t])), targets = new Map(exported.targets.map(t => [`${t.tool}\0${t.id}`, t])), people = new Map(exported.people.map(p => [p.id, p])), invitations = new Map(exported.invitations.map(i => [i.id, i]))
-  for (const t of now.tools) if (t.enabled && !tools.get(t.name)?.enabled) lines.push(line('tool-on', 'turn-off-tool', t.name, t.name, t.name, { tool: t.name }))
+  for (const t of now.tools) if (t.enabled && !tools.get(t.name)?.enabled) lines.push(line('tool-on', 'turn-off-tool', t.name, t.name, t.name, { tool: t.name as ToolName }))
   for (const t of now.tools) {
     const before = tools.get(t.name)?.limits, limits = canonicalSettings(t.limits)!
     // The digest makes accepting the line hold only for the limits it was accepted with.
-    if (t.enabled && canonicalSettings(before) !== limits) lines.push(line('tool-limits', 'turn-off-tool', `${t.name}\0${createHash('sha256').update(limits).digest('base64url')}`, t.name, t.name, { tool: t.name, changes: before && limitChanges(before, t.limits!) }))
+    if (t.enabled && canonicalSettings(before) !== limits) lines.push(line('tool-limits', 'turn-off-tool', `${t.name}\0${createHash('sha256').update(limits).digest('base64url')}`, t.name, t.name, { tool: t.name as ToolName, changes: before && limitChanges(before, t.limits!) }))
   }
   for (const t of now.targets) {
     const before = targets.get(`${t.tool}\0${t.id}`)
-    if (t.enabled && !before?.enabled) lines.push(line('target-on', 'turn-off-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool, target: t.id }))
-    if (!t.locked && before?.locked !== false) lines.push(line('target-unlocked', 'lock-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool, target: t.id }))
+    if (t.enabled && !before?.enabled) lines.push(line('target-on', 'turn-off-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool as ToolName, target: t.id }))
+    if (!t.locked && before?.locked !== false) lines.push(line('target-unlocked', 'lock-target', `${t.tool}\0${t.id}`, t.name, t.name, { tool: t.tool as ToolName, target: t.id }))
   }
   for (const p of now.people) {
     if (p.state === 'enabled' && people.get(p.id)?.state !== 'enabled') lines.push(line('person-enabled', 'disable-person', p.id, p.username, p.username))

@@ -283,7 +283,7 @@ Field labels use schema titles when available, then plain labels for known field
 Vectra and Graph use schema-generated fields and validation from their published [AXI credential standard](credential-standard.md) profile schemas.
 Enter secret values themselves, not SecretRefs; leave unused fields blank and enter object fields as advanced JSON and string lists one value per line.
 TLS trust uses structured fields instead of JSON.
-**Connect via IP address** is available for UniFi, and **Certificate name to verify** is available for Technitium and Kubernetes; other tools explain that these overrides are unsupported.
+**Connect via IP address** is available for UniFi, and **Certificate name to verify** is available for Kubernetes; other tools explain that these overrides are unsupported.
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for Kubernetes managed name requirements.
 Saved certificates and SHA-256 fingerprints are read-only, and editing other fields retains trust for the same endpoint.
 Paste PEM contents, not a server file path, or upload a PEM file in the certificate entry disclosure to enter or replace credential trust; UniFi requires the certificate and fingerprint together.
@@ -540,7 +540,7 @@ Creating a person with no role who is not an administrator affects nobody.
 `operations` lists the commands, operations or Raw API routes a tool's change opens and closes while every level stays the same, with the roles and people who hold the level they need.
 Under each level, `targets` names the instances or SSH hosts each role reaches at that level now.
 A role's level for instances added later reaches nothing yet, so `later` lists that role apart and its people do not count.
-An operation that also needs a second switch or list, such as a Microsoft Graph pack or the second write list of Proxmox and Technitium, is listed only once a run would allow it.
+An operation that also needs a second switch or list, such as a Microsoft Graph pack or Proxmox's second write list, is listed only once a run would allow it.
 Raw API routes count only the people whose role allows raw API calls.
 A Shodan session, scan, write or export is named with every operation it needs, such as `alert domain (OP-040, OP-013, OP-019)`, and is listed once a run would allow all of them.
 `peopleAffected` counts the people in both, and the fingerprint covers who they are, so it goes stale when one person replaces another.
@@ -642,9 +642,8 @@ Device approval and refusal emit `device-approve` and `device-deny` events, with
 | Azure, Graph and Vectra | `write` when the native tool journal contains valid JSON object records for that run. A successful read without journal records reports `read`. Missing evidence on failure or malformed or unreadable evidence reports `unknown`. Journal activity includes mutation intents and does not guarantee a remote change succeeded. |
 | LDAP | `read` from its inventory's read-only declaration. |
 | Falcon | Passive calls and write previews report `read`. Write executions with valid native journal activity report `write`, including traffic exclusion removals. Missing or invalid journal evidence leaves the action `unknown`. Search and MalQuery submissions have no native journal, so their audit action remains `unknown` even when a job or request ID is returned. |
-| ADO, AWX, UniFi, Technitium, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. |
+| ADO, AWX, UniFi, Gitea and ordinary Kubernetes calls | Reads report `read`, successful named writes report `write`, and failed or interrupted writes report `unknown`. |
 | Home Assistant | Reads and previews report `read`. Dedicated writes report `write` when completed and `unknown` otherwise. Raw `api` and `ws` writes follow the open passthrough classification below. |
-| Technitium | Previews and reconciliation are read-classified; retained completed-mutation metadata and native audit IDs follow the [recovery guidance](runbook.md#retention-and-export). |
 | UniFi | Previews, receipt inspection and reconciliation are classified as reads; see its [native write boundary](safety.md#network-appliance-reads). |
 | Gitea | Previews and reconciliation calls are classified as reads; see its [native write boundary](safety.md#gitea-reads). |
 | Kubernetes | Preparation, saved previews and server dry runs report `read`. |

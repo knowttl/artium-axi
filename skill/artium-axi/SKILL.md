@@ -111,7 +111,6 @@ Tool reference links describe upstream commands; Artium controls availability, c
 | `artium-axi session-context` | Emit current tool grants without session identity, or an explicit unavailable diagnostic; exits 0 so hosts can deliver failure context. |
 | `artium-axi unifi-axi [<args>]` | See the [client command reference](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md) for UniFi usage. |
 | `artium-axi proxmox-axi [<args>]` | See the [client command reference](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md) for Proxmox usage. |
-| `artium-axi technitium-axi [<args>]` | See the [client command reference](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md#technitium-dns) for Technitium usage. |
 | `artium-axi ha-axi [<args>]` | See the [Home Assistant command reference](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md#home-assistant). |
 | `artium-axi shodan-axi [<args>]` | See the [Shodan command reference](https://github.com/knowttl/artium-axi/blob/main/docs/commands.md#shodan). |
 | `artium-axi gitea-axi [<args>]` | Read Gitea metadata and perform administrator-enabled native writes with preview, confirmation and reconciliation. |
