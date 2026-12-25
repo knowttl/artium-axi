@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/knowttl/artium-axi/compare/v0.1.2...v0.1.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **admin:** refresh cached scripts and styles when their contents change ([#803](https://github.com/knowttl/artium-axi/issues/803)) ([6d30a68](https://github.com/knowttl/artium-axi/commit/6d30a68b9c282b12d742c2aa220ea540b0e5d126))
+
 ## [0.1.2](https://github.com/knowttl/artium-axi/compare/v0.1.1...v0.1.2) (2026-12-24)
 
 

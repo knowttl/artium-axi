@@ -69,7 +69,7 @@ const writeOperations = [...new Set(implemented.filter(route => route.effect ===
 const specifications = {
   'unifi-axi': { schema: 'dist/axi-credential.schema.json', example: ['info'],
     sources: ['package.json', ...readdirSync(new URL('node_modules/@knowttl/unifi-axi/dist/', root))
-      .filter(path => /\.(js|json)$/.test(path)).map(path => `dist/${path}`), 'dist/SKILL.md',
+      .filter(path => /\.(js|json)$/.test(path)).sort().map(path => `dist/${path}`), 'dist/SKILL.md',
       ...unifiVersions.map(version => `evidence/sources/network-${version}-openapi.json`)],
     commands: [{ command: '', flags: { help: 'boolean', site: 'value', full: 'boolean' }, effect: 'read' },
       { command: 'commands', flags: { help: 'boolean' }, effect: 'read' },

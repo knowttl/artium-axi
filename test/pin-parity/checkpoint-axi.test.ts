@@ -86,7 +86,7 @@ const stdout = (step: number, ...replacements: [string, string][]) => (recorded:
 
 // The recording predates the hosted help that says when the write settings apply.
 const hostedHelp = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: discoveryHelpCorrections['checkpoint-axi']!.reduce((text, [generated, hosted]) => text.replace(generated, hosted), o.stdout) }
-const readOnlyPreview = () => earlierRecording('checkpoint-axi')!.recording.cases['write on a read-only credential is refused']!.map(writesOff).map(hostedHelp)[0]!
+const readOnlyPreview = () => earlierRecording('checkpoint-axi')!.recording.cases['write on a read-only credential is refused']!.map(writesOff)[0]!
 /** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
   // Command help gains the published read or write label.
