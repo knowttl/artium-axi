@@ -193,6 +193,49 @@ test('Vectra: with Restrict commands off, Safety limits fits 390px and a long co
   resize(1280, 800)
 })
 
+test('Vectra: with Restrict commands on, Safety limits operation rows and badges stay inside the panel at 390px and stay single-line at 1440px', () => {
+  try {
+    resize(390, 844)
+    browser(`${helpers}
+      await page.open(base + '/admin/tools/vectra-axi?tab=limits');
+      await hydrated();
+      check(await fitsWidth(), 'Safety limits overflows 390px');
+      const clipped = await page.eval(() => {
+        const targets = ['qux.detection.tag.bulk-delete', 'qux.account.tag.bulk-delete'];
+        const seen = [], bad = [];
+        for (const op of document.querySelectorAll('details.ops-group[open] label.op')) {
+          const value = op.querySelector('input[name=operations]')?.value;
+          if (targets.includes(value)) seen.push(value);
+          const panel = op.closest('.ops-body').getBoundingClientRect();
+          for (const child of op.children) {
+            const r = child.getBoundingClientRect();
+            if (r.left < panel.left - 1 || r.right > panel.right + 1 || r.right > innerWidth) bad.push(value + ':' + child.textContent.trim());
+          }
+        }
+        return { seen, bad };
+      });
+      check(clipped.seen.length === 2, 'Expected both bulk-delete rows open: ' + JSON.stringify(clipped.seen));
+      check(clipped.bad.length === 0, 'Operation row children clipped at 390px: ' + JSON.stringify(clipped.bad));
+    `)
+    resize(1440, 900)
+    browser(`${helpers}
+      await page.open(base + '/admin/tools/vectra-axi?tab=limits');
+      await hydrated();
+      const wrapped = await page.eval(() => {
+        const targets = ['qux.detection.tag.bulk-delete', 'qux.account.tag.bulk-delete'];
+        const bad = [];
+        for (const value of targets) {
+          const op = document.querySelector('label.op:has(input[value=' + JSON.stringify(value) + '])');
+          const ys = [...op.children].map(c => { const r = c.getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+          if (Math.max(...ys) - Math.min(...ys) > 4) bad.push(value + ':' + ys.join(','));
+        }
+        return bad;
+      });
+      check(wrapped.length === 0, 'Operation rows wrapped at 1440px: ' + JSON.stringify(wrapped));
+    `)
+  } finally { resize(1280, 800) }
+})
+
 test('each tool page fits 390px in both themes, with the tabs and the sheet inside the screen', () => {
   for (const theme of ['light', 'dark']) {
     resize(390, 844)
