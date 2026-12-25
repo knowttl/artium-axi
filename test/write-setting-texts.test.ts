@@ -32,9 +32,9 @@ test('the AWX texts say when Allow writes decides, and that a restricted launch 
   expect(await create(false)).toMatchObject({ AWX_AXI_ALLOW_CONFIG_WRITES: '1' })
   expect([await token(true), await token(false)]).toEqual(['FLAG_BLOCKED', 'FLAG_BLOCKED'])
   expect(await token(false, { allowWrites: true, allowSecurityAdministration: true })).toMatchObject({ AWX_AXI_ALLOW_SECURITY_WRITES: '1' })
-  expect(await launch(true)).not.toHaveProperty('AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS')
-  expect(await launch(true, { allowWrites: true })).toHaveProperty('AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS')
-  expect(await launch(false)).toHaveProperty('AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS')
+  expect(await launch(true)).toMatchObject({ AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: '0' })
+  expect(await launch(true, { allowWrites: true })).toMatchObject({ AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: '1' })
+  expect(await launch(false)).toMatchObject({ AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: '1' })
   for (const text of [commandHelp('awx-axi'), awxWritePolicy.read({}).unlocks]) {
     expect(text).toContain("These settings decide while the tool's Restrict commands setting is on, and always for commands that handle credentials.")
     expect(text).toContain('Raw api writes need none of them, but while Restrict commands is on, a launch that sends credential passwords needs Allow writes.')

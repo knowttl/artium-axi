@@ -60,8 +60,8 @@
     "integrity": "sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA=="
   },
   "@knowttl/awx-axi": {
-    "version": "0.2.0",
-    "integrity": "sha512-vyztN/dLayFULTPMTZZ50N68BLfVEyKZLvaCq7kQde89jU8wwrU3nZeWwFxtiIYCEJ3qKTU7YUpJ/uTxQdhaxQ=="
+    "version": "0.3.1",
+    "integrity": "sha512-UudunXjS3jtEnve2gw4Esn1iDTijL2gMucUJT4XqVL93nJT/cxjVDnqKHqG+8bKQ+pk9KU6xlsCTxylfqVMnrg=="
   },
   "@knowttl/ado-axi": {
     "version": "0.5.4",

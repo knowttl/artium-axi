@@ -20,6 +20,8 @@ import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { loadTrustedCa } from '../../src/server/trusted-ca.js'
 import type { TransferScope } from '../../src/shared/api.js'
 import { createTestCertificates } from '../fake-service/certificates.js'
+import { createDelegation } from '../../src/server/auth/delegations.js'
+import { exchangeDelegation } from '../../src/server/auth/tokens.js'
 import { issueTestAccessToken, seedToolUser } from '../fixtures/tokens.js'
 import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
@@ -29,13 +31,15 @@ import { restrictEveryTool } from '../fixtures/tool-settings.js'
 
 export type VendorRequest = { method: string, path: string, body: string }
 export type Vendor = (request: VendorRequest, response: ServerResponse) => void
-export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean, rawApi?: 'off' | 'read' | 'read-writes', rawRoutes?: { get: string[], write: string[] }, roleRawApi?: boolean }
+export type Access = { settings: Record<string, unknown>, credential?: Record<string, unknown>, roleWrites?: boolean, readOnlyCredential?: boolean, rawApi?: 'off' | 'read' | 'read-writes', rawRoutes?: { get: string[], write: string[] }, roleRawApi?: boolean, delegated?: { readOnly: boolean, tool: Record<string, unknown> } }
 export type Step = { args: string[] | ((previousStdout: string[]) => string[]), files?: Record<string, string>, artifact?: { operation: string, selector: string } }
-export type ParityCase = { name: string, access: Access, steps: Step[] }
+/** `audit` also observes what the last audit row says about how each call ended. */
+export type ParityCase = { name: string, access: Access, steps: Step[], audit?: boolean }
+export type AuditEnd = { event: string, outcome: string, error_code: string | null, exit_code: number | null }
 /** `handed` holds, per tool process, the tool's environment variables and the settings files Artium wrote for the call. */
 export type Handover = { environment: Record<string, string>, files: Record<string, unknown> }
 /** `results` holds the protected results the call stored for the caller to collect, when it stored any. */
-export type Observation = { outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[], handed: Handover[], results?: string[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }
+export type Observation = ({ outcome: 'ran', exitCode: number, stdout: string, stderr: string, requests: VendorRequest[], handed: Handover[], results?: string[] } | { outcome: 'refused', code: string, requests: VendorRequest[] }) & { audit?: AuditEnd }
 export type Recording = { tool: string, version: string, credentialSchema: Record<string, unknown>, cases: Record<string, Observation[]> }
 
 const fixedEnvironment = (tool: ToolName) => `ARTIUM_TEST_${tool.replace(/-axi$/, '').toUpperCase()}_ORIGIN`
@@ -102,7 +106,8 @@ export async function parityHarness(options: {
   const source = new EmbeddedSecretSource(store), resolver = new SharedIdentityResolver(store, db), audit = new Audit(db, Date.now, () => {})
   writeFileSync(join(directory, 'trusted.crt'), readFileSync(join(directory, 'ca.crt')))
   const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'trusted.crt') }))
-  const token = issueTestAccessToken(db, 'synthetic-development-user')
+  const ownToken = issueTestAccessToken(db, 'synthetic-development-user')
+  let token = ownToken
   const adapter = options.adapter(source, join(directory, 'writes.log'))
   const executable = join(packageRoot(options.tool), options.bin)
   const handoverLog = join(directory, 'handover.jsonl')
@@ -141,11 +146,17 @@ export async function parityHarness(options: {
     const raw = access.rawApi ?? 'off'
     db.prepare('UPDATE tools SET raw_api_mode = ?, raw_api_routes = ? WHERE name = ?').run(raw, raw === 'off' ? null : JSON.stringify(access.rawRoutes ?? { get: [], write: ['POST **', 'PATCH **', 'PUT **', 'DELETE **'] }), options.tool)
     db.prepare('UPDATE role_tool_access SET raw_api = ? WHERE tool = ?').run(raw !== 'off' && access.roleRawApi !== false ? 1 : 0, options.tool)
+    token = access.delegated ? delegatedToken(access.delegated) : ownToken
+  }
+  const delegatedToken = ({ readOnly, tool }: NonNullable<Access['delegated']>) => {
+    const { token } = createDelegation(db, 'synthetic-development-user', { label: 'Synthetic', readOnly, reusable: true, expiresAt: Date.now() + 600_000, scope: { tools: [{ tool: options.tool, ...tool }] } } as Parameters<typeof createDelegation>[2], [adapter])
+    return (exchangeDelegation(db, token) as { accessToken: string }).accessToken
   }
   const reference = () => {
     const row = db.prepare('SELECT id, revision FROM credentials WHERE tool = ?').get(options.tool) as { id: string, revision: number }
     return { id: row.id, tool: options.tool, revision: row.revision }
   }
+  const auditEnd = () => db.prepare('SELECT event, outcome, error_code, exit_code FROM audit ORDER BY id DESC LIMIT 1').get() as AuditEnd
   const artifact = async (args: string[], selection: { operation: string, selector: string }) => {
     const ref = reference()
     const scope = { transferId: `synthetic-transfer-${sequence}`, credentialRevision: ref.revision, selection } as unknown as TransferScope
@@ -176,7 +187,7 @@ export async function parityHarness(options: {
       for (const c of cases) {
         configure(c.access)
         const steps: Observation[] = [], stdout: string[] = []
-        for (const s of c.steps) { const [observation, raw] = await step(s, stdout); steps.push(observation); stdout.push(raw) }
+        for (const s of c.steps) { const [observation, raw] = await step(s, stdout); steps.push(c.audit ? { ...observation, audit: auditEnd() } : observation); stdout.push(raw) }
         observed[c.name] = steps
       }
       return observed

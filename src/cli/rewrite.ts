@@ -174,7 +174,9 @@ function hostedHelp(help: string, tool: string, flags: string[], commands: boole
   const lf = lineFilters[tool]
   if (lf) { help = help.split('\n').filter(l => !lf.drop.test(l)).join('\n'); if (lf.fallback && !help.trim()) help = lf.fallback(); if (lf.guidance) help = !lf.requireCommands && !help.trim() ? lf.guidance : (!lf.requireCommands || commands) ? addLine(help, lf.guidance) : help }
   if (tool === 'awx-axi') {
-    const cmd = /^(?:artium-axi )?awx-axi ([a-z-]+ [a-z-]+)(?: |\n|$)/.exec(help)?.[1], route = inv['awx-axi'].commands.find(r => r.command === cmd && r.effect === 'configuration-write')
+    const cmd = /^(?:artium-axi )?awx-axi ([a-z-]+ [a-z-]+)(?: |\n|$)/.exec(help)?.[1], known = inv['awx-axi'].commands.find(r => r.command === cmd), route = known?.effect === 'configuration-write' ? known : undefined
+    help = help.replace(/^POST bulk\/job_launch\/ starts every .*$/m, 'Raw writes refuse bulk/job_launch/.')
+    if (known?.effect === 'write') help = help.replace(/ \[--([a-z-]+)(?: <[^>]+>)?\]/g, (o, n: string) => Object.hasOwn(known.flags, n) ? o : '')
     if (route) {
       const ok = (n: string) => Object.hasOwn(route.flags, n)
       help = addLine(addLine(help.replace(/ \[--([a-z-]+)(?: <[^>]+>)?\]/g, (o, n: string) => ok(n) ? o : '').split('\n').filter(l => ![...l.matchAll(/--([a-z-]+)/g)].some(([, n]) => !ok(n))).join('\n'), awxParity.commands.find(e => e.command === route.command)!.flags.filter(f => ok(f.name)).map(f => `--${f.name}: ${f.description}`).join('\n')), `AWX must authorize ${route.command} and access to each referenced resource.`)
