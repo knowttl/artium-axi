@@ -100,6 +100,9 @@ const awxMutationLimits = (norm: AwxCall, s: Record<string, unknown>) => awxSwit
 export const awxCommandLimits = (command: string, s: Record<string, unknown>) => awxSwitchLimits(awxDestructiveCommand(command), awxSecurityCommand(command), s)
 const awxLimits = (norm: AwxCall, s: Record<string, unknown>) => { awxMutationLimits(norm, s); if (norm.mutation && !norm.invocation.help && s.allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED') }
 
+// Up to 0.2.0 the CLI itself refused these spellings; other spellings of the route were sent and still are.
+const startsBulkLaunch = (path: string) => { try { return /(?:^|\/)bulk\/job_launch$/.test(decodeURIComponent(path).toLowerCase().replace(/\/$/, '')) } catch { return false } }
+
 export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
   return createInventoryAdapter({
     name: 'awx-axi', sendsCallerData: [], argumentDependentCommands: [], index, credentialProfile: awxProfile, openPassthroughs, parse: awxArguments, rawApi: { commands: ['api get', 'api post', 'api put', 'api patch', 'api delete'], writes: true }, prepareLimits: awxLimits,
@@ -110,9 +113,11 @@ export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
       if (settings) awxLimits(norm, settings)
       const data = await loadCheckedCredential('awx-axi', source, ref, awxCredentialSchema); awxMutationLimits(norm, data)
       const ro = data.allowWrites !== true; if (reqWrite && ro) throw new ArtiumError('FLAG_BLOCKED')
+      if (open && startsBulkLaunch(norm.args[2])) throw new ArtiumError('FLAG_BLOCKED', 'Raw AWX calls cannot start jobs through bulk/job_launch.', 'Launch each job on its own with artium-axi awx-axi template launch or workflow launch.')
       const profile = awxProfile.prepare('awx-axi', data, undefined, ro && !open)
-      if (open && !ro) profile.environment.AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS = '1'
-      if (norm.mutation && !ro) Object.assign(profile.environment, { AWX_AXI_ALLOW_CONFIG_WRITES: '1', AWX_AXI_ALLOW_SECURITY_WRITES: '1', AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: '1', ...(data.allowDeletes === true && (!settings || settings.allowDeletes === true) ? { AWX_AXI_ALLOW_DELETES: '1' } : {}) })
+      const granted = norm.mutation && !ro, flag = (on: boolean) => on ? '1' : '0'
+      Object.assign(profile.environment, { AWX_AXI_ALLOW_CONFIG_WRITES: flag(granted), AWX_AXI_ALLOW_SECURITY_WRITES: flag(granted), AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: flag(granted || open && !ro),
+        AWX_AXI_ALLOW_DELETES: flag(granted && data.allowDeletes === true && (!settings || settings.allowDeletes === true)) })
       const { structured, ...call } = norm, prefix = ['--input-type=module', '-e', awxInputBridge, toolPaths['awx-axi']], tokenCreate = call.effect === 'write' && call.invocation.command === 'user token-create', stdoutDl = call.invocation.command === 'job stdout' && call.args.some(a => a.startsWith('--download='))
       const bridge = Boolean(structured.length || input?.files?.length || input?.stdin !== undefined || tokenCreate || stdoutDl || !call.invocation.help && (call.invocation.command.startsWith('api ') || ['inventory show', 'inventory constructed-show', 'project show', 'activity-stream show'].includes(call.invocation.command)))
       const output = bridge ? awxPrivateOutput(input ?? {}, structured, call.args) : undefined

@@ -7,6 +7,7 @@ export const adminChangeNames = {
   'update-tool': 'Updated a tool', 'set-tool-raw-api-off': 'Turned Raw API off for a tool', 'set-tool-raw-api-read': 'Set a tool’s Raw API to read', 'set-tool-raw-api-read-writes': 'Set a tool’s Raw API to read and writes',
   'set-tool-raw-api-routes': 'Changed a tool’s Raw API routes', 'migrate-tool-raw-api-routes': 'Moved Raw API routes into a tool’s settings',
   'set-tool-restrict-commands-on': 'Turned Restrict commands on for a tool', 'set-tool-restrict-commands-off': 'Turned Restrict commands off for a tool',
+  'set-tool-show-secrets-on': 'Turned Show secrets on for a tool', 'set-tool-show-secrets-off': 'Turned Show secrets off for a tool',
   'create-instance': 'Added an instance', 'enable-instance': 'Turned an instance on', 'disable-instance': 'Turned an instance off', 'set-instance-read-only': 'Locked an instance read only', 'set-instance-writable': 'Unlocked an instance', 'edit-instance-description': 'Changed an instance’s description', 'delete-instance': 'Deleted an instance', 'replace-credential': 'Saved a tool credential',
   'save-awx-origin': 'Saved the AWX address', 'connect-github-device': 'Connected GitHub',
   'trust-certificate': 'Trusted a certificate', 'use-certificate-name': 'Set the certificate name to verify', 'remove-trusted-certificate': 'Removed a trusted certificate',

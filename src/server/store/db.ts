@@ -12,7 +12,7 @@ import type { KeyVaultSecrets } from '../key-vault.js'
 import { ACCESS_FINAL_SQL, ACCESS_FINAL_VERSION, ACCESS_MIGRATION_SQL, ACCESS_MIGRATION_VERSION, ACCESS_MISMATCHES_SQL, ACCESS_MISMATCHES_VERSION, ACCESS_MODEL_SQL, ACCESS_MODEL_VERSION, ACCESS_RESTORE_REVIEW_SQL, ACCESS_RESTORE_REVIEW_VERSION, BASELINE_SCHEMA, COMMAND_RESTRICTIONS_SQL, COMMAND_RESTRICTIONS_VERSION, BASELINE_VERSIONS, OLD_ACCESS_MODEL_SQL, OLD_ACCESS_SETTINGS_SQL, PERF_INDEXES_SQL, SCHEMA_VERSIONS } from './schema.js'
 import { copyLaterLevels } from './role-access.js'
 import { readCredentialTrust, type CredentialTrust } from './trusted-certificates.js'
-import { callToolSettings, processToolSettings } from '../policy/tool-settings.js'
+import { callToolSettings, callVendorDecidesScope, processToolSettings, readableSettings } from '../policy/call-settings.js'
 
 export type ToolName = z.infer<typeof toolSchema>
 export const isAwxOriginOnly = (tool: ToolName, value: unknown): boolean => tool === 'awx-axi' && value !== null && typeof value === 'object' && 'origin' in value && !('token' in value)
@@ -88,11 +88,12 @@ export function acquireMaintenanceLock(file: string): () => void {
   return () => { if (lock.open) lock.close() }
 }
 
-export interface SecretSource { getCredential(reference: CredentialReference): Promise<unknown>; getSettings?(reference: CredentialReference): Record<string, unknown>; getTrust?(reference: CredentialReference): readonly CredentialTrust[] }
+export interface SecretSource { getCredential(reference: CredentialReference): Promise<unknown>; getSettings?(reference: CredentialReference): Record<string, unknown>; vendorDecidesScope?(reference: CredentialReference): boolean; getTrust?(reference: CredentialReference): readonly CredentialTrust[] }
 export class EmbeddedSecretSource implements SecretSource {
   constructor(private readonly store: Pick<CredentialStore, 'readCredential' | 'readToolSettings' | 'readCredentialTrust'>, private readonly keyVaults?: Pick<KeyVaultSecrets, 'resolve'>) {}
   getTrust = (ref: CredentialReference): readonly CredentialTrust[] => this.store.readCredentialTrust?.(ref) ?? []
   getSettings = (ref: CredentialReference): Record<string, unknown> => this.store.readToolSettings?.(ref.tool) ?? {}
+  vendorDecidesScope = (ref: CredentialReference): boolean => callVendorDecidesScope(ref.tool)
   async getCredential(ref: CredentialReference): Promise<unknown> {
     // The credential carries the tool's settings, so it is read under the same rule as the settings themselves.
     this.store.readToolSettings?.(ref.tool)
@@ -269,8 +270,11 @@ function migrateNativeSettingsRow(db: Database.Database, row: EncryptedCredentia
   let value: Record<string, unknown>; try { value = JSON.parse(plaintext.toString('utf8')) } catch { return }
   if (!value || typeof value !== 'object') return
   const settings = Object.fromEntries(Object.entries(value).filter(([k]) => keys.includes(k))); if (!Object.keys(settings).length) return
-  const cur = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(row.tool) as { native_settings: string }
-  stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ ...settings, ...JSON.parse(cur.native_settings) }), row.tool)
+  const { native_settings: text } = stmt(db, 'SELECT native_settings FROM tools WHERE name = ?').get(row.tool) as { native_settings: string }
+  // Damaged stored settings stay as they are, so a limit that was lost never becomes settings that name none.
+  let stored: Record<string, unknown> | undefined; try { stored = readableSettings(text) } catch { return }
+  if (!stored) return
+  stmt(db, 'UPDATE tools SET native_settings = ? WHERE name = ?').run(JSON.stringify({ ...settings, ...stored }), row.tool)
   stmt(db, 'UPDATE credentials SET schema_version=@schema_version, key_id=@key_id, nonce=@nonce, ciphertext=@ciphertext, authentication_tag=@authentication_tag WHERE id=@id')
     .run(encryptJson(row.id, row.tool, Object.fromEntries(Object.entries(value).filter(([k]) => !keys.includes(k))), key))
 }

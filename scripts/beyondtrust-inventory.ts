@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { catalogue } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/catalogue.js'
+import { hostedCatalogue as catalogue } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/catalogue.js'
 import { identityWrites } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/identity-writes.js'
 import { downloads } from '../tools/node_modules/@knowttl/beyondtrust-axi/dist/src/downloads.js'
 

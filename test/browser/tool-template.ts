@@ -156,6 +156,8 @@ test('Vectra: Restrict commands sits at the top of Safety limits, and turning it
     check(await page.eval(() => Boolean(document.querySelector('[data-limits-still-apply] form[action$="/write-access"]')) && document.querySelector('[data-limits-still-apply] h2').textContent.trim() === 'Limits that still apply'), 'The write settings that still apply are not shown under their heading');
     const text = await page.eval(() => document.querySelector('main').innerText.replace(/\\s+/g, ' '));
     check(text.includes("Off. Vectra's own permissions decide, and commands that handle credentials stay limited."), 'The off sentence is missing: ' + text);
+    check(text.includes("A command that only sets a password or key, such as creating a user with a password, is allowed for Read/write and follows the vendor's permissions."), 'The set-only sentence is missing: ' + text);
+    check(await page.eval(() => document.querySelector('[data-show-secrets]') !== null) && !text.includes('It has no effect while Restrict commands is on'), 'Show secrets does not say it now applies: ' + text);
     check(await page.eval(() => document.querySelector('form[action$="/restrict-commands"] button[role=switch]')?.getAttribute('aria-checked')) === 'false', 'The switch does not show off');
     check(await fitsWidth(), 'Safety limits overflows');
     await tabTo('Restrict commands');

@@ -314,15 +314,23 @@ See the [credential-save contract](../src/shared/api.ts) (`adminToolRoutes.save`
 See [credential rotation](runbook.md#roles-credentials-and-health).
 The **Safety limits** tab on a tool page starts with the **Restrict commands** switch.
 **Read only** and **Read/write** on each role are the recommended way to control what agents can run, and the limits below the switch are an optional extra that narrows them.
-With the switch off, the vendor's own permissions decide, and commands that handle credentials stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
+With the switch off, the vendor's own permissions decide, and writes that return a secret or touch the account Artium signs in with stay limited, as [Restrict commands](safety.md#restrict-commands) describes.
+A command that only sets a password or key, such as creating a user with a password, is then allowed for **Read/write**.
 The tab then shows only what still applies, under **Limits that still apply**: the commands that handle credentials, the commands that read a stored setting, the commands still refused and the ones whose answer depends on the request.
-The write settings stay editable there when the tool has commands that handle credentials or read a stored setting, and the Raw API settings stay editable too.
+The write settings stay editable there when the tool has commands that handle credentials or an operations list a command still reads, and the Raw API settings stay editable too.
 The limits that no longer decide anything are hidden but kept.
+For Azure, a stored `subscriptions` list still limits named writes and is edited in the **Advanced** tab, and with no list Azure decides which scopes they may change.
 The Tools list, the Overview page and the tool header then say **Restrict commands off** in place of the write state, for a tool the switch changes something for.
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
 The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.
 For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
+A tool that can return or show a secret also has a **Show secrets** switch, as [Show secrets](safety.md#show-secrets) describes.
+It takes effect only while **Restrict commands** is off, and the tab says so while **Restrict commands** is on.
+Turning it off is always possible, also when the tool is not installed or the switch opens nothing on this server.
+The tab names the commands the switch opens and says whether the installed tool version can show the values it otherwise hides.
+Turning it on or off previews what opens or closes and the roles that hold it, asks for confirmation and records an `admin-change` audit event.
+The Advanced settings editor refuses `showSecrets`, and every other settings save keeps the stored choice.
 Use the limits on the tab to change writes without replacing other native settings.
 See [Restrict commands](safety.md#restrict-commands) for the defaults and when **Allow writes** and the stored operation selections apply.
 Fixed read-only tools show the reason in place of the setting.
@@ -330,7 +338,7 @@ See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) fo
 Review the current grant, actions enabled by the setting and actions that always stay blocked.
 For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**.
 Each starts off and decides while **Restrict commands** is on.
-**Allow writes** and **Allow security administration** also always decide for the commands that handle credentials, such as `user token-create`.
+**Allow writes** and **Allow security administration** also decide for `user edit` and `user token-create` whatever both switches say, and for the copy commands unless **Show secrets** opens them.
 Raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access), but while **Restrict commands** is on, a launch that sends credential passwords needs **Allow writes**.
 Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection, and Save says so next to the operations before any confirmation.

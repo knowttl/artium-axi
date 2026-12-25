@@ -75,6 +75,25 @@ test.each([
   expect(r.output).toContain(failure)
 })
 
+const via = (...files: string[]) => `${files[0]}: loads the access policy through ${files.join(' -> ')}`
+test.each([
+  ['a direct import', { 'server/policy/call-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, via('server/policy/call-settings.ts', 'server/policy/policy.ts')],
+  ['type-only names in a runtime import', { 'server/policy/call-settings.ts': "import { type Gate } from './policy.js'" }, via('server/policy/call-settings.ts', 'server/policy/policy.ts')],
+  ['type-only names in a runtime re-export', { 'server/store/db.ts': "export { type Gate } from '../policy/policy.js'" }, via('server/store/db.ts', 'server/policy/policy.ts')],
+  ['an import through other modules, one of them a page', { 'server/store/db.ts': "import '../policy/tool-settings.js'", 'server/policy/tool-settings.ts': "import '../admin/page.js'", 'server/admin/page.tsx': "import '../policy/policy.js'" }, via('server/store/db.ts', 'server/policy/tool-settings.ts', 'server/admin/page.tsx', 'server/policy/policy.ts')],
+])('it fails when the store loads the access policy by %s', (_label, files, failure) => {
+  const r = tree(files)
+  expect(r.status).toBe(1)
+  expect(r.output).toContain(failure)
+})
+
+test.each([
+  ['a type-only import', "import type { Gate } from '../policy/policy.js'"],
+  ['a type-only re-export', "export type { Gate } from '../policy/policy.js'"],
+])('it passes when the store takes %s from the access policy', (_label, source) => {
+  expect(tree({ 'server/store/db.ts': source })).toMatchObject({ status: 0 })
+})
+
 test.each([
   ['an owner reading the tables', 'server/policy/policy.ts', "stmt(db, 'SELECT level FROM role_instance_levels')"],
   ['a contract owner writing them', 'server/store/role-access.ts', "stmt(db, 'DELETE FROM role_instance_levels WHERE role_id = ?')"],

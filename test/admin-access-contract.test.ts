@@ -5,6 +5,8 @@ import type Database from 'better-sqlite3'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest'
 import type { AccessEffect, TargetAnswer } from '../src/server/admin/access-changes.js'
 import { createAzAdapter } from '../src/server/adapters/az.js'
+import { AzureTokenCache } from '../src/server/adapters/azure-token-cache.js'
+import { loadCredentialProfile } from '../src/server/adapters/credential-profile.js'
 import type { Adapter } from '../src/server/adapters/types.js'
 import { createAppShell } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
@@ -38,7 +40,7 @@ beforeAll(async () => {
   await seedToolUser(db, { withRole: false })
   db.exec(`UPDATE users SET administrator = 1 WHERE id = '${admin}'; UPDATE tools SET enabled = 1 WHERE name IN ('falcon-axi', 'awx-axi', 'gh-axi')`)
   store = createCredentialStore(db, key)
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createAzAdapter(new EmbeddedSecretSource(store), join(directory, 'az-writes.log'))] as unknown as Adapter<unknown>[], credentialStore: store,
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createAzAdapter(new EmbeddedSecretSource(store), join(directory, 'az-writes.log'), new AzureTokenCache(), loadCredentialProfile('az-axi', join(process.cwd(), 'tools/node_modules/@knowttl/az-axi/axi-credential.schema.json')))] as unknown as Adapter<unknown>[], credentialStore: store,
     resolver: new SharedIdentityResolver(store, db), environment: {}, onRoute: (method, url) => { for (const m of [method].flat()) routes.push(`${m} ${url}`) } }).app
   await app.ready()
   db.exec("INSERT INTO users (id, username, display_name, password_hash, must_change) SELECT 'synthetic-ordinary', 'synthetic-ordinary', 'Ordinary', password_hash, 0 FROM users LIMIT 1")
@@ -134,7 +136,7 @@ const contractRoutes: [Method, string][] = [
   ['PUT', '/v1/admin/tools/:tool/credential'], ['PATCH', '/v1/admin/tools/:tool/credential'], ['PUT', '/v1/admin/tools/:tool/instances/:name/credential'], ['PATCH', '/v1/admin/tools/:tool/instances/:name/credential'],
   ['PUT', '/v1/admin/tools/awx-axi/origin'], ['POST', '/v1/admin/tools/gh-axi/device'],
   ['POST', '/v1/admin/ssh/hosts'], ['POST', '/v1/admin/ssh/host-delete'], ['POST', '/v1/admin/ssh/binding'], ['POST', '/v1/admin/ssh/credential-delete'],
-  ['PATCH', '/v1/admin/tools/:tool'], ['PATCH', '/v1/admin/tools/:tool/write-access'], ['PATCH', '/v1/admin/tools/:tool/raw-api'], ['PUT', '/v1/admin/tools/:tool/raw-api/routes'], ['PATCH', '/v1/admin/tools/:tool/restrict-commands'],
+  ['PATCH', '/v1/admin/tools/:tool'], ['PATCH', '/v1/admin/tools/:tool/write-access'], ['PATCH', '/v1/admin/tools/:tool/raw-api'], ['PUT', '/v1/admin/tools/:tool/raw-api/routes'], ['PATCH', '/v1/admin/tools/:tool/restrict-commands'], ['PATCH', '/v1/admin/tools/:tool/show-secrets'],
   ['POST', '/v1/admin/sso/role-rules'], ['PATCH', '/v1/admin/sso/role-rules/:id'], ['DELETE', '/v1/admin/sso/role-rules/:id'],
   ['POST', '/v1/admin/sso/invitations'], ['POST', '/v1/admin/sso/invitations/:id/resend'],
 ]
@@ -199,6 +201,7 @@ const validSaves: Record<ContractRoute, () => Record<string, unknown>> = {
   'PATCH /v1/admin/tools/:tool/raw-api': () => ({ mode: 'read', expectedRevision: toolRevision('az-axi') }),
   'PUT /v1/admin/tools/:tool/raw-api/routes': () => ({ get: ['subscriptions/**'], write: [], expectedRevision: toolRevision('az-axi') }),
   'PATCH /v1/admin/tools/:tool/restrict-commands': () => ({ restrict: false, expectedRevision: toolRevision('az-axi') }),
+  'PATCH /v1/admin/tools/:tool/show-secrets': () => ({ show: true, expectedRevision: toolRevision('az-axi') }),
   'POST /v1/admin/sso/role-rules': () => ({ providerId: 'idp', claim: 'groups', value: 'second-group', roleId: 'ops' }),
   'PATCH /v1/admin/sso/role-rules/:id': () => ({ ...ruleBody('spare') }),
   'DELETE /v1/admin/sso/role-rules/:id': () => ({ expectedRevision: 1 }),
@@ -219,7 +222,7 @@ const stale = (body: Record<string, unknown>) => Object.keys(body).filter(k => k
 // The preview runs the same handler, so a test that stops at a refused preview says nothing about the save. These saves carry the fingerprint an administrator was given.
 test.each(accessChangeRoutes)('%s refuses the save itself without an administrator, a recent confirmation, the current revision, valid input or the typed name', async route => {
   seedSaves()
-  const [method, path] = route.split(' ') as [Method, string], url = concrete(/raw-api|restrict-commands/.test(path) ? path.replace(':tool', 'az-axi') : path.replace('/roles/:id', '/roles/spare')), body = validSaves[route]()
+  const [method, path] = route.split(' ') as [Method, string], url = concrete(/raw-api|restrict-commands|show-secrets/.test(path) ? path.replace(':tool', 'az-axi') : path.replace('/roles/:id', '/roles/spare')), body = validSaves[route]()
   const name = method === 'PATCH' ? undefined : path === '/v1/admin/roles/:id' ? 'Spare' : confirmNames[path], confirm: Record<string, string> = name ? { 'x-artium-confirm-name': name } : {}
   const { fingerprint: accessFingerprint } = await preview(method, url, body), before = contents(), { authorization } = headers
   const send = (sent: Record<string, unknown>, sender: Record<string, string>) => app.inject({ method, url, headers: sender, payload: { ...sent, accessFingerprint } })

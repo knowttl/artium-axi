@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { createAzAdapter } from '../src/server/adapters/az.js'
 import { createBeyondtrustAdapter } from '../src/server/adapters/beyondtrust.js'
 import { createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
@@ -61,7 +62,7 @@ beforeAll(async () => {
   restrictEveryTool(db)
   // Hybrid Analysis is the tool the forms post to. The others are installed so the Restrict commands preview can ask them what each command needs.
   const source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createAzAdapter(source, log), createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
     createFalconAdapter(source, log), createTenableAdapter(source, log), createTechnitiumAdapter(source, log), createBeyondtrustAdapter(source, log)],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
@@ -241,7 +242,7 @@ describe('Restrict commands', () => {
     db.prepare("UPDATE tools SET native_settings = '{}' WHERE name = 'hybrid-axi'").run()
     const on = await toolPage('/admin/tools/hybrid-axi?tab=limits'), toggle = switchForm(on)!
     const panels = on.all.filter(e => e.tagName === 'h2' || e.tagName === 'h3').map(words)
-    expect(panels[panels.indexOf('Restrict commands') + 1]).toBe('Write access')
+    expect(panels.slice(panels.indexOf('Restrict commands') + 1, panels.indexOf('Restrict commands') + 3)).toEqual(['Show secrets', 'Write access'])
     expect(attribute(nodes(toggle).find(e => e.tagName === 'button')!, 'aria-checked')).toBe('true')
     expect(attribute(toggle, 'data-confirm-title')).toBe('Turn off Restrict commands for Hybrid Analysis?')
     expect(attribute(toggle, 'data-access-preview')).toBe('/v1/admin/tools/hybrid-axi/restrict-commands/preview/patch')
@@ -257,6 +258,7 @@ describe('Restrict commands', () => {
     const after = await toolPage('/admin/tools/hybrid-axi?tab=limits'), text = words(after.all.find(e => e.tagName === 'main')!)
     expect(writeForm(after)).toBeUndefined()
     expect(text).toContain('Off. Hybrid Analysis\'s own permissions decide, and commands that handle credentials stay limited.')
+    expect(text).toContain('A command that only sets a password or key, such as creating a user with a password, is allowed for Read/write and follows the vendor\'s permissions.')
     expect(text).not.toContain('Limits apply to everyone')
     expect(headerBadges(after.all)).toContain('Restrict commands off')
     expect((await toolPage('/admin/tools')).table('Tools')!.find(r => r[0]!.includes('hybrid-axi'))![4]).toBe('Restrict commands off')
@@ -296,10 +298,51 @@ describe('Restrict commands', () => {
     db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'vectra-axi'").run()
     const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
     expect(words(still)).toContain('The write settings below still decide the commands that handle credentials')
-    const listed = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials or confidential data'))!).filter(e => e.tagName === 'code').map(words)
+    const listed = nodes(nodes(still).find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials ('))!).filter(e => e.tagName === 'code').map(words)
     expect(listed.length).toBeGreaterThan(0)
     for (const c of listed) expect(protectedCommand('vectra-axi', c)).toBe(true)
     expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
+  })
+
+  test('unreadable Azure settings refuse Safety limits and survive an Enabled form opened before the damage', async () => {
+    const url = '/admin/tools/az-axi?tab=limits'
+    db.exec("UPDATE tools SET restrict_commands = 0, enabled = 0 WHERE name = 'az-axi'")
+    const page = await toolPage(url), toggle = page.form('/v1/admin/tools/az-axi', 'Enabled')!
+    const body = { _csrf: csrfOf(page), enabled: true, expectedRevision: Number(attribute(nodes(toggle).find(e => attribute(e, 'name') === 'expectedRevision')!, 'value')) }
+    const preview = () => app.inject({ method: 'POST', url: attribute(toggle, 'data-access-preview')!, headers: page.headers, payload: body })
+    const before = await preview()
+    expect(before.statusCode, before.body).toBe(200)
+    db.exec("UPDATE tools SET native_settings = 'null' WHERE name = 'az-axi'")
+    const limits = await app.inject({ url, headers: page.headers }), after = await preview()
+    const saved = await app.inject({ method: 'PATCH', url: attribute(toggle, 'action')!, headers: page.headers, payload: { ...body, accessFingerprint: before.json().fingerprint, _confirm: attribute(toggle, 'data-confirm-token') } })
+    expect(db.prepare("SELECT native_settings, enabled FROM tools WHERE name = 'az-axi'").get()).toEqual({ native_settings: 'null', enabled: 0 })
+    expect(limits.statusCode).toBe(500)
+    for (const response of [after, saved]) expect(response.json().error).toMatchObject({ code: 'INTERNAL_ERROR', message: 'The stored tool settings are not a JSON object.' })
+  })
+
+  test('the Azure Enabled form preserves the stored settings text when no subscriptions are specified', async () => {
+    const stored = '{ "showSecrets": false, "allowWrites": true }'
+    db.prepare("UPDATE tools SET restrict_commands = 0, enabled = 0, native_settings = ? WHERE name = 'az-axi'").run(stored)
+    const page = await toolPage('/admin/tools/az-axi?tab=limits')
+    const saved = await post(page.form('/v1/admin/tools/az-axi', 'Enabled')!, page.headers)
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(db.prepare("SELECT native_settings, enabled FROM tools WHERE name = 'az-axi'").get()).toEqual({ native_settings: stored, enabled: 1 })
+  })
+
+  test('Azure lists the writes a stored subscription list limits, without a write switch that decides nothing there', async () => {
+    const shown = async (settings: Record<string, unknown>) => {
+      db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'az-axi'").run(JSON.stringify(settings))
+      const p = await toolPage('/admin/tools/az-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+      expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/az-axi/write-access')).toBe(false)
+      return words(still)
+    }
+    const limited = await shown({ subscriptions: ['synthetic'] })
+    expect(limited).toContain('The commands that read a stored setting keep it, set in Advanced.')
+    expect(limited).toContain('Stored subscriptions: 1, and it may change only that one.')
+    const open = await shown({})
+    expect(open).not.toContain('Commands that read a stored setting')
+    expect(open).toContain('Azure decides which scopes it may change with it off')
+    expect(words((await toolPage('/admin/tools/az-axi?tab=advanced')).all.find(e => e.tagName === 'main')!)).toContain('Azure decides which scopes they may change while it is off')
   })
 
   test('the write settings and the Advanced tab claim to decide every write only while Restrict commands is on', async () => {
@@ -329,8 +372,11 @@ describe('Restrict commands', () => {
     expect([applied(false, false), applied(true, false)]).toEqual([new Set([false]), new Set([true])])
     expect([applied(false, true), applied(true, true)]).toEqual([new Set([true]), new Set([true])])
     db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'beyondtrust-axi'").run(JSON.stringify(stored(true)))
-    const p = await toolPage('/admin/tools/beyondtrust-axi?tab=limits'), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/beyondtrust-axi/write-access')!
-    for (const label of ['Allow writes', 'Allow deletes']) expect(words(nodes(form).find(e => e.tagName === 'label' && words(e).startsWith(label))!)).toBe(`${label} On. While Restrict commands is off, this can only affect the commands and operations listed above.`)
+    // Its credential commands only set a password, so no stored write setting still applies and the page shows none.
+    expect((await toolPage('/admin/tools/beyondtrust-axi?tab=limits')).all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/beyondtrust-axi/write-access')).toBe(false)
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'technitium-axi'").run(JSON.stringify(Object.fromEntries(['writes', 'hostWrites'].map(k => [k, { allowWrites: true, operations: [...toolWriteCatalogues['technitium-axi']!] }]))))
+    const p = await toolPage('/admin/tools/technitium-axi?tab=limits'), form = p.all.find(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/technitium-axi/write-access')!
+    expect(words(nodes(form).find(e => e.tagName === 'label' && words(e).startsWith('Allow writes'))!)).toBe('Allow writes On. While Restrict commands is off, this can only affect the commands and operations listed above.')
   })
 
   test('the Advanced tab says that a removed Shodan settings object blocks its commands, and it does', async () => {
@@ -670,5 +716,114 @@ describe('the filter row', () => {
     expect(nodes(plain.form).some(e => e.tagName === 'label' && words(e) === 'Only limited by a lock or tool limit')).toBe(true)
     const filtered = await filterRowOf('/admin/roles/analyst?q=hybrid')
     expect([attribute(filtered.clear!, 'hidden'), filtered.count]).toEqual([undefined, expect.stringMatching(/^1 of \d+ tools shown$/)])
+  })
+})
+
+describe('Show secrets', () => {
+  const vectra = '/v1/admin/tools/vectra-axi'
+  const switchForm = (p: Awaited<ReturnType<typeof toolPage>>) => p.form(`${vectra}/show-secrets`, 'Show secrets')
+  const stored = () => JSON.parse((db.prepare("SELECT native_settings AS s FROM tools WHERE name = 'vectra-axi'").get() as { s: string }).s) as Record<string, unknown>
+  const revision = async (h: Record<string, string>) => (await app.inject({ url: vectra, headers: h })).json().revision as number
+  /** Vectra with one RUX instance, where notification destinations exist, and Analyst holding Read/write on it. */
+  function vectraFor(restrict: boolean) {
+    const id = store.createInstance('vectra-axi', { name: 'respond', description: '' }, { kind: 'rux', apiVersion: '3.4', origin: 'https://vectra.example.test', auth: 'oauth', clientId: 'synthetic-id', clientSecret: 'CANARY-vectra-secret' }, admin, 1000).id
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(id)
+    db.prepare("UPDATE tools SET enabled = 1, restrict_commands = ?, native_settings = '{}' WHERE name = 'vectra-axi'").run(Number(restrict))
+    replaceRoleAccess(db, 'analyst', { tools: { 'vectra-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: 'write' } } }, sshHosts: {} }, null, 1000)
+  }
+
+  test('the switch says it does nothing while Restrict commands is on, and names what opens and what the installed tool still hides', async () => {
+    vectraFor(true)
+    const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), toggle = switchForm(p)!, text = words(p.all.find(e => e.tagName === 'main')!)
+    expect(attribute(toggle, 'data-access-preview')).toBe(`${vectra}/show-secrets/preview/patch`)
+    expect(attribute(toggle, 'data-confirm-title')).toBe('Turn on Show secrets for Vectra?')
+    expect(text).toContain('It has no effect while Restrict commands is on')
+    expect(text).toContain('has no setting for this, so a value it hides stays hidden')
+    expect(text).toContain('Opens with Restrict commands off (2) notification destination create notification destination edit')
+    expect(text).not.toContain('Off. Vectra\'s own permissions decide')
+    const r = await post(toggle, p.headers)
+    expect(r.statusCode, r.body).toBe(200)
+    expect(previewed!.operations).toEqual([])
+    expect(stored()).toEqual({ showSecrets: true })
+  })
+
+  test('turning it on with Restrict commands off previews the commands that open and who holds them, counts as more access, and is audited', async () => {
+    vectraFor(false)
+    const p = await toolPage('/admin/tools/vectra-axi?tab=limits'), toggle = switchForm(p)!
+    const body = { _csrf: csrfOf(p), show: true, expectedRevision: await revision(p.headers) }
+    expect((await app.inject({ method: 'PATCH', url: `${vectra}/show-secrets`, headers: p.headers, payload: body })).statusCode).toBe(428)
+    expect(stored()).toEqual({})
+    const r = await post(toggle, p.headers)
+    expect(r.statusCode, r.body).toBe(200)
+    expect(previewed!.operations).toEqual([{ tool: 'vectra-axi', opened: ['notification destination create', 'notification destination edit'], closed: [], depends: [], settingChanges: [], notes: {}, holders: [expect.objectContaining({ level: 'write', roles: ['Analyst'], count: 1 })] }])
+    expect(confirmationEffectHtml(previewed!, { 'vectra-axi': 'Vectra' })).toContain('2 commands become allowed')
+    expect(stored()).toEqual({ showSecrets: true })
+    expect(db.prepare("SELECT action, tool FROM audit WHERE event = 'admin-change' AND action LIKE 'set-tool-show-secrets-%'").all()).toEqual([{ action: 'set-tool-show-secrets-on', tool: 'vectra-axi' }])
+    const again = await toolPage('/admin/tools/vectra-axi?tab=limits'), back = switchForm(again)!
+    expect(attribute(back, 'data-confirm-title')).toBe('Turn off Show secrets for Vectra?')
+    const off = await post(back, again.headers)
+    expect(off.statusCode, off.body).toBe(200)
+    expect(previewed!.operations![0]).toMatchObject({ opened: [], closed: ['notification destination create', 'notification destination edit'] })
+    expect(stored()).toEqual({ showSecrets: false })
+  })
+
+  test('only its switch changes it: the Advanced editor and instance saves refuse it, and every other settings write keeps it', async () => {
+    vectraFor(false)
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = 'vectra-axi'").run()
+    const p = await toolPage('/admin/tools/vectra-axi?tab=advanced'), h = p.headers, _csrf = csrfOf(p)
+    const advanced = await app.inject({ method: 'POST', url: `${vectra}/preview/patch`, headers: h, payload: { _csrf, nativeSettings: { showSecrets: false }, expectedRevision: await revision(h) } })
+    expect([advanced.statusCode, advanced.json().error.code, advanced.json().error.message]).toEqual([400, 'INVALID_INPUT', '"Show secrets" is changed only with its switch.'])
+    const instance = await app.inject({ method: 'POST', url: `${vectra}/instances/respond/credential/preview/patch`, headers: h, payload: { _csrf, value: { showSecrets: false }, expectedToolRevision: await revision(h), ...db.prepare("SELECT id AS expectedId, revision AS expectedRevision FROM credentials WHERE tool = 'vectra-axi'").get() as object } })
+    expect([instance.statusCode, instance.json().error.code, instance.json().error.message]).toEqual([400, 'INVALID_INPUT', '"Show secrets" is changed only with its switch.'])
+    expect(stored()).toEqual({ showSecrets: true })
+    const limits = await toolPage('/admin/tools/vectra-axi?tab=advanced')
+    const saved = await post(limits.form(vectra, 'Save settings') ?? limits.all.find(e => e.tagName === 'form' && attribute(e, 'action') === vectra && attribute(e, 'data-method') === 'PATCH')!, limits.headers, { nativeSettings: '{}' })
+    expect(saved.statusCode, saved.body).toBe(200)
+    expect(stored()).toEqual({ showSecrets: true })
+  })
+
+  test('for commands whose answer depends on the request, it names only those whose settings it changes, on the page and in the held step', async () => {
+    const id = store.createInstance('technitium-axi', { name: 'dns', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }, admin, 1000).id
+    db.prepare("UPDATE credentials SET read_only = 0 WHERE id = ?").run(id)
+    db.prepare("UPDATE tools SET enabled = 1, restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
+    replaceRoleAccess(db, 'analyst', { tools: { 'technitium-axi': { laterLevel: 'none', rawApi: false, instances: { [id]: 'write' } } }, sshHosts: {} }, null, 1000)
+    const changed = ['settings set', 'app config set', 'admin ldap test']
+    const p = await toolPage('/admin/tools/technitium-axi?tab=limits'), text = words(p.all.find(e => e.tagName === 'main')!)
+    expect(text).toContain(`Opens with Restrict commands off (${changed.length}) ${changed.join(' ')}`)
+    const r = await post(p.form('/v1/admin/tools/technitium-axi/show-secrets', 'Show secrets')!, p.headers)
+    expect(r.statusCode, r.body).toBe(200)
+    expect(previewed!.operations).toEqual([expect.objectContaining({ tool: 'technitium-axi', opened: [], closed: [], depends: changed })])
+  })
+
+  // Azure's adapter is not installed here, Microsoft Graph is installed without its credential schema, and Check Point has nothing the switch could open.
+  test.each(['az-axi', 'mg-axi', 'checkpoint-axi'])('a stored choice of on can always be turned off, although the switch opens nothing for %s here, and cannot be turned on again', async tool => {
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = ?").run(tool)
+    const p = await toolPage(`/admin/tools/${tool}?tab=limits`), toggle = p.form(`/v1/admin/tools/${tool}/show-secrets`, 'Show secrets')!
+    expect(words(p.all.find(e => e.tagName === 'main')!)).toContain('Turning it off is always possible.')
+    const off = await post(toggle, p.headers)
+    expect(off.statusCode, off.body).toBe(200)
+    expect(JSON.parse((db.prepare('SELECT native_settings AS s FROM tools WHERE name = ?').get(tool) as { s: string }).s)).toEqual({ showSecrets: false })
+    expect(db.prepare("SELECT action, tool FROM audit WHERE action LIKE 'set-tool-show-secrets-%'").all()).toEqual([{ action: 'set-tool-show-secrets-off', tool }])
+    const again = await toolPage(`/admin/tools/${tool}?tab=limits`)
+    expect(again.form(`/v1/admin/tools/${tool}/show-secrets`, 'Show secrets')).toBeUndefined()
+    const on = await app.inject({ method: 'POST', url: `/v1/admin/tools/${tool}/show-secrets/preview/patch`, headers: again.headers, payload: { _csrf: csrfOf(again), show: true, expectedRevision: 2 } })
+    expect([on.statusCode, on.json().error.code]).toEqual([400, 'INVALID_INPUT'])
+  })
+
+  test('the commands listed as handling credentials are the ones the stored limits still refuse, never a read that runs anyway', async () => {
+    db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = '{}' WHERE name = 'technitium-axi'").run()
+    const listed = async () => { const p = await toolPage('/admin/tools/technitium-axi?tab=limits'); return nodes(p.all.find(e => e.tagName === 'details' && words(e).startsWith('Commands that handle credentials ('))!).filter(e => e.tagName === 'code').map(words) }
+    const off = await listed(), reads = ['user session get', 'settings get', 'settings backup', 'app config get', 'zone export', 'zone record get', 'admin cluster primary transfer-config']
+    expect(off).toEqual(expect.arrayContaining(['settings set', 'app config set', 'admin ldap test', 'user create-token', 'admin session create-token']))
+    expect(off.filter(c => reads.includes(c))).toEqual([])
+    db.prepare("UPDATE tools SET native_settings = '{\"showSecrets\":true}' WHERE name = 'technitium-axi'").run()
+    expect(await listed()).toEqual(off.filter(c => !['settings set', 'app config set', 'admin ldap test'].includes(c)))
+  })
+
+  test('a tool it changes nothing for gets no switch, and its route refuses', async () => {
+    const p = await toolPage('/admin/tools/checkpoint-axi?tab=limits')
+    expect(p.all.some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/checkpoint-axi/show-secrets')).toBe(false)
+    const r = await app.inject({ method: 'POST', url: '/v1/admin/tools/checkpoint-axi/show-secrets/preview/patch', headers: p.headers, payload: { _csrf: csrfOf(p), show: true, expectedRevision: 1 } })
+    expect([r.statusCode, r.json().error.code]).toEqual([400, 'INVALID_INPUT'])
   })
 })

@@ -850,7 +850,10 @@ There is no automatic pruning of these native records; monitor their growth and 
 Gitea keeps its shared dispatch journal at `<database directory>/tool-logs/gitea-axi/writes.log` and native receipts and attempt guards in the adjacent `write-receipts/` directory.
 These files survive calls and restarts and are not automatically pruned; preserve them together when backing up or recovering write state so replay protection remains intact.
 For an uncertain Gitea API write, follow the [remote state check](#troubleshoot-a-failed-tool-call).
-After an uncertain named Gitea write, including native `WRITE_OUTCOME_UNKNOWN`, use `artium-axi gitea-axi write reconcile UUID` with the preview's confirmation UUID to inspect the receipt and current remote observations.
+After an uncertain named Gitea write, including native `WRITE_OUTCOME_UNKNOWN` and `WRITE_INCOMPLETE`, use `artium-axi gitea-axi write reconcile UUID` with the preview's confirmation UUID to inspect the receipt and current remote observations.
+`WRITE_INCOMPLETE` means that earlier steps were applied and a later step was refused or not sent.
+A named write that Gitea refused at its first step reports `AUTH_REQUIRED` or `PERMISSION_DENIED` and changed nothing.
+The native guards keep refusing the same write in all of these cases, also after reconciliation.
 Reconciliation remains available when writes are disabled, subject to the current tool grant and managed credential.
 Do not retry the mutation or delete its receipt or attempt guards; native guards refuse redispatch.
 Gitea attachment downloads use host-owned transfer evidence with empty native journal fields, separately from mutation receipts.

@@ -253,6 +253,7 @@ This explicit revoke flow is the managed logout equivalent; raw `auth logout` di
 See the [AWX security boundary](safety.md#write-gates-by-tool) for authorization and managed-account behavior, and [recovery guidance](runbook.md#retention-and-export) for token lookup limitations.
 
 Create a PAT with `artium-axi awx-axi user token-create <user-id|username> --scope read|write --dry-run`, then replace `--dry-run` with `--confirm`.
+AWX issues it for the account Artium signs in with, whatever user you name.
 Confirmed creation returns token metadata and a protected `result.path` in the decoded tool stdout.
 Save the result bytes through an authenticated GET to that path using the requesting caller's Artium bearer session, keeping authentication headers in protected input rather than process arguments.
 Follow the [AWX security boundary](safety.md#write-gates-by-tool) for retrieval scope, expiry and one-time consumption, and [AWX recovery guidance](runbook.md#retention-and-export) if delivery fails.
@@ -441,8 +442,12 @@ The client requires the confirmation token to be a UUID.
 The native runner allows up to 8 hours 30 minutes for each bulk preview or execution; the CLI request deadline is 8 hours 31 minutes 30 seconds.
 Confirmation expires at the earlier of 15 minutes after preview completion and the native token's expiry.
 
-A result with `status: OUTCOME_UNKNOWN` or `READBACK_UNVERIFIED` exits 1.
-Never retry blindly after either status; read the affected alert, notifier or organization first and follow the [uncertain-outcome recovery](runbook.md#retention-and-export).
+A result with any status other than `completed` exits 1.
+`REFUSED` means Shodan answered the first write with HTTP 401 or 403 and changed nothing.
+`NOT_SENT` means the named step never left Artium.
+After either status the steps under `completed` did apply and the steps under `unsent` did not, so correct the cause before another preview.
+Never retry blindly after `OUTCOME_UNKNOWN` or `READBACK_UNVERIFIED`.
+Read the affected alert, notifier or organization first and follow the [uncertain-outcome recovery](runbook.md#retention-and-export).
 
 Notifier files hold provider secrets such as webhook URLs and chat tokens.
 `--body-file` is a local JSON file of the form `{"provider": "...", "description": "...", "args": {"<name>": "<value>"}}`; `provider` is required for create.

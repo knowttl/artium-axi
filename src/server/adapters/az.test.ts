@@ -24,7 +24,7 @@ test('positional KQL redaction, unknown flag diagnostics, and hosted discovery f
     .toEqual(['--full', 'rg', 'query', '[redacted]'])
   expect(() => adapter.validateArgs(['rg', 'query', '--graph-query', 'Resources | count']))
     .toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: 'Unknown flag --graph-query for az-axi rg query.', next: expect.stringContaining('--file') }))
-  const view = toolView({ name: 'az-axi', status: 'ok', version: '0.1.18', instances: [] })
+  const view = toolView({ name: 'az-axi', status: 'ok', version: '0.2.2', instances: [] })
   const help = JSON.parse(view.split('upstreamHelp: ')[1]) as string
   const flags = help.split('\n').find(l => l.startsWith('Flags: '))!.slice(7).split(', ')
   expect(flags).not.toEqual(expect.arrayContaining(['--config', '--profile', '--tenant']))
@@ -122,4 +122,26 @@ test('classify, ARM passthrough writes, named write gating, and exact read recov
     expect((await adapter.prepare(call.write!.checkArgs, reference)).write).toBeUndefined()
   }
   expect((await adapter.prepare(['api', 'POST', '/v1.0/users', '--resource=graph'], reference)).write).toBeUndefined()
+})
+
+test.each([['with the tool\'s schema', true], ['without a loaded schema', false]])('%s, leaves the write scope to Azure only when told so and no list is stored', async (_name, loaded) => {
+  const profile = loaded ? loadCredentialProfile('az-axi', 'tools/node_modules/@knowttl/az-axi/axi-credential.schema.json') : undefined
+  const { subscriptions: _, ...open } = credential, read = ['sub', 'list']
+  const prepared = async (stored: Record<string, unknown>, vendorDecidesScope?: () => boolean) => {
+    const call = await createAzAdapter({ getCredential: async () => stored, vendorDecidesScope }, writeLog, new AzureTokenCache(new FakeTokenTransport()), profile).prepare(read, reference)
+    return (JSON.parse(String(call.files[0]!.content)) as { profiles: { artium: Record<string, unknown> } }).profiles.artium
+  }
+  const scope = (p: Record<string, unknown>) => Object.fromEntries(['allowWrites', 'subscriptions', 'writeManagementGroups', 'writeTenant'].filter(k => k in p).map(k => [k, p[k]]))
+  const limits = { writeManagementGroups: [], writeTenant: false }, decides = () => true
+  expect(scope(await prepared(open, decides))).toEqual({ allowWrites: true })
+  expect(scope(await prepared(credential, decides))).toEqual({ allowWrites: true, subscriptions: credential.subscriptions, ...limits })
+  expect(scope(await prepared({ ...open, allowWrites: false }, decides))).toEqual({ allowWrites: false, ...limits })
+  for (const source of [undefined, () => false]) {
+    // With the schema Artium refuses the missing list. Without it the empty scopes make the tool refuse it.
+    if (loaded) await expect(prepared(open, source)).rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })
+    else expect(scope(await prepared(open, source))).toEqual({ allowWrites: true, ...limits })
+  }
+  await expect(prepared({ ...open, subscriptions: null }, decides)).rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })
+  if (loaded) await expect(prepared({ ...open, subscriptions: [] }, decides)).rejects.toMatchObject({ code: 'CREDENTIAL_INVALID' })
+  else expect(scope(await prepared({ ...open, subscriptions: [] }, decides))).toEqual({ allowWrites: true, subscriptions: [], ...limits })
 })

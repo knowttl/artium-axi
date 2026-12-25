@@ -69,7 +69,7 @@ const reached = (role: string, ...names: string[]) => ({ roleId: expect.any(Stri
 const revision = (table: 'users' | 'tools', key: string) => (db.prepare(`SELECT revision FROM ${table} WHERE ${table === 'tools' ? 'name' : 'id'} = ?`).get(key) as { revision: number }).revision
 const words = (effect: AccessEffect) => confirmationEffectHtml(effect, { 'falcon-axi': 'CrowdStrike Falcon' }).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
 
-type Tool = 'falcon-axi' | 'gh-axi' | 'unifi-axi' | 'mg-axi'
+type Tool = 'falcon-axi' | 'gh-axi' | 'unifi-axi' | 'mg-axi' | 'az-axi'
 function instance(tool: Tool, name = 'lab', value: Record<string, unknown> = falconValue): string {
   const { id } = store.createInstance(tool, { name, description: '' }, value, admin, 0)
   db.prepare('UPDATE credentials SET read_only = 0 WHERE id = ?').run(id); return id
@@ -448,6 +448,14 @@ describe('named settings', () => {
     expect(edited(tool, master, { ...master, ...second })).toEqual([]); expect(edited(tool, { ...master, ...second }, master)).toEqual([])
   })
 
+  test('an empty Azure subscription list closes every call while Restrict commands is off, reads and Raw API calls included, and removing it opens them again', () => {
+    responders('az-axi', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
+    db.prepare("UPDATE tools SET restrict_commands = 0 WHERE name = 'az-axi'").run()
+    const [closes] = edited('az-axi', {}, { subscriptions: [] }), [opens] = edited('az-axi', { subscriptions: [] }, {})
+    expect(closes!.closed).toEqual(expect.arrayContaining(['account list', 'api', 'tag update'])); expect(closes).toMatchObject({ opened: [], depends: [] })
+    expect(opens!.opened).toEqual(closes!.closed); expect(opens).toMatchObject({ closed: [], depends: [] })
+  })
+
   test.each([['off', [], []], ['read', ['beta GET paths'], [['read', 2]]], ['read-writes', ['beta GET paths', 'beta write paths'], [['read', 2], ['write', 1]]]] as const)('Microsoft Graph beta paths with Raw API %s are routes held by the people who can call Raw API', (mode, routes, holders) => {
     db.prepare("UPDATE tools SET raw_api_mode = ? WHERE name = 'mg-axi'").run(mode)
     const graph = instance('mg-axi', 'graph', { auth: 'secret', tenantId: '00000000-0000-4000-8000-000000000001', clientId: '00000000-0000-4000-8000-000000000002', clientSecret: 'CANARY-secret' })
@@ -488,7 +496,7 @@ describe('named settings', () => {
   test('with Restrict commands off, the AWX security switch still opens the protected commands that keep their stored settings', () => {
     db.exec("UPDATE tools SET restrict_commands = 0 WHERE name = 'awx-axi'")
     const [effect] = edited('awx-axi', deletesOn, securityOn)
-    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(sorted(effect!.opened)).toEqual(['user create', 'user edit', 'user token-create'])
+    expect(effect).toMatchObject({ closed: [], depends: [] }); expect(sorted(effect!.opened)).toEqual(['user edit', 'user token-create'])
   })
 
   test('turning changes on leaves out the commands whose own switch is still off', () => {
@@ -512,13 +520,10 @@ describe('named settings', () => {
 
   // With Restrict commands off, an operation that a protected command runs still needs the allow-list, and one that only ordinary commands run does not.
   test.each<[ToolName, string, string, string]>([
-    ['gitea-axi', 'updateRepoSecret', 'updateRepoSecret', 'activitypubPersonInbox'],
-    ['gitea-axi', 'updateOrgSecret', 'updateOrgSecret', 'activitypubPersonInbox'],
     ['technitium-axi', 'OP-003', 'user create-token', 'OP-005'],
     ['proxmox-axi', 'OP-PUT-58526f2846', 'set /access/password', 'OP-DELETE-5e826ea6b0'],
-    ['unifi-axi', 'createWifiBroadcast', 'wifi broadcast create', 'adoptDevice'],
-    ['beyondtrust-axi', 'scim.user.create', 'scim user create', 'admin-request.create'],
-    ['vectra-axi', 'qux.setting.kafka.set', 'setting kafka set', 'qux.account.assignment.create'],
+    ['unifi-axi', 'createVouchers', 'hotspot voucher create', 'adoptDevice'],
+    ['vectra-axi', 'rux.notification-destination.create', 'notification destination create', 'qux.account.assignment.create'],
   ])('with Restrict commands off, taking the protected %s operation %s off the allow-list closes it and putting it back opens it', (tool, operation, shown, ordinary) => {
     db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
     db.exec("INSERT INTO roles (id, name) VALUES ('responders', 'Responders')"); person('ana', 'responders')
@@ -529,6 +534,15 @@ describe('named settings', () => {
     expect(edited(tool, only(all), without(operation))).toMatchObject([{ opened: [], closed: [shown], ...unchanged }])
     expect(edited(tool, without(operation), only(all))).toMatchObject([{ opened: [shown], closed: [], ...unchanged }])
     expect(edited(tool, only(all), without(ordinary))).toEqual([]); expect(edited(tool, without(ordinary), only(all))).toEqual([])
+  })
+
+  test.each<[ToolName, string]>([
+    ['gitea-axi', 'updateRepoSecret'], ['unifi-axi', 'createWifiBroadcast'], ['beyondtrust-axi', 'scim.user.create'], ['vectra-axi', 'qux.setting.kafka.set'], ['technitium-axi', 'OP-102'],
+  ])('with Restrict commands off, the allow-list decides nothing for the %s operation %s, which only sets a secret', (tool, operation) => {
+    db.prepare('UPDATE tools SET restrict_commands = 0, enabled = 1 WHERE name = ?').run(tool)
+    const all = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues]!; expect(all).toContain(operation)
+    const without = allowing(tool, all.filter(x => x !== operation))
+    expect(edited(tool, allowing(tool, all), without)).toEqual([]); expect(edited(tool, without, allowing(tool, all))).toEqual([])
   })
 
   test('the same Check Point event actions in another order change nothing, and an edit naming them in another order has the same effect', () => {

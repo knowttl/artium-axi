@@ -36,6 +36,7 @@ import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
 import { RunnerError } from '../runner/runner.js'
 import type { SecretSource } from '../store/secret-source.js'
+import { hostedMarker } from '../tool-process.js'
 import { classifyCommand } from './classify.js'
 import { CredentialProfile, isCanonicalHttpsOrigin, loadCredentialProfile } from './credential-profile.js'
 import { createInventoryAdapter, hostWritePolicy, indexInventory, isReadOnlyCall, loadCheckedCredential, matchPrefixRoute, memoizeParse, parseStandardArgs, prepareArtifactCall, stageUploads } from './factory.js'
@@ -114,7 +115,7 @@ export function createHybridAdapter(source: SecretSource, writeLog: string): Ada
     authorizeOperation: (c, s) => hybridWritePolicy.authorize(s, a => a === hyOps[c] || hyTransfers.some(o => o === a && transferCommand(o) === c)),
     prepareArtifact: (args, reference, scope) => prepareArtifactCall({ tool: 'hybrid-axi', source, writeLog, profile: hybridProfile, policy: hybridWritePolicy, args, reference, scope, readOnly: false, patchData: (d, sc) => ({ ...d, writes: { allowWrites: true, operations: [sc.selection.operation] } }) }),
     async prepare(norm, _a, ref, input) {
-      const data = await loadCheckedCredential('hybrid-axi', source, ref, hybridCredentialSchema), profile = hybridProfile.prepare('hybrid-axi', data, writeLog, isReadOnlyCall('hybrid-axi', data, source, ref, apiOpen4Set.has(norm.invocation.command)))
+      const data = await loadCheckedCredential('hybrid-axi', source, ref, hybridCredentialSchema), profile = hybridProfile.prepare('hybrid-axi', { ...data, writes: (data as { writes?: unknown }).writes ?? { allowWrites: false, operations: [] } }, writeLog, isReadOnlyCall('hybrid-axi', data, source, ref, apiOpen4Set.has(norm.invocation.command)))
       const staged = stageUploads(norm.args, norm.fileArguments, input, n => `hybrid-axi/uploads/${n}`)
       return { executable: toolPaths['hybrid-axi'], ...norm, ...profile, args: staged.args, files: [...profile.files, ...staged.files], fileArguments: [], limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
@@ -151,7 +152,7 @@ export function createTenableAdapter(source: SecretSource, writeLog: string): Ad
       return { args: norm, fileArguments, invocation: { command: route?.command ?? (help ? 'home' : 'version'), help }, effect: !help && route?.effect === 'write' && (route.command === 'raw write' || hasExec) ? 'write' as const : 'read' as const }
     },
     async prepare(norm, _a, ref) {
-      const cred = tenableWriteSettings(await loadCheckedCredential('tenable-axi', source, ref, tenableCredentialSchema)), profile = tenableProfile.prepare('tenable-axi', cred, writeLog, isReadOnlyCall('tenable-axi', cred, source, ref, norm.invocation.command === 'raw write'))
+      const checked = tenableWriteSettings(await loadCheckedCredential('tenable-axi', source, ref, tenableCredentialSchema)), cred = { ...checked, writes: checked.writes ?? { allowWrites: false, operations: [] } }, profile = tenableProfile.prepare('tenable-axi', cred, writeLog, isReadOnlyCall('tenable-axi', cred, source, ref, norm.invocation.command === 'raw write'))
       const content = profile.files[0].content, id = createHash('sha256').update(JSON.stringify([ref.id, ref.revision, content])).digest('hex'), dir = join(dirname(writeLog), 'profiles'), cfg = join(dir, `${id}.json`)
       if (!(await access(cfg).then(() => true, () => false))) {
         await mkdir(dir, { recursive: true, mode: 0o700 }); const tmp = join(dir, `${randomUUID()}.tmp`)
@@ -198,6 +199,8 @@ export function createLdapAdapter(source: SecretSource, profile = loadCredential
 // UniFi
 export const unifiProfile = new CredentialProfile(ufInv.credentialSchema, 'unifi-axi'), unifiWritePolicy = writePolicy({ supportedOperations: ufInv.writeOperations, unlocks: 'Exact native operation and variant grants. Preview first, then execute with the matching confirmation and a stable request ID.', blocked: 'Local configuration, credential overrides, secret export and byte transports remain unavailable in hosted execution.' })
 const ufIndex = indexInventory(ufInv.commands, ufInv.adapterBoundary.unsafeOverrides), ufSecPat = /^(?:api[-_]?key|authorization|password|passphrase|token|accessToken|refreshToken|clientSecret|privateKey)$/i
+// UniFi 0.2 reads a missing writes setting as allowed outside hosted runs, so Artium always passes one.
+const unifiWritesOff = { allowWrites: false, operations: [] }
 const ufAuth = (c: string, s: Record<string, unknown>) => unifiWritePolicy.authorize(s, a => a === ufIndex.byCommand.get(c)?.operation)
 export function createUnifiAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
@@ -228,7 +231,7 @@ export function createUnifiAdapter(source: SecretSource, writeLog?: string): Ada
       const settings = source.getSettings?.(ref) ?? {}, state = unifiWritePolicy.read(settings)
       if (call.executing) ufAuth(call.invocation.command, settings)
       if ((call.executing || call.invocation.command.startsWith('write ')) && (!writeLog || !isAbsolute(writeLog))) throw new ArtiumError('TEMP_UNAVAILABLE')
-      const value = await source.getCredential(ref), prepared = unifiProfile.prepare('unifi-axi', value, writeLog, !state.enabled), cred = value as { origin: string, tls?: { connectAddress?: string } }, launcher: string[] = []
+      const value = await source.getCredential(ref), prepared = unifiProfile.prepare('unifi-axi', value, writeLog, !state.enabled, {}, { writes: unifiWritesOff }), cred = value as { origin: string, tls?: { connectAddress?: string } }, launcher: string[] = []
       if (cred.tls?.connectAddress) {
         const origin = new URL(cred.origin)
         prepared.files.push({ name: 'unifi-axi/connect.cjs', content: `const tls=require('node:tls'),{connect}=require('node:net'),orig=tls.connect,address=${JSON.stringify(cred.tls.connectAddress)},hostname=${JSON.stringify(origin.hostname.replace(/^\[|\]$/g, ''))},port=${Number(origin.port || 443)};tls.connect=function(o,...a){if(o.host===address&&Number(o.port)===port)o={...o,host:hostname,socket:connect({host:address,port})};return orig.call(this,o,...a)};require('node:module').syncBuiltinESMExports();\n` })
@@ -302,7 +305,9 @@ export function createHaAdapter(source: SecretSource, writeLog?: string): Adapte
       if (ref.tool !== 'ha-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const dedicated = call.effect === 'write' && !haOpen.includes(call.invocation.command)
       if (dedicated) { haAuth(call.invocation.command, source.getSettings?.(ref) ?? {}); if (!writeLog || !isAbsolute(writeLog)) throw new ArtiumError('TEMP_UNAVAILABLE') }
-      const profile = haProfile.prepare('ha-axi', await source.getCredential(ref), dedicated ? writeLog : undefined, call.effect !== 'write')
+      // Without a write setting a direct ha-axi run allows every dedicated write, so Artium always names it.
+      const credential = await source.getCredential(ref) as { writes?: unknown }
+      const profile = haProfile.prepare('ha-axi', credential, dedicated ? writeLog : undefined, call.effect !== 'write', credential?.writes === undefined ? { writes: { allowWrites: false, operations: [] } } : {})
       return { executable: process.execPath, args: [toolPaths['ha-axi'], ...call.args], fileArguments: call.fileArguments.map(i => i + 1), invocation: call.invocation, effect: call.effect, ...(dedicated && call.grantId ? { write: { operation: call.grantId, target: call.invocation.command, checkArgs: [] } } : {}), ...profile, limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
   })
@@ -353,11 +358,32 @@ const parseVc = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   }
   return { args: norm, fileArguments, invocation: { command: cmd, help }, effect: !help && hasExec ? 'write' as const : 'read' as const }
 })
+/** How many leading words of a Vectra call name a command or a group of commands. */
+const vcCommandWords = (args: readonly string[]): number => { const n = args.findIndex((_, i) => !vcInv.commands.some(r => `${r.command} `.startsWith(`${args.slice(0, i + 1).join(' ')} `))); return n < 0 ? args.length : n }
+/**
+ * The words of a Vectra call that the audit log hides besides the known sensitive options: Artium passes an option the command does not know on to the tool, so its value can be a secret.
+ * Hidden are every word after such an option up to the next known one, the option itself unless it is a plain name, and any word the command does not take.
+ */
+function vcUnknownWords(args: readonly string[]): { flags: string[]; positions: number[] } {
+  const open = apiOpen4Set.has(args.slice(0, 2).join(' ')), route = matchPrefixRoute(vcIndex, args), known: Record<string, string | undefined> = open ? { body: 'value', query: 'value', help: 'boolean' } : route?.route.flags ?? { help: 'boolean' }
+  const words = open ? 2 : route?.words.length || vcCommandWords(args), id = open || route?.route.command.endsWith(' show') ? words : -1, flags: string[] = [], positions: number[] = []
+  let takesValue = false, afterUnknown = false
+  for (let i = words; i < args.length; i++) {
+    const word = args[i], name = /^(?:--[a-z][a-z-]*|-[a-z])(?==|$)/i.exec(word)?.[0], option = name?.startsWith('--') ? name.slice(2) : ''
+    if (Object.hasOwn(known, option)) { takesValue = word === name && known[option] !== 'boolean'; afterUnknown = false; continue }
+    if (name && !afterUnknown) { if (word === name) afterUnknown = true; else flags.push(name); takesValue = false; continue }
+    if (!takesValue && i !== id || word.startsWith('-') && word !== '-') positions.push(i)
+    takesValue = afterUnknown = false
+  }
+  return { flags, positions }
+}
+// vectra-axi 0.2 allows the writes a profile leaves out unless the run is hosted, so Artium closes them explicitly. A hosted run refuses an empty list, and no operation is named none.
+const vectraNoWrites = { allowWrites: false, operations: ['none'] }
 export function createVectraAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('vectra-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
     name: 'vectra-axi', sendsCallerData: [], argumentDependentCommands: [], index: vcIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? vectraCredentialSchema, openPassthroughs: [...apiOpen4], parse: parseVc,
-    sensitiveArguments: a => ({ flags: apiOpen4Set.has(a.slice(0, 2).join(' ')) ? ['--note', '--body', '--query'] : ['--note', '--body'], positions: [] }),
+    sensitiveArguments: a => { const unknown = vcUnknownWords(a); return { flags: ['--note', '--body', ...apiOpen4Set.has(a.slice(0, 2).join(' ')) ? ['--query'] : [], ...unknown.flags], positions: unknown.positions } },
     authorizeOperation: (c, s, a) => vectraWritePolicy.authorize(s, al => vcOpAccepts(c, al.replace(/^(?:qux|rux)\./, ''), a)),
     rawApi: { commands: ['api get', ...apiOpen4], writes: true, async pathPrefix(ref) { const c = vectraCredentialSchema.safeParse(await source.getCredential(ref)); if (!c.success) throw new ArtiumError('CREDENTIAL_INVALID'); return `/api/v${c.data.apiVersion}/` } },
     classify: (args, input) => classifyCommand(vcClassify, (a, i) => {
@@ -375,11 +401,11 @@ export function createVectraAdapter(source: SecretSource, writeLog: string, prof
       if (ref.tool !== 'vectra-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const open = apiOpen4Set.has(call.invocation.command), value = await source.getCredential(ref)
       if (call.effect === 'write' && !open) { const c = value as Record<string, unknown>; vectraWritePolicy.authorize(source.getSettings?.(ref) ?? c, a => a.startsWith(`${c.kind}.`) && vcOpAccepts(call.invocation.command, a.slice(`${c.kind}.`.length), args)) }
-      if (profile) return { executable: toolPaths['vectra-axi'], ...call, ...profile.prepare('vectra-axi', value, writeLog, !open && !toolAllowsWrites('vectra-axi', value as Record<string, unknown>)), limits: { timeoutMs: runnerLimits.timeoutMs } }
+      if (profile) return { executable: toolPaths['vectra-axi'], ...call, ...profile.prepare('vectra-axi', value, writeLog, !open && !toolAllowsWrites('vectra-axi', value as Record<string, unknown>), {}, { writes: vectraNoWrites }), limits: { timeoutMs: runnerLimits.timeoutMs } }
       const parsed = vectraCredentialSchema.safeParse(value); if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
       const { caBundle, ...c } = parsed.data, isTok = c.auth === 'token', secret = isTok ? c.token : c.clientSecret, { token: _t, ...tp } = isTok ? c : { token: undefined }, { clientSecret: _s, ...op } = !isTok ? c : { clientSecret: undefined }
       return { executable: toolPaths['vectra-axi'], ...call, environment: { VECTRA_AXI_CONFIG: 'vectra-profile.json', VECTRA_AXI_WRITE_LOG: writeLog, VECTRA_AXI_READ_ONLY: String(!open && c.writes?.allowWrites !== true), ARTIUM_SECRET_0: secret },
-        files: [{ name: 'vectra-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: { ...(isTok ? { ...tp, tokenEnv: 'ARTIUM_SECRET_0' } : { ...op, secretEnv: 'ARTIUM_SECRET_0' }), ...(caBundle ? { caBundle: 'vectra-ca.pem' } : {}) } } }) }, ...(caBundle ? [{ name: 'vectra-ca.pem', content: caBundle, appendTrustedCa: true }] : [])],
+        files: [{ name: 'vectra-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: { writes: vectraNoWrites, ...(isTok ? { ...tp, tokenEnv: 'ARTIUM_SECRET_0' } : { ...op, secretEnv: 'ARTIUM_SECRET_0' }), ...(caBundle ? { caBundle: 'vectra-ca.pem' } : {}) } } }) }, ...(caBundle ? [{ name: 'vectra-ca.pem', content: caBundle, appendTrustedCa: true }] : [])],
         secrets: isTok ? [secret] : [secret, c.clientId, Buffer.from(`${c.clientId}:${secret}`).toString('base64')], limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
   })
@@ -431,6 +457,8 @@ const mgLimits = (norm: { invocation: { command: string } }, s: Record<string, u
   const pack = (mgManifest.commandPacks as Record<string, string>)[norm.invocation.command]
   if (pack && !(s.enabledPacks as string[] | undefined)?.includes(pack)) throw new ArtiumError('FLAG_BLOCKED', `Command requires the administrator enabledPacks: ["entra", "${pack}"] opt-in.`)
 }
+// mg-axi 0.2 allows everything a profile leaves out unless the run is hosted, so Artium passes the 0.1 defaults explicitly.
+const mgHostedDefaults = { enabledPacks: ['entra'], preview: false, sensitiveAreas: [], rawBatch: false, writes: { allowWrites: false, operations: [] } }
 export function createMgAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('mg-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   async function prepareCall(args: readonly string[], ref: Parameters<Adapter<unknown>['prepare']>[1], input?: RunnerInput, { artifact = false, rawReadWrites = false } = {}) {
@@ -445,7 +473,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
     const query = norm.invocation.command === 'security hunting query' && input?.files?.[0] ? Buffer.from(input.files[0].contentBase64, 'base64').toString('utf8').trim() : undefined
     const rawW = !norm.invocation.help && apiOpen4Set.has(norm.invocation.command), rawLift = rawReadWrites && !norm.invocation.help && norm.invocation.command.startsWith('api '), effect = rawW ? { effect: 'write' as const } : {}
     if (profile) {
-      const prep = profile.prepare('mg-axi', parsed.data, writeLog, !rawW && (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true, rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {})
+      const prep = profile.prepare('mg-axi', parsed.data, writeLog, !rawW && (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true, rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {}, mgHostedDefaults)
       return { executable: toolPaths['mg-axi'], args: norm.args, fileArguments: norm.fileArguments, invocation: norm.invocation, ...effect, ...prep, secrets: [...prep.secrets, ...(query ? [query] : [])], limits: { timeoutMs: runnerLimits.timeoutMs, nodeHeapMiB: 512 } }
     }
     const c = mgCredentialSchema.parse(parsed.data), sec = c.auth === 'secret' ? c.clientSecret : c.privateKey
@@ -482,6 +510,14 @@ export const falconWritePolicy = { read: (s: Record<string, unknown>) => fcCap.r
 const fcAuth = (c: string, s: Record<string, unknown>) => falconWritePolicy.authorize(s, a => a === c)
 // A previewed operation is prepared with its write enabled, so its limits apply to the preview too.
 const fcPrepareLimits = (call: ReturnType<typeof parseFc>, s: Record<string, unknown>) => { if ((call.executing || call.operation && fcPreviewed.has(call.operation)) && !fcOpenSet.has(call.invocation.command)) fcAuth(call.operation!, s) }
+// 2.0 allows writes and RTR when a profile leaves them out, unless it runs hosted, so Artium always passes both. A hosted run keeps RTR to the read commands itself.
+function fcExplicit(prep: ReturnType<CredentialProfile['prepare']>, operation?: string) {
+  const cfg = JSON.parse(String(prep.files[0].content)), native = cfg.profiles.artium
+  native.writes = operation ? { allowWrites: true, operations: [operation.replaceAll(' ', '-')] } : { allowWrites: false, operations: [] }
+  native.rtr ??= { enabled: false }
+  prep.files[0].content = JSON.stringify(cfg)
+  return prep
+}
 export const falconCredentialFiles = z.object({ clientIdFile: z.string().min(1), clientSecretFile: z.string().min(1), region: z.string().min(1), memberCid: z.string().min(1).optional() }).strict()
 export type FalconCredentialFiles = z.infer<typeof falconCredentialFiles>
 function graphqlWrites(src: string): boolean {
@@ -527,8 +563,7 @@ export function createFalconAdapter(source: SecretSource, writeLog = fcDefaultLo
       if (ref.tool !== 'falcon-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const previewed = Boolean(call.operation && fcPreviewed.has(call.operation)), open = fcOpenSet.has(call.invocation.command)
       fcPrepareLimits(call, source.getSettings?.(ref) ?? {})
-      const prep = profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open)
-      if (previewed) { const cfg = JSON.parse(String(prep.files[0].content)); cfg.profiles.artium.writes = { allowWrites: true, operations: [call.operation!.replaceAll(' ', '-')] }; prep.files[0].content = JSON.stringify(cfg) }
+      const prep = fcExplicit(profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open), previewed ? call.operation! : undefined)
       return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...call.args], invocation: call.invocation, fileArguments: call.fileArguments.map(i => i + 1), effect: call.effect, ...prep, files: [...prep.files, ...(call.queryFile ? [call.queryFile] : [])], environment: { ...prep.environment, FALCON_AXI_CREDENTIAL_REVISION: `${ref.id}:${ref.revision}` }, limits: { ...fcLimits, ...(call.device ? { falconRtrDevice: call.device } : {}) } }
     },
   })
@@ -538,7 +573,7 @@ export async function prepareFalcon(args: readonly string[], configuration: Falc
   const { clientIdFile, clientSecretFile, region, memberCid } = parsed.data
   const [clientId, clientSecret] = await Promise.all([readFile(clientIdFile, 'utf8'), readFile(clientSecretFile, 'utf8')]).then(vs => vs.map(v => v.trim())).catch(() => { throw new ArtiumError('CREDENTIAL_INVALID') })
   if (!clientId || !clientSecret) throw new ArtiumError('CREDENTIAL_INVALID')
-  return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...args], invocation, effect: 'read', limits: fcLimits, ...falconProfile.prepare('falcon-axi', { clientId, clientSecret, region, ...(memberCid ? { memberCid } : {}) }, fcDefaultLog, true) }
+  return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...args], invocation, effect: 'read', limits: fcLimits, ...fcExplicit(falconProfile.prepare('falcon-axi', { clientId, clientSecret, region, ...(memberCid ? { memberCid } : {}) }, fcDefaultLog, true)) }
 }
 
 // Gitea
@@ -561,7 +596,7 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   for (const a of args.slice(len)) { const m = /^--([^=]+)=(true|false)$/.exec(a); if (m && flags[m[1]] === 'boolean') parsed.values[m[1]] = m[2] === 'true' }
   const names = parsed.tokens.flatMap(t => t.kind === 'option' && !rep.has(t.name) ? [t.name] : []); if (new Set(names).size !== names.length) throw new ArtiumError('INVALID_INPUT')
   const help = parsed.values.help === true && !args.includes('--help=false'), pos = parsed.positionals, cmd = route.command || 'dashboard', method = String(pos.length === 2 ? pos[0] : parsed.values.method ?? 'GET')
-  let rawMut = false, rawSec = false
+  let rawMut = false, rawSec = false, rawOp: string | undefined
   if (!help) {
     if (route.effect === 'download') throw new ArtiumError('FLAG_BLOCKED', 'Use artium-axi download for an authenticated attachment transfer.')
     if (cmd === 'pr checks' && parsed.values.timeout !== undefined && (!/^\d+$/.test(String(parsed.values.timeout)) || Number(parsed.values.timeout) < 1 || Number(parsed.values.timeout) > gtInv.adapterBoundary.checksWatchTimeoutSeconds)) throw new ArtiumError('INVALID_INPUT', `Checks watch timeout must be from 1 to ${gtInv.adapterBoundary.checksWatchTimeoutSeconds} seconds.`)
@@ -581,6 +616,7 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
       if (!rawMut && ['input', 'field', 'raw-field'].some(n => parsed.values[n] !== undefined) || rawSec && rawMut && method !== 'DELETE' && parsed.values.input === undefined) throw new ArtiumError('INVALID_INPUT')
       const match = gtApiRoutes.find(e => e.method === method && e.regex.test(path))
       if (path === '/swagger.v1.json' && rawMut || path !== '/swagger.v1.json' && (rawMut ? match?.effect !== 'write' || !gtWriteSet.has(match.operation) : match?.effect !== 'read')) throw new ArtiumError('FLAG_BLOCKED')
+      if (rawMut) rawOp = match?.operation
     } else if (pos.length) throw new ArtiumError('INVALID_INPUT')
   }
   const fileToks = help ? [] : parsed.tokens.filter(t => t.kind === 'option' && gtIndex.inputFileSet.has(t.name)), isStdin = (t: typeof fileToks[number]) => t.kind === 'option' && t.value === '-' && ['input', 'body-file', 'notes-file'].includes(t.name)
@@ -592,7 +628,7 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   const forwarded = [...args], fileArguments: number[] = []; let off = 0
   for (const t of fileToks) { if (t.kind !== 'option' || t.value === '-') continue; const idx = len + t.index + off; if (t.inlineValue) { forwarded.splice(idx, 1, '--' + t.name, t.value!); off++ } else forwarded[idx] = '--' + t.name; fileArguments.push(idx + 1) }
   if (!route.command && forwarded[0]?.startsWith('-R')) forwarded[0] = '--repo' + (forwarded[0].length > 2 ? '=' + forwarded[0].slice(2) : '')
-  return { args: forwarded, fileArguments, mutation, operations, apiMutation: cmd === 'api' && method !== 'GET', secretInput: !help && (cmd === 'secret set' || rawSec && rawMut), confirmation: String(parsed.values.confirm ?? ''), effect: rawMut || mutation && parsed.values.confirm ? 'write' as const : 'read' as const, invocation: { command: cmd === 'dashboard' ? 'home' : cmd, help } }
+  return { args: forwarded, fileArguments, mutation, operations, apiMutation: cmd === 'api' && method !== 'GET', apiOperation: rawOp, secretInput: !help && (cmd === 'secret set' || rawSec && rawMut), confirmation: String(parsed.values.confirm ?? ''), effect: rawMut || mutation && parsed.values.confirm ? 'write' as const : 'read' as const, invocation: { command: cmd === 'dashboard' ? 'home' : cmd, help } }
 })
 const gtAuth = (_c: string, s: Record<string, unknown>, args?: readonly string[], input?: RunnerInput) => { if (!args) throw new ArtiumError('FLAG_BLOCKED'); const call = parseGt(args, input); if (call.invocation.help) return; const ops = 'operations' in call && call.operations || []; if (!ops.length) throw new ArtiumError('FLAG_BLOCKED'); for (const op of ops) giteaWritePolicy.authorize(s, a => a === op) }
 // A mutation is authorized while it is previewed as well as when it is confirmed.
@@ -604,17 +640,20 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
     async prepareArtifact(args, ref, scope) {
       if (ref.tool !== 'gitea-axi' || transferTool(scope.selection.operation) !== 'gitea-axi' || ref.revision !== scope.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
       const st = giteaWritePolicy.read(source.getSettings?.(ref) ?? {}); if (!st.enabled || !st.allowedOperations.includes(scope.selection.operation)) throw new ArtiumError('FLAG_BLOCKED')
-      return { executable: process.execPath, args: [toolPaths['gitea-axi'], ...args], ...giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, true), limits: { timeoutMs: runnerLimits.timeoutMs } }
+      return { executable: process.execPath, args: [toolPaths['gitea-axi'], ...args], ...giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, true, { writes: { allowWrites: false, operations: [] } }), limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
     async prepare(call, args, ref, input) {
       if (ref.tool !== 'gitea-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const settings = source.getSettings?.(ref) ?? {}, state = giteaWritePolicy.read(settings)
       gtLimits(call, settings, args, input)
       if (state.enabled && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Gitea writes require an absolute server-owned journal path')
-      const apiWrite = 'apiMutation' in call && call.apiMutation && !call.invocation.help, profile = giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, !state.enabled && !apiWrite)
+      const apiWrite = 'apiMutation' in call && call.apiMutation && !call.invocation.help, credential = await source.getCredential(ref)
+      // Without a write setting gitea-axi 0.2 allows every write, and it applies the setting and the host list to API writes too. The Raw API policy has already admitted this exact route.
+      const writes = apiWrite ? { allowWrites: true, operations: [call.apiOperation!] } : (credential as { writes?: unknown }).writes ?? { allowWrites: state.enabled, operations: [...new Set(state.allowedOperations)] }
+      const profile = giteaProfile.prepare('gitea-axi', credential, writeLog, !state.enabled && !apiWrite, { writes })
       const prot = 'secretInput' in call && call.secretInput ? [input?.stdin, ...(input?.files ?? []).map(f => Buffer.from(f.contentBase64, 'base64').toString('utf8'))].filter((v): v is string => Boolean(v)) : []
       const secVals = prot.flatMap(v => { try { const b: unknown = JSON.parse(v); return b && typeof b === 'object' && 'data' in b && typeof b.data === 'string' && b.data ? [b.data] : [] } catch { return [] } })
-      return { ...call, executable: process.execPath, args: [toolPaths['gitea-axi'], ...call.args], fileArguments: call.fileArguments?.map(i => i + 1) ?? [], effect: call.effect, ...profile, secrets: [...profile.secrets, ...prot, ...secVals], environment: { ...profile.environment, GITEA_AXI_HOST_WRITE_OPERATIONS: state.enabled ? state.allowedOperations.join(',') : '', GITEA_AXI_CREDENTIAL_REVISION: JSON.stringify({ reference: ref, settings }) }, ...(call.effect === 'write' && !apiWrite && 'operations' in call ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}), limits: { timeoutMs: runnerLimits.timeoutMs } }
+      return { ...call, executable: process.execPath, args: [toolPaths['gitea-axi'], ...call.args], fileArguments: call.fileArguments?.map(i => i + 1) ?? [], effect: call.effect, ...profile, secrets: [...profile.secrets, ...prot, ...secVals], environment: { ...profile.environment, GITEA_AXI_HOST_WRITE_OPERATIONS: apiWrite ? call.apiOperation! : state.enabled ? state.allowedOperations.join(',') : '', GITEA_AXI_CREDENTIAL_REVISION: JSON.stringify({ reference: ref, settings }) }, ...(call.effect === 'write' && !apiWrite && 'operations' in call ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}), limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
   })
 }
@@ -724,6 +763,8 @@ export function createShodanAdapter(source: SecretSource): Adapter<unknown> {
 export const kubernetesProfile = new CredentialProfile(kbInv.credentialSchema, 'kubernetes-axi'), kubernetesWritePolicy = writePolicy({ unlocks: 'Prepare resource mutations, inspect saved previews, confirm exact digests and explicitly request server dry run. Bounded byte operations additionally require explicit per-caller session-kind grants in advanced native settings.', blocked: 'Bulk deletion additionally requires collectionDelete=true; service-account token issuance requires acquireCredential=true and private-pipe delivery. Use owned workspaces for file input and explicitly granted sessions for bounded execution, copy and authenticated port forwarding. Native passthrough writes require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Local configuration and interactive execution remain unavailable.' })
 const kbOpen = kbInv.commands.filter(r => r.effect === 'write').map(r => r.command), kbOpenSet = new Set(kbOpen), kbIndex = indexInventory(kbInv.commands, kbInv.adapterBoundary.unsafeOverrides), kbBlocked = new Set(kbInv.adapterBoundary.blockedCommands), kbWrites = new Map(kbInv.writeCommands.map(r => [r.command, r])), kbWfs = new Set(kbInv.workflows.map(w => w.command)), kbClassify = [...kbInv.commands, ...kbInv.writeCommands, ...kbInv.workflows, ...kubernetesHostedRoutes]
 const kbAuth = (c: string, s: Record<string, unknown>) => { if (c === 'create token' && s.acquireCredential !== true) throw new ArtiumError('FLAG_BLOCKED') }
+// The tool's parser runs in Artium's own process here, where no process start sets the hosted marker. It reads the marker at every call, so parseKube sets it around the call and not when the module loads.
+const kbParserEnvironment = { [hostedMarker('kubernetes-axi')]: '1', KUBERNETES_AXI_READ_ONLY: 'false', KUBERNETES_AXI_ACQUIRE_CREDENTIAL: 'true' }
 interface KubeInv { native: boolean; command: { path: string }; flags: Map<string, string>; positionals: string[]; help: boolean; home: boolean; workflow?: { kind: 'prepare' | 'server-dry-run' } | { kind: 'preview' | 'confirm', key: string } }
 export async function createKubernetesAdapter(source: SecretSource, executable: string = toolPaths['kubernetes-axi'], workflowRoot?: string): Promise<Adapter<unknown>> {
   const parser = existsSync(executable) ? (await import(new URL('../dist/grammar.js', pathToFileURL(executable)).href) as { parse: (a: string[]) => KubeInv }).parse : undefined
@@ -731,9 +772,9 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
     if (input.stdin !== undefined || input.files?.length) throw new ArtiumError('UNSUPPORTED_INPUT')
     if (args.some(a => a.startsWith('--') && kbIndex.unsafeSet.has(a.slice(2).split('=')[0])) || kbBlocked.has(args[0] ?? '') || args.some((a, i) => a === '--' && !(i === 1 && ['native', 'prepare', 'server-dry-run'].includes(args[0])))) throw new ArtiumError('FLAG_BLOCKED')
     if (!parser) throw new ArtiumError('SPAWN_FAILED')
-    let parsed: KubeInv; const prevRo = process.env.KUBERNETES_AXI_READ_ONLY, prevAcq = process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL
-    try { process.env.KUBERNETES_AXI_READ_ONLY = 'false'; process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL = 'true'; parsed = parser([...args]) } catch { throw new ArtiumError('INVALID_INPUT') }
-    finally { if (prevRo === undefined) delete process.env.KUBERNETES_AXI_READ_ONLY; else process.env.KUBERNETES_AXI_READ_ONLY = prevRo; if (prevAcq === undefined) delete process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL; else process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL = prevAcq }
+    let parsed: KubeInv; const previous = Object.keys(kbParserEnvironment).map(name => [name, process.env[name]] as const)
+    try { Object.assign(process.env, kbParserEnvironment); parsed = parser([...args]) } catch { throw new ArtiumError('INVALID_INPUT') }
+    finally { for (const [name, value] of previous) { if (value === undefined) delete process.env[name]; else process.env[name] = value } }
     const cmd = (parsed.native ? 'native -- ' : '') + (parsed.home ? 'home' : parsed.command.path), wf = parsed.workflow?.kind
     const route = wf === 'prepare' || wf === 'server-dry-run' ? kbWrites.get(parsed.command.path) : wf === 'confirm' ? { flags: { digest: 'value' } } : wf || parsed.help && kbWfs.has(parsed.command.path) ? { flags: {} } : kbIndex.byCommand.get(cmd)
     if (!route || (parsed.command.path === 'describe' || parsed.command.path === 'apply view-last-applied' || parsed.native && parsed.command.path === 'get') && parsed.positionals.some((v, i) => v.split(',').some(r => (i === 0 || r.includes('/')) && /^secrets?(?:$|[/.])/i.test(r))) || [...parsed.flags.keys()].some(n => !Object.hasOwn(route.flags, n))) throw new ArtiumError('FLAG_BLOCKED')

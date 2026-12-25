@@ -1,10 +1,8 @@
-import { dirname, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import type { z } from 'zod'
 import inventory from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import { shodanStreamStart } from '../../shared/shodan-stream.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { toolPaths } from '../config.js'
+import { importTool } from '../tool-process.js'
 import { verifyShodanPackage } from './shodan-package.js'
 
 const selectorFlags = new Set(['--asn', '--countries', '--ports', '--vulns', '--custom-filters', '--alert', '--tags'])
@@ -17,7 +15,7 @@ export async function inspectShodanStream(input: z.infer<typeof shodanStreamStar
     ['--limit', String(input.bounds.limit)], ['--max-bytes', String(input.bounds.maxBytes)], ['--timeout', String(input.bounds.timeout)], ['--idle-timeout', String(input.bounds.idleTimeout)]])
   if (input.selector.flag && input.selector.value) flags.set(input.selector.flag, input.selector.value)
   try {
-    const native = await import(pathToFileURL(resolve(dirname(toolPaths['shodan-axi']), '../dist/stream.js')).href) as { streamDraft: (w: string[], f: Map<string, string | boolean>) => { operation: string } }
+    const native = await importTool<{ streamDraft: (w: string[], f: Map<string, string | boolean>) => { operation: string } }>('shodan-axi', 'dist/stream.js')
     if (native.streamDraft(route.command.split(' '), flags).operation !== input.operation) throw new Error('Mismatched operation')
   } catch { throw new ArtiumError('INVALID_INPUT') }
   return [...route.command.split(' '), '--json', ...[...flags].flatMap(([k, v]) => v === true ? [k] : [k, String(v)])]

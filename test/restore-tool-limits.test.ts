@@ -79,6 +79,13 @@ describe('a setting that differs from the export', () => {
   })
 })
 
+test('"Show secrets" has a line when the backup turns it on or off, and none when it is off on both sides, stored or not, as in an export from before the setting', () => {
+  expect(limitLines('gitea-axi', { native: {} }, { native: { showSecrets: true } })).toEqual([['gitea-axi', ['showSecrets']]])
+  expect(limitLines('gitea-axi', { native: { showSecrets: true } }, { native: { showSecrets: false } })).toEqual([['gitea-axi', ['showSecrets']]])
+  expect(limitLines('gitea-axi', { native: {} }, { native: { showSecrets: false } })).toEqual([])
+  expect(limitLines('gitea-axi', { native: { showSecrets: true } }, { native: { showSecrets: true } })).toEqual([])
+})
+
 test('the same limits have no line, whatever their key order, list order or an empty route list left out', () => {
   const native = { writes: { allowWrites: true, operations: ['computer.delete', 'group.create'], allowDeletes: true } }, routes = { get: ['a/*', 'b/*'], write: ['POST a', 'POST b'] }
   expect(reviewed('beyondtrust-axi', { native, routes }, { native, routes })).toEqual([])
