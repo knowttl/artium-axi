@@ -12,6 +12,7 @@ import ssh from '../../../tools/inventories/ssh-axi.json' with { type: 'json' }
 import proxmox from '../../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import shodan from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 
+const adoHelpStart = 'Dedicated write commands require ADO_AXI_WRITES=1 for this run.'
 const falconAdmitted = new Set(falcon.commands.map(e => e.command))
 const serialize = (json: boolean, doc: unknown) => (json ? JSON.stringify(doc) : encode(doc)) + '\n'
 const parseDoc = (t: string) => { const json = t.trimStart().startsWith('{'); return { json, doc: (json ? JSON.parse(t) : decode(t)) as Record<string, unknown> } }
@@ -61,6 +62,8 @@ export function hostedStatus(tool: string, invocation: PreparedCall['invocation'
     const rw = (d: Record<string, unknown>) => Array.isArray(d.flags) && (typeof d.command === 'string' || Array.isArray(d.commands)) ? { command: cmd, usage, effect: route.effect, flags: route.flags, commands: route.command === 'home' ? kubernetes.discovery.commands : [], examples: [cmd + ' --help'], help: [discoveryHelp('kubernetes-axi')] } : undefined
     return { ...result, stdout: rewriteOpt(result.stdout, result.truncated.stdout, rw), stderr: rewriteOpt(result.stderr, result.truncated.stderr, rw) }
   }
+  // Installed clients recognise the overview by its 0.5 first line, and showSecrets is not offered here.
+  if (tool === 'ado-axi' && invocation?.help) return { ...result, stdout: result.stdout.replace(/^Writes follow the Azure DevOps account's permissions\. [^\n]*/, adoHelpStart).replaceAll(' unless the profile sets showSecrets, including with --full.', ', including with --full.') }
   if (tool === 'gh-axi') { const out = hostedGhOutput(invocation, result); return { ...out, stdout: rewriteGhSuggestions(out.stdout, invocation, out.truncated.stdout), stderr: rewriteGhSuggestions(out.stderr, invocation, out.truncated.stderr) } }
   if (!invocation || invocation.help || !(['home', 'auth status'].includes(invocation.command) || tool === 'falcon-axi' && invocation.command === 'scopes' || tool === 'kubernetes-axi' && invocation.command === 'doctor')) return result
   if (result.truncated.stdout || result.truncated.stderr) throw new ArtiumError('INVALID_RESPONSE', 'The hosted status output was truncated.')

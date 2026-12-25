@@ -46,8 +46,7 @@ test('invalid JSON bodies report exact position without echoing secrets and enfo
 test('raw api writes are open passthroughs while named/wiki writes require allowWrites and carry recovery reads', async () => {
   const raw = await createAdoAdapter({ getCredential: async () => credential, getSettings: () => ({}) })
     .prepare(['api', 'POST', '_apis/projects', '--body', '{}'], reference)
-  expect(raw).toMatchObject({ effect: 'write', environment: { ADO_AXI_READ_ONLY: 'false' } })
-  expect(raw.environment.ADO_AXI_WRITES).toBeUndefined()
+  expect(raw).toMatchObject({ effect: 'write', environment: { ADO_AXI_WRITES: '0', ADO_AXI_READ_ONLY: 'false' } })
   const getCred = vi.fn(async () => ({ ...credential, allowWrites: true }))
   await expect(createAdoAdapter({ getCredential: getCred, getSettings: () => ({}) }).prepare(['pr', 'abandon', '42'], reference))
     .rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
@@ -68,7 +67,7 @@ test('raw api writes are open passthroughs while named/wiki writes require allow
 
 test('PAT profile registers raw+Basic secrets, service principal mints/caches/invalidates tokens with scoped trust', async () => {
   const pat = await adapter().prepare(['--project', 'Other', 'project', 'list'], reference)
-  expect(pat.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: credential.token, ADO_AXI_READ_ONLY: 'true' })
+  expect(pat.environment).toEqual({ ADO_AXI_CONFIG: 'ado-profile.json', ARTIUM_SECRET_0: credential.token, ADO_AXI_WRITES: '0', ADO_AXI_READ_ONLY: 'true' })
   expect(pat.secrets).toEqual([credential.token, Buffer.from(`:${credential.token}`).toString('base64')])
   expect(JSON.stringify(pat.files)).not.toContain(credential.token)
 
