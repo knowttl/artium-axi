@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/knowttl/artium-axi/compare/v0.1.4...v0.1.5) (2026-12-25)
+
+
+### Bug Fixes
+
+* **admin:** wrap operation rows, close menus on Tab out, and name blocked access changes ([#807](https://github.com/knowttl/artium-axi/issues/807)) ([804d821](https://github.com/knowttl/artium-axi/commit/804d821d6b3de0db7094d01fd19a7b40e81f0723))
+
 ## [0.1.4](https://github.com/knowttl/artium-axi/compare/v0.1.3...v0.1.4) (2026-12-25)
 
 
