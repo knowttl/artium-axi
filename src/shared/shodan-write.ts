@@ -32,10 +32,12 @@ export const shodanWritePreview = pObj({
   operation: z.string().min(1), effects: z.array(shodanWriteEffect), queryCreditBudget: z.number().int().positive(),
   maxRequests: z.number().int().positive(), cost: z.literal('unknown'), expiresAt: z.number().int().nonnegative(),
 })
-const step = pObj({ operation: z.string(), target: z.string(), status: z.enum(['verified', 'acknowledged-unverified', 'failed', 'not-attempted']) })
+const step = pObj({ operation: z.string(), target: z.string(), status: z.enum(['verified', 'acknowledged-unverified', 'failed', 'not-attempted', 'refused', 'not-sent']) })
 export const shodanWriteOutcome = z.discriminatedUnion('status', [
   pObj({ status: z.literal('completed'), steps: z.array(step) }),
   pObj({ status: z.literal('OUTCOME_UNKNOWN'), completed: z.array(step), uncertain: step, unsent: z.array(step), steps: z.array(step) }),
+  pObj({ status: z.literal('REFUSED'), completed: z.array(step), refused: step, unsent: z.array(step), steps: z.array(step) }),
+  pObj({ status: z.literal('NOT_SENT'), completed: z.array(step), notSent: step, unsent: z.array(step), steps: z.array(step) }),
   pObj({ status: z.literal('READBACK_UNVERIFIED'), completed: z.array(step), unsent: z.array(step), steps: z.array(step) }),
 ])
 export const shodanNotifierBody = z.strictObject({

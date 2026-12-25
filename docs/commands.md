@@ -21,10 +21,10 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi tools show <tool> --json` | Print the tool and a `commandEffects` list of `{command, readOnly, destructive?}`, plus the permitted command list for delegated sessions. The text form adds a `neverWrites` line, and a `destructive` line where the inventory states that effect. See [command effects](#command-effects). |
 | `artium-axi doctor` | Check the server, certificate, token, client version and cached tool health, including the server's category for each failed tool. |
 | `artium-axi update` | Download and verify the server client, replace this file and retain a .bak backup; npm installs use npm instead. |
-| `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>] [--sso]` | Preview or explicitly verify and save administrator-enabled artifacts; see the [supported capability boundaries](safety.md) and `artium-axi download --help` for operations and guards. |
+| `artium-axi download --operation <operation> --selector <selector> --type <type> --destination <absolute-new-path> [--transfer <id> --execute --confirm <exact-confirm>] [--sso]` | Preview or explicitly verify and save artifacts; see the [supported capability boundaries](safety.md) and `artium-axi download --help` for operations and guards. |
 | `artium-axi setup --host <claude\|codex\|opencode\|pi> [--hook] [--force]` | Install skills for the signed-in account's granted tools and optional ambient context for Claude Code, Codex or OpenCode on Linux. |
 | `artium-axi session-context` | Emit current tool grants without session identity, including instance selection guidance when needed, or an explicit unavailable diagnostic; exits 0 so hosts can deliver failure context. |
-| `artium-axi unifi-axi [<args>]` | Read UniFi data and preview administrator-selected native writes; execute with exact confirmation and a stable request ID. |
+| `artium-axi unifi-axi [<args>]` | Read UniFi data and preview native writes; execute with exact confirmation and a stable request ID. |
 | `artium-axi proxmox-axi [<args>]` | Use managed authentication for reads and JSON writes, with independent grants, native confirmation, private results and durable recovery. |
 | `artium-axi proxmox-axi result take <operation> <id>` | Retrieve a one-time private result through `PROXMOX_AXI_RESULT_FD`; follow the [private delivery contract](client-reference.md#proxmox-private-results). |
 | `artium-axi proxmox-axi stream limits` | Inspect authenticated host byte, staging, deadline and concurrency limits. |
@@ -32,7 +32,7 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi technitium-axi [<args>]` | Read Technitium DNS data and use native confirmed writes with managed credentials and private result retrieval. |
 | `artium-axi ha-axi [<args>]` | Read and administer Home Assistant (diagnostics, states, actions, events, automations, scripts, scenes, registries, helpers, dashboards) and send `api` and `ws` passthrough requests under [Raw API access](safety.md#raw-api-access); see [usage](#home-assistant). |
 | `artium-axi shodan-axi [<args>]` | Read Shodan data, run a bounded stream session or perform confirmed writes with managed credentials; see [usage](#shodan). |
-| `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform administrator-enabled native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
+| `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
 | `artium-axi kubernetes-axi [<args>]` | Read Kubernetes resources, send [native passthrough writes](safety.md#kubernetes-reads) or use administrator-enabled [mutation and bounded byte workflows](safety.md#kubernetes-reads), caller-owned workspaces and managed credentials with pinned kubectl. |
 | `artium-axi ssh-axi [<args>]` | Discover granted SSH hosts, check authentication and run [confirmed managed commands](#ssh). |
 | `artium-axi --managed-session <command> [<args>]` | Supply and persist caller-owned sessions through private pipes; see `artium-axi --managed-session --help`. |
@@ -138,7 +138,7 @@ Use inline `--body` for supported writes and `--notes` for release creation and 
 The [reviewed GitHub inventory](../tools/inventories/gh-axi.json) owns the accepted command and flag boundary.
 
 For AWX, the [generated parity matrix](awx-parity-matrix.md) compares pinned upstream commands and flags with the reviewed Artium boundary.
-With the [tenant write switch](safety.md#write-gates-by-tool) enabled, use `--dry-run` to preview a named configuration command, then `--confirm` to execute it.
+Under the [AWX write gates](safety.md#write-gates-by-tool), use `--dry-run` to preview a named configuration command, then `--confirm` to execute it.
 Configuration commands without `--help`, `--dry-run` or `--confirm` are refused; operational commands without `--confirm` remain previews.
 Named command previews are read-classified, and `--dry-run` takes precedence over `--confirm`.
 Raw `api` writes have separate [permissions and preview rules](safety.md#raw-api-access).
@@ -187,7 +187,7 @@ Use `credential edit <id|name> --inputs-file machine.json --dry-run` to preview 
 Keep SSH keys and passwords in the protected file or stdin, never command arguments.
 `team credential-create <team-id|name> --name synthetic-machine --credential-type Machine --inputs-file machine.json --dry-run` previews team credential creation using an uploaded file; this upstream command does not accept stdin.
 `credential copy <id|name> --name synthetic-copy --dry-run` previews a controller-side copy without downloading its secrets.
-For each preview, replace `--dry-run` with `--confirm` to execute under the [tenant write switch](safety.md#write-gates-by-tool).
+For each preview, replace `--dry-run` with `--confirm` to execute under the [AWX write gates](safety.md#write-gates-by-tool).
 For unknown outcomes, follow [AWX recovery guidance](runbook.md#retention-and-export).
 Credential list/show remain available with writes disabled and return metadata without credential inputs.
 
@@ -302,7 +302,7 @@ With a full session, `artium-axi ha-axi help` shows native help with effects for
 With a delegated session, the CLI's global help lists the effective commands across the token's usable instances, including when `--instance` is supplied.
 Run `artium-axi ha-axi <command> --help` from an admitted command to see native global help, filtered to the effective commands for the selected instance in a delegated session.
 Managed reads cover diagnostics (`config check`, `logs list`, `repairs list`, `integrations list`, `template render`, `history get`, `logbook list`), states, actions, automations, scripts, scenes, registries, helpers and dashboards.
-Dedicated writes (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) preview without `--execute`, then run with `--execute --confirm <digest>` and an optional `--request-id <id>` under the selected administrator write grants and native intent journal.
+Dedicated writes (`states set`, `actions call`, `events fire`, `automations`, `scripts`, `scenes`, `registries`, `helpers` and `dashboards`) preview without `--execute`, then run with `--execute --confirm <digest>` and an optional `--request-id <id>` under the [write grants that apply](safety.md#restrict-commands) and the native intent journal.
 Send a REST request with `artium-axi ha-axi api GET states` or `artium-axi ha-axi api POST services/light/turn_on --body-file ./body.json`.
 Use a separate `--query 'name=value'` flag for each REST query parameter.
 Send one WebSocket command with `artium-axi ha-axi ws get_states` or `artium-axi ha-axi ws call_service --payload-file ./payload.json`.
@@ -441,8 +441,12 @@ The client requires the confirmation token to be a UUID.
 The native runner allows up to 8 hours 30 minutes for each bulk preview or execution; the CLI request deadline is 8 hours 31 minutes 30 seconds.
 Confirmation expires at the earlier of 15 minutes after preview completion and the native token's expiry.
 
-A result with `status: OUTCOME_UNKNOWN` or `READBACK_UNVERIFIED` exits 1.
-Never retry blindly after either status; read the affected alert, notifier or organization first and follow the [uncertain-outcome recovery](runbook.md#retention-and-export).
+A result with any status other than `completed` exits 1.
+`REFUSED` means Shodan answered the first write with HTTP 401 or 403 and changed nothing.
+`NOT_SENT` means the named step never left Artium.
+After either status the steps under `completed` did apply and the steps under `unsent` did not, so correct the cause before another preview.
+Never retry blindly after `OUTCOME_UNKNOWN` or `READBACK_UNVERIFIED`.
+Read the affected alert, notifier or organization first and follow the [uncertain-outcome recovery](runbook.md#retention-and-export).
 
 Notifier files hold provider secrets such as webhook URLs and chat tokens.
 `--body-file` is a local JSON file of the form `{"provider": "...", "description": "...", "args": {"<name>": "<value>"}}`; `provider` is required for create.
@@ -513,20 +517,37 @@ These are `users create`, `update` and `archive`, `roles delete`, `tools enable`
 Run the command with `--dry-run` first.
 It sends the request to the route's preview twin, saves nothing, and prints `peopleAffected`, the affected people, targets and account changes in `groups`, the commands or Raw API routes it opens and closes, who can use them and on which instances or SSH hosts in `operations`, the change to each role's instances added later, the `accessFingerprint`, and a `next` command that repeats it with `--access-fingerprint <fp>`.
 A dry run changes nothing, so it reads, prompts for and sends no secret, and sends no credential value.
-The dry runs of `instances create` and `credential` and `users create` also print `changes`, the non-secret fields they would save, checked against the tool's schema, and a marker for each secret from the flags alone.
-The offline credential check rejects embedded logins in top-level address fields and rejects fixed authentication header names in REST default headers before printing or sending those values.
+The dry runs of `instances create` and `credential` and `users create` also print `changes` for non-secret fields and a marker for each secret from the flags alone.
+The `changes` for instance creation and editing show address normalization and changes to certificate trust.
+For example, creating a Proxmox instance with a fingerprint-only pin fills in the pin's origin.
+On a credential edit, the preview shows trust being removed when the address changes, a whole trust field is set to `null`, or `--replace` omits trust.
+The address is compared as it would be saved, which preserves a valid LDAP address as typed.
+An instance field with an address that holds a login, or a REST default header with a fixed authentication name such as `Authorization` or `Cookie`, is refused before anything is printed or sent.
+A default header with the same name as the instance's own API key header is refused only when the save reaches the server.
+An object or list field that does not match the tool's credential schema, such as GitHub App `permissions` with an unknown level, is refused the same way, and the message never repeats the value.
+Instance credential input also refuses objects and lists for fields that take a single value, and JSON numbers outside the finite range.
+Use a JSON object for UniFi `tls` or Proxmox `certificatePin` in `--field` or `--config-json`.
+When a JSON `--field` repeats a member, the CLI uses the last value for validation, the preview and the save.
+`instances create` and `instances credential --replace` refuse `null` because neither has a saved value to clear.
+In a certificate object, only UniFi `connectAddress` can be set to `null` to clear it on a credential edit.
 Default headers are shown by name only, so type their values again in the `next` command.
 A secret a flag names, or a required one `--prompt-secrets` would ask for, is `[provided]`, a kept one `[unchanged]` and a missing required one `[required]`.
 A secret that `--secrets-json-file` or `--secrets-json-stdin` may supply is `[if in JSON]`, because the dry run does not read the JSON.
 The dry runs of `users reset-password`, `ssh credentials save` and `sso providers credential` read no secret either and use the same markers.
+For `users create` and `users reset-password`, `password` is an alias for `temporaryPassword`.
+Supply only one name, including when `--prompt-secrets` supplies `temporaryPassword`.
+`sso providers credential` refuses nulls, objects, lists and non-finite numbers in JSON credential fields after it reads the provider, credential metadata and provider schema.
 Who a change affects never depends on a secret, so the fingerprint of a dry run without one still matches the save with it.
 A delete's or an archive's dry run needs no `--confirm`, and its `next` command adds the `--confirm` value the save needs.
+When its output is not a terminal, the dry run of `sso invitations create` or `resend` without a claim URL destination adds `--claim-url-file '<path>'` to its `next` command.
+Replace `<path>` in `--claim-url-file` or any `--secret-file` argument with an actual path before running the command.
 Without `--access-fingerprint` the command is refused with `ACCESS_PREVIEW_REQUIRED` before it sends any request.
 If who the change affects, or where, has changed since the dry run, the save is refused with `ACCESS_PREVIEW_STALE` and nothing is saved, so run the dry run again.
 `instances gh-connect --cancel` needs no fingerprint because it leaves access unchanged.
 Commands run with `--browser-secret-intake` need no fingerprint because the browser page shows the preview before it saves.
 A dry run with `--browser-secret-intake` starts no intake, and its `next` command repeats it without `--dry-run` and without a fingerprint.
 `instances create` and `credential`, `sso providers credential`, `ssh credentials save`, and `users create` and `reset-password` accept `--browser-secret-intake`, which collects their secrets on the server's [one-time browser page](admin-guide.md#browser-secret-intake).
+For instance creation and edits, pass non-secret certificate settings to the CLI when starting browser intake.
 The command prints `open:` and `code:` on stderr, waits for the submission and never receives the secret.
 It cannot be combined with another secret source, and `--dry-run` creates no intake.
 The `account sessions list`, `account sessions revoke` and `account sessions revoke-all` commands manage your own sessions.

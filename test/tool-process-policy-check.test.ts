@@ -21,6 +21,8 @@ test.each([
   ['a re-export', 'planted.ts', "export { execFile } from 'node:child_process'", 'planted.ts: starts processes outside tool-process.ts'],
   ['a dynamic import', 'planted.ts', "export const load = () => import('node:child_process')", 'planted.ts: loads node:child_process outside tool-process.ts'],
   ['a built-in module lookup', 'planted.ts', "process.getBuiltinModule('node:child_process').spawn('x')", 'planted.ts: loads node:child_process outside tool-process.ts'],
+  ['a computed import', 'planted.ts', "export const load = (path: string) => import(path)", 'planted.ts: loads tool code outside tool-process.ts'],
+  ['one more computed import where others are listed', 'runner/runner.ts', "export const load = async (path: string) => [await import(path), await import(`${path}/x.js`)]", 'runner/runner.ts: loads tool code outside tool-process.ts'],
 ])('refuses %s outside tool-process.ts', (_name, file, content, failure) => {
   const r = tree({ [file]: content })
   expect(r.status).not.toBe(0)
@@ -31,7 +33,8 @@ test('accepts type-only imports, tests and the owner, and the server as it is', 
   expect(tree({
     'kubernetes-sessions.ts': "import type { ChildProcess } from 'node:child_process'\nimport { type Serializable } from 'child_process'",
     'runner/runner.test.ts': "import { spawn } from 'node:child_process'",
-    'tool-process.ts': "import { spawn } from 'node:child_process'",
+    'tool-process.ts': "import { spawn } from 'node:child_process'\nexport const load = (path: string) => import(path)",
+    'app.ts': "export const load = () => import('./users.js')",
   }).status).toBe(0)
   expect(spawnSync(process.execPath, [script], { encoding: 'utf8' }).status).toBe(0)
 })
