@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import type { FastifyRequest } from 'fastify'
 import type { BrowserShell } from '../shell.js'
 import { z } from 'zod'
+import type { RecordedActivity } from '../audit/admin-actions.js'
 import type { SshExecutionRow } from '../ssh-executions.js'
 import { sshExecutionStatus } from '../../shared/ssh-execution.js'
 import { describe } from './design/status.js'
@@ -14,9 +15,9 @@ type ConnEvent = { id: number, connection_id: string, user_id: string, family_id
 type Denial = { occurred_at: number, user_id: string | null, request_id: string | null, outcome: string }
 const streamProps = (s?: z.infer<typeof streamSchema>) => !s ? null : { text: s.text ?? null, counts: [`${s.receivedBytes ?? 0} bytes received`, `${s.retainedBytes ?? 0} retained`, ...(s.truncated ? ['truncated'] : []), ...(s.encodingLoss ? ['encoding loss'] : []), ...(s.withheld ? ['withheld'] : [])].join(' · ') }
 
-export function registerSshAudit(shell: BrowserShell, db: Database.Database, authorize: (req: FastifyRequest) => string, recordRead: (req: FastifyRequest, user: string, action: string, target?: string) => unknown, prune: () => unknown, view: (row: SshExecutionRow, output: boolean) => unknown): void {
+export function registerSshAudit(shell: BrowserShell, db: Database.Database, authorize: (req: FastifyRequest) => string, recordRead: (req: FastifyRequest, user: string, action: RecordedActivity, target?: string) => unknown, prune: () => unknown, view: (row: SshExecutionRow, output: boolean) => unknown): void {
   const { app, services: { readBrowserSession } } = shell
-  const read = (req: FastifyRequest, output: boolean, action: string) => {
+  const read = (req: FastifyRequest, output: boolean, action: RecordedActivity) => {
     const user = authorize(req), { before, id } = parseBody(z.object({ before: z.coerce.number().int().positive().optional(), id: z.string().max(64).optional() }).strict(), req.query)
     prune(); recordRead(req, user, action)
     const rows = stmt(db, 'SELECT rowid AS cursor,* FROM ssh_executions WHERE (? IS NULL OR rowid<?) AND (? IS NULL OR id=?) ORDER BY rowid DESC LIMIT 51').all(before ?? null, before ?? null, id ?? null, id ?? null) as (SshExecutionRow & { cursor: number })[]

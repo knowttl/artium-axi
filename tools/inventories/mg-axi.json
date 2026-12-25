@@ -1,11 +1,11 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "mg-axi",
-  "version": "0.1.22",
-  "integrity": "sha512-mzLhBjXnsXmVSP5QbkED8zsrtEXhU0dO3R4GwlYOQOnGuxKvLzVW8jNdvfzwUYSlhiDwF4v6NezSr29VLoGzFg==",
+  "version": "0.2.1",
+  "integrity": "sha512-TrXJCDErdASuxZGhGSDfoyMC6I1YE94fMac6SX7HInirkiPBkL9M+izeLQPaj60V89m0FoKkbCjyNjzAG5lc4w==",
   "parserEvidence": "Installed pinned catalogue exports",
-  "packageManifestSha256": "125ebe74e29ebd1c90d25b40b77500b120d095e5d3cff929f1dad30a91ee1436",
-  "skillSha256": "6f3471eabbe5a444e1b08e34024deec8fa58b52bc3fa7ea872d63dced194c9ee",
+  "packageManifestSha256": "5f6d9ab3cdb9433e15bb184c5a9073946ff2bbca693e8bcf0dfe6d7c3b67c003",
+  "skillSha256": "32a9bdb76845b6746422c42c9309d64611be52eeac4ff87f4c7f422fa66f03f5",
   "environment": [
     {
       "name": "MG_AXI_CONFIG"
@@ -43,11 +43,11 @@
   "environmentSources": [
     {
       "path": "dist/profiles.js",
-      "sha256": "1d6c1330e4451b3ca9c99e43905f0b3cf1418af2dc0cae98a74a2cb1f9358259"
+      "sha256": "241927e0eaff00b1431875d37ba39849b3ff0bd889bbcda9d5ac247e1d8a4c14"
     },
     {
       "path": "dist/mutations.js",
-      "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
+      "sha256": "cad8e9701f86aa0bbe47c85397feba90b0c1ccce051589fbba8034475e7ec55d"
     },
     {
       "path": "dist/msal-app-provider.js",
@@ -97,11 +97,11 @@
     "sources": [
       {
         "path": "dist/profiles.js",
-        "sha256": "1d6c1330e4451b3ca9c99e43905f0b3cf1418af2dc0cae98a74a2cb1f9358259"
+        "sha256": "241927e0eaff00b1431875d37ba39849b3ff0bd889bbcda9d5ac247e1d8a4c14"
       },
       {
         "path": "dist/mutations.js",
-        "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
+        "sha256": "cad8e9701f86aa0bbe47c85397feba90b0c1ccce051589fbba8034475e7ec55d"
       }
     ]
   },
@@ -202,15 +202,15 @@
     "sources": [
       {
         "path": "dist/catalogue.js",
-        "sha256": "2106f1be23a607bfa08ef19a7fd933050f1068c9db5e0c8415edcda192126bff"
+        "sha256": "5ce3726f25ab020ed9a25a7138502b22e967b31582f89d91b6dce7aa57876602"
       },
       {
         "path": "dist/cli.js",
-        "sha256": "6bf10c7b558d40266e1aa22a8573bc1253a99956be48f584588822da99238ba5"
+        "sha256": "ed7be6679748082e09df953903c1c8e9edaa75d67d4bbb79f582d7ab05739ace"
       },
       {
         "path": "dist/profiles.js",
-        "sha256": "1d6c1330e4451b3ca9c99e43905f0b3cf1418af2dc0cae98a74a2cb1f9358259"
+        "sha256": "241927e0eaff00b1431875d37ba39849b3ff0bd889bbcda9d5ac247e1d8a4c14"
       },
       {
         "path": "dist/msal-app-provider.js",
@@ -218,7 +218,7 @@
       },
       {
         "path": "dist/mutations.js",
-        "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
+        "sha256": "cad8e9701f86aa0bbe47c85397feba90b0c1ccce051589fbba8034475e7ec55d"
       }
     ]
   },
@@ -352,36 +352,340 @@
     ],
     "parserSources": [
       {
+        "path": "dist/api.js",
+        "sha256": "3865742f054dd576ad818e7e1277debef731991c12c74771dfccc5181e7a3440"
+      },
+      {
+        "path": "dist/app-auth.js",
+        "sha256": "2d265cd3e4bb797d9bd436add96f14097ab3c267dc2fceb2cc564f7d99964daa"
+      },
+      {
+        "path": "dist/auth-status.js",
+        "sha256": "32a3529009ef3de7a42002067208ef13990f827404693832464c17bc66148c6c"
+      },
+      {
+        "path": "dist/auth.js",
+        "sha256": "0962ba3efd23126f322a5e628a9a96ca99833e89e47035b61e337e72b754acf7"
+      },
+      {
+        "path": "dist/bin/mg-axi-hook.js",
+        "sha256": "1c0d68b9745320cb3c20e6f0aad450c93121fde4dbea716f81288e758f9ee773"
+      },
+      {
+        "path": "dist/bin/mg-axi.js",
+        "sha256": "dca047c1b4e82faaf80b881eb2e07497bd709ccb7a0e479b391f6f417e8eaa65"
+      },
+      {
         "path": "dist/catalogue.js",
-        "sha256": "2106f1be23a607bfa08ef19a7fd933050f1068c9db5e0c8415edcda192126bff"
+        "sha256": "5ce3726f25ab020ed9a25a7138502b22e967b31582f89d91b6dce7aa57876602"
       },
       {
         "path": "dist/cli.js",
-        "sha256": "6bf10c7b558d40266e1aa22a8573bc1253a99956be48f584588822da99238ba5"
+        "sha256": "ed7be6679748082e09df953903c1c8e9edaa75d67d4bbb79f582d7ab05739ace"
       },
       {
-        "path": "dist/mail-message-writes.js",
-        "sha256": "350a94c175579289e3408466bdf84e93ad426a9139604707a60f0a09dbdf3a53"
+        "path": "dist/credentials.js",
+        "sha256": "b9e9ec55b55a0ef507004926b981866594afc511bcdf01d45211830f5f6aea48"
       },
       {
-        "path": "dist/mail-folder-writes.js",
-        "sha256": "3423c53402bc08e47d291da47067ead7affeba158e41c53469f0d9d8e0796270"
+        "path": "dist/docs.js",
+        "sha256": "b4c744f1611de493346217df77ebde01489ae69a5a4f0c7698aae64ce55b1379"
       },
       {
-        "path": "dist/mail-rule-writes.js",
-        "sha256": "47a9a632d16e44aa06c2f97fb5b098ab274916eb9e9bd3257b60022705168896"
+        "path": "dist/doctor.js",
+        "sha256": "86b904455b13b725bd3453e20a1a9e5a59b0a47acfb118b16f9c15a4facade0f"
       },
       {
-        "path": "dist/mail-write-runner.js",
-        "sha256": "99ff0f353dce588f97edebfd97e11285456d370bf6199bebd0c5303aac606397"
+        "path": "dist/entra-access-reviews.js",
+        "sha256": "aca80348a2e1db8e2550f2cf04064e9987d81ad06f6c4189302b5b65ad4a4afe"
+      },
+      {
+        "path": "dist/entra-apps.js",
+        "sha256": "38ba104b42c42f991da0c9d8e205c250fdf4472256f93ac4024ac54f42903c23"
+      },
+      {
+        "path": "dist/entra-audit-logs.js",
+        "sha256": "a688d8221c941d53f7d86716884c40a6ff07f36488637dd404e577af11d3b2c0"
+      },
+      {
+        "path": "dist/entra-auth-methods.js",
+        "sha256": "b87b53531e225fffea0f1b095ea7195bbfac0544dbaaba5afff680a37eec26ac"
+      },
+      {
+        "path": "dist/entra-ca-policy-update.js",
+        "sha256": "8d71687aa44e7a1199e28433caba73d2147a2a9198b17cf664ba327f414011d7"
+      },
+      {
+        "path": "dist/entra-certificate-auth.js",
+        "sha256": "9b4140c7ccdd0905c55f9038812880851e0618b2115f2649821dd976d9efb40f"
+      },
+      {
+        "path": "dist/entra-conditional-access.js",
+        "sha256": "abb52d8ab0159c478199ef0c73c393ba77b4ead41949554a27755519bc28eb8b"
+      },
+      {
+        "path": "dist/entra-contacts.js",
+        "sha256": "da0dd8803fbb1313c717a6265d54f059d3a3f524b16c7c124c51f98c144e49de"
+      },
+      {
+        "path": "dist/entra-contracts.js",
+        "sha256": "9246643a5f3417d90436f4bee887c9eee12fe1a128e69f0494a90321576caffe"
+      },
+      {
+        "path": "dist/entra-custom-security-attributes.js",
+        "sha256": "bf42f878088acc5de7bcfc417e63a43d83fc4d38e607d8f63e698cf5138fccfc"
+      },
+      {
+        "path": "dist/entra-data-policy-operations.js",
+        "sha256": "a179a1945f4a206f7107e75b749c253da2c7939f53d0a59903cf631a56646824"
+      },
+      {
+        "path": "dist/entra-delegated-admin.js",
+        "sha256": "cec5120602eb8a85d0cd60c06f601e4518906702aea69078e03faa958f4271a4"
+      },
+      {
+        "path": "dist/entra-deleted-items.js",
+        "sha256": "28b454e05c5d30c80035814a19439b0c4bea9cbea2c3af05da3fcdd4538e3a2c"
+      },
+      {
+        "path": "dist/entra-directory-objects.js",
+        "sha256": "dbe38ada3798873fb315f67344781597155411e7d6eba0ed8242a8a24f0da27e"
+      },
+      {
+        "path": "dist/entra-directory.js",
+        "sha256": "e47eab368869e6027a1786f96c68dfd41358145b109783fef18da9330ea060e9"
+      },
+      {
+        "path": "dist/entra-domains.js",
+        "sha256": "70b21172ce840ba724ade800a5139566b1cd11c5006137e27ad9dc38ef74807b"
+      },
+      {
+        "path": "dist/entra-entitlement-management.js",
+        "sha256": "6710393836fdcecb0cdcedd88deb97078cdb270963e893d71cab18bd29366f60"
+      },
+      {
+        "path": "dist/entra-federation-configurations.js",
+        "sha256": "cb7a55b1d1af9ecd41430a12e1e97279d7c2cac1cae32d1cc7d70d44acc1b73f"
+      },
+      {
+        "path": "dist/entra-grants.js",
+        "sha256": "1e7b6bcc63435f7241205ffc80598501ca91b226240c1cb516b761b1b5e42a8e"
+      },
+      {
+        "path": "dist/entra-group-lifecycle.js",
+        "sha256": "a93e8f0dc808a535c52b69770c09d736bcbc01b8b0e41648fd40db026a35a696"
+      },
+      {
+        "path": "dist/entra-group-member-add.js",
+        "sha256": "b8a58786f6ec6ec3c7bb2d19071c7b4a1230cb22e42dae31d5d036ed21aab423"
+      },
+      {
+        "path": "dist/entra-group-pim.js",
+        "sha256": "57cb49b5486b5eec435c1bc69ed7247d21df191773c17fbdbb1f4b67683bbe76"
+      },
+      {
+        "path": "dist/entra-groups.js",
+        "sha256": "83534c096f23bf8df4f9a2426399b15df84245ba7412d46e19f4ea9800e9a8cf"
+      },
+      {
+        "path": "dist/entra-identity-providers.js",
+        "sha256": "92f7727dfe1d56ee9689de17fef9e991b53767f692e3008e0adaabf546de2fef"
+      },
+      {
+        "path": "dist/entra-lifecycle-workflows.js",
+        "sha256": "aa56531fa9bc05ed3d9d77dc48c35c9e3ead8793b01c2ded54f9538945104e2b"
+      },
+      {
+        "path": "dist/entra-multi-tenant-organization.js",
+        "sha256": "6dd34b9284b381015f5a300efe5507d5c7ccb2a65976acfa80c7b9e10eee0c21"
+      },
+      {
+        "path": "dist/entra-on-premises-synchronization.js",
+        "sha256": "469e1b0abd6e5d497a877a57eeba1834f121086a95343c4dbda0280ae8d419bd"
+      },
+      {
+        "path": "dist/entra-organization.js",
+        "sha256": "9ce21a69b099739a15de02e4548e86d2b9a2eef1aae6446cc35503fe73ca5f3b"
+      },
+      {
+        "path": "dist/entra-risk-dismiss.js",
+        "sha256": "214c0f7f6a2fcfff3f0c6b676cee5ed2c2dc1878a43a1957c38d0067cd4889e8"
+      },
+      {
+        "path": "dist/entra-risk-prevention.js",
+        "sha256": "8a015e4fb0527a256d9a66796904efb32b15114c4b532c3b0b461df6714468cf"
+      },
+      {
+        "path": "dist/entra-risk.js",
+        "sha256": "9ca591b055ddee96036e73f82b1cdbeba8dae172408468b04ba03ab144e21529"
+      },
+      {
+        "path": "dist/entra-roles.js",
+        "sha256": "91162e33fd5d2d38e55a18ec4818fec25b81d8b5352a37df780de3df59a0ad3d"
+      },
+      {
+        "path": "dist/entra-subscriptions.js",
+        "sha256": "1d825e725686614a520a7c4a2a287d338bb202b8049708f6129f3806b9961108"
+      },
+      {
+        "path": "dist/entra-tenant-information.js",
+        "sha256": "6c274433ed716f79064b0af41b83364fa57cdbd4386890e52368021033eb6ad8"
+      },
+      {
+        "path": "dist/entra-terms-of-use.js",
+        "sha256": "d44f77f66e1f5912192618fb381348f9826ba8603ad42cff3b5e26ea8eeae309"
+      },
+      {
+        "path": "dist/entra-user-revoke-sessions.js",
+        "sha256": "6dc6dbd3ef35744f63dbf4939a430730a555fcf16299ec1251f616343e6407c5"
+      },
+      {
+        "path": "dist/entra-user-update.js",
+        "sha256": "38b2b62c4eab5e4c98a5d0fa9eb6a00f23e6141e65c5ef235e0289cdcd232fa4"
+      },
+      {
+        "path": "dist/entra-users.js",
+        "sha256": "69682f095ad51c275a7617151d303589b70b90a752778f5db4fca4b7107d9f66"
+      },
+      {
+        "path": "dist/graph-session.js",
+        "sha256": "ebcbaa515777c983f5c3ffbea692808d164e6be9a2f210ac32bf26857cf87275"
+      },
+      {
+        "path": "dist/home.js",
+        "sha256": "8c1c710d738f412c66e347f0194a81bb62167fbd2af9ea3a862dcca35c32781b"
+      },
+      {
+        "path": "dist/hook-install.js",
+        "sha256": "ac0d291215942ff4476a49dd688e4c879b4054bc265937cf8ea64e4b54585157"
+      },
+      {
+        "path": "dist/hook.js",
+        "sha256": "a208aef38b0e14279337b50e5dfe471ffce037b25f8ea43f2670c135f512c401"
+      },
+      {
+        "path": "dist/hunting-grammar.js",
+        "sha256": "752032cf6c36314541978b2710bfbcbb1dcd9e61f6dcc3537a9437953fb34f94"
+      },
+      {
+        "path": "dist/invocation.js",
+        "sha256": "7c58dec509dfe8d2c59eda0ba48f3af456a4bb4b56ad97e5c623a0ea5b6f6b02"
+      },
+      {
+        "path": "dist/kql.js",
+        "sha256": "7116ec63b73e3590c39c8b6ca9082830200859d30635360e9c45b30a4af178c6"
+      },
+      {
+        "path": "dist/list-totals.js",
+        "sha256": "e406927ee74c9d80bf2c8e7e846708472396338a3e05550be74afea53ecc3cb3"
+      },
+      {
+        "path": "dist/mail-authorization.js",
+        "sha256": "0ee90c71ffcdb5efb1c8d1b5907054b3203124c5e650f1ead6a6b08e65cdb3aa"
       },
       {
         "path": "dist/mail-download.js",
-        "sha256": "5d400935ec7abddb0780bf8d0a763c0da92c2465a1faae2a4a24f9864987b4fc"
+        "sha256": "4509fad8376f055e8fe85c11b8de32afba996a4b20a58679ecf46915af20cc7e"
+      },
+      {
+        "path": "dist/mail-folder-writes.js",
+        "sha256": "30296026beecef6e34d3b51d1420c758bdf7915170644895cee9a068c0863908"
+      },
+      {
+        "path": "dist/mail-folders.js",
+        "sha256": "4843b3b2332a2fc44bde281c3464f3b2d12ce68323984a973cc8701652038761"
+      },
+      {
+        "path": "dist/mail-message-show.js",
+        "sha256": "1719142a59e7ba0cad648740f3450aec96d62c303bc882d6d4f2eed664b699a5"
+      },
+      {
+        "path": "dist/mail-message-writes.js",
+        "sha256": "4192a144491481987ffc5f241418fcb56825d2d96c538026f1b935eb798ef591"
+      },
+      {
+        "path": "dist/mail-messages.js",
+        "sha256": "1d7738fdaca79c2e2ae331c47795de02ef2c698bb24ae0b679c58bae8dda7604"
+      },
+      {
+        "path": "dist/mail-metadata.js",
+        "sha256": "7f77adcc449ea10da5a1459b7147ff84af0b431543edb6b149498ebe0475a6e6"
+      },
+      {
+        "path": "dist/mail-output.js",
+        "sha256": "72b6a40a57182020127cf5fe79eeb0b0b2f12c33760c5bc1c19b2ac6e539bc6a"
+      },
+      {
+        "path": "dist/mail-rule-writes.js",
+        "sha256": "3f54244d59ea1d6c3a1bcd782cf5137592e040596fdb506022fdd019b726abdc"
+      },
+      {
+        "path": "dist/mail-write-runner.js",
+        "sha256": "75a17deaf1bf52fe7c092595ed99683e3472a4e594dbd78c1fcdbc7e24bf2ea0"
+      },
+      {
+        "path": "dist/msal-app-provider.js",
+        "sha256": "e5f84abd472fcf1a8229ec003d5d66960e1a39b83547c7feba8c60aea6680e9c"
+      },
+      {
+        "path": "dist/msal-provider.js",
+        "sha256": "f95d0dbc37c5cdcf9214cb79c297631e422ec43f405b63981512c32751bea794"
       },
       {
         "path": "dist/mutations.js",
-        "sha256": "56623196b8981e04fd622a8d1a90f75e824a75680d62fd406762a053683b81ea"
+        "sha256": "cad8e9701f86aa0bbe47c85397feba90b0c1ccce051589fbba8034475e7ec55d"
+      },
+      {
+        "path": "dist/paths.js",
+        "sha256": "a869fa443730e1b1c438bde8e2e2b0280549c14dd6363dc5b917daf5245a500e"
+      },
+      {
+        "path": "dist/private-file.js",
+        "sha256": "78bef9c36850f40561a56705cced4aa1b5a008ede387186467a756e971b22b47"
+      },
+      {
+        "path": "dist/profiles.js",
+        "sha256": "241927e0eaff00b1431875d37ba39849b3ff0bd889bbcda9d5ac247e1d8a4c14"
+      },
+      {
+        "path": "dist/redact.js",
+        "sha256": "02ecb68c3dfd83c2c364cf0d4d6e594be46199af07e0c0fa8088f0a5a496ef8c"
+      },
+      {
+        "path": "dist/response-diagnostics.js",
+        "sha256": "7acea5c3133ebf8ca5b54aa5122ef7996ff183482c384c086eb4efdf709d140d"
+      },
+      {
+        "path": "dist/response-shape-error.js",
+        "sha256": "57b1c8c78b1252b29712c7eabc1d4bfd6835688884ba0e3950ed8271df67e731"
+      },
+      {
+        "path": "dist/risk-acknowledgement.js",
+        "sha256": "aeb5c1c4734ece0821122aa212e8f82c881170f61af829865043ee21df85196f"
+      },
+      {
+        "path": "dist/runtime-index.js",
+        "sha256": "d8177ac293b829a98ade6ce2807f78769dae27281a8d0581b95c1ab2775f705c"
+      },
+      {
+        "path": "dist/secrets.js",
+        "sha256": "d1180f78b3fda2a3030b0b6ec5cd9b7a9139ed850c3353680a7ed26b625a96f3"
+      },
+      {
+        "path": "dist/security-hunting.js",
+        "sha256": "e6f045a19a7f9caa33ec35868164742396cae8b017085c2ee40b4258bad1866b"
+      },
+      {
+        "path": "dist/setup.js",
+        "sha256": "1dedaceffbaf393ce4638cfefafe0f6ff66f69fedd2a1b5c3310ea4e91e7b501"
+      },
+      {
+        "path": "dist/skill-hint.js",
+        "sha256": "bf870b7e4ad2a2cc3bafe095da291f6ffd4b0ef50b92d77487dc5f706dfddb67"
+      },
+      {
+        "path": "dist/version.js",
+        "sha256": "a2d8324ea7fccfda5cb88c7fe385f03f33507f049ecaad123b5c1377478ac7b2"
       }
     ]
   },

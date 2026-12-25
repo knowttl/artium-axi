@@ -87,12 +87,12 @@ Managed tools start disabled; role grants, enabled tools and upstream permission
 | LDAP | Directory investigation over verified TLS | Read-only | [Credentials](docs/tool-credentials.md#ldap) |
 | Azure DevOps | Organization and project workflows | Reads; gated work-item, PR, pipeline, repository, policy, ref and wiki page writes; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#azure-devops) |
 | GitHub | Repository investigation and collaboration | Reads; selected writes | [Credentials](docs/tool-credentials.md#github) |
-| AWX | Jobs, workflows, configuration, deletion and security administration | [AWX write gates](docs/safety.md#write-gates-by-tool) | [Credentials](docs/tool-credentials.md#awx) |
+| AWX | Jobs, workflows, configuration, deletion and security administration | Reads; named writes under the [AWX write gates](docs/safety.md#write-gates-by-tool); API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#awx) |
 | Tenable One | Exposure investigation and export jobs | Reads; selected writes; raw passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#tenable-one) |
 | Hybrid Analysis | Sandbox investigations, YARA and archives | Reads; selected writes/saves; API passthrough writes under Raw API access | [Credentials](docs/tool-credentials.md#hybrid-analysis) |
 | Check Point Email Security | Email investigation and response | Reads; selected writes/saves | [Credentials](docs/tool-credentials.md#check-point-email-security) |
-| UniFi | Network application, inventory and policy investigation | Managed reads and administrator-selected native writes | [Capabilities](docs/safety.md#network-appliance-reads) |
-| Proxmox | Cluster and virtual machine investigation | Managed reads and byte streams; administrator-selected native writes and private results | [Capabilities](docs/safety.md#network-appliance-reads) |
+| UniFi | Network application, inventory and policy investigation | Managed reads and native writes | [Capabilities](docs/safety.md#network-appliance-reads) |
+| Proxmox | Cluster and virtual machine investigation | Managed reads and byte streams; native writes and private results | [Capabilities](docs/safety.md#network-appliance-reads) |
 | Technitium DNS | DNS investigation, exports and native writes | Managed reads and confirmed writes with private results and independent grants | [Capabilities](docs/safety.md#technitium-dns) |
 | Home Assistant | Home Assistant OS core diagnostics and administration | Managed reads; confirmed dedicated writes; `api` and `ws` passthrough writes under Raw API access | [Capabilities](docs/safety.md#home-assistant) |
 | Shodan | Account and investigation reads, targeted scans, exports and selected changes | Managed reads, bounded stream sessions, retained exports and confirmed scans and writes | [Capabilities](docs/safety.md#shodan) |
@@ -105,11 +105,13 @@ The [client reference](docs/client-reference.md#command-surface-and-subcommands)
 
 ## Safety
 
-See [Restrict commands](docs/safety.md#restrict-commands) for how safety limits narrow role access.
+Tools start disabled, new instances start locked read only, and tool access requires a role grant.
+A new install starts with [Restrict commands](docs/safety.md#restrict-commands) off, so the vendor's own permissions decide which commands a Read/write role can run.
 See the [Raw API boundary](docs/safety.md#raw-api-access) and [SSH execution boundary](docs/safety.md#ssh-reads) before granting passthrough access.
 Some reads, such as Hybrid Analysis quick scans, transmit samples or URLs.
 There is no universal Artium confirmation flag or `ARTIUM_AXI_READ_ONLY` environment switch.
-Native write gates can require a preview, `--execute` and exact `--confirm`.
+Administrators can lock an instance read only, or turn on Restrict commands and narrow the operation allowlists.
+Native gates can require preview, `--execute` and exact `--confirm`.
 After an unknown outcome, inspect state before retrying.
 Shared credentials are encrypted and never returned to clients; protect the entire data volume because it also holds the plaintext master key.
 Client tokens are stored privately; never share session files or paste credentials into chat.

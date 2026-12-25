@@ -26,6 +26,8 @@ import { matchRawApiRoute, readRawApiCall, type RawApiCall } from './raw-api.js'
 import { toolSettings, type ToolSettings } from './tool-settings.js'
 
 export const instanceLockedError = (target: 'instance' | 'host' = 'instance') => new ArtiumError('FLAG_BLOCKED', target === 'host' ? 'This host is locked read only, so commands cannot run on it.' : 'This instance is locked read only, so no change can be made on it.', 'Ask an administrator. A role change will not help.')
+/** The one refusal for an SSH host or its sudo account that a person cannot use. It never says which reason applies, so it does not show that a hidden host exists. */
+export const sshHostUnavailableError = () => new ArtiumError('NOT_FOUND', 'This SSH host, or sudo on it, is not available to you.', 'Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.')
 export const toolLimitError = () => new ArtiumError('FLAG_BLOCKED', "The tool's Safety limits do not allow this action.", 'Ask an administrator. The tool does not allow this action for anyone.')
 /** The refusal for a change the role model does not allow, telling the person what decided (proposal section 2.2). */
 export function accessRefusal(decidedBy: AccessDecider, target: 'instance' | 'host' = 'instance'): ArtiumError {
@@ -150,7 +152,7 @@ export const sshHostChangeable = (db: Database.Database, userId: string, hostId:
 /** Running a command in the role model: the host listed, and no host lock or `SSH_AXI_READ_ONLY` in the way. A host the person cannot see is not found. */
 export function checkSshCommand(db: Database.Database, userId: string, hostId: string, sudo: boolean, environment: NodeJS.ProcessEnv): void {
   const command = effectiveAccess(db, userId, 'ssh-axi', hostId, environment)?.[sudo ? 'sudo' : 'ordinary'].command
-  if (!command?.allowed) throw command?.decidedBy === 'instance-lock' || command?.decidedBy === 'tool-limit' ? accessRefusal(command.decidedBy, 'host') : new ArtiumError('NOT_FOUND')
+  if (!command?.allowed) throw command?.decidedBy === 'instance-lock' || command?.decidedBy === 'tool-limit' ? accessRefusal(command.decidedBy, 'host') : sshHostUnavailableError()
 }
 
 /** Running a command on the host. `bind` reads the host's account binding for the person, and its answer is returned once `checkSshCommand` allows the command. */

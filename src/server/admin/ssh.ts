@@ -3,6 +3,7 @@ import type { FastifyRequest } from 'fastify'
 import type { BrowserShell } from '../shell.js'
 import { sshBindingInput, sshCredentialInput, sshDeleteInput, sshHostInput, type SshAdminHost } from '../../shared/ssh-admin.js'
 import { ArtiumError } from '../../shared/errors.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit } from '../audit/audit.js'
 import { nextSshRevision, type SshHosts } from '../store/ssh-hosts.js'
 import { copyLaterLevels } from '../store/role-access.js'
@@ -13,7 +14,7 @@ import { registerSshPages } from './ssh-pages.js'
 export function registerSshAdmin(shell: BrowserShell, db: Database.Database, audit: Audit, authorize: (request: FastifyRequest) => string, credentials?: SshHosts): void {
   const { app } = shell
   const expected = (table: 'ssh_hosts' | 'ssh_credentials', id: string, rev: number, create = false) => nextSshRevision(db, table, id, rev, create)
-  const change = (req: FastifyRequest, action: string, targetId: string, fn: (actor: string) => unknown) => auditAdminChange(audit, authorize, req, action, targetId, actor => fn(actor), { tool: 'ssh-axi' })
+  const change = (req: FastifyRequest, action: AdminChangeAction, targetId: string, fn: (actor: string) => unknown) => auditAdminChange(audit, authorize, req, action, targetId, actor => fn(actor), { tool: 'ssh-axi' })
   const access = accessRouteContext(shell, db, audit, authorize), hosts: AccessReach = { people: 'everyone', tools: ['ssh-axi'] }
   const readHosts = () => ({
     hosts: (stmt(db, 'SELECT id, address, port, approved_host_keys AS approvedHostKeys, allowed_addresses AS allowedAddresses, enabled, read_only AS readOnly, command_seconds AS commandSeconds, output_bytes AS outputBytes, idle_minutes AS idleMinutes, trust_verification AS independentVerification, revision FROM ssh_hosts ORDER BY id').all() as (Omit<SshAdminHost, 'enabled' | 'readOnly' | 'approvedHostKeys' | 'allowedAddresses'> & { enabled: number, readOnly: number, approvedHostKeys: string, allowedAddresses: string })[]).map(r => ({ ...r, enabled: Boolean(r.enabled), readOnly: Boolean(r.readOnly), approvedHostKeys: JSON.parse(r.approvedHostKeys) as string[], allowedAddresses: JSON.parse(r.allowedAddresses) as string[] })),
