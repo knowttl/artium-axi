@@ -27,6 +27,7 @@ const loader = `export async function resolve(name, context, next) {
 }`
 register(`data:text/javascript,${encodeURIComponent(loader)}`)
 const upstream = '../../tools/node_modules/@knowttl/mg-axi/dist/'
+const pinned = JSON.parse(readFileSync(new URL('../../tools/package.json', import.meta.url), 'utf8')).dependencies['@knowttl/mg-axi']
 const { executeArgv } = await import(new URL(`${upstream}cli.js`, import.meta.url))
 const { Profiles, validateProfile } = await import(new URL(`${upstream}profiles.js`, import.meta.url))
 const { MsalApplicationProvider } = await import(new URL(`${upstream}msal-app-provider.js`, import.meta.url))
@@ -93,7 +94,7 @@ try {
   for (const flag of ['--version', '-v', '-V']) {
     const result = spawnSync(process.execPath, [new URL(`${upstream}bin/mg-axi.js`, import.meta.url).pathname, flag], { encoding: 'utf8' })
     assert.equal(result.status, 0)
-    assert.equal(result.stdout.trim(), '0.1.22')
+    assert.equal(result.stdout.trim(), pinned)
   }
   console.log(`headless-case: missing/env, encrypted/key, mode/file, symlink/file and invalid/profile refused; ${LEAVES.length} parser leaves verified`)
 } finally {

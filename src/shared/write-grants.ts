@@ -1,0 +1,4 @@
+/** When an administrator's stored write settings decide a named write. Every text that names such a grant ends its sentence with it. Kubernetes does not use it, because its limits always apply. */
+export const writeGrantsApply = "while the tool's Restrict commands setting is on, and always for commands that handle credentials"
+/** Which AWX settings a write needs, said once for every AWX text. */
+export const awxWriteGrants = `Named AWX writes and their previews need Allow writes (allowWrites). Deletes and bulk host operations also need Allow destructive deletes (allowDeletes), and security administration also needs Allow security administration (allowSecurityAdministration). These settings decide ${writeGrantsApply}. Raw api writes need none of them, but while Restrict commands is on, a launch that sends credential passwords needs Allow writes.`

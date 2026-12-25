@@ -133,10 +133,10 @@ const cases: ParityCase[] = [
 ]
 
 const requestRoot = mkdtempSync(join(tmpdir(), 'artium-parity-requests-'))
-/** kubectl reads the API groups in parallel, prints log times, picks watch timeouts and orders event selectors and described ConfigMap keys at random, so these parts are put in one form. */
+/** kubectl reads the API groups in parallel, prints log times, writes restart times in the local time zone, picks watch timeouts and orders event selectors and described ConfigMap keys at random, so these parts are put in one form. */
 const discovery = /^\/(?:api|apis|api\/v1|apis\/apps\/v1)(?:\?|$)/
 function settled(o: Observation): Observation {
-  const requests = o.requests.map(r => ({ ...r, path: r.path.replace(/fieldSelector=([^&]*)/, (_, selector: string) => `fieldSelector=${selector.split('%2C').sort().join('%2C')}`).replace(/timeoutSeconds=\d+&watch=true/, 'timeoutSeconds=<n>&watch=true') }))
+  const requests = o.requests.map(r => ({ ...r, body: r.body.replace(/(?<=restartedAt":")\d{4}-[^"]+/, '<time>'), path: r.path.replace(/fieldSelector=([^&]*)/, (_, selector: string) => `fieldSelector=${selector.split('%2C').sort().join('%2C')}`).replace(/timeoutSeconds=\d+&watch=true/, 'timeoutSeconds=<n>&watch=true') }))
   for (let start = 0; start < requests.length; start++) {
     let end = start; while (end < requests.length && discovery.test(requests[end]!.path)) end++
     if (end > start) { requests.splice(start, end - start, ...requests.slice(start, end).sort((a, b) => a.path.localeCompare(b.path))); start = end }
@@ -218,12 +218,14 @@ async function observe(all: ParityCase[]): Promise<Record<string, Observation[]>
   }))
   return Object.fromEntries(all.map(c => [c.name, seen[c.name]!]))
 }
+// Recordings hold the first port. The other lanes stay clear of the fixed ports of the other parity tests, which run at the same time.
 const startLane = async (lane: number) => {
+  const lanePort = lane ? 46390 + lane : port
   let stored: SecretSource
   const adapter = await createKubernetesAdapter({ getCredential: reference => stored.getCredential(reference), getSettings: reference => stored.getSettings!(reference) }, join(pkg, 'bin/kubernetes-axi.js'), requestRoot)
   // The harness puts its preload in front of the arguments, so the place of the private pipe flag moves with them.
   const moved: typeof adapter = { ...adapter, prepare: async (...args) => { const call = await adapter.prepare(...args), pipe = call.protectedResult; return pipe?.source === 'pipe' ? { ...call, protectedResult: { ...pipe, argumentIndex: pipe.argumentIndex + 2 } } : call } }
-  return { port: port + lane, harness: await parityHarness({ tool: 'kubernetes-axi', adapter: source => { stored = source; return moved }, bin: 'bin/kubernetes-axi.js', vendor, credential: readdressed(credential, port, port + lane), port: port + lane, configEnvironment: 'KUBERNETES_AXI_CONFIG' }) }
+  return { port: lanePort, harness: await parityHarness({ tool: 'kubernetes-axi', adapter: source => { stored = source; return moved }, bin: 'bin/kubernetes-axi.js', vendor, credential: readdressed(credential, port, lanePort), port: lanePort, configEnvironment: 'KUBERNETES_AXI_CONFIG' }) }
 }
 beforeAll(async () => { for (let lane = 0; lane < 6; lane++) lanes.push(await startLane(lane)) }, 60_000)
 afterAll(async () => { await Promise.all(lanes.map(lane => lane.harness.close())); rmSync(requestRoot, { recursive: true, force: true }) })
