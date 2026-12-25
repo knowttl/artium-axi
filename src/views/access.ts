@@ -14,13 +14,14 @@ export interface RoleCardProps {
   change: { href: string, label: string } | null, unavailable: string | null
 }
 export function renderRoleCard({ role, ssoRule, change, unavailable }: RoleCardProps): RawHtml {
+  // Change role is a plain link, not an in-place `data-sheet` opener: a sheet closed after a preview would open again on the discarded role.
   return panel({
     title: 'Role', description: 'One role sets everything this person can use.',
-    actions: change ? btn({ href: change.href, label: change.label, variant: 'primary', size: 'sm', attrs: { 'data-sheet': 'sheet-change-role', id: 'change-role-opener' } })
+    actions: change ? btn({ href: change.href, label: change.label, variant: 'primary', size: 'sm', id: 'change-role-opener' })
       : btn({ type: 'button', label: role ? 'Change role' : 'Assign a role', variant: 'primary', size: 'sm', disabled: true, attrs: { 'aria-describedby': 'change-role-unavailable' } }),
     children: html`<div class="stack gap-3">
       ${role ? html`<div class="row center gap-2"><span class="tool-ico" aria-hidden="true">${icon('shield')}</span><div class="stack gap-0"><a class="label-text" href="${role.href}">${role.name}</a>${role.description ? html`<span class="supporting">${role.description}</span>` : ''}</div></div>`
-        : banner({ status: 'warning', title: 'No role', description: 'This person can sign in but cannot use any tool.' })}
+        : banner({ status: 'warning', title: 'No role', description: 'Without a role, this person cannot use any tool.' })}
       ${unavailable ? html`<p class="supporting" id="change-role-unavailable">${unavailable}${ssoRule ? html` Rule <code>${ssoRule}</code>.` : ''}</p>` : ''}
     </div>`,
   })
@@ -59,7 +60,7 @@ export function renderChangeRoleSheet(p: ChangeRoleProps): RawHtml {
       ${p.stale ? banner({ status: 'warning', role: 'alert', title: 'What this change does changed since your preview. Nothing was saved.', description: 'Review the new effect below, then save again.' }) : ''}
       ${p.error ? banner({ status: 'error', role: 'alert', title: p.error }) : ''}
       <form method="get" action="${p.pageHref}" class="stack gap-3"${attrs({ 'data-preview-match': p.ready ? p.chosen ?? 'none' : undefined })}>${hid('sheet', 'change-role')}
-        <fieldset class="options"><legend>Role</legend>${p.roles.map(r => option(r.id, r.name, r.detail, r.current))}${option('none', 'No role', 'Can sign in but cannot use any tool.', p.current === null)}</fieldset>
+        <fieldset class="options"><legend>Role</legend>${p.roles.map(r => option(r.id, r.name, r.detail, r.current))}${option('none', 'No role', 'Cannot use any tool.', p.current === null)}</fieldset>
         <div>${btn({ type: 'submit', label: 'Show what changes', variant: 'secondary', size: 'sm', attrs: { 'data-preview-again': 'Show what changes again' } })}</div>
       </form>
       <section class="stack gap-2" aria-labelledby="change-role-preview" role="status"><h3 id="change-role-preview">What changes for ${firstName}</h3>

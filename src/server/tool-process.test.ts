@@ -44,8 +44,8 @@ test('a runner call gets the marker of the tool it runs, which its environment c
   expect((await runner.run('hybrid-axi', 'synthetic-user', process.execPath, ['-e', print('UNIFI_AXI_HOSTED')], {}, [])).stdout).toBe('undefined')
 })
 
-// unifi-axi 0.1.4, pinned today, reads UNIFI_AXI_HOSTED only to refuse setup and --secret-output. Artium refuses both before the tool starts, so the marker changes nothing for it.
-test('the pinned unifi-axi branches that read the marker are refused before any process starts', async () => {
+// unifi-axi reads UNIFI_AXI_HOSTED to refuse setup and --secret-output, and Artium refuses both before the tool starts. From 0.2 the marker also keeps the 0.1 write default, and from 0.2.3 it keeps hidden what 0.1 hid, which test/pin-parity/unifi-axi.test.ts compares.
+test('the unifi-axi setup and secret export branches that read the marker are refused before any process starts', async () => {
   const unifi = createUnifiAdapter({ getCredential: async () => { throw new Error('no credential is read') } }), ref = { id: 'synthetic', tool: 'unifi-axi' as const, revision: 1 }
   await expect(unifi.prepare(['setup'], ref)).rejects.toMatchObject({ code: 'INVALID_INPUT' })
   for (const args of [['config', 'show', '--secret-output', '/tmp/synthetic'], ['wifi', 'broadcast', 'create', '--secret-output=/tmp/synthetic']])
