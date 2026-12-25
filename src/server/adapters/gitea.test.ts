@@ -96,9 +96,10 @@ test('file uploads, clustered release flags, secret scanning, and unsafe input r
 
 test('API passthrough writes, admin hook blocks, and managed release downloads', async () => {
   const off = adapter([], false)
-  for (const [method, path] of [['POST', 'repos/example/project/labels'], ['DELETE', 'repos/example/project/labels/7']] as const) {
+  for (const [method, path, id] of [['POST', 'repos/example/project/labels', 'issueCreateLabel'], ['DELETE', 'repos/example/project/labels/7', 'issueDeleteLabel']] as const) {
     const call = await off.prepare(['api', method, path], reference)
-    expect(call).toMatchObject({ effect: 'write', environment: { GITEA_AXI_READ_ONLY: 'false', GITEA_AXI_HOST_WRITE_OPERATIONS: '' } })
+    expect(call).toMatchObject({ effect: 'write', environment: { GITEA_AXI_READ_ONLY: 'false', GITEA_AXI_HOST_WRITE_OPERATIONS: id } })
+    expect(JSON.parse(String(call.files!.find(f => f.name === 'gitea-axi/config.json')!.content)).profiles.artium.writes).toEqual({ allowWrites: true, operations: [id] })
   }
   for (const [method, path] of [['POST', 'admin/hooks'], ['POST', 'repos/example/project/hooks'], ['POST', 'repos/migrate']] as const) {
     await expect(adapter([], true).prepare(['api', method, path], reference)).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })

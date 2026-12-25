@@ -42,7 +42,7 @@ const runner = await Runner.create(join(directory, 'calls'))
 const db = openStore(join(directory, 'store.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') }))
 const audit = new Audit(db, Date.now, () => {})
 db.exec(`INSERT INTO users (id, username, display_name, password_hash) VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'CANARY-hash');
-  UPDATE tools SET enabled = 1 WHERE name = 'mg-axi';
+  UPDATE tools SET enabled = 1, restrict_commands = 1 WHERE name = 'mg-axi';
   INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
   UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-user';
   INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', 'mg-axi', 'write');`)
@@ -175,11 +175,25 @@ try {
   await assert.rejects(run(hunting, { files: [...input.files, { ...input.files[0], name: 'extra.kql' }] }), error => error.code === 'UNSUPPORTED_INPUT')
   await assert.rejects(run(hunting, { files: [{ ...input.files[0], contentBase64: Buffer.alloc(65537, 65).toString('base64') }] }), error => error.code === 'UNSUPPORTED_INPUT')
   const leak = 'DeviceEvents | where ActionType == "CANARY-query-leak"'
-  await assert.rejects(run(hunting, { files: [{ ...input.files[0], contentBase64: Buffer.from(leak).toString('base64') }] }), error => error.code === 'SECRET_IN_OUTPUT')
   const secretLeak = 'DeviceEvents | where ActionType == "CANARY-secret-leak"'
-  await assert.rejects(run(hunting, { files: [{ ...input.files[0], contentBase64: Buffer.from(secretLeak).toString('base64') }] }), error => error.code === 'SECRET_IN_OUTPUT')
-  const huntingAudit = JSON.stringify(db.prepare('SELECT * FROM audit').all())
-  for (const sensitive of [query, leak, secretLeak, credential.clientSecret, input.files[0].contentBase64]) assert.ok(!huntingAudit.includes(sensitive))
+  const terminal = () => db.prepare("SELECT outcome, exit_code FROM audit WHERE request_id = ? AND event = 'run-terminal'")
+    .all(`synthetic-graph-run-${request}`).map(row => [row.outcome, row.exit_code])
+  const assertRedacted = result => {
+    assert.equal(result.exitCode, 0)
+    assert.equal(result.stderr, '')
+    assert.deepEqual(terminal(), [['completed', 0]])
+    const output = result.stdout + JSON.stringify(db.prepare('SELECT * FROM audit').all())
+    for (const value of [query, leak, secretLeak, credential.clientSecret]) {
+      assert.ok(!output.includes(value) && !output.includes(Buffer.from(value).toString('base64')))
+    }
+    assert.ok(!output.includes('CANARY-'))
+    return decode(result.stdout)
+  }
+  await assert.rejects(run(hunting, { files: [{ ...input.files[0], contentBase64: Buffer.from(leak).toString('base64') }] }), error => error.code === 'SECRET_IN_OUTPUT')
+  assert.deepEqual(terminal(), [['SECRET_IN_OUTPUT', null]])
+  const echoed = await run(hunting, { files: [{ ...input.files[0], contentBase64: Buffer.from(secretLeak).toString('base64') }] })
+  const redacted = '***redacted***A=='
+  assert.deepEqual(assertRedacted(echoed).results, [{ DeviceName: redacted }])
   const before = credentialReads
   await assert.rejects(run(['entra', 'user', 'list', '--profile=other']), error => error.code === 'FLAG_BLOCKED')
   assert.equal(credentialReads, before)
@@ -232,11 +246,11 @@ try {
   assert.match(trashed.stdout, /fakeSends: 2/)
   const mailAudit = JSON.stringify(db.prepare('SELECT * FROM audit').all())
   for (const privateValue of [selection, ruleText, Buffer.from(ruleText).toString('base64')]) assert.ok(!mailAudit.includes(privateValue))
-  await assert.rejects(run(['entra', 'user', 'list', '--filter', 'encoded-canary']), error => error.code === 'SECRET_IN_OUTPUT')
+  const filtered = await run(['entra', 'user', 'list', '--filter', 'encoded-canary'])
+  assert.deepEqual(assertRedacted(filtered).users, [{ id: user, displayName: redacted }])
   const records = db.prepare('SELECT event, outcome FROM audit ORDER BY id').all()
   assert.ok(records.some(row => row.event === 'denial' && row.outcome === 'FLAG_BLOCKED'))
   assert.ok(records.some(row => row.event === 'denial' && row.outcome === 'TOOL_NOT_GRANTED'))
-  assert.equal(records.at(-1).outcome, 'SECRET_IN_OUTPUT')
   assert.equal(records.filter(row => row.event === 'run-start').length, records.filter(row => row.event === 'run-terminal').length)
   assert.ok(!JSON.stringify(journal).includes('CANARY-'))
   assert.deepEqual(readdirSync(join(directory, 'calls')), [])

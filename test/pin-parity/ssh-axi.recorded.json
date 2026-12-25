@@ -6464,8 +6464,8 @@
       "error": {
        "code": "NOT_FOUND",
        "source": "artium-axi",
-       "message": "The endpoint does not exist.",
-       "next": "Use a supported API endpoint and tool name.",
+       "message": "This SSH host, or sudo on it, is not available to you.",
+       "next": "Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.",
        "requestId": "<uuid>"
       }
      }
@@ -6542,7 +6542,7 @@
      "prepare": {
       "status": 404,
       "code": "NOT_FOUND",
-      "message": "The endpoint does not exist."
+      "message": "This SSH host, or sudo on it, is not available to you."
      }
     },
     [
@@ -6646,8 +6646,8 @@
        "error": {
         "code": "NOT_FOUND",
         "source": "artium-axi",
-        "message": "The endpoint does not exist.",
-        "next": "Use a supported API endpoint and tool name.",
+        "message": "This SSH host, or sudo on it, is not available to you.",
+        "next": "Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.",
         "requestId": "<uuid>"
        }
       }
@@ -6845,14 +6845,14 @@
      "prepare": {
       "status": 404,
       "code": "NOT_FOUND",
-      "message": "The endpoint does not exist."
+      "message": "This SSH host, or sudo on it, is not available to you."
      }
     },
     {
      "prepare": {
       "status": 404,
       "code": "NOT_FOUND",
-      "message": "The endpoint does not exist."
+      "message": "This SSH host, or sudo on it, is not available to you."
      }
     },
     [
@@ -6862,8 +6862,8 @@
        "error": {
         "code": "NOT_FOUND",
         "source": "artium-axi",
-        "message": "The endpoint does not exist.",
-        "next": "Use a supported API endpoint and tool name.",
+        "message": "This SSH host, or sudo on it, is not available to you.",
+        "next": "Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.",
         "requestId": "<uuid>"
        }
       }
@@ -6876,8 +6876,8 @@
        "error": {
         "code": "NOT_FOUND",
         "source": "artium-axi",
-        "message": "The endpoint does not exist.",
-        "next": "Use a supported API endpoint and tool name.",
+        "message": "This SSH host, or sudo on it, is not available to you.",
+        "next": "Run artium-axi ssh-axi host list to see your hosts, or ask an administrator for access.",
         "requestId": "<uuid>"
        }
       }
@@ -7139,8 +7139,8 @@
        "error": {
         "code": "NOT_FOUND",
         "source": "artium-axi",
-        "message": "The endpoint does not exist.",
-        "next": "Use a supported API endpoint and tool name.",
+        "message": "Nothing was found with this name, ID or address.",
+        "next": "Check it for a mistake. It may have been removed, or it may not be available to you.",
         "requestId": "<uuid>"
        }
       }
@@ -7337,8 +7337,8 @@
        "error": {
         "code": "NOT_FOUND",
         "source": "artium-axi",
-        "message": "The endpoint does not exist.",
-        "next": "Use a supported API endpoint and tool name.",
+        "message": "Nothing was found with this name, ID or address.",
+        "next": "Check it for a mistake. It may have been removed, or it may not be available to you.",
         "requestId": "<uuid>"
        }
       }

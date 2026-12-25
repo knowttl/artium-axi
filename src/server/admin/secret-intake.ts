@@ -8,6 +8,7 @@ import { ArtiumError, errors, type ErrorCode } from '../../shared/errors.js'
 import { intakeCodeSchema, intakeCreateSchema, intakeTokenSchema, type IntakeCreate } from '../../shared/secret-intake.js'
 import type { AuthBlock, AuthField } from '../../views/auth.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { AuthRateLimits } from '../auth/attempts.js'
 import { browserCookie, recentBrowserAuth, type BrowserSession } from '../auth/sessions.js'
@@ -130,7 +131,7 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
     for (const [key, row] of intakes) { settle(row); if (row.expiresAt + intakeDefaults.lifetimeMs <= now) intakes.delete(key) }
   }
   const sweeper = setInterval(() => sweep(Date.now()), intakeDefaults.sweepMs); sweeper.unref()
-  const auditIntake = (req: FastifyRequest, row: Intake, action: string): AuditEvent => ({ event: 'admin-change', action, targetId: row.target, userId: row.actorUserId, tool: row.tool, instance: row.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip, requestingAddress: row.requestIp })
+  const auditIntake = (req: FastifyRequest, row: Intake, action: AdminChangeAction): AuditEvent => ({ event: 'admin-change', action, targetId: row.target, userId: row.actorUserId, tool: row.tool, instance: row.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip, requestingAddress: row.requestIp })
   const deny = (req: FastifyRequest, userId: string): never => {
     audit.record({ event: 'denial', userId, tool: null, outcome: 'ADMIN_REQUIRED', requestId: req.id, clientAddress: req.ip })
     throw new ArtiumError('ADMIN_REQUIRED')

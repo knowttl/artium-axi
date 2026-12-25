@@ -2,36 +2,36 @@
   "generatedBy": "scripts/gitea-inventory.ts",
   "tool": "gitea-axi",
   "package": "@knowttl/gitea-axi",
-  "version": "0.1.5",
-  "integrity": "sha512-sMkvL4CreT47BTQjsScz0mkFunb70w9HNAFnP6LENkJNs+PCpu8qrRkgBsF0arn3nhA0etml931X+Ux7epy6+w==",
+  "version": "0.2.1",
+  "integrity": "sha512-Q4fBPuN2A8UhRm0RmC57gciYd4rh3NAgvmWt8SCCSXp/XsQ64ZH9ntZoSK2vxhURBO16BzMp28/h4cVxSs6oWg==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "ba10102b426ae250060f19ced0282e114fcc8f08aa5bc9b831e029f3bf98b171"
+      "sha256": "b203274bd5dbb0e2300f6ae21aede269c5d19c27093393891b83b81219145a35"
     },
     {
       "path": "axi-credential.schema.json",
-      "sha256": "cdbedfd3d40ec3d6e0b6e7b8bca915c1872409eb49da090db3c3fee80351a96a"
+      "sha256": "a2e6810dbc41da3beae9219191b22da966e6954f8f791132a2b4e93fb643df03"
     },
     {
       "path": "README.md",
-      "sha256": "af4bb0cb841e523cfa730c723071bb77a6ebd6e9b7cf60c3d8c6bf7fcc947eda"
+      "sha256": "b35ff180998d252f213a3fb9ab74183c7c63d72cd4895bb159100373a21ad723"
     },
     {
       "path": "generated/SKILL.md",
-      "sha256": "fc332170cbf1064e6543be5811a96dbdac72c563ed44eec5407446caae05b4d4"
+      "sha256": "f77c66a0f574bfdcb15c78015616c66a6695511f1f2f8a8134a3574d76871a52"
     },
     {
       "path": "generated/host-inventory.json",
-      "sha256": "df837d7106ab200b43394f7e874e14ac083ccdc0aa3c3c8eac2da15472085553"
+      "sha256": "68cf4c9954c772b821571be89ead3cf1fb57ae1362ee85458d91280c0d28441f"
     },
     {
       "path": "generated/routes.json",
-      "sha256": "b0a2e660adeaf25fabc10fbdb9b42e28f412cee67bb610343f997222c16af6bf"
+      "sha256": "ec6ce6ee49d40f7e13e707157c153da39c780ebc5ba77edc757d80623e79b162"
     },
     {
       "path": "generated/help.txt",
-      "sha256": "2cf57da910f6b0c257b37e830b9445b160d5472597118c11832aadb392a42a5b"
+      "sha256": "8a862cc05722e046742f1107f039444cbcfb04b6e071559febf8827a96be11eb"
     },
     {
       "path": "schemas/vendor.json",
@@ -51,7 +51,7 @@
     },
     {
       "path": "dist/api.js",
-      "sha256": "4a69f8689c1c11a7361a5b6336fad4f8927952a77dc188adb6f0cda4d4286c85"
+      "sha256": "1a7051d4ea0c6a690bfd09fd2fc05f6b5ea0981436e80628871b0948b42a2dd0"
     },
     {
       "path": "dist/attachments.js",
@@ -59,7 +59,7 @@
     },
     {
       "path": "dist/catalogue.js",
-      "sha256": "42f956a05236d6a0dcfd68a0257ee3ad33c2a59b3a77c76d46d85f7bcc2cc431"
+      "sha256": "743757b460eb76958305a84690a729718b0c06001d3454eb26b9051bfbef4003"
     },
     {
       "path": "dist/ci.js",
@@ -71,27 +71,35 @@
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "6e928e903b07c0b830c60fd334051293b00c4a211759944939e7ff3a491366a4"
+      "sha256": "df259be5c8a45f15d5fa502d00b19e05efd855a087d3cbb5dc8dd45047eb4273"
     },
     {
       "path": "dist/error.js",
-      "sha256": "25016a1d0a6039ab17b8ad6640a7a71eaf88c1dc6e52d77d79dbd2167e7c257d"
+      "sha256": "28c6dbd67a65387f49a59b0d7720a8d94c739fd2ba554fd7aed821c799af8709"
     },
     {
       "path": "dist/git.js",
       "sha256": "a6f2fab5b375adf5f0f9a2507ff8ea16d133d2ecdbaa19516e4f15006f5548af"
     },
     {
+      "path": "dist/gitea-axi-hook.js",
+      "sha256": "954a44d7a390ca5f6f87e5b4b5d0b3a00a51c98e719a3c8a9b8c3a8bd47e655f"
+    },
+    {
+      "path": "dist/hooks.js",
+      "sha256": "20cd98f28f2e8731756e1942130de6474f493d66541fc4a0e17e3552387ec05a"
+    },
+    {
       "path": "dist/local-workflows.js",
-      "sha256": "0ab26881f3c2663ef53e0a8007d99b0d683f715beca67b4c3ce07674fd12e6d4"
+      "sha256": "9ae8e751dd5caec626baf21ee139677400240c42c73c8e74b07458e56eedddef"
     },
     {
       "path": "dist/main.js",
-      "sha256": "ea020b1119f47db045ef7ba9ffc140c6de8717420cb4ce09a98fc058c9379705"
+      "sha256": "0f450f7f93bb76d6705c1fdb7e1fac763f6c089d979952fdc6e1b0c6fb2afa2b"
     },
     {
       "path": "dist/output.js",
-      "sha256": "524de4547b9b8da3cf05b36f1ae5b05e3d919f24dbbd7f6f6adad26ddb3511d7"
+      "sha256": "ef733d22151c380e9b8839409cddf06f8497037d48a88c459cb09e85793ab6a9"
     },
     {
       "path": "dist/private-file.js",
@@ -103,15 +111,15 @@
     },
     {
       "path": "dist/reads.js",
-      "sha256": "c29f3d738d41fba8b5635f293746af5fd391b994d6e7c774b03265e77d52fd1d"
+      "sha256": "c09b20881106a3d7d3e4d863904f564c4d2bee17074846f84ca7cdf5f63c8ac4"
     },
     {
       "path": "dist/registry.js",
-      "sha256": "a0abf0e72ce447160816d2bb3caab137a692603a98829315f85578c7468eb3dc"
+      "sha256": "39b386a4f2270b4bf7df26067f0fa83d4a112779f4c4a98d1127a499dfdb1a72"
     },
     {
       "path": "dist/releases.js",
-      "sha256": "8032b64a6f01e4ca448738720a95de1b94558bed15e5413bfcd455790b404f1a"
+      "sha256": "6b74ce3cf8b1618b751e058af7e8c9eac9e4b7939bbc967a9b7d5d9c5b045a07"
     },
     {
       "path": "dist/repo-workflows.js",
@@ -131,7 +139,7 @@
     },
     {
       "path": "dist/transport.js",
-      "sha256": "5fd8dc9e7c4e8f74e5d2c8bfb261f83653e370519e8c704fb76a283a107a32ca"
+      "sha256": "0e1057d3b79961b179fdf2312e12008dcc31c1d11315f1b224e0125d7719a768"
     },
     {
       "path": "dist/vendor.generated.js",
@@ -139,7 +147,7 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "e8ea0e95bc25c66da64174d9b56d572e29f2119cfa5e5d4ac102abebb981c16d"
+      "sha256": "2f3d5e4a535176f8b89a658a672b58fc8234f762887b948f1f37defd73a6391a"
     }
   ],
   "credentialSchema": {
@@ -196,20 +204,27 @@
         "type": "boolean",
         "default": false
       },
+      "showSecrets": {
+        "type": "boolean",
+        "default": false,
+        "description": "Show secrets of others that Gitea returns, such as hook secrets and runner registration tokens, and allow the routes that return them. The stored token, access and refresh tokens, authorization values, private keys and JWTs stay hidden."
+      },
       "writes": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "allowWrites",
-          "operations"
+          "allowWrites"
         ],
+        "description": "Optional write restriction for named and raw writes. Absent allows every write that --allow-write names.",
         "properties": {
           "allowWrites": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "false refuses every write. true without operations allows every write."
           },
           "operations": {
             "type": "array",
             "uniqueItems": true,
+            "description": "When present, only these exact operations may run. An empty list refuses every write.",
             "items": {
               "type": "string",
               "minLength": 1
