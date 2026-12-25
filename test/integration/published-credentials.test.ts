@@ -16,11 +16,13 @@ test.each(['dev', 'vsrm', 'vssps', 'almsearch'])('published ADO uses PAT Basic a
     const call = await adapter.prepare(['api', '_apis/redaction', '--host', host, '--query', 'form=basic'], { id: 'synthetic-ado', tool: 'ado-axi' })
     const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'ca.crt') }))
     try {
-      await expect(runner.run('hybrid-axi', 'synthetic-user', process.execPath,
+      const result = await runner.run('hybrid-axi', 'synthetic-user', process.execPath,
         ['--import', join(process.cwd(), 'test/fake-service/ado-transport.mjs'),
           join(process.cwd(), 'tools/node_modules/@knowttl/ado-axi/dist/bin/ado-axi.js'), ...call.args],
-        { ...call.environment, ARTIUM_TEST_ADO_ORIGIN: `https://localhost:${port}` }, call.secrets, call.limits, {}, call.files))
-        .rejects.toMatchObject({ code: 'SECRET_IN_OUTPUT' })
+        { ...call.environment, ARTIUM_TEST_ADO_ORIGIN: `https://localhost:${port}` }, call.secrets, call.limits, {}, call.files)
+      expect(result.exitCode, result.stdout + result.stderr).toBe(0)
+      expect(result.stdout).toContain('***')
+      for (const secret of call.secrets) expect(result.stdout + result.stderr).not.toContain(secret)
       expect(JSON.parse(await send('/__evidence')).requests).toEqual([
         { method: 'GET', host: host === 'dev' ? 'dev.azure.com' : `${host}.dev.azure.com`, path: '/synthetic-org/_apis/redaction',
           query: { form: 'basic', 'api-version': '7.1' }, auth: 'Basic', canaryReceived: true },

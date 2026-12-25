@@ -47,7 +47,7 @@ test('unauthenticated requests are rejected with 401 and unknown routes return s
 
   const missing = await app.inject({ url: '/v1/nonexistent', headers })
   expect(missing.statusCode).toBe(404)
-  expect(errorResponseSchema.parse(missing.json()).error.code).toBe('NOT_FOUND')
+  expect(errorResponseSchema.parse(missing.json()).error).toMatchObject({ code: 'NOT_FOUND', message: 'The endpoint does not exist.', next: 'Use a supported API endpoint and tool name.' })
 })
 
 test('tool run endpoint validates input, blocks forbidden flags, executes permitted read, and returns structured result', async () => {
@@ -71,7 +71,7 @@ test('disabled tool and revoked role access are refused and audited as denials',
   expect(disabled.statusCode).toBe(403)
   expect(errorResponseSchema.parse(disabled.json()).error.code).toBe('TOOL_DISABLED')
 
-  db.exec("UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; DELETE FROM user_roles")
+  db.exec("UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; UPDATE users SET role_id = NULL")
   const denied = await app.inject({ method: 'POST', url: '/v1/tools/falcon-axi/run', headers, payload: { args: ['detection', 'list'] } })
   expect(denied.statusCode).toBe(403)
   expect(errorResponseSchema.parse(denied.json()).error.code).toBe('TOOL_NOT_GRANTED')

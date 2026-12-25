@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3'
 import type { z } from 'zod'
 import { accessLevels, roleAccessSchema, roleToolAccessSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
-import { readAccessSettings } from './access-settings.js'
 import { stmt, type ToolName } from './db.js'
 
 // The only module that writes the role access tables and a person's role.
@@ -11,7 +10,6 @@ import { stmt, type ToolName } from './db.js'
 export { accessLevels, roleAccessSchema, roleToolAccessSchema }
 export type AccessLevel = typeof accessLevels[number]
 export type InstanceLevel = Exclude<AccessLevel, 'none'>
-export { accessModel, accessModels, readAccessSettings, type AccessModel, type AccessSettings } from './access-settings.js'
 export type InstanceTool = Exclude<ToolName, 'ssh-axi'>
 
 /** A role's whole access. Instances are keyed by credential id and hosts by SSH host id. A missing instance or host means No access, and a host entry means Read/write. */
@@ -99,5 +97,3 @@ export function clearPersonRoles(db: Database.Database, from: { roleId: string }
   const rows = stmt(db, `UPDATE users SET role_id = NULL, role_rule_id = NULL, revision = revision + 1, updated_at = ?, updated_by = ? WHERE ${column} = ? RETURNING id`).all(now, actor, id) as { id: string }[]
   return rows.map(r => r.id).sort()
 }
-
-export const accessBackupDirectory = (db: Database.Database): string | null => readAccessSettings(db).backupDirectory

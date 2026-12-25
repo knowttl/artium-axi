@@ -45,15 +45,17 @@ interface SshAnswerShape { allowed: boolean, decidedBy?: string }
 interface AnswerShape { level?: Level, namedChanges?: boolean, roleLevel?: Level, decidedBy?: string, rawApi?: { level: Level }, ordinary?: { list: SshAnswerShape, command: SshAnswerShape }, sudo?: { connect?: SshAnswerShape, command: SshAnswerShape }, roleSudo?: boolean }
 export interface EffectTarget { tool: string, targetName: string, before: AnswerShape | null, after: AnswerShape | null }
 export interface LaterEffect { tool: string, before: Level, after: Level }
-export interface EffectGroup { count: number, people: { id: string, username: string, displayName: string }[], role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
+export interface AccountShape { administrator: boolean, enabled: boolean, breakGlass: boolean }
+interface PersonShape { id: string, username: string, displayName: string }
+export interface EffectGroup { count: number, people: PersonShape[], account?: { before: AccountShape | null, after: AccountShape } | null, role: { before: string | null, after: string | null }, targets: EffectTarget[], later: LaterEffect[] }
 export interface RoleLaterEffect { roleName: string, tool: string, before: Level, after: Level }
-export interface OperationEffectShape { tool: string, opened: string[], closed: string[], depends: string[], settingChanges?: string[], notes: Record<string, string>, unavailable?: string, holders: { level: 'read' | 'write', roles: string[], people: number }[] }
-export interface AccessEffectShape { accessModel: 'shadow' | 'trial' | 'trial-paused' | 'final', peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], operations?: OperationEffectShape[], fingerprint: string }
+export interface OperationEffectShape { tool: string, opened: string[], closed: string[], depends: string[], settingChanges?: string[], notes: Record<string, string>, unavailable?: string, rawApi?: true, holders: { level: 'read' | 'write', roles: string[], targets: { roleId: string, role: string, reaches: { id: string, name: string }[] }[], later: { roleId: string, role: string }[], count: number, people: PersonShape[] }[] }
+export interface AccessEffectShape { peopleAffected: number, groups: EffectGroup[], laterInstances: RoleLaterEffect[], operations?: OperationEffectShape[], fingerprint: string }
 export interface EffectLine { kind: 'gain' | 'lose' | 'note', text: string, write: boolean }
 
 const deciderWords: Record<string, string> = {
   'instance-lock': 'the lock', 'tool-limit': 'the tool’s safety limits', 'instance-off': 'the instance being turned off', 'tool-off': 'the tool being turned off',
-  'person-disabled': 'the person being disabled', 'no-sudo-account': 'the host having no sudo account', 'no-ordinary-account': 'the host having no account', 'trial-paused': 'the paused trial',
+  'person-disabled': 'the person being disabled', 'no-sudo-account': 'the host having no sudo account', 'no-ordinary-account': 'the host having no account',
 }
 const rank = (l: Level | undefined) => levelRank[l ?? 'none']
 
@@ -100,6 +102,18 @@ export function roleLine(role: EffectGroup['role']): EffectLine[] {
   return [{ kind: 'note', text: role.after === null ? 'no longer have a role, so they cannot use any tool' : role.before === null ? 'get a role' : 'move to a different role', write: false }]
 }
 
+/** What changes for a person's own account: administrator access, whether it is turned on, and break-glass sign-in. A new account is named only when it is an administrator's. */
+export function accountLines(account: EffectGroup['account']): EffectLine[] {
+  if (!account) return []
+  const { before: b, after: a } = account, line = (on: boolean, text: string): EffectLine => ({ kind: on ? 'gain' : 'lose', text: `${on ? 'gain' : 'lose'} ${text}`, write: false })
+  if (!b) return [line(true, 'a new administrator account, which can change every setting and who has access')]
+  return [
+    ...b.administrator !== a.administrator ? [line(a.administrator, a.administrator ? `administrator access, so they can change every setting and who has access${a.enabled ? '' : ' once their account is turned on'}` : 'administrator access')] : [],
+    ...b.enabled !== a.enabled ? [{ kind: 'note' as const, text: `their ${a.administrator ? 'administrator ' : ''}account is turned ${a.enabled ? 'on' : 'off'}`, write: false }] : [],
+    ...b.breakGlass !== a.breakGlass ? [line(a.breakGlass, 'break-glass sign-in, the emergency password sign-in')] : [],
+  ]
+}
+
 /** The "instances added later" level each role gives that changes, which reaches people only when an instance is added. */
 export const laterInstanceLines = (later: readonly RoleLaterEffect[], toolNames: Record<string, string>): EffectLine[] => later.map(l => ({
   kind: rank(l.after) > rank(l.before) ? 'gain' : 'lose', write: l.after === 'write' && rank(l.after) > rank(l.before),
@@ -108,20 +122,20 @@ export const laterInstanceLines = (later: readonly RoleLaterEffect[], toolNames:
 
 export const peopleAffectedText = (n: number) => n === 1 ? '1 person affected' : `${n} people affected`
 export const nobodyAffectedText = 'Nobody’s access changes now.'
-export const pausedEffectText = 'This is what the role gives. While the trial is paused, the old model decides from its copy.'
+const peopleHtml = (count: number, people: readonly PersonShape[]) => `<details${count <= 10 ? ' open' : ''}><summary>${count === 1 ? '1 person' : `${count} people`}</summary><ul class="effect-people">${people.map(p => `<li>${esc(p.displayName)} <span class="supporting">${esc(p.username)}</span></li>`).join('')}</ul></details>`
 const lineHtml = (l: EffectLine) => `<li class="effect-${l.kind}">${l.kind === 'note' ? '' : `<strong>${l.kind}</strong> `}${esc(l.kind === 'note' ? l.text : l.text.replace(/^(gain|lose) /, ''))}</li>`
 export const effectLinesHtml = (lines: readonly EffectLine[]) => `<ul class="effect-lines">${lines.length ? lines.map(lineHtml).join('') : '<li class="effect-note">No tool access changes</li>'}</ul>`
 
 /** The people a change affects, one block per group with what changes for them, or one line saying nobody's access changes. `lines` holds each group's lines in order. */
 export function effectSectionHtml(effect: Pick<AccessEffectShape, 'peopleAffected' | 'groups'>, lines: readonly EffectLine[][]): string {
-  return `<section class="stack gap-2"><h3>${peopleAffectedText(effect.peopleAffected)}</h3>${effect.groups.length ? effect.groups.map((g, i) => `<div class="effect-group stack gap-1">${effectLinesHtml(lines[i]!)}<details${g.count <= 10 ? ' open' : ''}><summary>${g.count === 1 ? '1 person' : `${g.count} people`}</summary><ul class="effect-people">${g.people.map(p => `<li>${esc(p.displayName)} <span class="supporting">${esc(p.username)}</span></li>`).join('')}</ul></details></div>`).join('') : `<p class="supporting">${nobodyAffectedText}</p>`}</section>`
+  return `<section class="stack gap-2"><h3>${peopleAffectedText(effect.peopleAffected)}</h3>${effect.groups.length ? effect.groups.map((g, i) => `<div class="effect-group stack gap-1">${effectLinesHtml(lines[i]!)}${peopleHtml(g.count, g.people)}</div>`).join('') : `<p class="supporting">${nobodyAffectedText}</p>`}</section>`
 }
 
 // The confirmation names no roles, so groups the server keeps apart by role read as one when their lines are the same.
 function mergedGroups(groups: readonly EffectGroup[], toolNames: Record<string, string>): { groups: EffectGroup[], lines: EffectLine[][] } {
   const merged = new Map<string, { group: EffectGroup, lines: EffectLine[] }>()
   for (const g of groups) {
-    const lines = [...roleLine(g.role), ...effectLines(g, toolNames)], key = JSON.stringify(lines), seen = merged.get(key)
+    const lines = [...accountLines(g.account), ...roleLine(g.role), ...effectLines(g, toolNames)], key = JSON.stringify(lines), seen = merged.get(key)
     if (seen) seen.group = { ...seen.group, count: seen.group.count + g.count, people: [...seen.group.people, ...g.people].sort((a, b) => a.displayName.localeCompare(b.displayName)) }
     else merged.set(key, { group: g, lines })
   }
@@ -131,24 +145,32 @@ function mergedGroups(groups: readonly EffectGroup[], toolNames: Record<string, 
 /** What an access change does, as the shared confirmation shows it: the people affected and what changes for them, then the levels for instances added later. */
 const commandNames = (one: string, many: string, names: readonly string[], notes: Readonly<Record<string, string>>) => names.length
   ? `<details${names.length <= 10 ? ' open' : ''}><summary>${names.length === 1 ? one : `${names.length} ${many}`}</summary><ul class="effect-people">${names.map(n => `<li><code>${esc(n)}</code>${notes[n] ? ` <span class="supporting">${esc(notes[n]!)}</span>` : ''}</li>`).join('')}</ul></details>` : ''
-const holdersText = ({ level, roles, people }: OperationEffectShape['holders'][number]) => {
-  const held = level === 'read' ? 'Read only or Read/write' : 'Read/write', what = level === 'read' ? 'Reads' : 'Writes'
-  return roles.length ? `${what}: ${held} is held by ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(esc).join(', ')}, ${people === 1 ? '1 person' : `${people} people`}.`
-    : `${what}: no role holds ${held} on this tool yet, so the change reaches people once a role gets it.`
+const holdersText = ({ level, roles, later, count }: OperationEffectShape['holders'][number], rawApi: boolean, target: string) => {
+  const held = `${level === 'read' ? 'Read only or Read/write' : 'Read/write'}${rawApi ? ' with raw API calls allowed' : ''}`, what = level === 'read' ? 'Reads' : 'Writes'
+  return roles.length ? `${what}: ${held} is held by ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(esc).join(', ')}, ${count === 1 ? '1 person' : `${count} people`}.`
+    : later.length ? `${what}: no role holds ${held} on any ${target} now.`
+      : `${what}: no role holds ${held} on this tool yet, so the change reaches people once a role gets it.`
 }
-/** The commands a save opens or closes on a tool, which no instance level shows, the ones whose answer then needs the request, or why they could not be worked out. */
+const laterHoldersHtml = (later: OperationEffectShape['holders'][number]['later'], target: string) => later.length
+  ? `<p class="supporting" data-later-holders="">It will also apply to ${target}s added later, through ${later.length === 1 ? 'the role' : 'the roles'} ${later.map(l => esc(l.role)).join(', ')}.</p>` : ''
+const targetWord = (tool: string) => tool === 'ssh-axi' ? 'host' : 'instance'
+const targetsHtml = (targets: OperationEffectShape['holders'][number]['targets'], target: string) => {
+  const count = new Set(targets.flatMap(t => t.reaches.map(r => r.id))).size; if (!count) return ''
+  return `<details${count <= 10 ? ' open' : ''}><summary>On ${count} ${target}${count === 1 ? '' : 's'}</summary><ul class="effect-people" data-holder-targets="">${targets.map(t => `<li>${esc(t.role)}: ${t.reaches.map(r => esc(r.name)).join(', ')}</li>`).join('')}</ul></details>`
+}
+/** The commands or Raw API routes a save opens or closes on a tool, which no instance level shows, the ones whose answer then needs the request, or why they could not be worked out, and the people who hold the level they need. */
 export function operationEffectsHtml(operations: readonly OperationEffectShape[], toolNames: Record<string, string>): string {
-  return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>Commands on ${esc(toolNames[o.tool] ?? o.tool)}</h3>`
+  return operations.map(o => `<section class="stack gap-2" data-operation-effect="${esc(o.tool)}"><h3>${o.rawApi ? 'Raw API routes' : 'Commands'} on ${esc(toolNames[o.tool] ?? o.tool)}</h3>`
     + (o.unavailable ? `<p class="supporting" data-preview-unavailable="">${esc(o.unavailable)} Treat the change as one that can open any command.</p>` : '')
-    + commandNames('1 command becomes allowed', 'commands become allowed', o.opened, o.notes) + commandNames('1 command becomes refused', 'commands become refused', o.closed, o.notes)
+    + (o.rawApi ? commandNames('1 route opens', 'routes open', o.opened, o.notes) + commandNames('1 route closes', 'routes close', o.closed, o.notes)
+      : commandNames('1 command becomes allowed', 'commands become allowed', o.opened, o.notes) + commandNames('1 command becomes refused', 'commands become refused', o.closed, o.notes))
     + commandNames('1 command depends on the request', 'commands depend on the request', o.depends, o.notes)
     + commandNames('1 command keeps its answer, and a setting it needs changes', 'commands keep their answer, and a setting they need changes', o.settingChanges ?? [], o.notes)
-    + o.holders.map(h => `<p class="supporting" data-holders="${h.level}">${holdersText(h)}</p>`).join('') + '</section>').join('')
+    + o.holders.map(h => `<p class="supporting" data-holders="${h.level}">${holdersText(h, !!o.rawApi, targetWord(o.tool))}</p>${targetsHtml(h.targets, targetWord(o.tool))}${h.people.length ? peopleHtml(h.count, h.people) : ''}${laterHoldersHtml(h.later, targetWord(o.tool))}`).join('') + '</section>').join('')
 }
 export function confirmationEffectHtml(effect: AccessEffectShape, toolNames: Record<string, string>): string {
   const later = laterInstanceLines(effect.laterInstances, toolNames), { groups, lines } = mergedGroups(effect.groups, toolNames), operations = effect.operations ?? []
-  return (effect.accessModel === 'trial-paused' ? `<p class="supporting" data-access-paused="">${pausedEffectText}</p>` : '')
-    + (groups.length ? effectSectionHtml({ peopleAffected: effect.peopleAffected, groups }, lines) : operations.length ? '' : `<p class="supporting">${nobodyAffectedText}</p>`)
+  return (groups.length ? effectSectionHtml({ peopleAffected: effect.peopleAffected, groups }, lines) : operations.length ? '' : `<p class="supporting">${nobodyAffectedText}</p>`)
     + operationEffectsHtml(operations, toolNames)
     + (later.length ? `<section class="stack gap-2"><h3>Instances added later</h3>${effectLinesHtml(later)}</section>` : '')
 }

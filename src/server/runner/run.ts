@@ -26,7 +26,8 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { proxmoxTrust, type ProxmoxAccess } from './proxmox.js'
 import { RunnerError, kubernetesRequestCommand, logRun, type Runner, type RunnerLimits, type RunnerResult } from './runner.js'
 import { hasDelegationToken } from './scan.js'
-import { withCallSettings } from '../policy/call-settings.js'
+import { withRunSettings } from '../policy/call-settings.js'
+import { withCallSettings } from '../policy/tool-settings.js'
 
 const awxPreviews = new WeakMap<Database.Database, Set<string>>()
 const passthroughUncertainty: Partial<Record<Adapter<unknown>['name'], readonly string[]>> = { 'ado-axi': ['NETWORK_ERROR'], 'az-axi': ['UNKNOWN_OUTCOME'], 'gitea-axi': ['WRITE_OUTCOME_UNKNOWN'], 'hybrid-axi': ['TIMEOUT', 'NETWORK_ERROR'] }
@@ -134,11 +135,11 @@ export async function authorizeRun(db: Database.Database, adapter: Adapter<unkno
   if (!resolutionFailure) {
     executing = writeRequested() && (adapter.executesWrite?.(args, input) ?? (!args.includes('--help') && !args.includes('--dry-run') && args.some(a => /^--(?:confirm|execute)(?:=|$)/.test(a))))
     const execWrite = (instanceReadOnly || adapter.authorizeOperation) && executing
-    if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, () => !!execWrite)
+    if (reference) checkInstanceChange(db, userId, adapter.name, reference.id, () => !!execWrite)
     if (execWrite && adapter.authorizeOperation) {
       const limits = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input, delegation ? exactPick(delegation.scopeJson, adapter.name, reference?.id) : undefined).native)
       if (limits.command.effect === 'write' && !limits.command.open && adapter.requiresRoleWriteGrant && reference && !roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
-      if (limits.refusal !== undefined) throw toolLimitRefusal(db, limits.refusal)
+      if (limits.refusal !== undefined) throw toolLimitRefusal(limits.refusal)
     }
   }
   if (principal?.delegation && reference) {
@@ -206,14 +207,14 @@ export async function runTool<Credential>(
           return { ...ex, instance: restMeta.instance }
         } catch (e) { if (e && typeof e === 'object') { if ('instance' in e && typeof e.instance === 'string') identity.instance = e.instance; if ('credentialId' in e && typeof e.credentialId === 'string') identity.credentialId = e.credentialId }; throw e }
       }
-      const prepared = await withCallSettings(adapter.name, callSettings, () => adapter.prepareForCaller ? adapter.prepareForCaller(args, userId, input) : adapter.prepare(args, reference!, input, { rawReadWrites }))
+      const prepared = await withRunSettings(adapter.name, callSettings, () => adapter.prepareForCaller ? adapter.prepareForCaller(args, userId, input) : adapter.prepare(args, reference!, input, { rawReadWrites }))
       const awxReqPrev = adapter.name === 'awx-axi' && !prepared.invocation?.help && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '') && (prepared.requiresPreview || /(?:^|[ -])delete$/.test(prepared.invocation?.command ?? ''))
       const awxKey = awxReqPrev && reference ? createHash('sha256').update(JSON.stringify({ userId, delegationId, family: family(), reference, args: args.filter(a => a !== '--dry-run' && a !== '--confirm'), input, settings: { ...stmt(db, 'SELECT revision FROM tools WHERE name = ?').get(adapter.name) as { revision: number }, native_settings: callSettings.nativeText } })).digest('hex') : undefined
       let previews = awxPreviews.get(db); if (!previews) awxPreviews.set(db, previews = new Set())
       if (awxKey && args.includes('--confirm') && !args.includes('--dry-run') && !previews.delete(awxKey)) throw new ArtiumError('FLAG_BLOCKED', 'A matching successful dry-run is required before deletion or security administration.', 'Repeat the same request with --dry-run, then --confirm.')
       const preview = prepared.preview || (prepared.effect === 'read' && !prepared.protectedResult)
       const writes = () => !prepared.invocation?.help && (prepared.effect === 'write' || !!prepared.write || (!preview && writeRequested()))
-      if (reference) try { checkInstanceChange(db, userId, adapter.name, reference.id, instanceReadOnly, writes) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
+      if (reference) try { checkInstanceChange(db, userId, adapter.name, reference.id, writes) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
       if ((readOnly || instanceReadOnly || readGrant) && !(adapter.name === 'vectra-axi' && preview) && !(instanceReadOnly && !readOnly && prepared.nativeReadOnlyPreview))
         prepared.environment = { ...prepared.environment, [`${adapter.name.toUpperCase().replaceAll('-', '_')}_READ_ONLY`]: 'true' }
       const idScope = () => createHash('sha256').update(JSON.stringify({ userId, family: family(), reference })).digest('hex')
@@ -232,12 +233,12 @@ export async function runTool<Credential>(
         checkToolPolicy(db, userId, adapter.name, reference?.id)
         if (rawReadWrites && !checkRawApiPolicy(db, userId, adapter, args, input, reference?.id, apiCall).readWrites) throw new ArtiumError('RAW_API_DENIED')
         if (!reference) return undefined
-        const cur = stmt(db, 'SELECT enabled, read_only, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number; read_only: number; revision: number } | undefined
+        const cur = stmt(db, 'SELECT enabled, revision FROM credentials WHERE id = ? AND tool = ?').get(reference.id, adapter.name) as { enabled: number; revision: number } | undefined
         if (!cur || cur.enabled !== 1 || (beforeSpawn && cur.revision !== reference.revision)) throw new ArtiumError('CREDENTIAL_INVALID')
-        checkInstanceChange(db, userId, adapter.name, reference.id, cur.read_only === 1, writes)
+        checkInstanceChange(db, userId, adapter.name, reference.id, writes)
         if (adapter.requiresRoleWriteGrant && writes() && !adapter.openPassthroughs?.includes(prepared.invocation?.command ?? '')) {
           if (!roleWriteGranted(db, userId, adapter.name, reference.id)) throw roleWriteRefusal()
-          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input, picked).native); if (command.refusal !== undefined) throw toolLimitRefusal(db, command.refusal) }
+          if (adapter.authorizeOperation) { const { command } = toolLimits(adapter, args, input, requestToolSettings(db, adapter, args, input, picked).native); if (command.refusal !== undefined) throw toolLimitRefusal(command.refusal) }
         }
         return cur
       }
@@ -262,7 +263,9 @@ export async function runTool<Credential>(
             protectedPipe: protectedResult?.source === 'pipe' ? { ...protectedResult, receive: b => { privateBytes = Buffer.from(b) } } : undefined, ...overrides },
           { ...input, fileArguments: prepared.fileArguments, decodedFiles }, prepared.files, () => {
             if (adapter.name === 'shodan-axi') try { checkShodanQueryCredits(db, args) } catch (e) { audit.record({ ...identity, event: 'denial', outcome: e instanceof ArtiumError ? e.code : 'INTERNAL_ERROR' }); throw e }
-            recheck(true); withCallSettings(adapter.name, requestToolSettings(db, adapter, args, input, picked), () => prepared.beforeSpawn?.())
+            recheck(true); const now = requestToolSettings(db, adapter, args, input, picked)
+            if (callSettings.showSecrets && !now.showSecrets) throw new ArtiumError('FLAG_BLOCKED', 'The tool\'s safety settings changed while this call was prepared.', 'Run the command again.')
+            withCallSettings(adapter.name, now, () => prepared.beforeSpawn?.())
           }, prepared.pathPrefix))
         if (prepared.proxmox && reference && context.proxmox) return context.proxmox.execute({ userId, familyId: family(), credential: reference, requestId: context.requestId, signal: context.signal, delegated: !!delegationId }, prepared, invoke, b => { privateBytes = b })
         if (prepared.proxmox) throw new ArtiumError('UNSUPPORTED_INPUT')
@@ -308,7 +311,7 @@ export async function runTool<Credential>(
     } finally { privateBytes?.fill(0) }
     recordApiResult(completed)
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
-    const unc = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN' || ((passthroughWrite ? passthroughUncertainty[adapter.name] : undefined) ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN']).includes(errorCode) || (passthroughWrite && adapter.name === 'ha-axi' && haRawResult(result.stdout).uncertain))
+    const unc = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN' || ((passthroughWrite ? passthroughUncertainty[adapter.name] : undefined) ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN', 'WRITE_INCOMPLETE']).includes(errorCode) || (passthroughWrite && adapter.name === 'ha-axi' && haRawResult(result.stdout).uncertain))
     recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown', outcome: unc ? 'UNKNOWN_OUTCOME' : 'completed', exitCode: result.exitCode, nativeAuditId: result.completedMutation?.receipt.auditId ?? await journal?.auditId?.(), completedMutation: result.completedMutation, errorCode, durationMs: result.durationMs, outputBytes: result.outputBytes, failure })
     return { ...result, instance: reference && instance }
   })

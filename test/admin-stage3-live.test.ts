@@ -17,6 +17,7 @@ import { createCredentialStore, openStore } from '../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../src/server/store/key-provider.js'
 import { ProviderCredentials } from '../src/server/store/provider-credentials.js'
 import { SshHosts } from '../src/server/store/ssh-hosts.js'
+import { previewThenSave } from './fixtures/admin-cli.js'
 import { seedToolUser } from './fixtures/tokens.js'
 
 const execute = promisify(execFile)
@@ -142,7 +143,7 @@ test('Stage 3 end-to-end live workflow passes with zero canary secret leaks in s
   db.prepare('INSERT INTO identities (provider_id, issuer, subject, user_id, claim_values, claims_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .run(providerId, 'https://oidc.example.test', 'sub-eve', '00000000-0000-4000-8000-000000000402', '{"groups":["secops"]}', 1700000000000, 1700000000000)
 
-  const ruleCreate = await run(['admin', 'sso', 'rules', 'create', '--provider', 'Lab OIDC', '--claim', 'groups', '--value', 'secops', '--role', 'secops', '--json'], adminEnv)
+  const ruleCreate = await previewThenSave(run, ['admin', 'sso', 'rules', 'create', '--provider', 'Lab OIDC', '--claim', 'groups', '--value', 'secops', '--role', 'secops', '--json'], adminEnv)
   expect(ruleCreate.code).toBe(0)
   const ruleId = JSON.parse(ruleCreate.stdout).rule.id as string
 
@@ -154,7 +155,7 @@ test('Stage 3 end-to-end live workflow passes with zero canary secret leaks in s
   expect(inviteNoDest.code).toBe(2)
 
   const claimFile = join(directory, 'live-claim-url.txt')
-  const inviteOk = await run(['admin', 'sso', 'invitations', 'create', '--provider', 'Lab OIDC', '--username', 'new-user', '--display-name', 'New User', '--role', 'secops', '--claim-url-file', claimFile], adminEnv)
+  const inviteOk = await previewThenSave(run, ['admin', 'sso', 'invitations', 'create', '--provider', 'Lab OIDC', '--username', 'new-user', '--display-name', 'New User', '--role', 'secops', '--claim-url-file', claimFile], adminEnv)
   expect(inviteOk.code).toBe(0)
   expect(statSync(claimFile).mode & 0o777).toBe(0o600)
   const claimUrl = readFileSync(claimFile, 'utf8').trim()
@@ -163,7 +164,7 @@ test('Stage 3 end-to-end live workflow passes with zero canary secret leaks in s
   expect(tokenUpdate.code).toBe(0)
   expect((await run(['admin', 'tokens', 'settings', '--json'], adminEnv)).code).toBe(0)
 
-  expect((await run([
+  expect((await previewThenSave(run, [
     'admin', 'ssh', 'hosts', 'save', 'app01',
     '--address', '10.0.1.5',
     '--host-key', sampleHostKey,
@@ -171,8 +172,10 @@ test('Stage 3 end-to-end live workflow passes with zero canary secret leaks in s
     '--verification', 'Verified console fingerprint',
   ], adminEnv)).code).toBe(0)
   expect((await run(['admin', 'ssh', 'credentials', 'save', 'app-key', '--secret-file', `privateKey=${sshKeyFile}`], adminEnv)).code).toBe(0)
-  expect((await run(['admin', 'ssh', 'bindings', 'save', '--host', 'app01', '--username', 'deploy', '--credential', 'app-key'], adminEnv)).code).toBe(0)
-  expect((await run(['admin', 'ssh', 'grants', 'save', '--host', 'app01', '--user', 'synthetic-user', '--shell'], adminEnv)).code).toBe(0)
+  expect((await previewThenSave(run, ['admin', 'ssh', 'bindings', 'save', '--host', 'app01', '--username', 'deploy', '--credential', 'app-key'], adminEnv)).code).toBe(0)
+  const personGrant = await run(['admin', 'ssh', 'grants', 'save', '--host', 'app01', '--user', 'synthetic-user', '--shell'], adminEnv)
+  expect(personGrant.code).toBe(2)
+  expect(personGrant.stdout).toContain('Valid subcommands: hosts, credentials, bindings, audit.')
 
   const sshAuditExport = join(directory, 'live-ssh-audit.json')
   expect((await run(['admin', 'ssh', 'audit', 'list'], adminEnv)).code).toBe(0)

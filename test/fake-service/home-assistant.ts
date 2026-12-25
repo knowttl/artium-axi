@@ -9,7 +9,10 @@ const config = { version: '2026.11.0', state: 'RUNNING', location_name: 'Synthet
   config_source: 'storage', components: ['api', 'http', 'websocket_api'] }
 const changedAt = '2026-12-01T00:00:00+00:00'
 
-export function homeAssistantController(record: (event: Event) => void) {
+/** An answer a test gives in place of the controller's own: a REST reply, a WebSocket result or a dropped connection. */
+export type HomeAssistantAnswer = { status?: number, json?: unknown, text?: string } | { result: unknown } | { error: { code: string, message: string } } | 'drop'
+
+export function homeAssistantController(record: (event: Event) => void, answer: (event: Event) => HomeAssistantAnswer | undefined = () => undefined, accepted: readonly string[] = [token]) {
   const entities = new Map<string, { state: string, attributes: Record<string, unknown> }>([
     ['light.synthetic', { state: 'off', attributes: {} }],
     ['automation.existing_auto', { state: 'on', attributes: { id: 'existing_auto', friendly_name: 'Existing Automation', last_triggered: null } }],
@@ -35,13 +38,21 @@ export function homeAssistantController(record: (event: Event) => void) {
   ])
   const states = () => [...entities].map(([entity_id, entry]) => ({ entity_id, state: entry.state, attributes: entry.attributes, last_changed: changedAt }))
   const handle = (req: IncomingMessage, res: ServerResponse, url: URL): boolean => {
-    if (req.headers.authorization !== `Bearer ${token}` || !url.pathname.startsWith('/api/')) return false
+    if (!accepted.some(t => req.headers.authorization === `Bearer ${t}`) || !url.pathname.startsWith('/api/')) return false
     let text = ''
     req.on('data', chunk => { text += chunk })
     req.on('end', () => {
       const body = text ? JSON.parse(text) as unknown : undefined
-      record({ method: req.method ?? 'GET', path: url.pathname, canaryReceived: true, ...(body === undefined ? {} : { body }),
-        ...(url.search ? { query: [...url.searchParams] } : {}) })
+      const event: Event = { method: req.method ?? 'GET', path: url.pathname, canaryReceived: true, ...(body === undefined ? {} : { body }),
+        ...(url.search ? { query: [...url.searchParams] } : {}) }
+      record(event)
+      const own = answer(event)
+      if (own === 'drop') { res.destroy(); return }
+      if (own && !('result' in own) && !('error' in own)) {
+        res.writeHead(own.status ?? 200, { 'content-type': own.text === undefined ? 'application/json' : 'text/plain' })
+        res.end(own.text ?? JSON.stringify(own.json))
+        return
+      }
       const reply = (status: number, value: unknown) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)) }
       const stateMatch = /^\/api\/states\/([^/]+)$/.exec(url.pathname)
       const configMatch = /^\/api\/config\/(automation|script|scene)\/config\/([^/]+)$/.exec(url.pathname)
@@ -95,7 +106,9 @@ export function homeAssistantController(record: (event: Event) => void) {
     socket.on('error', () => {})
     const send = (value: unknown) => {
       const payload = Buffer.from(JSON.stringify(value))
-      const header = payload.length < 126 ? Buffer.from([129, payload.length]) : Buffer.from([129, 126, payload.length >> 8, payload.length & 255])
+      const header = Buffer.from([129, payload.length < 126 ? payload.length : payload.length < 65536 ? 126 : 127, ...payload.length < 126 ? [] : payload.length < 65536 ? [0, 0] : [0, 0, 0, 0, 0, 0, 0, 0]])
+      if (header.length === 4) header.writeUInt16BE(payload.length, 2)
+      if (header.length === 10) header.writeBigUInt64BE(BigInt(payload.length), 2)
       socket.write(Buffer.concat([header, payload]))
     }
     let authenticated = false
@@ -114,12 +127,16 @@ export function homeAssistantController(record: (event: Event) => void) {
         if (opcode !== 1) continue
         const message = JSON.parse(payload.toString('utf8')) as { id?: number, type: string, access_token?: string, [field: string]: unknown }
         if (!authenticated) {
-          authenticated = message.type === 'auth' && message.access_token === token
+          authenticated = message.type === 'auth' && accepted.some(t => message.access_token === t)
           send({ type: authenticated ? 'auth_ok' : 'auth_invalid', ha_version: config.version })
           continue
         }
         const { id, type, ...fields } = message
-        record({ method: 'WS', path: type, canaryReceived: true, body: fields })
+        const event: Event = { method: 'WS', path: type, canaryReceived: true, body: fields }
+        record(event)
+        const own = answer(event)
+        if (own === 'drop') { socket.destroy(); return }
+        if (own && ('result' in own || 'error' in own)) { send({ id, type: 'result', success: 'result' in own, ...own }); continue }
         if (type === 'get_states') send({ id, type: 'result', success: true, result: states() })
         else if (type === 'get_services') {
           send({ id, type: 'result', success: true, result: { light: { turn_on: { name: 'Turn on', description: 'Turn on a light', fields: {}, target: { entity: [{ domain: ['light'] }] } } } } })

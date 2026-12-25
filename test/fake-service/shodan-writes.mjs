@@ -53,7 +53,7 @@ export function shodanWrites(record, notifyHeldRequest = () => process.send?.('h
         if (!alert) { reply(res, 404, {}); return }
         if (!kind && req.method === 'DELETE') alerts.delete(id)
         else if (!kind && req.method === 'POST') Object.assign(alert, JSON.parse(body))
-        else if (kind === 'notifier' && req.method === 'PUT') alert.notifiers = [...new Set([...alert.notifiers, item])]
+        else if (kind === 'notifier' && req.method === 'PUT') alert.notifiers = [...new Set([...alert.notifiers ?? [], item])]
         else if (kind === 'notifier' && req.method === 'DELETE') alert.notifiers = alert.notifiers.filter(value => value !== item)
         else if (kind === 'trigger' && service && req.method === 'PUT') {
           const parsed = vulnerability ? decodeURIComponent(vulnerability) : body.startsWith('{') ? JSON.parse(body).vulns : new URLSearchParams(body).getAll('vulns')

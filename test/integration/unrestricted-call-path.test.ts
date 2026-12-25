@@ -14,7 +14,7 @@ import { authorizeDelegatedCall } from '../../src/server/auth/delegations.js'
 import { checkAccess } from '../../src/server/admin/access-check.js'
 import { SharedIdentityResolver } from '../../src/server/policy/identity-resolver.js'
 import { effectiveAccess, shodanBinding, shodanScanBinding, sshBinding } from '../../src/server/policy/policy.js'
-import { callToolSettings } from '../../src/server/policy/call-settings.js'
+import { callToolSettings } from '../../src/server/policy/tool-settings.js'
 import { runTool } from '../../src/server/runner/run.js'
 import { Runner, type RunnerResult } from '../../src/server/runner/runner.js'
 import type { MutableCredentialStore } from '../../src/server/store/credential-store.js'
@@ -38,7 +38,7 @@ beforeEach(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-unrestricted-'))
   db = openStore(join(directory, 'artium.db'), provider); store = createCredentialStore(db, provider); source = new EmbeddedSecretSource(store)
   await seedToolUser(db)
-  db.exec(`INSERT INTO roles (id, name) VALUES ('call-role', 'Call role'); UPDATE access_settings SET access_model = 'final';
+  db.exec(`INSERT INTO roles (id, name) VALUES ('call-role', 'Call role');
     INSERT INTO session_families (id, user_id, created_at, expires_at) VALUES ('family-call', '${user}', 0, 9999999999999)`)
   setPersonRole(db, user, { roleId: 'call-role', ruleId: null })
   audit = new Audit(db, Date.now, () => {}); resolver = new SharedIdentityResolver(store, db); runner = await Runner.create(join(directory, 'calls'))
@@ -119,8 +119,8 @@ describe('Proxmox streams', () => {
 describe('Shodan', () => {
   const owner = { user, family: 'family-call' }
   const credential = () => ({ id: instanceId('shodan-axi'), tool: 'shodan-axi' as const, revision: store.findCredential('shodan-axi')!.revision })
-  const sessions = { grants: {}, perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 }
-  const scans = { grants: {}, maxScanCredits: 10, maxRequests: 10 }
+  const sessions = { perUser: 1, perCredential: 1, total: 1, sessionEvents: 10, totalEvents: 10, sessionBytes: 4096, totalBytes: 4096, retentionSeconds: 60, leaseSeconds: 30 }
+  const scans = { maxScanCredits: 10, maxRequests: 10 }
   const answers = () => ({ listed: effectiveAccess(db, user, 'shodan-axi', instanceId('shodan-axi'))!.shodanOperations, stream: denial(() => shodanBinding(db, owner, credential(), 'OP-046')), scan: denial(() => shodanScanBinding(db, owner, credential(), ['OP-009'])) })
 
   test.each([

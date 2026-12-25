@@ -4,13 +4,14 @@ import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { createInterface } from 'node:readline'
 import { after, before } from 'node:test'
+import { browserEnvironment } from '../fixtures/browser-environment.ts'
 import { ensureClientInput } from '../fixtures/client-inputs.ts'
 import { assertEgressIsolated } from '../fixtures/egress-isolation.ts'
 
 export const clientBundle = () => ensureClientInput('bundle')
 
 export function useAdminBrowser(name, fixture = '') {
-  const environment = { ...process.env, ARTIUM_BROWSER_FIXTURE: fixture, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
+  const environment = { ...process.env, ...browserEnvironment(process.env), ARTIUM_BROWSER_FIXTURE: fixture, CHROME_DEVTOOLS_AXI_SESSION: `artium-${name}-${process.pid}`, CHROME_DEVTOOLS_AXI_CHROME_ARGS: '--ignore-certificate-errors' }
   let server
   let base = ''
   const served = {}
@@ -33,6 +34,12 @@ export function useAdminBrowser(name, fixture = '') {
         if (!contextLost(error)) throw error;
         await wait(...args);
       }
+    };
+    // An access change enables its Confirm button once the preview has loaded, and a click before that does nothing.
+    const click = page.click.bind(page);
+    page.click = async (selector, ...rest) => {
+      if (/^#confirmation .*\\[(?:value=confirmed|data-confirm-button)\\]$/.test(selector)) await wait(selector + ':enabled');
+      return click(selector, ...rest);
     };
     // A confirmed change reloads the page, so a check sent during the reload can lose its document.
     // Each check marks sessionStorage when it starts and when it ends. After a lost document it is sent again only when the mark still shows the previous check ended,

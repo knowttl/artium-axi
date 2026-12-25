@@ -1,13 +1,13 @@
 {
   "generatedBy": "scripts/checkpoint-inventory.ts",
   "tool": "checkpoint-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-0RQwrHOrTKvrRHdOrFI/U2V5REqajc0PcFFw7zufJoNmtxiITK2I8Nu0tVvEYrRK4s6RMXMP1taQqzWZaFkBGw==",
+  "version": "0.2.2",
+  "integrity": "sha512-OwnZK++826BZDKQ0v46M/nzUCouNV8/zecsMc3pEFs2z73VVdfIEkMDRag3fF8LJsp0MxuBK9fr4njXngHWMIw==",
   "parserEvidence": "Published catalogue, fixed regional map and reviewed native parsers, write coordinator and download contracts",
   "sources": [
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "4938cebdf507169f8fcb0b15ae01923e31698ee15ee27687a62c3e7be941011f"
+      "sha256": "96fe860efd23969e7abf8ab7b245ea6f12392a3ba782d61dca83bf403901faa5"
     },
     {
       "path": "dist/src/cli.js",
@@ -27,7 +27,7 @@
     },
     {
       "path": "dist/src/local-commands.js",
-      "sha256": "cdf84df47302ee0538ac564e3b3703989e19b8f60ec52b02f22ee02b266b5a79"
+      "sha256": "80502195ca906408c25d39b0c1e14ec0f1b05ad0aa4ccbd1d962fd835fbf0ddc"
     },
     {
       "path": "dist/src/private-file.js",
@@ -35,7 +35,7 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "9980d4520b653a541408ff3936c292dd6d5089cbeef35ef40211ad987e1e2bf2"
+      "sha256": "77509938576e51fd78eb90cb29f1998dc8b3fe87069def4491c4fa319e8d1d22"
     },
     {
       "path": "dist/src/reads.js",
@@ -43,7 +43,7 @@
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "672eff7061e4433e0d9807a1251de50aa8075a5a5e9b5f9a479d7212d26757e6"
+      "sha256": "5caee9cf3aa3b15d08328c8fc91f7133c37ebcddd90934165df4c833aebcf1eb"
     },
     {
       "path": "dist/src/regions.js",
@@ -67,15 +67,15 @@
     },
     {
       "path": "dist/src/write-exceptions.js",
-      "sha256": "f660a5ca45a4fa6112036abf2e2d807ebe51e2683647d256d2864e5091fabd23"
+      "sha256": "c3325c8e7b75b73a7fad5a5190ba63a078c0ec272dcfaa372c28f191d284904e"
     },
     {
       "path": "dist/src/write-sectools.js",
-      "sha256": "129652f3acfef6ab78d45b1cebda21d6845bcbd5b40aed4a9e54ad340276a316"
+      "sha256": "ba8e7b6004eaa548583ee0942de4cba76549117ed696f1c6481dedca2a390df9"
     },
     {
       "path": "dist/src/writes.js",
-      "sha256": "a67da2266c0dc6370de6de431231d7ffe73b778f1e98368607a837680146ae97"
+      "sha256": "9676b0c809d9e425023be488ed0bc3a06a383c463c069d51cbc0d6eeb650336b"
     }
   ],
   "credentialSchema": {
@@ -384,7 +384,7 @@
         "fields": "Comma-separated output fields; default all",
         "full": "Show full strings instead of 500-character previews; default false",
         "help": "Show concise command help; default false",
-        "ids": "Required comma-separated unique entity IDs; at most 64 KiB in total, no vendor count limit",
+        "ids": "Required comma-separated unique entity IDs; maximum 20",
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and the comma-separated IDs in supplied order"
@@ -399,7 +399,7 @@
         "fields": "Comma-separated output fields; default all",
         "full": "Show full strings instead of 500-character previews; default false",
         "help": "Show concise command help; default false",
-        "ids": "Required comma-separated unique entity IDs; at most 64 KiB in total, no vendor count limit",
+        "ids": "Required comma-separated unique entity IDs; maximum 20",
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and the comma-separated IDs in supplied order"
@@ -447,7 +447,7 @@
         "fields": "Comma-separated output fields; default all",
         "full": "Show full strings instead of 500-character previews; default false",
         "help": "Show concise command help; default false",
-        "ids": "Required comma-separated unique event IDs; at most 64 KiB in total, no vendor count limit",
+        "ids": "Required comma-separated unique event IDs; maximum 20",
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and the comma-separated IDs in supplied order",
@@ -563,7 +563,7 @@
         "execute": "Send once after all write gates; default false (preview)",
         "dry-run": "Explicit preview; cannot combine with --execute",
         "confirm": "Exact operation followed by a space and every target from preview (payload sha256 for create and malware/url/dlp update, exception ID or comma-separated item IDs otherwise)",
-        "ids": "Required unique comma-separated click-time item IDs; at most 64 KiB in total"
+        "ids": "Required 1-20 unique comma-separated click-time item IDs"
       }
     },
     {

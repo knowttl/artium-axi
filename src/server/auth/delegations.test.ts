@@ -19,6 +19,8 @@ import { createKubernetesAdapter } from '../adapters/kubernetes.js'
 import { createGhAdapter } from '../adapters/gh.js'
 import { createGiteaAdapter } from '../adapters/gitea.js'
 import { createUnifiAdapter } from '../adapters/unifi.js'
+import type { ToolName } from '../store/credential-store.js'
+import { FakeCredentialStore } from '../../../test/fixtures/credential-store.js'
 
 const source = { getCredential: async () => { throw new Error('Unexpected credential access') } }
 const writeLog = join(process.cwd(), 'synthetic-writes.log')
@@ -29,10 +31,11 @@ function seedDb(tool: string, settings: Record<string, unknown>, enabled = true,
   migrate(db)
   db.exec(`INSERT INTO users (id, username, display_name, password_hash) VALUES ('synthetic-user', 'synthetic-user', 'S', 'h');
     INSERT INTO roles (id, name) VALUES ('synthetic-role', 'R');
-    INSERT INTO user_roles (user_id, role_id) VALUES ('synthetic-user', 'synthetic-role')`)
+    UPDATE users SET role_id = 'synthetic-role'`)
   db.prepare('INSERT INTO tools (name, enabled, pinned_version, native_settings) VALUES (?, ?, ?, ?)')
     .run(tool, Number(enabled), 'v', JSON.stringify(settings))
-  if (granted) db.prepare('INSERT INTO role_tools (role_id, tool) VALUES (?, ?)').run('synthetic-role', tool)
+  if (granted) db.prepare("INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', ?, 'write')").run(tool)
+  new FakeCredentialStore([{ reference: { tool: tool as ToolName, id: 'synthetic-instance' }, value: {} }]).seed(db)
   return db
 }
 

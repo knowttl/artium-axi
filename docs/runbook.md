@@ -120,14 +120,17 @@ To publish an existing release tag whose publication failed, run the workflow ma
 Tags before `v0.0.29` have no `test:gate` script, so the `verify` job fails and they cannot be published this way.
 A manual run builds and publishes from the tag, and takes only the container acceptance tooling from the workflow's own ref, `main`.
 After checking out the tag, the container acceptance entry of the `verify` job replaces `scripts/container-checks.mjs`, the image, headless and runner check scripts, `scripts/host-limits.mjs` and `test/runner/probe.mjs` with their `main` versions.
-This applies the Docker resource caps to acceptance for tags that predate them; acceptance must still pass before publication.
+This applies the Docker resource caps to acceptance for tags that predate them.
 The npm publish and image jobs build the tag's commit unchanged.
-A release is published only after the `verify` job passes on that exact commit.
-It runs the merge gate, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
+Both entries of the `verify` job must pass before publication.
+It runs the quick check, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
 Re-run the failed jobs when the failure came from the runner.
-Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
-Otherwise fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+If the release is for manual deployment, run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
+If the failure came from the tag's source, fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+The [host updater](#automatic-host-updates) refuses an image from a manual run that started after `main` moved past the tag.
+Its attestation names the `main` commit that started the run, and the updater requires the release tag's commit.
+For hosts using automatic updates, publish a new version through the release PR and follow the [updater recovery steps](#automatic-host-updates) for the old release.
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.
 Use that digest for deployments and rollback records; version tags can move on a rerun.
@@ -498,20 +501,20 @@ Users with no tool access receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
-Administrator switches for named writes default to off independently of whether the tool is enabled.
+See [Restrict commands](safety.md#restrict-commands) for defaults and when the stored write limits apply.
 Follow [browser administration](admin-guide.md#browser-administration) to use **Safety limits** or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
+`writeAccess` describes the stored settings, and `restrictCommands` in the same response says whether the tool's setting is on.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
 Saving write access, even without changing it, or saving native settings advances every instance's credential revision and invalidates revision-bound work.
 Follow the [scripted administrator session procedure](#scripted-administrator-sessions); the request requires administrator capability, recent confirmation and the current tool revision.
+Include the fingerprint from the [write access preview](admin-guide.md#access-change-previews).
 The [API contract](../src/shared/api.ts) (`adminToolRoutes.writeAccess`) owns the input and response fields and allow-list update semantics.
 For scripted [Raw API access](safety.md#raw-api-access) administration, read `rawApi.mode` and the settable `rawApi.modes` from `GET /v1/admin/tools/:tool`, then use `PATCH /v1/admin/tools/:tool/raw-api` to set the mode.
 Read `rawApi.routes` from the same response and use `PUT /v1/admin/tools/:tool/raw-api/routes` to replace the tool's GET and write route patterns.
-In shadow mode, use `PUT /v1/admin/roles/:id/tools/:tool/raw-api` to allow or refuse raw calls on a role's existing grant.
-`GET /v1/admin/roles/:id` lists those legacy grants with raw access enabled in `rawApiTools`.
-Once the trial starts, use `PUT /v1/admin/roles/:id/access` to set the role's Raw API checkbox as part of its whole access configuration, including during a paused trial.
-These requests need the same administrator session as above plus the current tool or role revision.
-The contracts in `adminToolRoutes.rawApi`, `adminToolRoutes.rawApiRoutes`, `adminRoleRoutes.rawApi` and `adminRoleAccessRoutes.access` own their fields.
+Use `PUT /v1/admin/roles/:id/access` to set the role's Raw API checkbox as part of its whole access configuration.
+These requests need the same administrator session as above plus the current tool or role revision, and each saves only with the fingerprint of its [preview](admin-guide.md#access-change-previews).
+The contracts in `adminToolRoutes.rawApi`, `adminToolRoutes.rawApiRoutes` and `adminRoleAccessRoutes.access` own their fields.
 See the [AWX supported boundary](safety.md#write-gates-by-tool) before enabling its write switch or migrating saved legacy settings.
 See [GitHub setup and limitations](tool-credentials.md#github) before activation.
 See the [Tenable One supported boundary](tool-credentials.md#tenable-one) before enabling its operation allow-list, including export jobs.
@@ -531,7 +534,7 @@ See the [write capability boundaries](safety.md#write-gates-by-tool) for Graph a
 Write-policy changes, including changes through the Advanced tab or complete credential replacement, commit atomically with a dedicated [write-access audit event](admin-guide.md#audit-screen-and-api).
 Stale revisions never mutate settings, and an audit failure rolls back the change.
 Tool lists and health responses report `readOnly`; LDAP remains fixed read-only.
-GitHub writes require exact administrator-selected operations and Artium-owned preview/confirmation; see [GitHub setup](tool-credentials.md#github) for the tiers and interrupted-write recovery.
+See [GitHub setup](tool-credentials.md#github) for write settings, operation tiers and interrupted-write recovery.
 Existing explicit write opt-ins are preserved; omitted grants remain off.
 The write-access endpoint rejects changes for LDAP with the fixed read-only reason.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for named and passthrough write gates.
@@ -601,7 +604,7 @@ Any credential revision change fences its bindings, closes their live connection
 For server-key rotation, independently verify the replacement, save it alongside the old key in the host's Edit sheet on the SSH tool page, check authentication with `artium-axi ssh-axi doctor <host>` as a granted caller, then remove the retired key after acceptance.
 At most two approved server keys may overlap, and all resolved addresses must remain approved.
 Reload after each save to obtain the current revision; a stale edit must be reviewed against the latest state before resubmission.
-Deleting a credential removes every host account that uses it. Deleting a host removes its accounts, every level a role gives it and its per-person grants from before the move.
+Deleting a credential removes every host account that uses it. Deleting a host removes its accounts and every level a role gives it.
 Recreating either ID advances its retired revision, so old drafts remain stale.
 Local fake-service checks do not establish live host acceptance; upstream key installation and retirement remain owner operations.
 
@@ -743,7 +746,7 @@ Keep the original input, confirmation digest and native audit ID after any uncer
 When a validated completed receipt is available but later publication, private-file handling, cleanup or terminal auditing fails, the Artium error's `recovery.receipt` preserves the native audit ID, status and recovery fields without response bytes.
 Use that receipt even when the outer error reports an access or credential refusal; completion does not restore result access or authorize replay.
 When terminal auditing succeeds, `native_audit_id` and `native_journal_result` retain the same completed outcome for administrator inspection.
-For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; both current host and native write grants remain required.
+For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; the current host and native write grants are required as they are for the write itself.
 Reconciliation never resends the mutation and cannot recover private response bytes.
 Other operations require trusted read inspection of the selected target; changed-binding cluster recovery remains subject to the [capability boundary](safety.md#technitium-dns).
 After timeout or cancellation, a cleanup failure remains secondary to the original uncertainty guidance; never replay a mutation or obtain a fresh preview to bypass its journal claim.
@@ -847,7 +850,10 @@ There is no automatic pruning of these native records; monitor their growth and 
 Gitea keeps its shared dispatch journal at `<database directory>/tool-logs/gitea-axi/writes.log` and native receipts and attempt guards in the adjacent `write-receipts/` directory.
 These files survive calls and restarts and are not automatically pruned; preserve them together when backing up or recovering write state so replay protection remains intact.
 For an uncertain Gitea API write, follow the [remote state check](#troubleshoot-a-failed-tool-call).
-After an uncertain named Gitea write, including native `WRITE_OUTCOME_UNKNOWN`, use `artium-axi gitea-axi write reconcile UUID` with the preview's confirmation UUID to inspect the receipt and current remote observations.
+After an uncertain named Gitea write, including native `WRITE_OUTCOME_UNKNOWN` and `WRITE_INCOMPLETE`, use `artium-axi gitea-axi write reconcile UUID` with the preview's confirmation UUID to inspect the receipt and current remote observations.
+`WRITE_INCOMPLETE` means that earlier steps were applied and a later step was refused or not sent.
+A named write that Gitea refused at its first step reports `AUTH_REQUIRED` or `PERMISSION_DENIED` and changed nothing.
+The native guards keep refusing the same write in all of these cases, also after reconciliation.
 Reconciliation remains available when writes are disabled, subject to the current tool grant and managed credential.
 Do not retry the mutation or delete its receipt or attempt guards; native guards refuse redispatch.
 Gitea attachment downloads use host-owned transfer evidence with empty native journal fields, separately from mutation receipts.
@@ -1049,22 +1055,24 @@ The source backup is unchanged.
 Start the matching image with the new volume and key, sign in again, complete any restore review, and check credentials, roles and retained audit data before switching traffic.
 Do not assume a restored login still works.
 
-Every restore with this version opens the restore review in Access migration, and only administrators can sign in or keep a session until the review is closed.
+Every restore with this version opens the restore review at `/admin/access-restore`, and only administrators can sign in or keep a session until the review is closed.
 Before restoring over a store that is being replaced, stop its server and run `artium-axi-server access-export --out /backups/access-export.json` against that store with its master key.
 Use an existing protected directory for the new mode-0600 JSON file.
-The export contains no secrets, but lists people, invitations, targets, tools and what each person can reach, so keep it protected with the backup.
+The export contains no credentials, but lists people, invitations, targets, tools with their settings and what each person can reach, so keep it protected with the backup.
 Pass it to the restore with `--access-export /backups/access-export.json`.
 The review then lists every enabled tool, enabled target, unlocked target, enabled person, unclaimed and unrevoked invitation, and access the backup has beyond the export.
+It also has one line for each enabled tool whose limits differ from the export in either direction: its native settings, **Restrict commands**, and its Raw API mode and routes.
+Limits stored inside encrypted credentials are outside that comparison.
+An accepted line comes back when the tool's limits change again while the review is open.
+A tool that is off gets no limits line, so check its limits before you turn it on later.
+An export written by release 0.0.73 or earlier does not record these limits, so its review has one line for every enabled tool.
+Check each of those tools' **Safety limits** and **Advanced** tabs before you accept its line, because that export cannot show whether the replaced store allowed less.
+An export with recorded limits cannot be read by release 0.0.73 or earlier, so a restore with such an image runs without an export.
 Use the offered reduction to remove a line or type its name to accept it.
 Without an export, the restore revokes every open invitation, and administrators confirm the people on each role by typing the role name.
 A person who is an administrator in the backup but not in the export gets a line that can demote them, and the last enabled administrator can never be demoted or disabled.
-The review closes when its last line is resolved, and a review that starts with no lines is closed by an administrator from Access migration.
-
-Starting the access trial and finishing it each write a verified backup to the backup directory set in Access migration.
-That directory must be an existing, writable directory with an absolute path on a separate mount outside the data volume.
-The check compares resolved directory paths, with no device comparison, and rejects overlapping backup and data directories.
-Mount the backup directory separately from the data volume so losing the data volume cannot destroy the backups.
-Each backup has a mode-0600 manifest beside it with its SHA-256 hash, size, key ID, server version, the access model it holds and `ARTIUM_AXI_IMAGE_DIGEST` when the container sets it.
+The review closes when its last line is resolved, and a review that starts with no lines is closed by an administrator from that page.
+A restore refuses a backup that has not finished the move to the role-based access model with `STORE_SCHEMA_INVALID` and publishes nothing; restore it with release 0.0.70 and finish the move there first.
 
 Before every upgrade, stop the server, take a pre-upgrade backup, and record the previous immutable image digest and matching key ID.
 Restore that backup into a separate rehearsal volume using the candidate image and matching key to test its migration before touching the live volume.
@@ -1113,14 +1121,22 @@ If migration or acceptance fails, stop the candidate, restore the pre-upgrade ba
 Rollback loses changes made since the pre-upgrade backup; keep the failed-upgrade volume for investigation until the owner approves its disposal.
 Never run an old image against the upgraded volume.
 Startup refuses migration versions unknown to its image with `STORE_SCHEMA_INVALID`.
-The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that already applied migration 41, which shipped in 0.0.66.
-It refuses an older store with `STORE_SCHEMA_INVALID`, so upgrade it to 0.0.66 first and then to the current release.
+The current image creates a new store from one baseline schema and its later migrations, and upgrades only stores that finished the move to the role-based access model.
+It refuses an unfinished store with `STORE_SCHEMA_INVALID` and leaves its contents unchanged.
+After a crash, SQLite may finish writing previously committed data to the refused store's file.
+The `startup` error event in the server log then gives the reason in `message` and the next step in `next`, and a restore prints both.
+To upgrade an unfinished store, follow the next step to start release 0.0.70, using release 0.0.66 first if the store lacks migration 41.
+Finish the move on release 0.0.70's Access migration page, then start the current image.
+Migration 48 removes the old role grant, instance scope, person role, invitation role and SSH grant tables.
+It removes the trial and shadow-comparison records and the per-person `grants` lists in the Kubernetes and Shodan settings.
+It also enforces [SSO role rule uniqueness](admin-guide.md#sign-in-settings).
+A later duplicate rule is deleted with an `admin-change` audit record naming the rule it duplicated if no person's role still refers to it.
+A duplicate that still supplies someone's role stops the upgrade with `STORE_SCHEMA_INVALID` naming the rules.
+Delete or change those rules on 0.0.70, then start the current image again.
 Migration 47 records each tool's "Restrict commands" setting and turns it on for every tool row the store has, so the tool's current Safety limits, Raw API mode and routes and each role's Raw API checkbox keep applying unchanged.
-A new store created by this release, or a tool first added by this or a later release, starts with the setting off, while an upgraded store keeps it on for every tool it already had.
-With the setting off, in the trial and final access models a tool's roles' Read only and Read/write decide, except that commands that handle credentials or confidential data, and every command of a tool that keeps its settings such as Kubernetes, still use the stored settings.
-An administrator turns the setting off or on from the tool's **Safety limits** tab, as [Restrict commands](safety.md#restrict-commands) describes.
+See [Restrict commands](safety.md#restrict-commands) for current defaults and enforcement.
 Migration 46 adds the restore review tables, and an upgraded store starts with no review open.
-Migration 43 adds the role-based access model in shadow mode, preserving existing role grants and enforcement.
+Migration 43 added the role-based access model in shadow mode, preserving the existing role grants and enforcement at that stage.
 It refuses to migrate a store where any person has multiple linked SSO identities, with `STORE_SCHEMA_INVALID`.
 Keep one linked identity per person using the previous image before retrying the upgrade.
 The SSO identity migration preserves local accounts, credentials, grants, sessions and audit history, and marks existing role grants as direct.
@@ -1222,6 +1238,10 @@ A first deploy from a locally built image keeps that image under an `artium-axi-
 An interrupted run is finished or rolled back by the next run before anything else happens.
 A release that failed after the new image started is listed in `failed-release` in the state directory and passed over; remove its line to retry it.
 A release without an image record holds back newer ones until the record appears; add its tag to `failed-release` to pass over it.
+A release whose image fails verification, such as one from a [late manual run](#npm-client-releases), also holds back newer ones and is retried on every run.
+Mark it as a pre-release on GitHub, and every host passes over it.
+Releases from `v0.1.0` refuse a store that has not finished the move to the role-based access model, so the updater rolls back and lists the release in `failed-release`.
+Finish the move first, through the releases that [Backup, restore and upgrade rollback](#backup-restore-and-upgrade-rollback) names for an unfinished store.
 Releases older than the first one with an image record cannot be deployed and are passed over.
 
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.

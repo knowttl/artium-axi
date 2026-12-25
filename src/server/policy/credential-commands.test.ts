@@ -5,7 +5,7 @@ import { shodanWriteCommands } from '../../shared/shodan-write.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { readEffectLabels, reviewedEffectSets, writeEffectLabels } from '../adapters/reviewed-effects.js'
 import type { ToolName } from '../store/credential-store.js'
-import { confidentialReads, credentialCommands, moreCredentialCommands, ownCredentialCommands, secretEffect, secretInputExceptions, setOnlyCommands } from './credential-commands.js'
+import { confidentialReads, credentialCommands, moreCredentialCommands, otherCredentialCommands, ownCredentialCommands, secretEffect, secretInputExceptions, setOnlyCommands } from './credential-commands.js'
 
 type Lists = { first: Partial<Record<string, readonly string[]>>; more: Partial<Record<string, Readonly<Record<string, string>>>>; exceptions: Partial<Record<string, Readonly<Record<string, string>>>> }
 type Inventory = { [section in 'commands' | 'writeCommands' | 'workflows' | 'managedCommands' | 'streamCommands']?: readonly { command: string; effect?: string; privateResult?: boolean; sensitiveInputs?: readonly string[]; flags?: object }[] } & { writeContracts?: readonly { command: string; secrets: readonly string[] }[] }
@@ -65,16 +65,49 @@ test('a marked command missing from both lists, a stale entry and an overlap eac
   expect(credentialListProblems(inventories, { ...lists, exceptions: { ...secretInputExceptions, 'proxmox-axi': { ...secretInputExceptions['proxmox-axi'], 'set /access/password': 'x' } } })).toEqual(['proxmox-axi set /access/password: an exception and also in a credential list'])
 })
 
-test('every command classed as own or set only is a protected command, and every other protected command counts as returning a secret', () => {
+type Decisions = { own: Partial<Record<string, Readonly<Record<string, string>>>>; other: Partial<Record<string, Readonly<Record<string, string>>>>; sets: Partial<Record<string, readonly string[]>> }
+const allProtected: string[] = [...new Set([...Object.entries(credentialCommands).flatMap(([t, l]) => l!.map(c => [t, c] as const)), ...[moreCredentialCommands, confidentialReads].flatMap(m => Object.entries(m).flatMap(([t, r]) => Object.keys(r!).map(c => [t, c] as const))), ...Object.entries(setOnlyCommands).flatMap(([t, l]) => l!.map(c => [t, c] as const))].map(([t, c]) => `${t} ${c}`))].sort()
+/** Every protected command without exactly one decision, or without a reason for it: a credential of Artium's own account possible, never, or only sets one. */
+function decisionProblems({ own, other, sets }: Decisions): string[] {
+  const reasons = (m: Decisions['own']) => new Map<string, string>(Object.entries(m).flatMap(([t, r]) => Object.entries(r!).map(([c, why]) => [`${t} ${c}`, why] as const)))
+  const o = reasons(own), n = reasons(other), s = new Set<string>(Object.entries(sets).flatMap(([t, l]) => l!.map(c => `${t} ${c}`)))
+  return [...new Set<string>([...allProtected, ...o.keys(), ...n.keys(), ...s])].sort().flatMap(c => {
+    const count = [o, n, s].filter(l => l.has(c)).length, why = o.get(c) ?? n.get(c)
+    return !allProtected.includes(c) ? [`${c}: decided but not protected`] : count !== 1 ? [`${c}: ${count} decisions`] : why !== undefined && why.trim().length < 20 ? [`${c}: no reason`] : []
+  })
+}
+
+test('every command that issues or returns a credential says whether it can be one of the account Artium signs in with, with a reason', () => {
+  const decisions = { own: ownCredentialCommands, other: otherCredentialCommands, sets: setOnlyCommands }
+  expect(decisionProblems(decisions)).toEqual([])
+  const { 'user token-create': _, ...awx } = ownCredentialCommands['awx-axi']!, { 'zone export': __, ...technitium } = otherCredentialCommands['technitium-axi']!
+  expect(decisionProblems({ ...decisions, own: { ...ownCredentialCommands, 'awx-axi': awx }, other: { ...otherCredentialCommands, 'technitium-axi': technitium } })).toEqual(['awx-axi user token-create: 0 decisions', 'technitium-axi zone export: 0 decisions'])
+  expect(decisionProblems({ ...decisions, other: { ...otherCredentialCommands, 'awx-axi': { ...otherCredentialCommands['awx-axi'], 'user edit': 'A second decision on the same command.', 'credential copy': '' }, 'gitea-axi': { 'secret mint': 'No such command.' } } }))
+    .toEqual(['awx-axi credential copy: no reason', 'awx-axi user edit: 2 decisions', 'gitea-axi secret mint: decided but not protected'])
+})
+
+test('the Technitium commands that send the cluster token to an address the input names have a written reason, and it changes no answer', () => {
+  for (const c of ['admin cluster secondary update-primary', 'admin cluster secondary notify']) {
+    expect(secretInputExceptions['technitium-axi']?.[c], c).toContain('cluster API token')
+    expect(secretEffect('technitium-axi', c), c).toBeUndefined()
+  }
+})
+
+test('a protected command nobody decided counts as one on Artium\'s own account, so no switch opens it', () => {
+  const list = otherCredentialCommands['unifi-axi'] as Record<string, string>, reason = list['hotspot voucher create']!
+  expect(secretEffect('unifi-axi', 'hotspot voucher create')).toBe('returns')
+  delete list['hotspot voucher create']
+  try { expect(secretEffect('unifi-axi', 'hotspot voucher create')).toBe('own') } finally { list['hotspot voucher create'] = reason }
+})
+
+test('every command classed as own or set only is a protected command, and the rest return a secret of another account', () => {
   const classified = [...Object.entries(ownCredentialCommands).flatMap(([t, m]) => Object.keys(m!).map(c => [t, c] as const)), ...Object.entries(setOnlyCommands).flatMap(([t, l]) => l!.map(c => [t, c] as const))]
   expect(classified.filter(([t, c]) => secretEffect(t as ToolName, c) === undefined)).toEqual([])
   expect(classified.filter(([t, c]) => Object.hasOwn(ownCredentialCommands[t as ToolName] ?? {}, c) && setOnlyCommands[t as ToolName]?.includes(c))).toEqual([])
   const protectedCommands = [...Object.entries(credentialCommands).flatMap(([t, l]) => l!.map(c => [t, c] as const)), ...[moreCredentialCommands, confidentialReads].flatMap(m => Object.entries(m).flatMap(([t, r]) => Object.keys(r!).map(c => [t, c] as const)))]
   const returns = protectedCommands.filter(([t, c]) => secretEffect(t as ToolName, c) === 'returns').map(([t, c]) => `${t} ${c}`).sort()
-  expect(returns).toEqual(['awx-axi credential copy', 'awx-axi notification-template copy', 'awx-axi user token-create', 'kubernetes-axi certificate approve', 'kubernetes-axi create token', 'kubernetes-axi native -- certificate approve',
-    'proxmox-axi create /access/users/{userid}/token/{tokenid}', 'shodan-axi alert import', 'shodan-axi notifier create', 'shodan-axi notifier update',
-    'technitium-axi admin cluster primary join', 'technitium-axi admin cluster primary transfer-config', 'technitium-axi admin cluster primary update-secondary', 'technitium-axi admin ldap test', 'technitium-axi admin session create-token',
-    'technitium-axi app config get', 'technitium-axi app config set', 'technitium-axi settings backup', 'technitium-axi settings get', 'technitium-axi settings set', 'technitium-axi zone export', 'technitium-axi zone record get',
+  expect(returns).toEqual(['awx-axi credential copy', 'awx-axi notification-template copy', 'kubernetes-axi create secret', 'kubernetes-axi create secret docker-registry', 'kubernetes-axi create secret generic', 'kubernetes-axi create secret tls', 'kubernetes-axi native -- create secret generic', 'shodan-axi alert import', 'shodan-axi notifier create', 'shodan-axi notifier update',
+    'technitium-axi admin ldap test', 'technitium-axi app config get', 'technitium-axi app config set', 'technitium-axi settings get', 'technitium-axi settings set', 'technitium-axi zone export', 'technitium-axi zone record get',
     'unifi-axi hotspot voucher create', 'vectra-axi notification destination create', 'vectra-axi notification destination edit'])
   expect(secretEffect('technitium-axi', 'zone list')).toBeUndefined()
   expect(secretEffect('technitium-axi', 'settings restore')).toBe('own')

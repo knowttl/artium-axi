@@ -7,55 +7,40 @@ import ts from 'typescript'
 // Paths are relative to src/. Each entry is a reviewed line with its reason.
 // Limit: table names built by interpolation or string concatenation are not seen, nor allow-list members reached through a computed key.
 
-// "Old model" entries are today's gates and screens that still read the old tables, in shadow and in a paused trial. Phase 4 removes each one.
 const accessReaders: Record<string, string> = {
-  'server/policy/policy.ts': 'effectiveAccess, and the old-model gates decideAccess switches between',
+  'server/policy/policy.ts': 'effectiveAccess and the gates that ask it',
   'server/admin/access-changes.ts': 'The mutation contract measures each effect from effectiveAccess and the rows it reads',
   'server/admin/instances.ts': 'Shows the SSH host lock on the host list',
-  'server/admin/tool-page.ts': 'The tool page counts the roles that reach each instance and lists the people of each role on its Access grid. Old model: the same count in shadow',
-  'server/runner/run.ts': 'The re-check before spawn reads the instance lock for checkInstanceChange',
-  'server/proxmox-streams.ts': 'Reads the instance lock for checkInstanceChange',
-  'server/transfer-routes.ts': 'Reads the instance lock for checkInstanceChange',
-  'server/store/ssh-hosts.ts': 'Host bindings carry the host lock. Old model: SSH host listing from ssh_grants',
-  'server/app.ts': 'Old model: the tool and skill listings',
-  'server/auth/delegations.ts': 'Old model: delegated discovery and scope checks',
-  'server/admin/account.ts': 'Old model: the Account page tool list',
-  'server/admin/delegated-tokens.ts': 'Old model: the token page tool list',
-  'server/admin/overview.ts': 'Old model: the Overview counts of roles and tools',
-  'server/admin/pages.ts': 'Old model: the role and person pages',
-  'server/admin/roles.ts': 'Old model: the role pages',
+  'server/admin/tool-page.ts': 'The tool page counts the roles that reach each instance and lists the people of each role on its Access grid',
+  'server/runner/run.ts': 'The re-check before spawn reads the instance revision for checkInstanceChange',
+  'server/store/ssh-hosts.ts': 'Host bindings carry the host lock',
   'server/admin/role-editor.ts': 'The role page lists the role\'s people and the people who could join it, with the SSO rule that set each role',
-  'server/admin/invitations.ts': 'Old model: the tools each role gives, on the invitation page',
-  'server/admin/providers.ts': 'Old model: the tools each role gives, on the SSO provider page',
   'server/access-migration/needs-review.ts': 'Needs review and the admin navigation list who is still on each generated role',
+  'server/admin/account.ts': 'The Account page names the person\'s role',
+  'server/admin/overview.ts': 'The Overview counts the people with a role and the roles that give access',
+  'server/app.ts': '/v1/me names the person\'s role',
 }
 const accessWriters: Record<string, string> = {
   'server/store/schema.ts': 'Migrations',
   'server/store/role-access.ts': 'The role model store, called from the mutation contract routes and its automatic events',
   'server/store/db.ts': 'The credential store saves an instance and its lock for the instance routes under the contract',
-  'server/access-migration/rebuild.ts': 'The shadow rebuild of the role model from the old records',
-  'server/access-migration/report.ts': 'Writes synthetic arrivals only inside a transaction it rolls back, to measure the report',
-  'server/access-migration/copy.ts': 'The old model copy (proposal section 7.3), written from the role model when the trial starts and after every access change in a running or paused trial',
   'server/access-migration/restore-review.ts': 'Restore review reductions (section 7.3), which only take access away: remove a person\'s role, lock or turn off a target, while only administrators are let in',
-  'server/admin/role-access-routes.ts': 'The role model routes under the contract. Deleting a role removes its old rows',
-  'server/admin/ssh.ts': 'SSH host routes under the contract, with the host lock. Old model: per-person SSH grants, refused after shadow',
-  'server/admin/api.ts': 'Person routes under the contract. Old model: role and person role routes, refused after shadow',
-  'server/admin/role-rules.ts': 'SSO rule routes under the contract. Old model: removing a deleted rule\'s grants in shadow',
-  'server/auth/sso.ts': 'Old model: the sign-in role sync and invitation claim, which run only in shadow',
+  'server/admin/role-access-routes.ts': 'The role model routes under the contract',
+  'server/admin/ssh.ts': 'SSH host routes under the contract, with the host lock',
+  'server/admin/api.ts': 'Person routes under the contract',
+  'server/admin/role-rules.ts': 'SSO rule routes under the contract',
 }
 const toolLimitReaders: Record<string, string> = {
   'server/policy/tool-limits.ts': 'The tool-limit wrapper',
   'server/policy/policy.ts': 'effectiveAccess answers the tool limit with namedWriteAllowed',
   'shared/api.ts': 'Defines toolAllowsWrites and toolWriteAllowList',
-  'server/access-migration/rebuild.ts': 'The rebuild decides what was writable per tool, as proposal section 7.1 says',
-  'server/access-migration/report.ts': 'The report lists each named change the Safety limits allow',
-  'server/access-migration/copy.ts': 'The old model copy decides whether the old code could change an instance, as proposal section 7.3 says',
-  'server/app.ts': 'The read-only flag in the tool listing, in every state. To move behind the wrapper',
-  'server/auth/delegations.ts': 'The change commands a delegated token is offered, in every state. To move behind the wrapper',
-  'server/health/health.ts': 'The read-only flag in tool health, in every state. To move behind the wrapper',
+  'server/app.ts': 'The read-only flag in the tool listing. To move behind the wrapper',
+  'server/auth/delegations.ts': 'The change commands a delegated token is offered. To move behind the wrapper',
+  'server/health/health.ts': 'The read-only flag in tool health. To move behind the wrapper',
   'server/admin/tools.ts': 'The write-access audit compares the saved allow-lists before and after a save, to record what changed',
+  'server/access-migration/access-calls.ts': 'The access export lists each named change the Safety limits allow, for the restore review',
   'server/admin/restrict-commands.ts': 'Explains in words the settings a command also needs, such as Tenable raw-write and Check Point event actions, for the Restrict commands preview. It decides no access',
-  'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch, in every state. To move behind the wrapper',
+  'server/routes/tool-run.ts': 'The Kubernetes protected result take reads the Kubernetes write switch. To move behind the wrapper',
 }
 // Only these owners may query a tool's stored settings columns. Every other reader takes the settings that apply from toolSettings,
 // which honours "Restrict commands" and keeps protected commands on today's settings.
@@ -67,23 +52,20 @@ const settingsOwners: Record<string, string> = {
   'server/admin/tools.ts': 'The tool pages show and save the stored settings',
   'server/admin/access-changes.ts': 'The fingerprint of the rows effectiveAccess reads covers the stored settings',
   'server/policy/raw-api.ts': 'Moves the Azure DevOps write routes from the environment into the store once',
-  'server/access-migration/decisions.ts': 'Writes the owner\'s decisions into the stored operation lists',
-  'server/access-migration/copy.ts': 'Writes the old model\'s per-person Kubernetes and Shodan lists',
   'server/auth/tokens.ts': 'Bootstrap checks that the store is untouched',
 }
 // The stored settings bypass "Restrict commands", so only screens and migrations that describe or rewrite them may read them.
 const storedSettingsReaders: Record<string, string> = {
   'server/policy/tool-settings.ts': 'Re-exports storedToolSettings and withStoredSettings',
   'server/policy/call-settings.ts': 'Defines storedToolSettings and withStoredSettings',
-  'server/access-migration/rebuild.ts': 'The old records the shadow rebuild starts from',
-  'server/access-migration/report.ts': 'The migration report compares the old model on its stored settings',
   'server/admin/access-changes.ts': 'A held step compares the stored settings too, which protected commands keep',
+  'server/access-migration/restore-review.ts': 'The access export records the stored settings, and the restore review compares them. They decide no access',
   'server/health/health.ts': 'Health checks and connection tests are started by Artium, not by a person, so they run on the stored settings',
 }
 const settingsColumn = /\b(?:native_settings|raw_api_mode|raw_api_routes|restrict_commands)\b/i
-// The store reads the settings of a call through these modules, so none may load the access policy, directly or through another module.
+// The store reads the settings of a call through call-settings.ts, so neither may load the access policy, directly or through another module.
 // Limit: type-only imports and dynamic import() are not followed.
-const settingsModules = ['server/policy/call-settings.ts', 'server/policy/answering-model.ts', 'server/store/access-settings.ts', 'server/store/statements.ts', 'server/store/db.ts']
+const settingsModules = ['server/policy/call-settings.ts', 'server/store/db.ts']
 const accessPolicy = 'server/policy/policy.ts'
 
 // Proposal section 6.3: a form the shared submit sends is marked data-api, and only actionForm marks it, from the list of access change routes,
@@ -95,17 +77,19 @@ const formBuilders: Record<string, string> = {
 const formMark = /\bdata-api(?![\w-])/
 
 const roleTables = ['role_tool_access', 'role_instance_levels', 'role_ssh_hosts']
-const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'ssh_grants']
+// Proposal section 8, phase 4: the old model's tables, its move records and the view over them are gone. Only the migrations that made and dropped them name them.
+const oldTables = ['role_tools', 'role_tool_instances', 'user_roles', 'invitation_roles', 'ssh_grants', 'legacy_roles', 'access_settings', 'access_mismatches', 'access_migration_state', 'access_migration_decisions']
+const migrations = 'server/store/schema.ts'
 const word = (w: string) => new RegExp(`\\b${w}\\b`, 'i')
 // The verb, then any block or line comments and a schema such as main., quoted or not, before the table.
 const writeVerb = String.raw`\b(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s*(?:(?:\/\*[\s\S]*?\*\/|--[^\n]*(?:\n|$))\s*)*(?:["\x60\[]?\w+["\x60\]]?\s*\.\s*)?["\x60\[]?`
 const writes = (table: string) => new RegExp(`${writeVerb}(?:${table})\\b`, 'i')
 const lockColumn = word('read_only'), lockTables = /\b(?:credentials|ssh_hosts)\b/i
 
-/** What one SQL text touches: the access tables and columns it queries, and those it writes. */
-function sqlUse(text: string): { reads: string[]; writes: string[] } {
-  const reads: string[] = [], written: string[] = []
-  for (const table of [...roleTables, ...oldTables]) if (word(table).test(text)) { reads.push(table); if (writes(table).test(text)) written.push(table) }
+/** What one SQL text touches: the access tables and columns it queries, those it writes, and the old model's tables it names. */
+function sqlUse(text: string): { reads: string[]; writes: string[]; old: string[] } {
+  const reads: string[] = [], written: string[] = [], old = oldTables.filter(table => word(table).test(text))
+  for (const table of roleTables) if (word(table).test(text)) { reads.push(table); if (writes(table).test(text)) written.push(table) }
   // Delegations have a read_only column of their own, so a text about delegations alone is not a lock read.
   if (lockColumn.test(text) && (lockTables.test(text) || !word('delegations').test(text))) {
     reads.push('read_only')
@@ -113,7 +97,7 @@ function sqlUse(text: string): { reads: string[]; writes: string[] } {
   }
   // A person's role and the rule that gave it live on users. Other tables have a role_id of their own, so only a text about users counts.
   if (word('users').test(text)) for (const column of ['role_id', 'role_rule_id']) if (word(column).test(text)) { reads.push(`users.${column}`); if (writes('users').test(text)) written.push(`users.${column}`) }
-  return { reads, writes: written }
+  return { reads, writes: written, old }
 }
 
 const toolLimitNames = new Set(['toolAllowsWrites', 'toolWriteAllowList'])
@@ -159,35 +143,30 @@ function truthinessOnly(node: ts.Node): boolean {
 // Setting dataset.api marks a form as the data-api attribute does.
 const datasetMark = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'api' && ownerName(node) === 'dataset'
 const authorizeRead = (node: ts.Node): boolean => memberRead(node) && memberName(node) === 'authorizeOperation' && (ts.isBindingElement(node) || !truthinessOnly(node))
+// Under verbatimModuleSyntax only `import type` and `export type` are erased. `import { type X }` still loads the module.
 function runtimeImports(source: ts.SourceFile, name: string): string[] {
   const found: string[] = []
   for (const node of source.statements) {
     const from = ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly ? node.moduleSpecifier : ts.isExportDeclaration(node) && !node.isTypeOnly ? node.moduleSpecifier : undefined
-    if (!from || !ts.isStringLiteral(from) || !from.text.startsWith('.')) continue
-    const bindings = ts.isImportDeclaration(node) ? node.importClause?.namedBindings : undefined
-    if (ts.isImportDeclaration(node) && !node.importClause?.name && bindings && ts.isNamedImports(bindings) && bindings.elements.length && bindings.elements.every(e => e.isTypeOnly)) continue
-    found.push(join(dirname(name), from.text).split(sep).join('/').replace(/\.js$/, '.ts'))
+    if (from && ts.isStringLiteral(from) && from.text.startsWith('.')) found.push(join(dirname(name), from.text).split(sep).join('/').replace(/\.js$/, ''))
   }
   return found
 }
-function reachesPolicy(imports: Map<string, string[]>, start: string): string[] | undefined {
-  const via = new Map<string, string>([[start, '']])
-  const queue = [start]
-  for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
-    for (const next of imports.get(file) ?? []) {
-      if (via.has(next)) continue
-      via.set(next, file)
-      if (next === accessPolicy) { const path = [next]; for (let at = file; at; at = via.get(at)!) path.unshift(at); return path }
-      queue.push(next)
-    }
+/** The shortest chain of runtime imports from the module to the access policy. Modules are keyed by their path without an extension. */
+function pathToPolicy(imports: Map<string, { name: string; from: string[] }>, start: string): string[] | undefined {
+  const paths = new Map([[start.replace(/\.tsx?$/, ''), [start]]])
+  // A Map yields the entries added while it is read, so this walks the imports breadth first.
+  for (const [module, path] of paths) for (const next of imports.get(module)?.from ?? []) {
+    const name = imports.get(next)?.name ?? `${next}.ts`
+    if (name === accessPolicy) return [...path, name]
+    if (!paths.has(next)) paths.set(next, [...path, name])
   }
   return undefined
 }
 const isAdapter = (name: string) => name.startsWith(`server${sep}adapters${sep}`) || name.startsWith('server/adapters/')
 
 export function accessPolicyFailures(root: string): string[] {
-  const failures: string[] = []
-  const imports = new Map<string, string[]>()
+  const failures: string[] = [], imports = new Map<string, { name: string; from: string[] }>()
   const inspect = (directory: string) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name)
@@ -195,12 +174,12 @@ export function accessPolicyFailures(root: string): string[] {
       if (!/\.tsx?$/.test(entry.name) || /\.test\.tsx?$/.test(entry.name)) continue
       const name = relative(root, path).split(sep).join('/')
       const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
-      imports.set(name, runtimeImports(source, name))
-      const reads = new Set<string>(), written = new Set<string>(), limits = new Set<string>()
+      imports.set(name.replace(/\.tsx?$/, ''), { name, from: runtimeImports(source, name) })
+      const reads = new Set<string>(), written = new Set<string>(), old = new Set<string>(), limits = new Set<string>()
       let forms = false, settings = false, stored = false
       const visit = (node: ts.Node) => {
         if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
-          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w)); if (formMark.test(node.getText(source))) forms = true
+          const use = sqlUse(node.getText(source)); use.reads.forEach(r => reads.add(r)); use.writes.forEach(w => written.add(w)); use.old.forEach(t => old.add(t)); if (formMark.test(node.getText(source))) forms = true
           if (settingsColumn.test(node.getText(source))) settings = true
         }
         if (datasetMark(node)) forms = true
@@ -213,6 +192,7 @@ export function accessPolicyFailures(root: string): string[] {
         ts.forEachChild(node, visit)
       }
       visit(source)
+      if (old.size && name !== migrations) failures.push(`${name}: names the old access model's ${[...old].sort().join(', ')}, which only the migrations may name`)
       if (reads.size && !accessReaders[name] && !accessWriters[name]) failures.push(`${name}: queries ${[...reads].sort().join(', ')} outside the access owners`)
       if (written.size && !accessWriters[name]) failures.push(`${name}: writes ${[...written].sort().join(', ')} outside the access mutation contract`)
       if (forms && !formBuilders[name]) failures.push(`${name}: builds a data-api form outside actionForm, so an access change it posts could skip its preview`)
@@ -223,7 +203,7 @@ export function accessPolicyFailures(root: string): string[] {
   }
   inspect(root)
   for (const name of settingsModules) {
-    const path = reachesPolicy(imports, name)
+    const path = pathToPolicy(imports, name)
     if (path) failures.push(`${name}: loads the access policy through ${path.join(' -> ')}, so the store would import the gates it serves`)
   }
   return failures
@@ -233,5 +213,5 @@ if (resolve(process.argv[1] ?? '') === fileURLToPath(import.meta.url)) {
   const root = resolve(process.argv[2] ?? fileURLToPath(new URL('../src/', import.meta.url)))
   const failures = accessPolicyFailures(root)
   if (failures.length) { console.error(failures.join('\n')); process.exit(1) }
-  console.log('Access policy: only the listed owners query or write access, read tool limits or stored tool settings, only actionForm builds submitted forms, and the call settings modules do not load the access policy')
+  console.log('Access policy: only the listed owners query or write access, read tool limits or stored tool settings, only actionForm builds submitted forms, and the store does not load the access policy')
 }

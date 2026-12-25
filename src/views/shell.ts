@@ -2,7 +2,7 @@ import { toolProducts } from '../shared/tool-products.js'
 import { attrs, html, raw, type HtmlPart, type RawHtml } from './html.js'
 import { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth, type ReauthState } from './reauth.js'
 import { confirmationEffectHtml, type AccessEffectShape } from './role-access-changes.js'
-import { banner, btn, hid, icon, metaList, sheetTriggerAttrs, textArea, textInput, themeSwitch, timeEl, type IconName, type ThemeMode, type ThemeSwitchProps } from './ui.js'
+import { banner, btn, hid, icon, menu, metaList, sheetTriggerAttrs, textArea, textInput, themeSwitch, timeEl, type IconName, type ThemeMode, type ThemeSwitchProps } from './ui.js'
 export { announceReauth, reauthCompleteMessage, reauthEvent, reauthRequestEvent, requestReauth, type ReauthState }
 
 export function reauthPill(remainingMs: number): RawHtml {
@@ -18,30 +18,20 @@ export interface FrameAction { id?: string, label: string, href: string, variant
 export interface FrameProps {
   title: string, description?: string, actions?: FrameAction[], crumbs: { label: string, href?: string }[], brand: { name: string, href: string }
   navigation: NavigationSection[], account: AccountMenuProps, reauth: ReauthState, sso: boolean, themeSwitch: ThemeSwitchProps, help: HelpPanelProps
-  /** The access model while its trial runs or is paused (proposal section 2.2), shown as a bar on every admin page. */
-  trial: 'trial' | 'trial-paused' | null
 }
 
-const trialBar = (trial: 'trial' | 'trial-paused') => banner({
-  status: trial === 'trial' ? 'info' : 'warning', icon: 'shield', attrs: { 'data-access-trial': trial, 'aria-label': 'Access model', role: 'region' },
-  title: trial === 'trial' ? 'Trial of the new access model' : 'Trial paused: the old access model is deciding',
-  description: trial === 'trial' ? 'The new model decides every call. Going back is one setting on the migration page.' : 'The old model decides from its copy of the new records. Some people have less than their role gives until the trial resumes.',
-  endContent: btn({ href: '/admin/access-migration', label: 'Open trial controls', variant: 'secondary', size: 'sm' }),
-})
 
 const navLinks = (sections: NavigationSection[]) => html`${sections.map(({ title, links }) =>
   html`<div class="nav-section">${title ? html`<div class="nav-heading">${title}</div>` : ''}${links.map(l =>
     html`<a class="nav-item${l.current ? ' active' : ''}" href="${l.href}"${attrs({ 'aria-current': l.current ? 'page' : undefined })}>${icon(l.icon)}<span>${l.label}</span></a>`)}</div>`)}`
 
-const accountMenu = ({ name, initials, method, links, csrf, sso }: AccountMenuProps & { sso: boolean }) => html`<details class="account-menu up">
-  <summary><span class="avatar" aria-hidden="true">${initials}</span><span class="who"><span class="sr-only">Signed in as </span><strong>${name}</strong><span>${method}</span></span>${icon('chevd')}</summary>
-  <div class="popover">
-    ${links.length ? html`${links.map(l => html`<a href="${l.href}"${attrs({ 'aria-current': l.current ? 'page' : undefined })}>${icon(l.icon)}${l.label}</a>`)}<hr />` : ''}
-    <form method="post" action="/logout">${hid('_csrf', csrf)}${sso ? html`<label class="check"><input type="checkbox" name="providerLogout" value="true" /> Also sign out of your identity provider</label>` : ''}<button type="submit" class="btn btn-ghost btn-sm">${icon('logout')}Sign out</button></form>
-  </div>
-</details>`
+const accountMenu = ({ name, initials, method, links, csrf, sso }: AccountMenuProps & { sso: boolean }) => menu({
+  buttonClass: 'account-button', button: html`<span class="avatar" aria-hidden="true">${initials}</span><span class="who"><span class="sr-only">Signed in as </span><strong>${name}</strong><span>${method}</span></span>${icon('chevd')}`,
+  children: html`${links.length ? html`${links.map(l => html`<a href="${l.href}"${attrs({ 'aria-current': l.current ? 'page' : undefined })}>${icon(l.icon)}${l.label}</a>`)}<hr />` : ''}
+    <form method="post" action="/logout">${hid('_csrf', csrf)}${sso ? html`<label class="check"><input type="checkbox" name="providerLogout" value="true" /> Also sign out of your identity provider</label>` : ''}<button type="submit" class="btn btn-ghost btn-sm">${icon('logout')}Sign out</button></form>`,
+})
 
-export function renderFrame({ title, description, actions, crumbs, brand, navigation, account, reauth, sso, themeSwitch: ts, help, trial, mode, children }: FrameProps & { mode: ThemeMode, children: HtmlPart }): RawHtml {
+export function renderFrame({ title, description, actions, crumbs, brand, navigation, account, reauth, sso, themeSwitch: ts, help, mode, children }: FrameProps & { mode: ThemeMode, children: HtmlPart }): RawHtml {
   const pill = reauthPill(reauth.remainingMs), label = navigation.length ? 'Administration' : 'Account', acct = accountMenu({ ...account, sso })
   const controls = (cls: string) => html`<div class="frame-controls ${cls}">${pill}<div class="frame-theme">${themeSwitch(ts.next, mode)}</div></div>`
   return html`<div class="app-shell">
@@ -52,12 +42,11 @@ export function renderFrame({ title, description, actions, crumbs, brand, naviga
     </aside>
     <div class="shell-main">
       <header class="topbar frame-topbar" role="presentation">
-        <nav class="frame-mobile-nav" aria-label="${label}"><details><summary class="btn btn-ghost btn-sm" data-testid="mobile-nav-toggle">${navigation.length ? 'Navigation' : 'Menu'}</summary><div class="frame-mobile-menu">${navLinks(navigation)}${controls('frame-controls-drawer')}<div class="side-foot">${acct}</div></div></details></nav>
+        <nav class="frame-mobile-nav" aria-label="${label}">${menu({ buttonClass: 'btn btn-ghost btn-sm', buttonAttrs: { 'data-testid': 'mobile-nav-toggle' }, button: navigation.length ? 'Navigation' : 'Menu', panelClass: 'frame-mobile-menu', children: html`${navLinks(navigation)}${controls('frame-controls-drawer')}<div class="side-foot">${acct}</div>` })}</nav>
         <ol class="crumbs">${crumbs.map((c, i) => html`<li>${i === crumbs.length - 1 ? html`<strong aria-current="page">${c.label}</strong>` : c.href ? html`<a href="${c.href}">${c.label}</a>` : html`<span>${c.label}</span>`}</li>`)}</ol>
-        <div data-frame-slot="header-end">${controls('frame-controls-header')}<div><details class="page-help learn"><summary class="btn btn-ghost btn-sm" aria-label="Learn">${icon('book')}<span class="label">Learn</span></summary><div class="learn-panel"><h2>Help with ${help.title.toLowerCase()}</h2>${help.paragraphs.map(p => html`<p>${p}</p>`)}</div></details></div></div>
+        <div data-frame-slot="header-end">${controls('frame-controls-header')}${menu({ buttonClass: 'btn btn-ghost btn-sm', buttonAttrs: { 'aria-label': 'Learn' }, button: html`${icon('book')}<span class="label">Learn</span>`, panelClass: 'learn-panel', children: html`<h2>Help with ${help.title.toLowerCase()}</h2>${help.paragraphs.map(p => html`<p>${p}</p>`)}` })}</div>
       </header>
       <main id="main" class="content"><div class="stack gap-4">
-        ${trial ? trialBar(trial) : ''}
         <div class="page-head">
           <div class="stack gap-1"><h1>${title}</h1>${description ? html`<p class="supporting">${description}</p>` : ''}</div>
           ${actions?.length ? html`<div class="row wrap gap-2">${actions.map(a => btn({ href: a.href, disabled: a.disabled, label: a.label, variant: a.variant, icon: a.icon, id: a.sheet ? undefined : a.id, attrs: a.sheet ? sheetTriggerAttrs(a.sheet) : undefined }))}</div>` : ''}
@@ -114,6 +103,6 @@ export function renderAuth({ title, description, mark, brand, blocks, footnote, 
     ${footnote ? html`<p class="auth-foot">${footnote}</p>` : ''}
     ${signedIn ? html`<form class="auth-foot" method="post" action="/logout">${hid('_csrf', signedIn.csrf)}Signed in as ${signedIn.name} · ${btn({ type: 'submit', variant: 'ghost', size: 'sm', label: 'Sign out' })}${signedIn.sso ? html`<label class="check"><input type="checkbox" name="providerLogout" value="true" /> Also sign out of your identity provider</label>` : ''}</form>` : ''}
     ${ts ? html`<div class="theme-row">${themeSwitch(ts.next, mode)}</div>` : ''}
-    <details class="page-help auth-help"><summary>Need help?</summary><div>${help.map(p => html`<p>${p}</p>`)}</div></details>
+    <details class="auth-help"><summary>Need help?</summary><div>${help.map(p => html`<p>${p}</p>`)}</div></details>
   </div></main>`
 }

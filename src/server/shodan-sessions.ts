@@ -2,27 +2,27 @@ import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { createReadStream } from 'node:fs'
 import { mkdir, rm, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import { pathToFileURL } from 'node:url'
 import type Database from 'better-sqlite3'
 import { withAppliedSettings } from './policy/tool-settings.js'
 import type { FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { instanceNameSchema } from '../shared/api.js'
 import { ArtiumError } from '../shared/errors.js'
+import { shodanCollectionStream } from '../shared/shodan-operations.js'
 import { shodanExportInput, shodanScanInput, shodanStreamConfirm, shodanStreamExtendPreview, shodanStreamRead, shodanStreamStart, shodanWriteInput } from '../shared/shodan-stream.js'
 import { verifyShodanPackage } from './adapters/shodan-package.js'
 import { inspectShodanStream } from './adapters/shodan-stream.js'
 import type { Adapter } from './adapters/types.js'
 import type { Audit } from './audit/audit.js'
-import { toolPaths } from './config.js'
 import { log } from './log.js'
 import { shodanBinding, shodanExportBinding, shodanOwner, shodanScanBinding, shodanWriteBinding, type IdentityResolver, type ShodanOwner, type auditShodanDenials } from './policy/policy.js'
 import type { Runner } from './runner/runner.js'
 import { initScratchDir, parseInput, registerReconciler, waitEvent, type PluginApp } from './shell.js'
 import { ShodanCapacity, ShodanSpool, ShodanWorker, clearProfile, collectShodanEvents, executeShodanWrite, inspectShodanScan, previewShodanWrite, runShodanNative, shodanMutation, shodanNativePreview, shodanWriteOperation } from './shodan-stream.js'
 import type { CredentialReference } from './store/credential-store.js'
+import { importTool } from './tool-process.js'
 
 const parseWaitMs = (raw?: string) => { const w = raw === undefined ? 0 : Number(raw); if (!Number.isSafeInteger(w) || w < 0 || w > 30000) throw new ArtiumError('INVALID_INPUT'); return w }
 const sameOwner = (a: ShodanOwner, b: ShodanOwner) => a.user === b.user && a.family === b.family
@@ -212,12 +212,12 @@ export function registerShodanCollections(app: PluginApp, db: Database.Database,
   const scanPrev = shodanScanInput.extend({ instance: instanceNameSchema.optional() }), scanStart = shodanScanInput.extend({ confirm: z.uuid(), instance: instanceNameSchema.optional() })
   denials.registerPrefix(prefix, plans, collections); const initialized = initScratchDir(app, root, 'scan-')
   const authorize = (p: Pick<Plan, 'owner' | 'credential' | 'binding' | 'operations' | 'streamOperation'>) => { if (shodanScanBinding(db, p.owner, p.credential, p.operations, p.streamOperation).hash !== p.binding) throw new ArtiumError('REVISION_CONFLICT') }
-  const streamInput = (i: ScanInput): StreamInput => ({ operation: 'OP-046', selector: {}, bounds: { limit: i.limit, maxBytes: i.maxBytes, timeout: i.waitSeconds * 1000, idleTimeout: i.idleTimeout }, limits: { events: i.limit, bytes: i.maxBytes, leaseSeconds: i.waitSeconds }, acceptUnknownCost: true })
+  const streamInput = (i: ScanInput): StreamInput => ({ operation: shodanCollectionStream, selector: {}, bounds: { limit: i.limit, maxBytes: i.maxBytes, timeout: i.waitSeconds * 1000, idleTimeout: i.idleTimeout }, limits: { events: i.limit, bytes: i.maxBytes, leaseSeconds: i.waitSeconds }, acceptUnknownCost: true })
 
   app.post(prefix + '/preview', async req => {
     const owner = shodanOwner(db, req), { instance, ...input } = parseInput(scanPrev, req.body), inspection = await inspectShodanScan(input), collecting = input.waitSeconds > 0
     if (collecting && !input.acceptUnknownCost) throw new ArtiumError('INVALID_INPUT')
-    const operations = [inspection.operation], streamOperation = collecting ? 'OP-046' : undefined
+    const operations = [inspection.operation], streamOperation = collecting ? shodanCollectionStream : undefined
     const credential = await resolver.resolve(owner.user, 'shodan-axi', instance); denials.markCredential(req, credential)
     const binding = shodanScanBinding(db, owner, credential, operations, streamOperation)
     if (input.scanCreditBudget > binding.settings.maxScanCredits || input.maxRequests > binding.settings.maxRequests) throw new ArtiumError('INVALID_INPUT')
@@ -225,7 +225,7 @@ export function registerShodanCollections(app: PluginApp, db: Database.Database,
     await initialized
     const id = randomUUID(), plan: Plan = { id, owner, credential, instance: binding.instance, input, inspection, binding: binding.hash, operations, streamOperation, expiresAt: Date.now() + 900_000, timer: defer(() => plans.delete(id), 900_000) }
     plans.set(id, plan); reconciler.touch()
-    return { confirm: id, instance: plan.instance, operations: collecting ? ['OP-046', inspection.operation] : operations, scope: input.scope, bounds: { waitSeconds: input.waitSeconds, limit: input.limit, maxBytes: input.maxBytes, idleTimeout: input.idleTimeout }, scanCreditBudget: input.scanCreditBudget, maxRequests: input.maxRequests, cost: 'unknown', expiresAt: plan.expiresAt }
+    return { confirm: id, instance: plan.instance, operations: collecting ? [shodanCollectionStream, inspection.operation] : operations, scope: input.scope, bounds: { waitSeconds: input.waitSeconds, limit: input.limit, maxBytes: input.maxBytes, idleTimeout: input.idleTimeout }, scanCreditBudget: input.scanCreditBudget, maxRequests: input.maxRequests, cost: 'unknown', expiresAt: plan.expiresAt }
   })
   app.post(prefix + '/start', async req => {
     const owner = shodanOwner(db, req), body = parseInput(scanStart, req.body), plan = plans.get(body.confirm)
@@ -299,7 +299,7 @@ async function exportBoundsSufficient(input: z.infer<typeof shodanExportInput>) 
   verifyShodanPackage()
   const flags = new Map<string, string | boolean>([['--allow-operation', 'OP-003'], ['--filename', '/export'], ['--limit', String(input.limit)], ['--max-bytes', String(input.maxBytes)], ['--query-credit-budget', String(input.queryCreditBudget)]])
   try {
-    const native = await import(pathToFileURL(resolve(dirname(toolPaths['shodan-axi']), '../dist/hosted-writes.js')).href) as { hostedWriteBudget: (w: string[], f: Map<string, string | boolean>, c: () => Promise<never>) => Promise<{ minimumCredit: number; minimumRequests: number }> }
+    const native = await importTool<{ hostedWriteBudget: (w: string[], f: Map<string, string | boolean>, c: () => Promise<never>) => Promise<{ minimumCredit: number; minimumRequests: number }> }>('shodan-axi', 'dist/hosted-writes.js')
     const rules = await native.hostedWriteBudget(['download', input.command === 'download' ? input.query : 'selected-alert-networks'], flags, async () => { throw new Error() })
     return input.queryCreditBudget >= rules.minimumCredit && input.maxRequests >= rules.minimumRequests
   } catch { return false }

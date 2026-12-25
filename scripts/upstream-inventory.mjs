@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import './ldap-inventory.ts'
@@ -24,13 +24,20 @@ updateInventory()
 const root = new URL('../tools/', import.meta.url)
 const load = (tool, path) => import(new URL(`node_modules/@knowttl/${tool}/dist/${path}`, root))
 const pins = JSON.parse(readFileSync(new URL('integrity.json', root), 'utf8'))
+// Hosted runs have fewer flags and other help, and the registry decides that when it loads.
+process.env.AZ_AXI_HOSTED = '1'
 const az = await load('az-axi', 'lib/registry.js')
 const azArgs = await load('az-axi', 'lib/args.js')
 const azConfig = await load('az-axi', 'lib/config.js')
 const azReads = await load('az-axi', 'lib/azReadCatalogue.js')
 const vectra = await load('vectra-axi', 'src/catalogue.js')
 const vectraWrites = await load('vectra-axi', 'src/writes.js')
+// Artium runs mg-axi hosted, and its catalogue reads that marker when it loads, so the inventory holds the flags a hosted run has.
+process.env.MG_AXI_HOSTED = '1'
 const mg = await load('mg-axi', 'catalogue.js')
+// A flag that acknowledges a risk lets through what the tool otherwise refuses, so a new one needs a decision before it reaches a role.
+const mgRiskFlags = mg.LEAVES.flatMap(leaf => Object.keys(leaf.flags ?? {}).filter(name => /acknowledge|risk/i.test(name)).map(name => `${leaf.path} --${name}`))
+if (mgRiskFlags.join() !== 'entra conditional-access policy update --acknowledge-lockout-risk') throw new Error(`mg-axi risk flags changed: ${mgRiskFlags.join(', ')}`)
 const mgWrites = await load('mg-axi', 'mutations.js')
 const mgWriteOperations = await Promise.all([
   ['entra-group-member-add.js', 'GROUP_MEMBER_ADD_OPERATION'],
@@ -197,7 +204,8 @@ for (const [tool, commands] of Object.entries(inventories)) {
         api: 'fixed ARM, Logs or Graph origin enforced by pinned client; ARM writes send once without preview, --execute or write log; AZ_AXI_READ_ONLY, credential-returning actions and Logs or Graph writes refused by pinned client',
         metadata: 'account/vault/registry names and opaque markers enforced by pinned clients' },
       activation: 'Enabled in runtime registry. Unknown write outcomes are not retried; native settings and gates remain enforced.',
-      parserSources: ['lib/args.js', 'lib/argv.js', 'lib/router.js'].map(path => ({ path: `dist/${path}`,
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/az-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`,
         sha256: createHash('sha256').update(readFileSync(new URL(`node_modules/@knowttl/az-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     ...(tool === 'az-axi' ? { tokenResourceSources: ['lib/registry.js', 'lib/client.js', 'lib/principals.js',
@@ -208,8 +216,9 @@ for (const [tool, commands] of Object.entries(inventories)) {
       blockedCommands: ['setup'],
       unsafeOverrides: ['config', 'profile'], inputFileFlags: ['tags-file', 'ids-file', 'note-file', 'file', 'config-file', 'members-file', 'rule-file'],
       parser: { aliases: {}, shortFlags: {}, repeats: 'refused', equals: true, doubleDash: 'unknown flag' },
-      source: { path: 'dist/src/catalogue.js', sha256: createHash('sha256')
-        .update(readFileSync(new URL('node_modules/@knowttl/vectra-axi/dist/src/catalogue.js', root))).digest('hex') },
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/vectra-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
+        .update(readFileSync(new URL(`node_modules/@knowttl/vectra-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     ...(tool === 'mg-axi' ? { headlessInventory: {
       activation: 'Wired into the production runtime registry. Live Graph authentication, application permissions, consent and deployment remain unverified; enabling Graph on a running installation requires live results and maintainer approval.',
@@ -238,7 +247,8 @@ for (const [tool, commands] of Object.entries(inventories)) {
       nativeGates: ['configured writes.allowWrites for named writes', 'configured writes.operations for named writes', 'v1.0 operation scope for named writes',
         '--execute for named writes', '--confirm for disruptive named writes', 'durable intent before single named send', 'durable named outcome',
         'MG_AXI_READ_ONLY for every write', 'rawBatch for raw /$batch', 'preview for raw beta writes'],
-      parserSources: ['catalogue.js', 'cli.js', 'mail-message-writes.js', 'mail-folder-writes.js', 'mail-rule-writes.js', 'mail-write-runner.js', 'mail-download.js', 'mutations.js'].map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/mg-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
         .update(readFileSync(new URL(`node_modules/@knowttl/mg-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     flags: [...new Set(commands.flatMap(command => [...Object.keys(command.flags), ...Object.keys(command.flagAliases ?? {})]))].sort()

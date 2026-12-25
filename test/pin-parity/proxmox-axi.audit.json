@@ -1,0 +1,3375 @@
+{
+ "reads": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "discovery": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "SDN schemas": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "help": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "refused reads": [
+  [
+   "run-start started",
+   "run-terminal completed read AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read HTTP_ERROR 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read HTTP_ERROR 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read INVALID_RESPONSE 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read INVALID_RESPONSE 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read INVALID_RESPONSE 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read INVALID_RESPONSE 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read INVALID_RESPONSE 1"
+  ]
+ ],
+ "commands and flags outside the inventory": [
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read INVALID_INPUT 2"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "SDN with writes off": [
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "SDN with every write granted": [
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "writes off": [
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "granted write": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown CONFIRMATION_USED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ]
+ ],
+ "granted by the host only": [
+  [
+   "run-start started",
+   "run-terminal completed read WRITE_DISABLED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_DISABLED 1"
+  ]
+ ],
+ "granted by the profile only": [
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "host switch off": [
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "empty profile list": [
+  [
+   "run-start started",
+   "run-terminal completed read WRITE_DISABLED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_DISABLED 1"
+  ]
+ ],
+ "empty host list": [
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "different lists": [
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown CONFIRMATION_USED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "list with an SDN operation": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ]
+ ],
+ "read-only credential": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read WRITE_DISABLED 1"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "role without writes": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read WRITE_DISABLED 1"
+  ],
+  [
+   "denial READ_ONLY_ACCESS"
+  ]
+ ],
+ "raw calls off": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "raw calls read": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "raw calls read-writes": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "secret inputs": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown CONFIRMATION_USED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "secret input with half a character": [
+  [
+   "run-start started",
+   "run-terminal INTERNAL_ERROR read"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "release 8": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown CONFIRMATION_USED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "release 10": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read CAPABILITY_UNSUPPORTED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "answer of 60000 characters": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "private result of 60000 characters": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "answer of 65300 characters": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "private result of 65300 characters": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown DELIVERY_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "answer of 70000 characters": [
+  [
+   "run-start started",
+   "run-terminal completed read OUTPUT_LIMIT 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "private result of 70000 characters": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "credentials as a result": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown CONFIRMATION_USED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: 1": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: 20": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: 21": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: 63": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: 64": [
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "batch: 500": [
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "batch: one refused in 2": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown  1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: one twice": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: three levels": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown  1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "batch: four levels": [
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "batch: five levels": [
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "batch children": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "batch without a grant for its child": [
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ]
+ ],
+ "sent write answered f400-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown HTTP_ERROR 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f400-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown HTTP_ERROR 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-string": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-list": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-text": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-html": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-cut": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f401-empty": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown AUTH_REQUIRED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-string": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-list": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-text": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-html": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-cut": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f403-empty": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown PERMISSION_DENIED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f404-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f404-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f409-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f409-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-string": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-list": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-text": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-html": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-cut": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f500-empty": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f501-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f501-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f503-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f503-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f595-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f595-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-string": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-list": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-text": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-html": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-cut": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f596-empty": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f597-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f597-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f598-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f598-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f599-json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "sent write answered f599-permission": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_UNCERTAIN 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: plain": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: percent": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: percent in lower case": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: json": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: base64": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: base64url": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: base64 one byte in": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: base64url one byte in": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: base64 two bytes in": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: base64url two bytes in": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "own token repeated: authorization header": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "protected-result success",
+   "run-terminal completed write  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ]
+ ],
+ "saved: password": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: wrong password": [
+  [
+   "run-start started",
+   "run-terminal UPSTREAM_AUTH_FAILED read"
+  ],
+  [
+   "run-start started",
+   "run-terminal UPSTREAM_AUTH_FAILED read"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: saved CA": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: empty CA": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: long token ID": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: odd token ID": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: token with a space": [
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: token with a line break": [
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: token with a letter outside ASCII": [
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: numeric token": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: both sign-ins": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: one-time code": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: ticket sign-in": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: no sign-in": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: pin of another host": [
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read CONFIG_INVALID 1"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: pin with a wrong fingerprint": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: show secrets on": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: show secrets off": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: show secrets as a number": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: unknown field": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: read-only field": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "denial INVALID_INPUT"
+  ]
+ ],
+ "saved: saved writes without a list": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: saved writes as null": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: saved writes as a list": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: saved writes with an extra field": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved: saved writes with an unknown operation": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed write  0"
+  ]
+ ],
+ "saved writes without a list, alone": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes without a list, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ]
+ ],
+ "saved writes as null, alone": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes as null, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ]
+ ],
+ "saved writes as a list, alone": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes as a list, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ]
+ ],
+ "saved writes with an unknown operation, alone": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes with an unknown operation, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ]
+ ],
+ "saved writes with a star, alone": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes with a star, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ],
+  [
+   "run-start started",
+   "run-terminal CREDENTIAL_INVALID unknown"
+  ]
+ ],
+ "saved writes with a grant, alone": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes with a grant, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown CONFIG_INVALID 1"
+  ]
+ ],
+ "saved writes with an empty list, alone": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ],
+  [
+   "denial FLAG_BLOCKED"
+  ]
+ ],
+ "saved writes with an empty list, with a host grant": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed read WRITE_DISABLED 1"
+  ],
+  [
+   "run-start started",
+   "run-terminal completed unknown WRITE_DISABLED 1"
+  ]
+ ],
+ "saved: password, writes off": [
+  [
+   "run-start started",
+   "run-terminal completed read  0"
+  ],
+  [
+   "run-start started",
+   "run-terminal FLAG_BLOCKED unknown"
+  ]
+ ]
+}

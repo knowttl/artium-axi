@@ -3,7 +3,6 @@ import type Database from 'better-sqlite3'
 import { z } from 'zod'
 import { commandEffectsResponseSchema, createDelegationSchema, delegatedExchangeSchema, healthSchema, loginSchema, passwordChangeSchema, reauthSchema, refreshSchema, toolAllowsWrites, toolSchema, toolsResponseSchema, transferSelectionSchema, transferTool } from '../shared/api.js'
 import { ArtiumError, errorResponse, errors } from '../shared/errors.js'
-import { ensureShadowRebuild, scheduleShadowRebuild } from './access-migration/rebuild.js'
 import { registerAccessCheck, type AccessCheckContext } from './admin/access-check.js'
 import { registerAdminParityApi } from './admin/parity-api.js'
 import { registerSecretIntake } from './admin/secret-intake.js'
@@ -20,7 +19,6 @@ import { registerAdminPages } from './admin/pages.js'
 import { renderAuthPage } from './admin/render-page.js'
 import { registerRolesPages } from './admin/roles.js'
 import { registerUsersPage } from './admin/users.js'
-import type { AccessBackupDependencies } from './access-migration/trial.js'
 import type { ArtifactStore } from './artifacts.js'
 import type { Audit } from './audit/audit.js'
 import { browserCookie, registerBrowser } from './auth/browser.js'
@@ -35,7 +33,7 @@ import { ToolHealth } from './health/health.js'
 import type { KeyVaultSecrets } from './key-vault.js'
 import { registerKubernetesSessions, registerKubernetesWorkspaces } from './kubernetes-sessions.js'
 import type { IdentityResolver } from './policy/identity-resolver.js'
-import { decideAccessList, instanceChangeable, onStaleShadowRebuild, rawApiModeAllows, roleModelDecides, roleModelTools, toolReadOnly } from './policy/policy.js'
+import { instanceChangeable, roleModelTools, toolReadOnly } from './policy/policy.js'
 import { auditShodanDenials } from './policy/shodan-stream.js'
 import { ProtectedResults } from './protected-results.js'
 import { registerProxmoxStreams } from './proxmox-streams.js'
@@ -59,8 +57,6 @@ export interface AppOptions {
   environment?: NodeJS.ProcessEnv; credentialStore?: MutableCredentialStore; providerCredentials?: ProviderCredentials
   sshHosts?: SshHosts; sshExecution?: SshExecutionOptions; keyVaults?: KeyVaultSecrets; ssoFetch?: SsoFetch
   artifactStore?: ArtifactStore; onRoute?: (method: string | string[], url: string) => void
-  /** The store file and master key the access trial and finish steps back up. Without it those steps are refused. */
-  accessBackup?: AccessBackupDependencies; accessHoldLimitMs?: number
 }
 export const productionPluginNames = [toolRunPlugin.name] as const
 export const productionRoutePrefixes = [
@@ -88,8 +84,9 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
       let current: BrowserSession | undefined
       if (request.cookies[browserCookie]) { try { current = browserShell.services.readBrowserSession(request) } catch (e) { if (!(e instanceof ArtiumError)) throw e } }
       const [href, label] = !current ? ['/login', 'Sign in'] : current.must_change ? ['/password', 'Change password'] : current.administrator ? ['/admin', 'Overview'] : ['/account', 'Your account']
-      return renderAuthPage(reply, { title: 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
-        { kind: 'text', parts: [`${errors[failure.code].message} ${errors[failure.code].next}`] },
+      const missing = failure.code === 'NOT_FOUND', text = missing ? 'This page does not exist, or what it showed was removed. Check the address, or go back and choose from a list.' : `${errors[failure.code].message} ${errors[failure.code].next}`
+      return renderAuthPage(reply, { title: missing ? 'Page not found' : 'Request failed', mark: { icon: 'alert', tone: 'warn' }, blocks: [
+        { kind: 'text', parts: [text] },
         { kind: 'details', rows: [{ label: 'Code', value: failure.code, mono: true }, { label: 'Request ID', value: request.id, mono: true, copyLabel: 'request ID' }] },
         { kind: 'buttons', row: true, buttons: [{ label: 'Go back', tone: 'secondary', back: true }, { label, tone: 'primary', href }] }] }, current)
     },
@@ -123,8 +120,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     browserShell.registerUpgradePrefix('/v1/tools/kubernetes-axi/sessions/')
   }
 
-  // The shadow comparison skips calls while the rebuild is stale, so catch up once at start rather than on the first report or effective-access read.
-  app.addHook('onReady', async () => { ensureShadowRebuild(db); onStaleShadowRebuild(db, scheduleShadowRebuild); health.start() })
+  app.addHook('onReady', async () => { health.start() })
   app.get('/health/live', async () => ({ status: 'ok' }))
   registerCliDownload(app)
   app.get('/health/ready', async (_req, reply) => { try { stmt(db, 'SELECT version FROM migrations').all(); return { status: 'ok' } } catch { return reply.code(503).send({ status: 'unavailable' }) } })
@@ -134,42 +130,23 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     const toolRows = new Map((stmt(db, 'SELECT name, enabled FROM tools').all() as { name: ToolName, enabled: number }[]).map(r => [r.name, r]))
     const configuredTools = new Set((stmt(db, 'SELECT DISTINCT tool FROM credentials').all() as { tool: string }[]).map(r => r.tool))
     const healthByCredential = new Map((stmt(db, 'SELECT credential_id AS credentialId, status, checked_at AS checkedAt, credential_revision AS credentialRevision, error_code AS errorCode FROM tool_health').all() as { credentialId: string, status: string, checkedAt: number, credentialRevision: number, errorCode: string | null }[]).map(r => [r.credentialId, r]))
-    const roleGrants = new Map<string, { rawAll: boolean, rawIds: Set<string>, writeAll: boolean, writeIds: Set<string> }>()
     let discovery: { adapter: Adapter<unknown>, commands?: string[], readOnly?: boolean, instanceReadOnly?: (id: string) => boolean, visibleInstances?: ReadonlySet<string | undefined> }[]
-    const roleModel = roleModelDecides(db)
     if (delegation) discovery = delegatedDiscovery(db, userId, delegation, adapters, resolver)
-    else if (roleModel) {
+    else {
       const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
       if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
       const granted = new Set(roleModelTools(db, userId))
       discovery = adapters.filter(a => toolRows.get(a.name)?.enabled && granted.has(a.name)).map(adapter => ({ adapter, instanceReadOnly: (id: string) => !instanceChangeable(db, userId, adapter.name, id) }))
-    } else {
-      const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
-      if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
-      const roleFlags = new Map<string, { raw: boolean, writes: boolean }>()
-      for (const r of stmt(db, 'SELECT rt.role_id, rt.tool, rt.all_instances, rt.raw_api, rt.writes FROM user_roles ur JOIN role_tools rt ON rt.role_id = ur.role_id WHERE ur.user_id = ?').all(userId) as { role_id: string, tool: string, all_instances: number, raw_api: number, writes: number }[]) {
-        let e = roleGrants.get(r.tool); if (!e) roleGrants.set(r.tool, e = { rawAll: false, rawIds: new Set(), writeAll: false, writeIds: new Set() })
-        if (r.raw_api && r.all_instances) e.rawAll = true; if (r.writes && r.all_instances) e.writeAll = true
-        const key = `${r.role_id}\0${r.tool}`, prev = roleFlags.get(key)
-        roleFlags.set(key, { raw: (prev?.raw ?? false) || !!r.raw_api, writes: (prev?.writes ?? false) || !!r.writes })
-      }
-      for (const r of stmt(db, 'SELECT rti.role_id, rti.tool, rti.credential_id FROM user_roles ur JOIN role_tool_instances rti ON rti.role_id = ur.role_id WHERE ur.user_id = ?').all(userId) as { role_id: string, tool: string, credential_id: string }[]) {
-        const e = roleGrants.get(r.tool), fl = roleFlags.get(`${r.role_id}\0${r.tool}`)
-        if (e && fl) { if (fl.raw) e.rawIds.add(r.credential_id); if (fl.writes) e.writeIds.add(r.credential_id) }
-      }
-      discovery = adapters.filter(a => toolRows.get(a.name)?.enabled && roleGrants.has(a.name)).map(adapter => ({ adapter }))
     }
     const tools = discovery.map(({ adapter, commands, readOnly, instanceReadOnly, visibleInstances }) => {
       const row = toolRows.get(adapter.name)!, configured = adapter.name === 'ssh-axi' ? hasSshConfiguration(db, userId)
         : adapter.name === 'awx-axi' && options.credentialStore ? options.credentialStore.listInstances(adapter.name).some(i => !isAwxOriginOnly(adapter.name, options.credentialStore!.readCredential(i))) : configuredTools.has(adapter.name)
-      const applied = toolSettings(db, adapter.name), dedicatedWrites = toolAllowsWrites(adapter.name, applied.native), rawWrites = rawApiModeAllows(adapter, applied.rawApiMode, 'write')
-      const roleScoped = !delegation && !roleModel && Boolean(adapter.requiresRoleWriteGrant), grant = roleGrants.get(adapter.name)
-      const effRo = roleScoped ? (id: string) => !(dedicatedWrites && (grant?.writeAll || grant?.writeIds.has(id)) || rawWrites && (grant?.rawAll || grant?.rawIds.has(id))) : instanceReadOnly
+      const dedicatedWrites = toolAllowsWrites(adapter.name, toolSettings(db, adapter.name).native)
       const usable = adapter.name === 'ssh-axi' || !configured ? [] : resolver.usableInstances(userId, adapter.name, delegation).filter(i => !visibleInstances || visibleInstances.has(i.id))
-      const roPolicy = readOnly ?? (roleScoped || (roleModel && !delegation && usable.length) ? usable.every(i => i.readOnly || effRo!(i.id)) : toolReadOnly(adapter, dedicatedWrites))
+      const roPolicy = readOnly ?? (!delegation && usable.length ? usable.every(i => i.readOnly || instanceReadOnly!(i.id)) : toolReadOnly(adapter, dedicatedWrites))
       const instances = usable.map(i => {
         const h = healthByCredential.get(i.id), st = h && h.credentialRevision === i.revision ? healthSchema.safeParse({ status: h.status, checkedAt: h.checkedAt, credentialRevision: h.credentialRevision, errorCode: h.errorCode }) : undefined, data = st?.success ? st.data : undefined
-        return { name: i.name, description: i.description, readOnly: (effRo?.(i.id) ?? roPolicy) || i.readOnly, status: data?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'), ...(data?.status === 'error' && data.errorCode ? { errorCode: data.errorCode } : {}) }
+        return { name: i.name, description: i.description, readOnly: (instanceReadOnly?.(i.id) ?? roPolicy) || i.readOnly, status: data?.status ?? (health.checking(adapter.name) ? 'checking' : 'unknown'), ...(data?.status === 'error' && data.errorCode ? { errorCode: data.errorCode } : {}) }
       })
       const failed = instances.find(i => i.status === 'error')
       const status = !configured ? 'unconfigured' : failed ? 'error' : instances.length && instances.every(i => i.status === 'ok') ? 'ok' : adapter.name !== 'ssh-axi' && health.checking(adapter.name) ? 'checking' : 'unknown'
@@ -186,7 +163,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     else {
       const user = stmt(db, 'SELECT disabled FROM users WHERE id = ?').get(userId) as { disabled: number } | undefined
       if (!user || user.disabled) throw new ArtiumError('USER_DISABLED')
-      if (stmt(db, 'SELECT 1 FROM tools t JOIN role_tools rt ON rt.tool = t.name JOIN user_roles ur ON ur.role_id = rt.role_id WHERE t.name = ? AND t.enabled = 1 AND ur.user_id = ? LIMIT 1').get(name, userId)) commands = allCommands(adapter)
+      if (stmt(db, 'SELECT 1 FROM tools WHERE name = ? AND enabled = 1').get(name) && roleModelTools(db, userId).includes(adapter.name)) commands = allCommands(adapter)
     }
     if (!commands) throw new ArtiumError('TOOL_NOT_GRANTED')
     return commandEffectsResponseSchema.parse({ tool: name, commands: commandEffects(adapter, commands) })
@@ -195,9 +172,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   app.get('/v1/skills', async (request, reply) => {
     const { userId, delegation } = verifiedPrincipal(db, request); reply.header('cache-control', 'no-store')
     if (!delegation) {
-      const granted = decideAccessList(db, { userId, kind: 'skills' }, () => stmt(db, 'SELECT DISTINCT role_tools.tool AS name FROM user_roles JOIN role_tools ON role_tools.role_id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY role_tools.tool').all(userId) as { name: ToolName }[],
-        () => roleModelTools(db, userId).map(name => ({ name })), s => s.name)
-      return { skills: granted.map(({ name }) => { const c = loadToolSkill(name); return { name, content: resolver.usableInstances(userId, name, delegation).length > 1 ? withInstanceGuidance(c, name) : c } }) }
+      return { skills: roleModelTools(db, userId).map(name => { const c = loadToolSkill(name); return { name, content: resolver.usableInstances(userId, name, delegation).length > 1 ? withInstanceGuidance(c, name) : c } }) }
     }
     return { skills: delegatedDiscovery(db, userId, delegation, adapters, resolver).map(({ adapter, commands, visibleInstances }) => {
       const invs = commands.map(c => transferSelectionSchema.options.some(o => o.shape.operation.value === c && transferTool(o.shape.operation.value) === adapter.name) ? `artium-axi download --operation ${c}` : `artium-axi ${adapter.name} ${c}`)
@@ -209,7 +184,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   app.get('/v1/me', async request => {
     const token = bearer(request.headers.authorization), { userId, delegation } = verifiedPrincipal(db, request, token)
     const user = stmt(db, 'SELECT username, display_name, administrator FROM users WHERE id = ?').get(userId) as { username: string, display_name: string, administrator: number }
-    const roles = (roleModelDecides(db) ? stmt(db, 'SELECT roles.name FROM roles JOIN users ON users.role_id = roles.id WHERE users.id = ?') : stmt(db, 'SELECT DISTINCT name FROM roles JOIN user_roles ON roles.id = user_roles.role_id WHERE user_roles.user_id = ? ORDER BY name')).all(userId) as { name: string }[]
+    const roles = stmt(db, 'SELECT roles.name FROM roles JOIN users ON users.role_id = roles.id WHERE users.id = ?').all(userId) as { name: string }[]
     const expiry = stmt(db, 'SELECT tokens.expires_at, session_families.expires_at AS session_expires_at FROM tokens JOIN session_families ON session_families.id = tokens.family_id WHERE hash = ?').get(hashToken(token)) as { expires_at: number, session_expires_at: number }
     if (!delegation) return { username: user.username, displayName: user.display_name, administrator: Boolean(user.administrator), roles: roles.map(r => r.name), accessExpiresAt: expiry.expires_at, sessionExpiresAt: expiry.session_expires_at }
     const row = stmt(db, 'SELECT label FROM delegations WHERE id = ?').get(delegation.id) as { label: string }, writeGrants = parseDelegationScope(delegation.scopeJson).tools.filter(i => i.apiWrites)
@@ -279,7 +254,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
     await localAuth.changePassword(userId, input.currentPassword, input.newPassword, audit, { requestId: req.id, clientAddress: req.ip }, Date.now(), token); return reply.code(204).send()
   })
 
-  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials, { ...(options.accessBackup ? { backup: options.accessBackup } : {}), ...(options.accessHoldLimitMs ? { holdLimitMs: options.accessHoldLimitMs } : {}) })
+  const authorizeAdmin = registerAdmin(browserShell, db, audit, authAttempts, { adapters, runner, store: options.credentialStore, health, credentialProfiles, sshHosts: options.sshHosts, keyVaults: options.keyVaults, environment }, options.providerCredentials)
   registerAdminParityApi(browserShell, db, authorizeAdmin, credentialProfiles)
   registerAccessCheck(browserShell, authorizeAdmin, accessCheck)
   registerSecretIntake(browserShell, db, audit, authorizeAdmin, { credentialProfiles, providerCredentials: options.providerCredentials })
@@ -297,7 +272,7 @@ export function createAppShell(options: AppOptions): BrowserServerShell {
   })
 
   if (options.sshHosts && options.sshExecution) registerSshExecutions(browserShell, { ...options.sshExecution, db, hosts: options.sshHosts, runner, audit, environment })
-  registerOverviewPage(browserShell, db); registerUsersPage(browserShell, db, accessCheck); registerRolesPages(browserShell, db, adapters)
+  registerOverviewPage(browserShell, db); registerUsersPage(browserShell, db, accessCheck); registerRolesPages(browserShell, db)
   registerAdminPages(browserShell, db, credentialProfiles, runner.trustedCertificates, adapters); registerAuditPage(browserShell, db, audit); registerTokenPage(browserShell, db)
   registerTransfers(app, db, audit, runner, resolver, adapters, options.artifactStore)
   app.addHook('onError', toolRunHooks.onError)

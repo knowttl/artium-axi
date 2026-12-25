@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import { useAdminBrowser } from './harness.mjs'
 
 // The journey from proposal section 2.2: an administrator changes a person's role after seeing what changes, reads what the person can use and why, checks calls, and the person then sees only what they can use.
-// It runs on the access fixture: Maya Okafor on SOC Analyst (production Read/write, lab Read only) in the trial, with eu-prod and restricted given by no role.
+// It runs on the access fixture: Maya Okafor on SOC Analyst (production Read/write, lab Read only), with eu-prod and restricted given by no role.
 const { browser, resize } = useAdminBrowser('person-access', 'access')
 const person = '/admin/users/synthetic-maya'
 const helpers = `
@@ -12,6 +12,32 @@ const helpers = `
   // Every row is a card and every labelled cell shows its column name before the value.
   const stacked = heading => page.eval('(' + (h => { const t = document.querySelector(h).closest('section').querySelector('table'), rows = [...t.tBodies[0].rows]; return rows.length > 0 && getComputedStyle(t.tHead).position === 'absolute' && rows.every(r => getComputedStyle(r).display === 'flex' && [...r.cells].filter(c => c.dataset.label).every(c => getComputedStyle(c, '::before').content === JSON.stringify(c.dataset.label + ' '))) }) + ')(' + JSON.stringify(heading) + ')');
 `
+
+test('Change role opens on the current role with nothing left of a choice or preview that was closed', () => {
+  browser(`${helpers}
+    const sheet = () => page.eval(() => { const s = document.getElementById('sheet-change-role'), save = s.querySelector('.sheet-foot button[type=submit]'); return [s.querySelector('[name=role]:checked').value, document.activeElement.value, s.querySelectorAll('li').length, save.textContent.trim(), save.disabled].join(); });
+    const open = async () => { await page.eval(() => document.getElementById('change-role-opener').focus()); await page.press('Enter'); await page.wait('#sheet-change-role:modal'); };
+    const closed = async () => { await page.wait('#sheet-change-role:not([open])'); check(await page.eval(() => document.activeElement.id === 'change-role-opener'), 'Closing the sheet did not return focus to Change role'); };
+    const failures = [], fresh = async after => { if (await sheet() !== 'soc-analyst,soc-analyst,0,Save role,true') failures.push('After ' + after + ', it opened as ' + await sheet()); };
+    await page.open(base + '${person}');
+    await page.wait('#effective-access-title');
+    await open();
+    await page.press('ArrowUp');
+    await page.press('Escape');
+    await closed();
+    await open();
+    await fresh('Escape on another role');
+
+    await page.open(base + '${person}?sheet=change-role&role=responder');
+    await page.wait('#sheet-change-role:modal');
+    check(await sheet() === 'responder,responder,2,Save role: Responder,false', 'The preview does not show the proposed role: ' + await sheet());
+    await page.eval(() => [...document.querySelectorAll('#sheet-change-role .sheet-foot a')].find(a => a.textContent.trim() === 'Cancel').click());
+    await closed();
+    await open();
+    await fresh('Cancel on a preview');
+    check(!failures.length, failures.join(String.fromCharCode(10)));
+  `)
+})
 
 test('the administrator changes the role by keyboard after seeing what changes, and the table gives each instance with its reason', () => {
   browser(`${helpers}
@@ -25,9 +51,10 @@ test('the administrator changes the role by keyboard after seeing what changes, 
     await page.wait('#change-role-opener');
     await page.eval(() => document.getElementById('change-role-opener').focus());
     await page.press('Enter');
-    await page.wait('#sheet-change-role[open]');
-    check(await page.eval(() => document.activeElement.name === 'role' && document.activeElement.value === 'responder'), 'Opening the sheet did not focus the first role');
-    await page.press('Space');
+    await page.wait('#sheet-change-role:modal');
+    check(await page.eval(() => document.activeElement.name === 'role' && document.activeElement.value === 'soc-analyst' && document.activeElement.checked), 'Opening the sheet did not focus the current role');
+    await page.press('ArrowUp');
+    check(await page.eval(() => document.activeElement.value === 'responder' && document.activeElement.checked), 'The arrow key did not go from the current role to its neighbour');
     await page.press('Tab');
     check(await focused() === 'Show what changes', 'Tab after the role did not reach Show what changes: ' + await focused());
     await page.press('Enter');
@@ -46,7 +73,7 @@ test('the administrator changes the role by keyboard after seeing what changes, 
     check(await focused() === 'Save role: Responder', 'Tab did not reach Save role: ' + await focused());
     await page.press('Enter');
     await page.wait('#confirmation[open]');
-    check((await page.eval(() => document.querySelector('#confirmation').innerText)).includes('from SOC Analyst to Responder? 2 access changes apply on their next call.'), 'The confirmation does not name the change');
+    check((await page.eval(() => document.querySelector('#confirmation').innerText)).includes('2 access changes apply on their next call. Their role goes from SOC Analyst to Responder.'), 'The confirmation does not name the change');
     check(await page.eval(async () => (await fetch('/test/lock-instance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'lab' }) })).ok), 'Could not lock lab');
     await page.press('Tab');
     check(await focused() === 'Change role', 'Tab in the confirmation did not reach Change role');
@@ -107,6 +134,26 @@ test('the person page fits 390px in both themes, with each row of the table a st
     `)
     resize(1280, 800)
   }
+})
+
+test('after a restore, the administrator accepts one line by name and applies the reduction of the other', () => {
+  browser(`
+    await page.eval(() => fetch('/test/restore-review', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).then(r => r.json()));
+    await page.open(base + '/admin/access-restore');
+    await page.wait('#restore-line-1');
+    const titles = () => page.eval(() => [...document.querySelectorAll('main tbody strong')].map(e => e.textContent.trim()));
+    const both = await titles();
+    check(both.length === 2 && both[0].includes('Vectra has other limits') && both[1].includes('restricted'), 'Wrong lines: ' + JSON.stringify(both));
+    await page.fill('#restore-line-0', 'vectra-axi');
+    await page.eval(() => document.querySelector('#restore-line-0').form.querySelector('button').click());
+    await page.click('#confirmation [value=confirmed]');
+    await page.wait('main tbody tr:only-child');
+    check(JSON.stringify(await titles()) === JSON.stringify([both[1]]), 'Accepting the limits left: ' + JSON.stringify(await titles()));
+    await page.eval(() => [...document.querySelectorAll('main tbody form')].find(f => f.querySelector('[name=action]').value === 'reduce').querySelector('button').click());
+    await page.click('#confirmation [value=confirmed]');
+    for (let i = 0; i < 50 && !(await page.eval(() => document.querySelector('main').innerText)).includes('No restore review is open'); i++) await page.wait(100);
+    check((await page.eval(() => document.querySelector('main').innerText)).includes('No restore review is open'), 'The review did not close');
+  `)
 })
 
 test('signed in as the person, the Account page lists what they can use with the CLI line and never names the hidden instance', () => {

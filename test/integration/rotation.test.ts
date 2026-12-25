@@ -14,6 +14,7 @@ import { rotateKey } from '../../src/server/store/rotate-key.js'
 import { EmbeddedSecretSource } from '../../src/server/store/secret-source.js'
 import { withFakeService } from '../fake-service/fixture.js'
 import { grantToolAccess } from '../fixtures/tokens.js'
+import { restrictEveryTool } from '../fixtures/tool-settings.js'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
 
 test('all three adapters run with persisted credentials after offline rotation', async () => {
@@ -36,7 +37,7 @@ test('all three adapters run with persisted credentials after offline rotation',
     }
     seed.close()
     rotateKey(file, oldProvider, newProvider)
-    const db = openStore(file, newProvider)
+    const db = openStore(file, newProvider); restrictEveryTool(db)
     const runner = await Runner.create(join(directory, 'calls'))
     try {
       const store = createCredentialStore(db, newProvider)

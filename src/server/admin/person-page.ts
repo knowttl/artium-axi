@@ -5,7 +5,7 @@ import { accessCheckKinds, adminAccessCheckRoute, adminRoleAccessRoutes, sshAcce
 import { ArtiumError, errors } from '../../shared/errors.js'
 import type { AccessDecider } from '../policy/policy.js'
 import type { ToolName } from '../store/credential-store.js'
-import { readRoleAccess, type AccessModel } from '../store/role-access.js'
+import { readRoleAccess } from '../store/role-access.js'
 import type { AccessTableProps, ChangeRoleProps, CheckAnswerProps, CheckCallProps, PersonAccessProps } from '../../views/access.js'
 import { previewAccessChange, type TargetAnswer, type TargetEffect } from './access-changes.js'
 import { checkAccess, type AccessCheckContext } from './access-check.js'
@@ -29,14 +29,10 @@ const kindLabels: Record<string, string> = {
 const deciderWords: Record<AccessDecider, string> = {
   role: 'The role', 'instance-lock': 'The instance lock, which applies to everyone', 'tool-limit': "The tool's Safety limits, which apply to everyone", 'instance-off': 'The instance is turned off',
   'tool-off': 'The tool is turned off', 'no-role': 'The person has no role', 'person-disabled': 'The person is disabled', 'no-sudo-account': 'The host has no sudo account',
-  'no-ordinary-account': 'The host has no ordinary account', 'trial-paused': 'The paused trial: the old access model decides now and gives less than the role',
+  'no-ordinary-account': 'The host has no ordinary account',
 }
 // Gates that report no decider still say what refused the call.
 const deniedCodeWords: Partial<Record<string, string>> = { TOOL_NOT_GRANTED: 'The role gives no access here', INSTANCE_NOT_FOUND: 'The role gives no access here', NOT_FOUND: 'The role gives no access here', RAW_API_DENIED: "The Raw API setting on the role or the tool's Safety limits" }
-const answeredBy: Record<AccessModel, string> = {
-  shadow: 'Answered by the current access model, which decides until the trial starts.', trial: 'Answered by the role model, which decides.', final: 'Answered by the role model, which decides.',
-  'trial-paused': 'Answered by the old access model, which decides while the trial is paused, with what the role gives beside it.',
-}
 
 const limitWords: Partial<Record<AccessDecider, string>> = { 'instance-lock': 'locked read only', 'tool-limit': 'limited by Safety limits', 'tool-off': 'tool turned off', 'instance-off': 'instance turned off', 'person-disabled': 'person disabled' }
 const rawWords = { none: 'No', read: 'Reads only', write: 'Reads and listed writes' } as const
@@ -80,7 +76,7 @@ function changeRoleProps(db: Database.Database, ctx: AccessCheckContext, user: {
     props.preview = { lines, peopleAffected: effect.peopleAffected }
     props.ready = {
       roleId: chosen, roleName: chosen === null ? 'No role' : name(chosen), fingerprint: effect.fingerprint, title: `Change ${user.displayName}'s role?`,
-      consequence: `Change ${user.displayName}'s role from ${name(current)} to ${name(chosen)}? ${lines.length ? `${lines.length} access ${lines.length === 1 ? 'change applies' : 'changes apply'}` : 'What they can use stays the same, and it applies'} on their next call.`,
+      consequence: `${lines.length ? `${lines.length} access ${lines.length === 1 ? 'change applies' : 'changes apply'} on their next call.` : 'What they can use stays the same.'} Their role goes from ${name(current)} to ${name(chosen)}.`,
     }
   } catch (e) { if (!(e instanceof ArtiumError)) throw e; props.error = `${e.message} ${e.next}` }
   return props
@@ -118,7 +114,7 @@ export async function checkFromForm(ctx: AccessCheckContext, user: { id: string;
   try { response = await checkAccess(ctx, input.data) } catch (e) { if (!(e instanceof ArtiumError)) throw e; return { values, answer: null, error: `${e.message} ${e.next}` } }
   const targetName = (tool === 'ssh-axi' ? target : (stmt(ctx.db, 'SELECT name FROM credentials WHERE id = ?').get(target) as { name: string }).name)
   const named = callNamed(ctx, tool, input.data.call, values.call)
-  return { values, error: null, answer: answerProps(response.result, response.roleGives, `${user.displayName}, ${toolProducts[tool as ToolName].name} ${targetName}`, named) }
+  return { values, error: null, answer: answerProps(response.result, `${user.displayName}, ${toolProducts[tool as ToolName].name} ${targetName}`, named) }
 }
 
 /** How the answer names the call, and the caller's own words it must never repeat: the arguments past the classified command name, and a raw path. */
@@ -134,7 +130,7 @@ function callNamed(ctx: AccessCheckContext, tool: string, call: z.infer<typeof a
   return { kind: 'kind', name: kindLabels[kind]!.toLowerCase(), method: '', withheld: [] }
 }
 
-function answerProps(result: Answer, roleGives: Answer | undefined, subject: string, call: CallNamed): CheckAnswerProps {
+function answerProps(result: Answer, subject: string, call: CallNamed): CheckAnswerProps {
   const base = { routes: [] as string[], safetyLimits: null as string | null, next: null as string | null, decided: null as string | null }
   const route = result.answer === 'allowed' && call.kind === 'raw' && result.route ? ` on the listed route ${result.route}` : ''
   const callWords = call.kind === 'command' ? (call.name ? `the command ${call.name}` : 'the command') : call.kind === 'raw' ? `a raw ${call.method} request${route}` : call.name
@@ -142,38 +138,34 @@ function answerProps(result: Answer, roleGives: Answer | undefined, subject: str
   const reason = result.answer === 'denied' ? (echoes(result.reason.message) || echoes(result.reason.next) ? { message: errors[result.reason.code].message, next: errors[result.reason.code].next } : result.reason) : null
   const allowedWhat = call.kind === 'raw' ? `This raw ${call.method} request${route}` : result.answer === 'allowed' && result.note ? (call.name ? `The request ${call.name}` : 'This request')
     : call.kind === 'command' && result.answer === 'allowed' ? `${result.effect === 'write' ? 'The change' : 'The read'}${call.name ? ` ${call.name}` : ''}` : 'This call'
-  const props: CheckAnswerProps = result.answer === 'denied' ? { ...base, title: 'Denied', tone: 'error', detail: reason!.message, next: reason!.next, decided: result.decidedBy ? deciderWords[result.decidedBy] : deniedCodeWords[result.reason.code] ?? null, sentence: '', roleGives: null }
-    : result.answer === 'allowed' ? { ...base, title: 'Allowed', tone: 'success', decided: deciderWords.role, sentence: '', roleGives: null,
+  const props: CheckAnswerProps = result.answer === 'denied' ? { ...base, title: 'Denied', tone: 'error', detail: reason!.message, next: reason!.next, decided: result.decidedBy ? deciderWords[result.decidedBy] : deniedCodeWords[result.reason.code] ?? null, sentence: '' }
+    : result.answer === 'allowed' ? { ...base, title: 'Allowed', tone: 'success', decided: deciderWords.role, sentence: '',
       detail: `${allowedWhat} would be authorized now, without running it. ${result.note ?? 'This does not promise that the remote system accepts it.'}` }
-    : result.answer === 'allowed-for-listed-actions' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, sentence: '', roleGives: null,
+    : result.answer === 'allowed-for-listed-actions' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, sentence: '',
       detail: "Read/write here. Which changes are allowed is set by the tool's Safety limits list. Give the exact command for a yes or no." }
-    : result.answer === 'allowed-for-listed-routes' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, routes: result.routes, sentence: '', roleGives: null,
+    : result.answer === 'allowed-for-listed-routes' ? { ...base, title: result.title, tone: 'info', decided: deciderWords['tool-limit'], safetyLimits: result.safetyLimits, routes: result.routes, sentence: '',
       detail: "Raw calls are allowed only on the routes the tool's Safety limits list. Give the method and path for a yes or no." }
-    : { ...base, title: result.title, tone: 'warning', detail: `It depends on: ${result.dependsOn}`, sentence: '', roleGives: null }
-  if (roleGives && roleGives.answer !== result.answer) props.roleGives = `The role alone would give: ${roleGives.title}.`
+    : { ...base, title: result.title, tone: 'warning', detail: `It depends on: ${result.dependsOn}`, sentence: '' }
   props.sentence = `${subject}, ${callWords}: ${props.title}. ${props.detail}${props.next ? ` ${props.next}` : ''}`
   return props
 }
 
 /** Everything the person page needs about access, for an active person. */
-export async function personAccessProps(ctx: AccessCheckContext, user: { id: string; displayName: string; revision: number; archived: boolean }, reply: FastifyReply, actor: string, query: PersonAccessQuery, check: CheckOutcome | null): Promise<PersonAccessProps> {
+export function personAccessProps(ctx: AccessCheckContext, user: { id: string; displayName: string; revision: number; archived: boolean }, reply: FastifyReply, actor: string, query: PersonAccessQuery, check: CheckOutcome | null): PersonAccessProps {
   const { db } = ctx, page = '/admin/users/' + encodeURIComponent(user.id), csrf = reply.generateCsrf(), withDenied = query.denied === '1'
-  const access = await personAccess(ctx, user.id, withDenied), { model, role } = access, first = user.displayName.split(' ')[0]
+  const access = personAccess(ctx, user.id, withDenied), { role } = access, first = user.displayName.split(' ')[0]
   const description = role ? (stmt(db, 'SELECT description FROM roles WHERE id = ?').get(role.id) as { description: string }).description : ''
-  const unavailable = role?.roleRuleId ? 'An SSO rule sets this role at each sign-in. Change it through the rule in Sign-in & SSO.' : user.archived ? 'Archived people cannot gain a role.' : null
+  const unavailable = role?.roleRuleId ? 'An SSO rule set this role earlier. Changing or removing the rule in Sign-in & SSO removes the role, and then you can assign another.' : user.archived ? 'Archived people cannot gain a role.' : null
   const targets = checkTargets(db), ssh = targets.some(g => g.options.some(o => o.value.startsWith('ssh-axi:')))
   const chosen = targets.some(g => g.options.some(o => o.value === query.check)) ? query.check! : targets[0]?.options[0]?.value ?? ''
   const deniedHref = `${page}${withDenied ? '' : '?denied=1'}`
-  const table: AccessTableProps = model === 'shadow'
-    ? { title: 'After the move: what they will use, and why', description: 'A preview of the new access model. The current access model still decides, so nothing here is enforced yet.', rows: access.rows, withDenied, deniedHref, emptyText: role ? 'Their role in the new model gives no access yet.' : 'In the new model they would have no role.', note: null }
-    : { title: 'What they can use, and why', description: `This is the same answer the server gives when ${first} runs a tool.`, rows: access.rows, withDenied, deniedHref, emptyText: role ? 'This role gives no access yet.' : 'Assign a role to give access.',
-      note: model === 'trial-paused' ? 'The trial is paused. Each row shows what the old access model enforces now, with what the role gives beside it.' : null }
+  const table: AccessTableProps = { title: 'What they can use, and why', description: `This is the same answer the server gives when ${first} runs a tool.`, rows: access.rows, withDenied, deniedHref, emptyText: role ? 'This role gives no access yet.' : 'Assign a role to give access.' }
   return {
-    model, table,
-    roleCard: model === 'shadow' ? null : { role: role ? { name: role.name, description, href: '/admin/roles/' + encodeURIComponent(role.id) } : null, ssoRule: role?.roleRuleId ?? null, unavailable,
+    table,
+    roleCard: { role: role ? { name: role.name, description, href: '/admin/roles/' + encodeURIComponent(role.id) } : null, ssoRule: role?.roleRuleId ?? null, unavailable,
       change: unavailable ? null : { href: `${page}?sheet=change-role`, label: role ? 'Change role' : 'Assign a role' } },
-    changeRole: model === 'shadow' || unavailable ? null : changeRoleProps(db, ctx, user, page, csrf, actor, query, role?.id ?? null),
-    check: { action: `${page}/check`, csrf, answeredBy: answeredBy[model], targets, kinds: checkKinds(ssh), answer: check?.answer ?? null, error: check?.error ?? null,
+    changeRole: unavailable ? null : changeRoleProps(db, ctx, user, page, csrf, actor, query, role?.id ?? null),
+    check: { action: `${page}/check`, csrf, targets, kinds: checkKinds(ssh), answer: check?.answer ?? null, error: check?.error ?? null,
       values: check?.values ?? { target: chosen, call: chosen.startsWith('ssh-axi:') ? 'command' : 'change', command: '', method: 'GET', path: '' } },
   }
 }

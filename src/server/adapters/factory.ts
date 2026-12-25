@@ -136,7 +136,9 @@ export interface InventoryAdapterSpec<P extends { invocation: { command: string,
 }
 
 export function createInventoryAdapter<P extends { invocation: { command: string, help?: boolean }, effect?: 'read' | 'write' }>(spec: InventoryAdapterSpec<P>): Adapter<unknown> {
-  const parse = memoizeParse(spec.parse), classifyRoutes = spec.classifyRoutes ?? spec.index.commands
+  // A bare call answered with help must run as help, because a tool without arguments may read live vendor data.
+  const parse = memoizeParse((a, i) => { const call = spec.parse(a, i); return !a.length && call.invocation.help ? spec.parse(['--help'], i) : call })
+  const classifyRoutes = spec.classifyRoutes ?? spec.index.commands
   const sensitiveArguments: Adapter<unknown>['sensitiveArguments'] = typeof spec.sensitiveArguments === 'function' ? spec.sensitiveArguments
     : spec.sensitiveArguments === 'dynamic-flags-and-positions' ? a => ({ flags: a.filter(x => x.startsWith('--')).map(x => x.split('=')[0]), positions: a.map((_, i) => i) })
     : a => ({ flags: spec.index.allFlagNames, positions: a.map((_, i) => i) })
