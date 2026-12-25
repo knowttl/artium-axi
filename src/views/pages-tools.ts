@@ -305,11 +305,13 @@ function renderRestrict({ csrf, api, product, revision, restrict: r }: { csrf: s
 
 const namesList = (title: string, entries: readonly (string | PreviewEntryProps)[]) => entries.length ? html`<details${entries.length <= 8 ? raw(' open') : ''}><summary>${title} (${entries.length})</summary><ul class="item-list">${entries.map(e => typeof e === 'string' ? html`<li><code>${e}</code></li>` : html`<li><code>${e.command}</code>${e.note ? html` <span class="supporting">${e.note}</span>` : ''}</li>`)}</ul></details>` : ''
 
+// A tool without an operation list has no stored setting to edit in the write panel. A scope, such as the Azure subscriptions, is set in Advanced.
+const listsOperations = (p: WritesProps) => p.operations !== null
 export function renderLimits({ csrf, name, api, product, revision, panel: l }: { csrf: string, name: string, api: string, product: string, revision: number, panel: LimitsProps }): RawHtml {
   const r = l.restrict, raw_ = l.rawApi ? renderRawApi({ csrf, api, product, revision, raw: l.rawApi }) : ''
   // With the switch off and in effect, a stored limit that no longer decides anything is hidden. The ones that still decide something stay, editable as before.
   if (r && !r.on && !r.kept && r.stillApply) {
-    const { unavailable, keptCommands, stillRefused, depends, storedSettings } = r.stillApply, writes = l.writes.capable && (keptCommands.length > 0 || storedSettings.length > 0)
+    const { unavailable, keptCommands, stillRefused, depends, storedSettings } = r.stillApply, writes = l.writes.capable && (keptCommands.length > 0 || (storedSettings.length > 0 && listsOperations(l.writes)))
     return html`<div class="stack gap-4">
     ${renderRestrict({ csrf, api, product, revision, restrict: r })}
     <section class="stack gap-4" aria-labelledby="limits-still-apply" data-limits-still-apply=""><h2 id="limits-still-apply">Limits that still apply</h2>

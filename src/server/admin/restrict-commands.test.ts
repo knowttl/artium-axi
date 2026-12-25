@@ -82,6 +82,10 @@ function oracle(a: Adapter<unknown>, command: string, s: ToolSettings): Answer {
   if (p !== undefined && !limit(p)) return 'depends'
   return r.refusal === undefined && p === undefined ? 'allowed' : 'refused'
 }
+// az-axi refuses every call of a profile that allows writes and names no scope, unless Restrict commands is off and no list is stored.
+const azureRefusesAll = (tool: ToolName, stored: Record<string, unknown>, off: boolean) => tool === 'az-axi' && (off || stored.allowWrites === true) && !(stored.subscriptions as unknown[] | undefined)?.length && !(off && !('subscriptions' in stored))
+/** The answer against a side that refuses every call: a command that depends on the request is refused only where its write switch is off. */
+const unasked = (a: Adapter<unknown>, command: string, answer: Answer, s: ToolSettings): Answer => answer !== 'depends' ? answer : a.classify(command.split(' ')).effect === 'write' && command !== 'api' && s.allowWrites !== true ? 'refused' : 'allowed'
 const expectedList = (before: Answer, after: Answer): PreviewList =>
   before === 'depends' || after === 'depends' ? 'depends' : before === after ? (after === 'allowed' ? 'unchanged' : 'refused') : after === 'allowed' ? 'opens' : 'closes'
 
@@ -95,7 +99,8 @@ function checkAgainstRun(tool: ToolName, stored: Record<string, unknown>, contex
   const wrong = offered.flatMap(c => {
     // A Shodan session, scan, write or export binding takes the tool's settings for no command in particular.
     const commands = tool === 'shodan-axi' && shodanHosted.has(c) ? [] : [c]
-    const want = expectedList(oracle(a, c, commandSettings(tool, stored, false, commands)), oracle(a, c, commandSettings(tool, stored, true, commands))), got = listOf(p, c)
+    const [before, after] = [false, true].map(off => ({ answer: oracle(a, c, commandSettings(tool, stored, off, commands)), none: azureRefusesAll(tool, stored, off) }))
+    const want = expectedList(before!.none ? 'refused' : after!.none ? unasked(a, c, before!.answer, commandSettings(tool, stored, false, commands)) : before!.answer, after!.none ? 'refused' : before!.none ? unasked(a, c, after!.answer, commandSettings(tool, stored, true, commands)) : after!.answer), got = listOf(p, c)
     return got.length === 1 && got[0] === want ? [] : [`${c}: preview ${got.join('+')}, run ${want}`]
   })
   expect(wrong, context).toEqual([])
@@ -191,7 +196,8 @@ function storedShape(tool: ToolName, r: () => number): Record<string, unknown> {
     case 'tenable-axi': return { writes: set({ operations: pick([[], ['raw-write'], [...catalogue.filter(() => r() < 0.5), 'raw-write']]) }, 'allowWrites', flag()) }
     case 'technitium-axi': return { ...pick([{}, { writes: list() }]), ...pick([{}, { hostWrites: list() }]) }
     case 'proxmox-axi': return { ...pick([{}, { writes: list(true) }]), ...pick([{}, { hostWrites: list() }]) }
-    case 'ssh-axi': case 'az-axi': case 'ado-axi': return set({}, 'allowWrites', flag())
+    case 'az-axi': return set(set({}, 'allowWrites', flag()), 'subscriptions', pick([undefined, [], ['a'], ['a', 'b']]))
+    case 'ssh-axi': case 'ado-axi': return set({}, 'allowWrites', flag())
     case 'beyondtrust-axi': return pick([{}, { writes: set(list(), 'allowDeletes', flag()) }])
     default: return pick([{}, { writes: list() }])
   }
@@ -246,6 +252,38 @@ describe('the cases the hand-written preview got wrong', () => {
     expect(entry(p, 'event action')!.note).toContain('Allowed event actions: none before, event.action.synthetic after.')
     expect(limitsThatStillApply(adapter('checkpoint-axi'), 'checkpoint-axi', stored).storedSettings).toEqual([{ command: 'event action', effect: 'write', note: 'Allowed event actions: event.action.synthetic.' }])
     expect(listOf(preview('checkpoint-axi', {}), 'event action')).toEqual(['refused'])
+  })
+
+  test('the Azure preview says for every named write whether a stored list or Azure decides its scope', () => {
+    const named = ['tag update', 'security alert update', 'defender alerts update', 'sentinel incident update', 'sentinel incident comment create', 'network nsg rule create']
+    const none = 'Stored subscriptions: none, so it is refused with Restrict commands on, and Azure decides which scopes it may change with it off.'
+    const notes = (stored: Record<string, unknown>) => { const p = preview('az-axi', stored); return Object.values(p.lists).flat().filter(e => e.note?.includes('Stored subscriptions')) }
+    for (const [stored, text] of [[{}, none], [{ subscriptions: ['a'] }, 'Stored subscriptions: 1, and it may change only that one.'], [{ subscriptions: ['a', 'b'] }, 'Stored subscriptions: 2, and it may change only those.']] as const) {
+      expect(notes(stored).map(e => e.command).sort()).toEqual([...named].sort())
+      for (const e of notes(stored)) expect(e.note, e.command).toContain(text)
+    }
+    const kept = (stored: Record<string, unknown>) => limitsThatStillApply(adapter('az-axi'), 'az-axi', stored).storedSettings.map(e => e.command).sort()
+    expect(kept({})).toEqual([])
+    expect(kept({ allowWrites: true })).toEqual([])
+    expect(kept({ subscriptions: ['a'] })).toEqual([...named].sort())
+    expect(kept({ subscriptions: [] })).toEqual([])
+  })
+
+  test('the Azure preview lists every command, reads included, as refused where the stored settings name no scope', () => {
+    const all = offeredCommands('az-axi').sort(), lists = (p: RestrictPreview) => Object.fromEntries(Object.entries(p.lists).filter(([, l]) => l.length).map(([k, l]) => [k, l.map(e => e.command).sort()]))
+    const named = ['defender alerts update', 'network nsg rule create', 'security alert update', 'sentinel incident comment create', 'sentinel incident update', 'tag update'], never = preview('az-axi', {}).lists.refused.map(e => e.command), others = all.filter(c => ![...named, ...never].includes(c))
+    expect(others).toEqual(expect.arrayContaining(['account list', 'api', 'home']))
+    const none = 'Stored subscriptions: a list that names none, so every Azure call is refused with Restrict commands off, reads included.'
+    const empty = preview('az-axi', { subscriptions: [] })
+    expect(lists(empty)).toEqual({ closes: others, refused: [...named, ...never].sort() })
+    for (const e of Object.values(empty.lists).flat()) expect(e.note, e.command).toBe(none)
+    expect(empty).toMatchObject({ changes: true, writableAfter: false })
+    expect(lists(preview('az-axi', { allowWrites: true, subscriptions: [] }))).toEqual({ refused: all })
+    // Writes on without a list refuses every call while Restrict commands is on.
+    expect(lists(preview('az-axi', { allowWrites: true }))).toEqual({ opens: [...named, ...others].sort(), refused: never.sort() })
+    const still = limitsThatStillApply(adapter('az-axi'), 'az-axi', { subscriptions: [] })
+    expect(still.stillRefused.map(e => e.command).sort()).toEqual(all)
+    expect(still.stillRefused.every(e => e.note === none)).toBe(true)
   })
 
   test.each([false, true])('Tenable raw write is an open passthrough, and the retired raw-write selection changes and explains nothing with writes %s', allowWrites => {

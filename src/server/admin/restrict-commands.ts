@@ -3,12 +3,13 @@ import { toolAllowsWrites, toolWriteAllowList, checkpointEventActionOperation, t
 import { toolManifests } from '../../shared/tool-manifests.js'
 import { shodanCollectionStream, shodanOperationCatalogues } from '../../shared/shodan-operations.js'
 import { shodanWriteCommands, shodanWriteGrants, type ShodanWriteCommand } from '../../shared/shodan-write.js'
+import { azureWriteScope } from '../adapters/az.js'
 import { mgManifest } from '../adapters/mg.js'
 import type { Adapter } from '../adapters/types.js'
 import { settingsKeptTools } from '../policy/credential-commands.js'
 import { shodanOperationsAllowed, toolReadOnly, type ShodanOperations } from '../policy/policy.js'
 import { beyondtrustDeleteCommand, prepareLimitRefusal, settingsPastSecondGate, toolLimits } from '../policy/tool-limits.js'
-import { commandSettings, keepsStoredSettings, type ToolSettings } from '../policy/tool-settings.js'
+import { commandAnswerSettings, keepsStoredSettings, type CallAnswerSettings, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 
 // What "Restrict commands" changes for a tool, asked command by command of the run's own steps with the settings before and after the switch, so the preview never keeps a second copy of the rules.
@@ -23,11 +24,13 @@ export interface CommandDecision {
   settings: string
   /** Set on a hosted Shodan command whose request names further operations, so its `settings` are the ones of them that are listed. */
   batch?: boolean
+  /** Set when the settings refuse every call of the tool, so the request decides nothing. */
+  refusesAll?: true
 }
 /** A setting the command also needs, with its value in words. */
 export interface SettingNote { label: string; value: string }
 /** The settings the run applies to a call of the commands, before or after the switch. */
-export type SettingsFor = (commands: readonly string[]) => ToolSettings
+export type SettingsFor = (commands: readonly string[]) => CallAnswerSettings
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
 type ManifestRow = { command: string; operation?: string; effect?: string }
@@ -97,11 +100,18 @@ const onOff = (on: boolean) => on ? 'on' : 'off'
 export const allowedEventActions = (tool: ToolName, settings: ToolSettings): string[] =>
   tool === 'checkpoint-axi' && toolAllowsWrites(tool, settings) ? (toolWriteAllowList(tool, settings) ?? []).filter(o => checkpointEventActionOperation.test(o)).sort() : []
 
+// A raw api write is limited by neither the list nor the write switch.
+const azureNamedWrites = new Set(manifestRows('az-axi').filter(r => r.effect !== 'read' && r.command !== 'api').map(r => r.command))
 /**
  * What a command also needs from settings that the vendor's tool reads itself, or that the run reads beyond the command's name:
- * the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
+ * the stored Azure subscriptions, the Microsoft Graph pack, BeyondTrust's delete switch, Falcon's RTR switch and command list, and the Check Point event actions.
  */
 function noteFor(tool: ToolName, command: string, settings: ToolSettings): SettingNote | undefined {
+  if (tool === 'az-axi') {
+    const { subscriptions: list } = settings, label = 'Stored subscriptions', named = Array.isArray(list) ? list.length : 0
+    if (list !== undefined && !named) return { label, value: 'a list that names none, so every Azure call is refused with Restrict commands off, reads included' }
+    if (azureNamedWrites.has(command)) return { label, value: named ? `${named}, and it may change only ${named === 1 ? 'that one' : 'those'}` : 'none, so it is refused with Restrict commands on, and Azure decides which scopes it may change with it off' }
+  }
   if (tool === 'mg-axi') {
     const pack = (mgManifest.commandPacks as Record<string, string | undefined>)[command]
     return pack ? { label: `Needs the ${pack} pack`, value: onOff(Array.isArray(settings.enabledPacks) && settings.enabledPacks.includes(pack)) } : undefined
@@ -127,9 +137,11 @@ export function commandDecisions(adapter: Adapter<unknown> | undefined, tool: To
   const hosted = new Map(shodanEntries(tool).map(e => [e.command, e]))
   return offeredCommands(tool).map(command => {
     // Shodan sessions, scans, writes and exports are started through their bindings, never through a tool call.
-    const entry = hosted.get(command); if (entry) return shodanDecision(entry, settingsFor([]))
-    const settings = settingsPastSecondGate(tool, settingsFor([command])), note = noteFor(tool, command, settings)
-    return { ...decide(adapter, command, settings), kept: keepsStoredSettings(tool, command), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
+    const entry = hosted.get(command); if (entry) return shodanDecision(entry, settingsFor([]).native)
+    const { native, vendorDecides } = settingsFor([command]), settings = settingsPastSecondGate(tool, native), note = noteFor(tool, command, settings)
+    // Azure settings that name no scope refuse the whole call, whatever the command.
+    const none = tool === 'az-axi' && azureWriteScope(settings, vendorDecides) === 'nobody'
+    return { ...decide(adapter, command, settings), ...(none ? { answer: 'refused', step: 'refused', refusesAll: true } as const : {}), kept: keepsStoredSettings(tool, command), ...(note ? { note } : {}), settings: JSON.stringify(settings) }
   })
 }
 
@@ -166,8 +178,10 @@ export function comparePreview(before: readonly CommandDecision[] | undefined, a
   const lists = emptyLists(), was = new Map(before.map(d => [d.command, d]))
   if (before.length !== after.length || after.some(d => !was.has(d.command))) throw new ArtiumError('INTERNAL_ERROR', 'The commands before and after the switch differ.')
   let changes = false; const settingChanges: PreviewEntry[] = []
-  for (const a of after) {
-    const b = was.get(a.command)!, note = noteOf(b, a)
+  // Where the other side refuses every call, a command that depends on the request is listed by what its own check says.
+  const against = (d: CommandDecision, other: CommandDecision): CommandDecision => d.answer === 'depends' && other.refusesAll ? { ...d, answer: d.step ?? 'allowed' } : d
+  for (const decided of after) {
+    const old = was.get(decided.command)!, a = against(decided, old), b = against(old, decided), note = noteOf(b, a)
     const entry = (why?: string): PreviewEntry => { const text = [why, note].filter(Boolean).join(' '); return { command: a.command, effect: a.effect, ...(text ? { note: text } : {}) } }
     if (a.answer === 'depends' || b.answer === 'depends') { lists.depends.push(entry(dependsNote(b, a))); changes ||= a.settings !== b.settings }
     else if (b.answer === a.answer) { const e = entry(); lists[a.answer === 'allowed' ? 'unchanged' : 'refused'].push(e); if (b.note?.value !== a.note?.value) { settingChanges.push(e); changes = true } }
@@ -179,7 +193,7 @@ export function comparePreview(before: readonly CommandDecision[] | undefined, a
 
 /** What turning "Restrict commands" off would change for the tool with these stored settings, from the run's answers with the switch on and off. */
 export function restrictPreview(adapter: Adapter<unknown> | undefined, tool: ToolName, stored: Record<string, unknown>): RestrictPreview {
-  const ask = (unrestricted: boolean) => commandDecisions(adapter, tool, commands => commandSettings(tool, stored, unrestricted, commands))
+  const ask = (unrestricted: boolean) => commandDecisions(adapter, tool, commands => commandAnswerSettings(tool, stored, unrestricted, commands))
   return comparePreview(ask(false), ask(true))
 }
 
@@ -200,12 +214,12 @@ export interface LimitsThatStillApply { unavailable?: string; keptCommands: stri
 /**
  * The stored limits that still decide something while "Restrict commands" is off and in effect, from the same answers:
  * the commands that keep their stored settings, the commands still refused, the ones whose answer needs the request,
- * and the commands whose setting note still reads a stored value, found by asking again as if nothing were stored.
+ * and the other commands whose setting note still reads a stored value, found by asking again as if nothing were stored.
  */
 export function limitsThatStillApply(adapter: Adapter<unknown> | undefined, tool: ToolName, stored: Record<string, unknown>): LimitsThatStillApply {
-  const after = (from: Record<string, unknown>) => commandDecisions(adapter, tool, commands => commandSettings(tool, from, true, commands))
+  const after = (from: Record<string, unknown>) => commandDecisions(adapter, tool, commands => commandAnswerSettings(tool, from, true, commands))
   const preview = restrictPreview(adapter, tool, stored), decided = after(stored), blank = new Map(after({})?.map(d => [d.command, d]) ?? [])
   const kept = new Set(decided?.filter(d => d.kept).map(d => d.command) ?? []), notKept = (e: PreviewEntry) => !kept.has(e.command)
-  const storedSettings = (decided ?? []).filter(d => !d.kept && d.note && d.note.value !== blank.get(d.command)?.note?.value).map(d => ({ command: d.command, effect: d.effect, note: `${d.note!.label}: ${d.note!.value}.` }))
+  const storedSettings = (decided ?? []).filter(d => !d.kept && d.answer !== 'refused' && d.note && d.note.value !== blank.get(d.command)?.note?.value).map(d => ({ command: d.command, effect: d.effect, note: `${d.note!.label}: ${d.note!.value}.` }))
   return { ...(preview.unavailable ? { unavailable: preview.unavailable } : {}), keptCommands: [...kept].sort(), stillRefused: [...preview.lists.refused, ...preview.lists.closes].filter(notKept), depends: preview.lists.depends.filter(notKept), storedSettings }
 }

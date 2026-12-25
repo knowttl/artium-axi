@@ -6,6 +6,7 @@ import { AzureTokenCache } from '../../src/server/adapters/azure-token-cache.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { loadToolSkill } from '../../src/server/tool-skills.js'
+import { writeGrantsApply } from '../../src/shared/write-grants.js'
 import { FakeTokenTransport, azureTestTenant, azureTestToken } from '../fixtures/azure-token-transport.js'
 import { earlierRecording, parityHarness, record, type Observation, type ParityCase, type Step, type Vendor } from './harness.js'
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldKeys, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields, type Chunk } from './hidden-fields.js'
@@ -208,8 +209,18 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
   // The stored subscription ends in a control character. The refusal now names the ID.
   ...Object.fromEntries(['\n', '\t'].map(end => [`stored subscription ${JSON.stringify(`${sub}${end}`)}`, (recorded: Observation[]) => recorded.map((o, i) => i === 3 || i === 4 ? refused(o, 'VALIDATION_ERROR', /^error: "--resource-id is not one plain ARM ID: /, []) : o)])),
   // The overview names a few commands more exactly. Every one of them already ran with 0.1.
-  'agent-visible help': recorded => recorded.map((o, i) => i || o.outcome !== 'ran' ? o : { ...o, stdout: overview.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) }),
+  'agent-visible help': recorded => {
+    for (const [from] of helpSentences) expect(recorded.some(o => o.outcome === 'ran' && o.stdout.includes(from)), from).toBe(true)
+    return recorded.map((o, i) => o.outcome !== 'ran' ? o : { ...o, stdout: i ? helpSentences.reduce((text, [from, to]) => text.replaceAll(from, to), o.stdout) : overview.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
+  },
 }
+// 0.2.2 names what a named write needs, and says that a tag update may name a management group.
+const helpSentences: [string, string][] = [
+  ['Writes require the existing profile permission and subscription allowlist.', 'Writes need allowWrites: true in the profile and, when the profile sets a write scope, a target inside it.'],
+  ['tag update --subscription <id> --resource-id <ARM-id>', 'tag update --subscription <id>|--management-group <name> --resource-id <ARM-id>'],
+  ['names and implicit env/profile scope are not accepted.\n--resource-id', 'names and implicit env/profile scope are not accepted. --management-group instead names one management group.\n--resource-id'],
+  ['--resource-id takes one exact ARM ID for a resource or resource group in that subscription.', '--resource-id takes one exact ARM ID: a resource or resource group in that subscription, or the management group itself or a scope under it.'],
+]
 // The same refusals and answers in other words.
 const reworded: [string, string][] = [
   ["Writes are limited to this profile's subscriptions", 'Writes are limited to the scopes this profile names'],
@@ -263,6 +274,30 @@ test('re-pinned az-axi gives every case the access, requests and visible fields 
   expect(observed).toEqual(Object.fromEntries([...cases, unreadTargets].map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(o => inOtherWords(withDefaults(o), [earlier.recording.version, earlier.version])))])))
 }, 600_000)
 
+test('with Restrict commands off, Azure decides the scope where no list is stored, and a stored list limits named writes as with it on', async () => {
+  const elsewhere = [...executed(tag(`/subscriptions/${other}/resourceGroups/rg`, other)), ...executed(['tag', 'update', '--management-group', 'mg', '--resource-id', '/providers/Microsoft.Management/managementGroups/mg', '--operation', 'merge', '--tags', 'env=prod'])]
+  const steps = [step('doctor'), step('sub', 'list'), ...namedWrites, ...elsewhere], profileCase = (name: string, access: ParityCase['access']): ParityCase => ({ name, access, steps })
+  const { open, listed, restricted, readOnly } = await observe([profileCase('open', { settings: {}, unrestricted: true }), profileCase('listed', { settings: { subscriptions: [sub] }, unrestricted: true }),
+    profileCase('restricted', { settings: { subscriptions: [sub], allowWrites: true } }), profileCase('readOnly', { settings: {}, unrestricted: true, readOnlyCredential: true })]) as Record<'open' | 'listed' | 'restricted' | 'readOnly', Observation[]>
+  expect(listed).toEqual(restricted)
+  const profileOf = (o: Observation) => Object.values((o as Extract<Observation, { outcome: 'ran' }>).handed[0]!.files).map(f => (f as { profiles?: { artium: Record<string, unknown> } }).profiles?.artium).find(p => p)!
+  for (const [i, o] of open.entries()) {
+    // The vendor here never shows a created rule, so the last named write reports that its check failed, as in the recording.
+    expect(o, String(i)).toMatchObject({ outcome: 'ran', exitCode: i === 1 + namedWrites.length ? 1 : 0 })
+    const { armToken: _arm, ...given } = profileOf(o), { armToken: _listed, ...limited } = profileOf(listed[i]!)
+    expect({ ...given, subscriptions: [sub], writeManagementGroups: [], writeTenant: false }).toEqual(limited)
+    for (const scope of ['subscriptions', 'writeManagementGroups', 'writeTenant']) expect(given).not.toHaveProperty(scope)
+  }
+  expect((open[0] as { stdout: string }).stdout).toContain('ENABLED (Azure decides)')
+  // Inside the stored list the named writes send and print the same.
+  const inside = (all: Observation[]) => all.slice(2, 2 + namedWrites.length).map(o => ({ requests: o.requests, stdout: (o as { stdout: string }).stdout }))
+  expect(inside(open)).toEqual(inside(listed))
+  const sent = (all: Observation[]) => all.slice(-elsewhere.length).map(o => o.requests.filter(q => q.method !== 'GET').map(q => q.path.replace(/^.*management\.azure\.com/, '').split('/providers/Microsoft.Resources')[0]))
+  expect(sent(open)).toEqual([[], [`/subscriptions/${other}/resourceGroups/rg`], [], ['/providers/Microsoft.Management/managementGroups/mg']])
+  expect(sent(listed)).toEqual([[], [], [], []])
+  expect(readOnly.flatMap(o => o.requests).filter(q => q.method !== 'GET')).toEqual([])
+}, 600_000)
+
 test('re-pinned az-axi prints no returned value the earlier version hid', async () => {
   const at = (name: string) => `/subscriptions/${sub}/resourceGroups/${name}`, raw = { settings: writes, rawApi: 'read-writes' as const, rawRoutes: { get: ['**'], write: ['PUT **'] } }
   const show = (path: string) => step('resource', 'show', '--ids', `${path}/providers/Microsoft.Web/sites/app`, '--api-version', '1', '--full'), logs = (query: string) => step('logs', 'query', query, '--workspace', workspace, '--full')
@@ -313,5 +348,8 @@ test('re-pinned az-axi serves agents the skill text of the recorded earlier vers
   const version = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version as string
   const served = loadToolSkill('az-axi', join(pkg, 'skills/az-axi/SKILL.md')).replaceAll(`/blob/v${version}/`, '/blob/v<version>/'), recorded = join(process.cwd(), 'test/pin-parity/az-axi.skill.md')
   if (process.env.ARTIUM_PARITY_RECORD_PACKAGE) { writeFileSync(recorded, served); return }
-  expect(served).toBe(readFileSync(recorded, 'utf8'))
+  // The recorded text says named writes are off by default, which no longer holds with Restrict commands off.
+  const [before, after] = ['Named write leaves are disabled by default and read-only commands never change Azure state.', `Named write leaves need administrator \`allowWrites\` ${writeGrantsApply}. Read commands never change Azure state.`], earlier = readFileSync(recorded, 'utf8')
+  expect(earlier).toContain(before)
+  expect(served).toBe(earlier.replace(before, after))
 })

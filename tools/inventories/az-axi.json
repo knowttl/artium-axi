@@ -1,10 +1,10 @@
 {
   "generatedBy": "scripts/upstream-inventory.mjs",
   "tool": "az-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-/mH8bSoZyQ/IzboWLSLyfaIn1mtiFjqi3SkTbD8dUwxHm74j30vImZfdm4UDONpKMRoaC2eL+bkrEFSq4MwVxg==",
+  "version": "0.2.2",
+  "integrity": "sha512-KujFywW6DtQILrBPGdIKJqDiY7fCvpcPQzMmDw0umFA/hm5D/wN7KDUYWl69LsjwR8AhbbsafUGqnefwK0w2bA==",
   "parserEvidence": "Installed pinned catalogue exports, provisional until adapter acceptance",
-  "packageManifestSha256": "7f888f41546b6b61ed2e73ce5da1312cbc6247674c19b9dbbdcdd80652f5d0d6",
+  "packageManifestSha256": "d886e24f87a5b029cb90008137be9375853c501770478949df260c549a4338a9",
   "skillSha256": "4aaba953ea67f38a087b9686ed5dccc811f4f4229220ff0c535f501fa3c580a7",
   "environment": [
     {
@@ -105,7 +105,7 @@
   "environmentSources": [
     {
       "path": "dist/lib/config.js",
-      "sha256": "9a0406f27d38e2b3ff5aab05656068235afc42dd4d72c2ff0a56ba17d8480da1"
+      "sha256": "2dbd3624768790959cee0f50cacd44664baf27cfa9b3c6b45c406f7f79f4d677"
     },
     {
       "path": "dist/lib/auth.js",
@@ -131,11 +131,11 @@
     "sources": [
       {
         "path": "dist/lib/config.js",
-        "sha256": "9a0406f27d38e2b3ff5aab05656068235afc42dd4d72c2ff0a56ba17d8480da1"
+        "sha256": "2dbd3624768790959cee0f50cacd44664baf27cfa9b3c6b45c406f7f79f4d677"
       },
       {
         "path": "dist/lib/gates.js",
-        "sha256": "4e7cd0ba3a34fa7b89aa0744b5d6e7cff856ec3203ff8cce5348d251a7b3c7ec"
+        "sha256": "b3a66ace7596544e2e1d27929c3a33dda1ef6fa1cd089e42b7e3582d8f03c343"
       }
     ]
   },
@@ -289,7 +289,7 @@
       },
       {
         "path": "dist/commands/config.js",
-        "sha256": "6448a1347fd100b4599e6950ec2129a2d1fae62ac2629fdbe798f56a78ba86ba"
+        "sha256": "66748d112845feef0392f8e068c21910dbb98ed98b1de91a9613d307ce1f3d2f"
       },
       {
         "path": "dist/commands/defender.js",
@@ -305,7 +305,7 @@
       },
       {
         "path": "dist/commands/doctor.js",
-        "sha256": "d50c8c8188eae248882a894cee608b0ad8d700d9bbb8311a2861eff5fbd81899"
+        "sha256": "0e884e581de7cbfc38e237af4c84a0fb6c81fcbadf9c73ae8f927efbc3935ec8"
       },
       {
         "path": "dist/commands/exposure.js",
@@ -317,7 +317,7 @@
       },
       {
         "path": "dist/commands/home.js",
-        "sha256": "e335222ad12d2a02b220f45c69bf5f901547758789da6d327a2cc5f2d43e86b0"
+        "sha256": "b3c9db6a0db560fc1f28cfb358bcbb510825b8c7c62f95d724035219b746c136"
       },
       {
         "path": "dist/commands/keyvault.js",
@@ -385,7 +385,7 @@
       },
       {
         "path": "dist/commands/tag.js",
-        "sha256": "7280930c1e6e914642b2dfe3a0372e91fcf668eb20646aa8adf4386c3b0c1fcb"
+        "sha256": "d3871f6951b08172e53bb2dd07e8349e72efdbc15b4dd0883b07717be674eb86"
       },
       {
         "path": "dist/commands/vm.js",
@@ -445,7 +445,7 @@
       },
       {
         "path": "dist/lib/config.js",
-        "sha256": "9a0406f27d38e2b3ff5aab05656068235afc42dd4d72c2ff0a56ba17d8480da1"
+        "sha256": "2dbd3624768790959cee0f50cacd44664baf27cfa9b3c6b45c406f7f79f4d677"
       },
       {
         "path": "dist/lib/context.js",
@@ -477,7 +477,7 @@
       },
       {
         "path": "dist/lib/gates.js",
-        "sha256": "4e7cd0ba3a34fa7b89aa0744b5d6e7cff856ec3203ff8cce5348d251a7b3c7ec"
+        "sha256": "b3a66ace7596544e2e1d27929c3a33dda1ef6fa1cd089e42b7e3582d8f03c343"
       },
       {
         "path": "dist/lib/governance.js",
@@ -498,6 +498,10 @@
       {
         "path": "dist/lib/hookTarget.js",
         "sha256": "e3b91e27af7e30dfc4f9f32aa7940e8450b6481713ae687ff7bff608055ccc24"
+      },
+      {
+        "path": "dist/lib/hostedHelp.js",
+        "sha256": "d60080394af4fb87c4433814ea06c589a7d3e607df5bc6a697090022a5513575"
       },
       {
         "path": "dist/lib/keyvaultHelp.js",
@@ -529,7 +533,7 @@
       },
       {
         "path": "dist/lib/networkHelp.js",
-        "sha256": "56aaffff8771c8a631a9266cfb9fd640b9b70f1fae2b75606696de063968f17a"
+        "sha256": "c1e1a823b88a3b692742169234314f6a197d0f0a7e695e67dbf5415079ac62b8"
       },
       {
         "path": "dist/lib/paths.js",
@@ -557,7 +561,7 @@
       },
       {
         "path": "dist/lib/registry.js",
-        "sha256": "1a828bc941fd3c36d491da3120f29d0c07a1f496382317e6f4b93b4303800a4a"
+        "sha256": "4786deb057bea9cd93938c890000b772fd6492ee5e827e5471f1782031f8b61a"
       },
       {
         "path": "dist/lib/requestPath.js",
@@ -632,7 +636,7 @@
   "tokenResourceSources": [
     {
       "path": "dist/lib/registry.js",
-      "sha256": "1a828bc941fd3c36d491da3120f29d0c07a1f496382317e6f4b93b4303800a4a"
+      "sha256": "4786deb057bea9cd93938c890000b772fd6492ee5e827e5471f1782031f8b61a"
     },
     {
       "path": "dist/lib/client.js",
@@ -664,7 +668,7 @@
     },
     {
       "path": "dist/commands/doctor.js",
-      "sha256": "d50c8c8188eae248882a894cee608b0ad8d700d9bbb8311a2861eff5fbd81899"
+      "sha256": "0e884e581de7cbfc38e237af4c84a0fb6c81fcbadf9c73ae8f927efbc3935ec8"
     },
     {
       "path": "dist/commands/api.js",

@@ -316,7 +316,10 @@ Artium mints and injects resource-specific tokens, so supply the source identity
 Save, run **Test connection**, enable and grant the tool, then run `artium-axi az-axi account list`.
 Test each needed data-plane read separately using the enabled tool's help; a successful subscription list proves no blob, vault or registry access.
 For registry catalogue access, run `artium-axi az-axi acr repository list --name <registry>`; test any needed image, tag or metadata reads separately because catalogue listing does not grant repository reads on ABAC-enabled registries.
-Keep `allowWrites` false unless named writes are needed and the corresponding Azure roles are approved.
+While [Restrict commands](safety.md#restrict-commands) is on, named writes need `allowWrites: true` and a `subscriptions` list.
+Keep `allowWrites` false there unless named writes are needed and the corresponding Azure roles are approved.
+With the setting off, leave `subscriptions` out to let the Azure roles decide which scopes a named write may change, or keep a list to limit named writes to those subscriptions.
+An empty list is refused, and **Test connection** reports it.
 ARM API calls follow the separate [Raw API access boundary](safety.md#raw-api-access).
 
 #### Microsoft Graph

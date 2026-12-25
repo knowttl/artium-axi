@@ -100,8 +100,17 @@ const parseAz = memoizeParse(azArguments)
 
 // A named write needs the tool's write switch, whether or not the request executes it.
 const azLimits = (norm: ReturnType<typeof parseAz>, s: Record<string, unknown>) => { if (norm.write && !openPassthroughs.includes(norm.invocation.command) && !toolAllowsWrites('az-axi', s)) throw new ArtiumError('FLAG_BLOCKED') }
-// az-axi 0.2 lets a profile without these settings write, so Artium always passes the 0.1 rules explicitly.
+// az-axi 0.2 lets a profile without these settings write, so Artium passes the 0.1 rules explicitly wherever the vendor does not decide the scope.
 const azHostedDefaults = { allowWrites: false, writeManagementGroups: [], writeTenant: false }
+/**
+ * Who decides which scopes a named write may change with the settings of a call. `nobody` means az-axi refuses every call, reads included.
+ * Only an absent list leaves it to Azure, and only when the call's settings say the vendor decides it.
+ */
+export function azureWriteScope({ allowWrites, subscriptions }: Record<string, unknown>, vendorDecidesScope: boolean): 'no writes' | 'azure' | 'list' | 'nobody' {
+  if (allowWrites !== true) return 'no writes'
+  if (subscriptions === undefined) return vendorDecidesScope ? 'azure' : 'nobody'
+  return Array.isArray(subscriptions) && subscriptions.length ? 'list' : 'nobody'
+}
 export function createAzAdapter(source: SecretSource, writeLog: string, cache = new AzureTokenCache(), profile = loadCredentialProfile('az-axi')): Adapter<AzCredential> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
@@ -118,10 +127,12 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
       if (namedWrite && allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED')
       const readOnly = open ? norm.rawEffect === 'read' : allowWrites !== true, cred = auth === 'secret' ? { tenantId, clientId, auth, clientSecret: parsed.data.clientSecret } : { tenantId, clientId, auth, privateKey: parsed.data.privateKey, thumbprintSha256: parsed.data.thumbprintSha256 }
       const tokens = await cache.acquire({ id: ref.id, revision: ref.revision, credential: cred, trust: source.getTrust?.(ref) }, norm.resources), holders = Object.fromEntries(Object.keys(tokens).map((r, i) => [r, `ARTIUM_SECRET_${i}`]))
+      // The profile check below asks for a list wherever Azure does not decide.
+      const azureDecides = azureWriteScope({ allowWrites, subscriptions }, source.vendorDecidesScope?.(ref) === true) === 'azure', scopeDefaults = azureDecides ? {} : azHostedDefaults
       const base = { subscriptions, managementGroup, workspaces, description, allowWrites, auth: 'token', tenantId }
-      const injection = profile ? profile.prepare('az-axi', Object.fromEntries(Object.entries({ ...base, ...Object.fromEntries(Object.entries(tokens).map(([r, t]) => [`${r}Token`, t!.accessToken])) }).filter(([, v]) => v !== undefined)), writeLog, readOnly, {}, azHostedDefaults) : {
+      const injection = profile ? profile.prepare('az-axi', Object.fromEntries(Object.entries({ ...base, ...(azureDecides ? { allowWrites: undefined } : {}), ...Object.fromEntries(Object.entries(tokens).map(([r, t]) => [`${r}Token`, t!.accessToken])) }).filter(([, v]) => v !== undefined)), writeLog, readOnly, azureDecides ? { allowWrites } : {}, scopeDefaults) : {
         environment: { AZ_AXI_CONFIG: 'az-profile.json', AZ_AXI_WRITE_LOG: writeLog, AZ_AXI_READ_ONLY: String(readOnly), ...Object.fromEntries(Object.entries(tokens).map(([r, t]) => [holders[r], t!.accessToken])) },
-        files: [{ name: 'az-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: { ...azHostedDefaults, ...base, allowWrites: allowWrites === true, ...Object.fromEntries(Object.keys(tokens).map(r => [`${r}Token`, { env: holders[r] }])) } } }) }],
+        files: [{ name: 'az-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: { ...scopeDefaults, ...base, allowWrites: allowWrites === true, ...Object.fromEntries(Object.keys(tokens).map(r => [`${r}Token`, { env: holders[r] }])) } } }) }],
       }
       return { executable: toolPaths['az-axi'], args: norm.args, invocation: norm.invocation, fileArguments: norm.fileArguments, write: norm.write, effect: open ? norm.rawEffect : undefined, ...injection,
         secrets: [...new Set([cred.auth === 'secret' ? cred.clientSecret : cred.privateKey, ...Object.values(tokens).flatMap(t => t.secrets)])], limits: { timeoutMs: runnerLimits.timeoutMs } }

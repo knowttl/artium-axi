@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, type DefaultTreeAdapterMap } from 'parse5'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest'
+import { createAzAdapter } from '../src/server/adapters/az.js'
 import { createBeyondtrustAdapter } from '../src/server/adapters/beyondtrust.js'
 import { createCheckpointAdapter } from '../src/server/adapters/checkpoint.js'
 import { createFalconAdapter } from '../src/server/adapters/falcon.js'
@@ -61,7 +62,7 @@ beforeAll(async () => {
   restrictEveryTool(db)
   // Hybrid Analysis is the tool the forms post to. The others are installed so the Restrict commands preview can ask them what each command needs.
   const source = new EmbeddedSecretSource(store), log = join(directory, 'writes.log')
-  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
+  app = createAppShell({ db, runner: await Runner.create(join(directory, 'calls')), audit: new Audit(db), adapters: [createAzAdapter(source, log), createHybridAdapter(source, log), createMgAdapter(source, log), createShodanAdapter(source), createVectraAdapter(source, log), createCheckpointAdapter(source, log), createSshAdapter(sshHosts, log),
     createFalconAdapter(source, log), createTenableAdapter(source, log), createTechnitiumAdapter(source, log), createBeyondtrustAdapter(source, log)],
     credentialStore: store, resolver: new SharedIdentityResolver(store, db), environment: {}, sshHosts }).app
   await app.ready()
@@ -300,6 +301,22 @@ describe('Restrict commands', () => {
     expect(listed.length).toBeGreaterThan(0)
     for (const c of listed) expect(protectedCommand('vectra-axi', c)).toBe(true)
     expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/vectra-axi/write-access')).toBe(true)
+  })
+
+  test('Azure lists the writes a stored subscription list limits, without a write switch that decides nothing there', async () => {
+    const shown = async (settings: Record<string, unknown>) => {
+      db.prepare("UPDATE tools SET restrict_commands = 0, native_settings = ? WHERE name = 'az-axi'").run(JSON.stringify(settings))
+      const p = await toolPage('/admin/tools/az-axi?tab=limits'), still = p.all.find(e => attribute(e, 'data-limits-still-apply') !== undefined)!
+      expect(nodes(still).some(e => e.tagName === 'form' && attribute(e, 'action') === '/v1/admin/tools/az-axi/write-access')).toBe(false)
+      return words(still)
+    }
+    const limited = await shown({ subscriptions: ['synthetic'] })
+    expect(limited).toContain('The commands that read a stored setting keep it, set in Advanced.')
+    expect(limited).toContain('Stored subscriptions: 1, and it may change only that one.')
+    const open = await shown({})
+    expect(open).not.toContain('Commands that read a stored setting')
+    expect(open).toContain('Azure decides which scopes it may change with it off')
+    expect(words((await toolPage('/admin/tools/az-axi?tab=advanced')).all.find(e => e.tagName === 'main')!)).toContain('Azure decides which scopes they may change while it is off')
   })
 
   test('the write settings and the Advanced tab claim to decide every write only while Restrict commands is on', async () => {

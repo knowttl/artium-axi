@@ -4,7 +4,7 @@ import type { Adapter } from '../adapters/types.js'
 import { namedWriteAllowed, namedWritesAllowed, parseRawApiRoutes, rawApiCommand, rawApiModeAllows, toolWriteCatalogues } from '../policy/policy.js'
 import { rawApiEveryRouteCovered, rawApiRouteCovered, rawApiRouteOverlaps, type RawApiRoutes } from '../policy/raw-api.js'
 import { checkOperationLimit, operationLimitAllows, settingsPastSecondGate } from '../policy/tool-limits.js'
-import { commandSettings, protectedCommandsRunning, toolSettings, toolSettingsSnapshot, type ToolSettings } from '../policy/tool-settings.js'
+import { answerSettingsSnapshot, commandSettings, protectedCommandsRunning, toolSettings, type ToolSettings } from '../policy/tool-settings.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { InstanceTool } from '../store/role-access.js'
 import { canonical, type OperationMeasure } from './access-changes.js'
@@ -18,8 +18,8 @@ type AdapterOf = (tool: ToolName) => Adapter<unknown> | undefined
 export const restrictCommandsMeasure = (adapterOf: AdapterOf): OperationMeasure => (db, tool) => {
   const adapter = adapterOf(tool)
   const ask = (): Answers | undefined => {
-    const settingsFor = toolSettingsSnapshot(db, tool), commands = commandDecisions(adapter, tool, settingsFor)
-    return commands && { commands, settingsFor: c => settingsPastSecondGate(tool, settingsFor(c)), eventActions: allowedEventActions(tool, settingsFor([])) }
+    const applied = answerSettingsSnapshot(db, tool), commands = commandDecisions(adapter, tool, applied)
+    return commands && { commands, settingsFor: c => settingsPastSecondGate(tool, applied(c).native), eventActions: allowedEventActions(tool, applied([]).native) }
   }
   const before = ask()
   return () => { const after = ask(), preview = comparePreview(before?.commands, after?.commands); return adapter && before && after ? withOperations(adapter, tool, preview, before, after) : preview }
@@ -78,7 +78,7 @@ const operationRuns = (adapter: Adapter<unknown>, tool: ToolName, command: strin
 }
 
 function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool: ToolName) {
-  const applied = toolSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => settingsPastSecondGate(tool, applied(commands))
+  const applied = answerSettingsSnapshot(db, tool), settingsFor = (commands: readonly string[]) => settingsPastSecondGate(tool, applied(commands).native)
   const commands = commandDecisions(adapter, tool, applied)!.map((d): SettingsDecision => {
     const settings = settingsFor([d.command]), note = noteOf(tool, d, settings), limited = d.effect === 'write' && !d.open, batch = limited && (d.batch ?? isBatch(adapter, tool, d.command)), off = limited && !namedWritesAllowed(tool as InstanceTool, settings)
     // An operation's own check answers even where the request's arguments decide the rest.
@@ -94,13 +94,13 @@ function settingsAnswers(adapter: Adapter<unknown>, db: Database.Database, tool:
  * Settles a pair of answers that need the request, so an edit lists only the commands it can change.
  * A changed own check opens or closes the command. With the same check, it can change only through another limit that differs, which matters to writes alone.
  * A batch whose own check opens still needs every operation its request names, so it stays one that depends on the request.
- * An open passthrough is never limited by these settings, and while every named write is refused before and after, no other setting changes one.
+ * An open passthrough is limited only by settings that refuse every call, and while every named write is refused before and after, no other setting changes one.
  */
 function settle(b: SettingsDecision, a: SettingsDecision): [CommandDecision, CommandDecision] {
   const answered = (d: CommandDecision, answer: 'allowed' | 'refused') => ({ ...d, answer }), step = (d: CommandDecision) => d.step ?? (d.answer === 'refused' ? 'refused' : 'allowed'), stepB = step(b), stepA = step(a)
   let pair: [CommandDecision, CommandDecision] = [b, a]
   if (b.answer === 'depends' || a.answer === 'depends') {
-    if (a.open) pair = [answered(b, 'allowed'), answered(a, 'allowed')]
+    if (a.open && a.answer === b.answer) pair = [answered(b, 'allowed'), answered(a, 'allowed')]
     else if (b.off && a.off) pair = [answered(b, 'refused'), answered(a, 'refused')]
     else if (a.batch && stepB !== stepA) pair = stepB === 'refused' ? [answered(b, 'refused'), a] : [b, answered(a, 'refused')]
     else if (stepB !== stepA || a.effect === 'read' || b.settings === a.settings || stepA === 'refused') pair = [answered(b, stepB), answered(a, stepA)]
