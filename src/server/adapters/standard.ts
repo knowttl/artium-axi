@@ -572,7 +572,7 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   for (const a of args.slice(len)) { const m = /^--([^=]+)=(true|false)$/.exec(a); if (m && flags[m[1]] === 'boolean') parsed.values[m[1]] = m[2] === 'true' }
   const names = parsed.tokens.flatMap(t => t.kind === 'option' && !rep.has(t.name) ? [t.name] : []); if (new Set(names).size !== names.length) throw new ArtiumError('INVALID_INPUT')
   const help = parsed.values.help === true && !args.includes('--help=false'), pos = parsed.positionals, cmd = route.command || 'dashboard', method = String(pos.length === 2 ? pos[0] : parsed.values.method ?? 'GET')
-  let rawMut = false, rawSec = false
+  let rawMut = false, rawSec = false, rawOp: string | undefined
   if (!help) {
     if (route.effect === 'download') throw new ArtiumError('FLAG_BLOCKED', 'Use artium-axi download for an authenticated attachment transfer.')
     if (cmd === 'pr checks' && parsed.values.timeout !== undefined && (!/^\d+$/.test(String(parsed.values.timeout)) || Number(parsed.values.timeout) < 1 || Number(parsed.values.timeout) > gtInv.adapterBoundary.checksWatchTimeoutSeconds)) throw new ArtiumError('INVALID_INPUT', `Checks watch timeout must be from 1 to ${gtInv.adapterBoundary.checksWatchTimeoutSeconds} seconds.`)
@@ -592,6 +592,7 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
       if (!rawMut && ['input', 'field', 'raw-field'].some(n => parsed.values[n] !== undefined) || rawSec && rawMut && method !== 'DELETE' && parsed.values.input === undefined) throw new ArtiumError('INVALID_INPUT')
       const match = gtApiRoutes.find(e => e.method === method && e.regex.test(path))
       if (path === '/swagger.v1.json' && rawMut || path !== '/swagger.v1.json' && (rawMut ? match?.effect !== 'write' || !gtWriteSet.has(match.operation) : match?.effect !== 'read')) throw new ArtiumError('FLAG_BLOCKED')
+      if (rawMut) rawOp = match?.operation
     } else if (pos.length) throw new ArtiumError('INVALID_INPUT')
   }
   const fileToks = help ? [] : parsed.tokens.filter(t => t.kind === 'option' && gtIndex.inputFileSet.has(t.name)), isStdin = (t: typeof fileToks[number]) => t.kind === 'option' && t.value === '-' && ['input', 'body-file', 'notes-file'].includes(t.name)
@@ -603,7 +604,7 @@ const parseGt = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   const forwarded = [...args], fileArguments: number[] = []; let off = 0
   for (const t of fileToks) { if (t.kind !== 'option' || t.value === '-') continue; const idx = len + t.index + off; if (t.inlineValue) { forwarded.splice(idx, 1, '--' + t.name, t.value!); off++ } else forwarded[idx] = '--' + t.name; fileArguments.push(idx + 1) }
   if (!route.command && forwarded[0]?.startsWith('-R')) forwarded[0] = '--repo' + (forwarded[0].length > 2 ? '=' + forwarded[0].slice(2) : '')
-  return { args: forwarded, fileArguments, mutation, operations, apiMutation: cmd === 'api' && method !== 'GET', secretInput: !help && (cmd === 'secret set' || rawSec && rawMut), confirmation: String(parsed.values.confirm ?? ''), effect: rawMut || mutation && parsed.values.confirm ? 'write' as const : 'read' as const, invocation: { command: cmd === 'dashboard' ? 'home' : cmd, help } }
+  return { args: forwarded, fileArguments, mutation, operations, apiMutation: cmd === 'api' && method !== 'GET', apiOperation: rawOp, secretInput: !help && (cmd === 'secret set' || rawSec && rawMut), confirmation: String(parsed.values.confirm ?? ''), effect: rawMut || mutation && parsed.values.confirm ? 'write' as const : 'read' as const, invocation: { command: cmd === 'dashboard' ? 'home' : cmd, help } }
 })
 const gtAuth = (_c: string, s: Record<string, unknown>, args?: readonly string[], input?: RunnerInput) => { if (!args) throw new ArtiumError('FLAG_BLOCKED'); const call = parseGt(args, input); if (call.invocation.help) return; const ops = 'operations' in call && call.operations || []; if (!ops.length) throw new ArtiumError('FLAG_BLOCKED'); for (const op of ops) giteaWritePolicy.authorize(s, a => a === op) }
 // A mutation is authorized while it is previewed as well as when it is confirmed.
@@ -615,17 +616,20 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
     async prepareArtifact(args, ref, scope) {
       if (ref.tool !== 'gitea-axi' || transferTool(scope.selection.operation) !== 'gitea-axi' || ref.revision !== scope.credentialRevision) throw new ArtiumError('REVISION_CONFLICT')
       const st = giteaWritePolicy.read(source.getSettings?.(ref) ?? {}); if (!st.enabled || !st.allowedOperations.includes(scope.selection.operation)) throw new ArtiumError('FLAG_BLOCKED')
-      return { executable: process.execPath, args: [toolPaths['gitea-axi'], ...args], ...giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, true), limits: { timeoutMs: runnerLimits.timeoutMs } }
+      return { executable: process.execPath, args: [toolPaths['gitea-axi'], ...args], ...giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, true, { writes: { allowWrites: false, operations: [] } }), limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
     async prepare(call, args, ref, input) {
       if (ref.tool !== 'gitea-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const settings = source.getSettings?.(ref) ?? {}, state = giteaWritePolicy.read(settings)
       gtLimits(call, settings, args, input)
       if (state.enabled && (!writeLog || !isAbsolute(writeLog))) throw new TypeError('Gitea writes require an absolute server-owned journal path')
-      const apiWrite = 'apiMutation' in call && call.apiMutation && !call.invocation.help, profile = giteaProfile.prepare('gitea-axi', await source.getCredential(ref), writeLog, !state.enabled && !apiWrite)
+      const apiWrite = 'apiMutation' in call && call.apiMutation && !call.invocation.help, credential = await source.getCredential(ref)
+      // Without a write setting gitea-axi 0.2 allows every write, and it applies the setting and the host list to API writes too. The Raw API policy has already admitted this exact route.
+      const writes = apiWrite ? { allowWrites: true, operations: [call.apiOperation!] } : (credential as { writes?: unknown }).writes ?? { allowWrites: state.enabled, operations: [...new Set(state.allowedOperations)] }
+      const profile = giteaProfile.prepare('gitea-axi', credential, writeLog, !state.enabled && !apiWrite, { writes })
       const prot = 'secretInput' in call && call.secretInput ? [input?.stdin, ...(input?.files ?? []).map(f => Buffer.from(f.contentBase64, 'base64').toString('utf8'))].filter((v): v is string => Boolean(v)) : []
       const secVals = prot.flatMap(v => { try { const b: unknown = JSON.parse(v); return b && typeof b === 'object' && 'data' in b && typeof b.data === 'string' && b.data ? [b.data] : [] } catch { return [] } })
-      return { ...call, executable: process.execPath, args: [toolPaths['gitea-axi'], ...call.args], fileArguments: call.fileArguments?.map(i => i + 1) ?? [], effect: call.effect, ...profile, secrets: [...profile.secrets, ...prot, ...secVals], environment: { ...profile.environment, GITEA_AXI_HOST_WRITE_OPERATIONS: state.enabled ? state.allowedOperations.join(',') : '', GITEA_AXI_CREDENTIAL_REVISION: JSON.stringify({ reference: ref, settings }) }, ...(call.effect === 'write' && !apiWrite && 'operations' in call ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}), limits: { timeoutMs: runnerLimits.timeoutMs } }
+      return { ...call, executable: process.execPath, args: [toolPaths['gitea-axi'], ...call.args], fileArguments: call.fileArguments?.map(i => i + 1) ?? [], effect: call.effect, ...profile, secrets: [...profile.secrets, ...prot, ...secVals], environment: { ...profile.environment, GITEA_AXI_HOST_WRITE_OPERATIONS: apiWrite ? call.apiOperation! : state.enabled ? state.allowedOperations.join(',') : '', GITEA_AXI_CREDENTIAL_REVISION: JSON.stringify({ reference: ref, settings }) }, ...(call.effect === 'write' && !apiWrite && 'operations' in call ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}), limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
   })
 }
