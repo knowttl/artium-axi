@@ -244,6 +244,11 @@ const inTurn = (...changes: ((recorded: Observation[]) => Observation[])[]) => (
 const text = (name: string) => Object.keys(texts).indexOf(name), integrationsList = '  integrations list,read,"List integration config entries with domain, title and load state"\n'
 /** Every other place where the output differs from the recorded output. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
+  // A call without a command prints the help and sends nothing (#793). The recorded main sent four reads and failed.
+  reads: ([, doctor, ...others]) => {
+    const [help] = expectedDifferences['help of every command']!(earlierRecording('ha-axi')!.recording.cases['help of every command']!)
+    return [{ ...doctor as Ran, stdout: (help as Ran).stdout, requests: [] }, doctor!, ...others]
+  },
   'help of every command': inTurn(
     // The tool moved this command behind the helpers in its own list. Artium still offers the same 64 commands.
     printed(0, integrationsList, ''), printed(0, '  api,passthrough,', `${integrationsList}  api,passthrough,`),
