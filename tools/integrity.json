@@ -20,8 +20,8 @@
     "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg=="
   },
   "@knowttl/proxmox-axi": {
-    "version": "0.1.4",
-    "integrity": "sha512-6WGsZ6QElQ38ugbCetjKjB9NPQd8fGVogBfJl7eiuezyfGdXNEKHsuJLDIA+qYnoyLcdPtHa6dMH2fZ9l573kw=="
+    "version": "0.2.0",
+    "integrity": "sha512-PQuZWFtK/b+F9YFmVK0Ow4rqY+O/RO5C43W/5EMu2SSnCLBreGPkJCDCPPocorOdaZqBszURmnm3u/8FGpW2xA=="
   },
   "@knowttl/ha-axi": {
     "version": "0.1.0-alpha.9",

@@ -526,6 +526,7 @@ The package retains its version, schema and contract-conflict checks.
 Proxmox admits every plain read and offline discovery command in the [pinned inventory](../tools/inventories/proxmox-axi.json), except private-result reads and local authentication, profile and configuration commands.
 Firewall option reads are available at cluster, node, QEMU and LXC scopes.
 Private-result firewall and node-network reads remain unavailable; extending protected-result delivery to reads requires an owner decision.
+The package's SDN commands and `network observe` are not in the inventory, so Artium refuses them before it starts the tool, whatever a role or an operation list allows.
 Use `artium-axi unifi-axi info --help` or `artium-axi proxmox-axi get /version --help`, and `artium-axi tools show <tool>` for admitted commands.
 See credential setup for [UniFi](tool-credentials.md#unifi) and [Proxmox](tool-credentials.md#proxmox), including managed authentication and TLS settings.
 Credentials, endpoints, profiles, local configuration and session authentication cannot be selected by callers.

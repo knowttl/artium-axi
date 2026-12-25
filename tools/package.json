@@ -18,7 +18,7 @@
     "@knowttl/mg-axi": "0.2.1",
     "@knowttl/ldap-axi": "1.0.0",
     "@knowttl/unifi-axi": "0.2.3",
-    "@knowttl/proxmox-axi": "0.1.4",
+    "@knowttl/proxmox-axi": "0.2.0",
     "@knowttl/shodan-axi": "0.2.2",
     "@knowttl/technitium-axi": "0.1.1",
     "@knowttl/gitea-axi": "0.2.1",

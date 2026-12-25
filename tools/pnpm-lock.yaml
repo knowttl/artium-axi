@@ -45,8 +45,8 @@ importers:
         specifier: 0.2.1
         version: 0.2.1
       '@knowttl/proxmox-axi':
-        specifier: 0.1.4
-        version: 0.1.4
+        specifier: 0.2.0
+        version: 0.2.0
       '@knowttl/shodan-axi':
         specifier: 0.2.2
         version: 0.2.2
@@ -155,8 +155,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/proxmox-axi@0.1.4':
-    resolution: {integrity: sha512-6WGsZ6QElQ38ugbCetjKjB9NPQd8fGVogBfJl7eiuezyfGdXNEKHsuJLDIA+qYnoyLcdPtHa6dMH2fZ9l573kw==}
+  '@knowttl/proxmox-axi@0.2.0':
+    resolution: {integrity: sha512-PQuZWFtK/b+F9YFmVK0Ow4rqY+O/RO5C43W/5EMu2SSnCLBreGPkJCDCPPocorOdaZqBszURmnm3u/8FGpW2xA==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1321,10 +1321,9 @@ snapshots:
       axi-sdk-js: 0.1.14
       open: 11.0.4
 
-  '@knowttl/proxmox-axi@0.1.4':
+  '@knowttl/proxmox-axi@0.2.0':
     dependencies:
       '@toon-format/toon': 2.3.1
-      ajv: 8.20.0
 
   '@knowttl/shodan-axi@0.2.2':
     dependencies:
