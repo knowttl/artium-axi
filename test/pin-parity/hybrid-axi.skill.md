@@ -1,6 +1,6 @@
 ---
 name: hybrid-axi
-description: Investigate Hybrid Analysis through Artium with administrator-selected writes and authenticated CLI archive saving.
+description: Investigate Hybrid Analysis through Artium with confirmed writes and authenticated CLI archive saving.
 user-invocable: false
 ---
 
@@ -16,7 +16,7 @@ Run `artium-axi tools` for current access and `artium-axi hybrid-axi quota --hel
 
 Use `artium-axi hybrid-axi quota`, hash show, report show, search terms and hunting yara list for investigation.
 Artium manages one API key and the fixed Hybrid Analysis origin.
-Submissions, YARA mutations, consuming matches and four reviewed archive downloads are off by default and selected independently by an administrator; native preview, --execute, exact --confirm and durable journal remain required.
+Submissions, YARA mutations, consuming matches and four reviewed archive downloads are selected independently by an administrator while the tool's Restrict commands setting is on, and always for commands that handle credentials. Native preview, --execute, exact --confirm and durable journal remain required.
 Use `artium-axi hybrid-axi api post|put|patch|delete <path> [--labs] [--body <json>|--form <json>]` for API writes: they send once without an administrator write grant, preview or confirmation, need the Raw API read-writes mode and a role raw grant, and a read-only instance or token, or a delegated pick without API writes, refuses them. Check the target before sending an uncertain API write again.
 Sandbox submission previews disclose community visibility. Consuming matches marks results delivered; never replay an ambiguous outcome. Reconcile its audit ID and journal.
 Quick scans are read exceptions that transmit the supplied sample or URL.

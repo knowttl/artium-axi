@@ -10,10 +10,18 @@ if (pkg.version !== pin.version) throw new Error('Pin mismatch for tenable-axi')
 const unsafeOverrides = ['config', 'profile', 'origin', 'output', 'out']
 const inputFileFlags = ['filter-file', 'body-file', 'ids-file', 'asset-ids-file', 'tag-ids-file']
 const blockedCommands = ['setup hooks', 'config path', 'profile list', 'hook', 'export attack download', 'export inventory download']
-const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => ({
-  command, effect: blockedCommands.includes(command) ? 'blocked' : Object.hasOwn(entry.flags, 'execute') || command === 'raw write' ? 'write' : 'read',
-  flags: entry.flags,
-}))
+// The published labels must agree with the reviewed preview-then-execute contract. From 0.2 the export starts are labelled reads
+// that skip the tool's own write gate, but in Artium they stay writes that need their selected operation.
+const exportStarts = ['export asset start', 'export attack-path start', 'export attack-technique start', 'export finding start', 'export mitre-heatmap start']
+const labelList = (JSON.parse(readFileSync(new URL('command-effects.json', packageRoot), 'utf8')) as { commands: { command: string, effect: 'read' | 'write' | 'local' }[] }).commands
+const labels = new Map(labelList.map(c => [c.command, c.effect]))
+if (labelList.length !== labels.size || labels.size !== Object.keys(catalogue).length || Object.keys(catalogue).some(command => !labels.has(command))) throw new Error('tenable-axi command-effects.json does not label every catalogue command exactly once')
+const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => {
+  const write = Object.hasOwn(entry.flags, 'execute') || command === 'raw write'
+  if (write !== (labels.get(command) === 'write' || exportStarts.includes(command)) || exportStarts.includes(command) && labels.get(command) !== 'read')
+    throw new Error(`tenable-axi ${command} is labelled ${labels.get(command)}; review its read or write class before re-pinning`)
+  return { command, effect: blockedCommands.includes(command) ? 'blocked' : write ? 'write' : 'read', flags: entry.flags }
+})
 const skill = readFileSync(new URL('skills/tenable-axi/SKILL.md', packageRoot), 'utf8')
 const sources = readdirSync(new URL('dist/src/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort()
   .map(path => ({ path: `dist/src/${path}`, sha256: createHash('sha256').update(readFileSync(new URL(`dist/src/${path}`, packageRoot))).digest('hex') }))

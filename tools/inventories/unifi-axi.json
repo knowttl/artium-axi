@@ -2,12 +2,12 @@
   "generatedBy": "scripts/network-read-inventory.ts",
   "tool": "unifi-axi",
   "package": "@knowttl/unifi-axi",
-  "version": "0.1.4",
-  "integrity": "sha512-/09wbMYF/WZcgSZMXwikhw38lTOVD3tFP/0b1W3rDXu2DWF3I72BIC+l1JmSCMwPyB3yqHr+zF5Z8HtLbTXigw==",
+  "version": "0.2.3",
+  "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "8038549af8f6c06e1fa67a90d2a57dfc39c5f2c76f6a7c928cab11b47dc9488f"
+      "sha256": "d4f91b052ef35cf8d62d07d94e421f753566ebc906489e6fc3447bd0aabf36d6"
     },
     {
       "path": "dist/application.js",
@@ -15,7 +15,7 @@
     },
     {
       "path": "dist/axi-credential.schema.json",
-      "sha256": "5f3abc35632ed9af9fe07fad03609459148a22b735d4c8a2f88062ad2c676090"
+      "sha256": "a6ee586dcf454a67570760843d980981dd894bb72ea1e9fb57ddfd0dac2ad4ce"
     },
     {
       "path": "dist/bin.js",
@@ -23,19 +23,19 @@
     },
     {
       "path": "dist/capabilities.json",
-      "sha256": "003965bfe3f478d7ee2b671918753cba8081da04a50a64e7558afa50a7d2e83d"
+      "sha256": "a1af714cf1533dc0ad5c96a6e072678a089a2db724f30be6b886b724d7e7826e"
     },
     {
       "path": "dist/catalogue.js",
-      "sha256": "3d76e2af883e674934217348bc2a9a235dbcce200efb997d6a05b2dc610686ab"
+      "sha256": "38ab05677851cafec01f066ae6347e05ea7b88da52782c0713aa01f9e4a0f064"
     },
     {
       "path": "dist/cli.js",
-      "sha256": "e4b37525b8fecfb27a2985c96a9f6a662509f10e9f145e18b0284a7505835c6f"
+      "sha256": "73ebde9252c1865d45ea82575cc88e83f3bb0544ffa06658319697a6614077e9"
     },
     {
       "path": "dist/commands.json",
-      "sha256": "443beac85165fd96c66feef7eafa8bbe0d9b761d293ecac3ae141beac8f4e0d5"
+      "sha256": "c567125bdc65bbd5eb2063a7f2dfef9503c240888591e5317150b1d376aedff7"
     },
     {
       "path": "dist/contract-conflicts.json",
@@ -51,7 +51,19 @@
     },
     {
       "path": "dist/integrations.js",
-      "sha256": "7f5bb92fe8f08fbfe2757aa564caca51bacbd09bb34e3aa872be8cd47e790d5f"
+      "sha256": "47ea15c833877e1a1c8c6d74d57b8dcf2a18a0a787b58cd7f09c13f75385ca0c"
+    },
+    {
+      "path": "dist/internal-api.js",
+      "sha256": "d581c92fc2d60fca66a6787ffbf99e44b011edddb969a5bca842c9d3a6fd2484"
+    },
+    {
+      "path": "dist/internal-catalogue.js",
+      "sha256": "49a1d54c0da026fb1592f70ce87b95c2375c474771d9da51ceccb4d777c05170"
+    },
+    {
+      "path": "dist/internal-schemas-11.1.61.json",
+      "sha256": "77275915949fdc258823f463ef63f6ddbe787f334417f844a639fa7cf20709af"
     },
     {
       "path": "dist/normalization-ledger.json",
@@ -67,27 +79,27 @@
     },
     {
       "path": "dist/profiles.js",
-      "sha256": "0afbb0d575cb73ec0a6e30a375afb2dbc59aa3ff3d758611b230d6a7fb9755dc"
+      "sha256": "303176c3464923cd916918d6571ce03c76c3d3ec9564a731bb069e942e5fc102"
     },
     {
       "path": "dist/reads.js",
-      "sha256": "d41ed6d426bfbb4e1bb05b78c3f320ec207dda80ff668380a12cd97bfc0c3d55"
+      "sha256": "055049630e86ba0f897cf358184d291898ff74e3312ca4ad802112e02f6cf121"
     },
     {
       "path": "dist/secret-output.js",
-      "sha256": "bda5d2066a0de8cdd21d009c5a128cd6b11c8012b176c8d4f7390099812388a7"
+      "sha256": "9481f549632b7669e6f34428ad0dd3015ad977b6c3046350a3846eb3611a4602"
     },
     {
       "path": "dist/security.js",
-      "sha256": "74e24c0e52643df0e7536d21f96d7e6d662aabe4eb3db00c6779cc6d61714e8a"
+      "sha256": "95cada88f5cf9243f0bd0a7765a07d8ae2807984d65685ea241cec02f323083b"
     },
     {
       "path": "dist/transport.js",
-      "sha256": "1083ac5e38e94a01779bf64f6717976b72566e741d6809f57f4334ff86983be0"
+      "sha256": "cbb2dd1b2a39490949d348f5c2dc30a26c28680f0e98411e9a6712cf7d85685b"
     },
     {
       "path": "dist/validation.js",
-      "sha256": "9d0c293e85b1ab39bbc815a1da62aadb23102deac829b3e1ab17eb8a3ed215eb"
+      "sha256": "0128826e30c516c43cec3e07088e5966309f2eed41ff2b059ce6eda77135e909"
     },
     {
       "path": "dist/version.js",
@@ -95,15 +107,15 @@
     },
     {
       "path": "dist/write-journal.js",
-      "sha256": "83436bd0321f7d000beafa5fcb885decc3c1a60583dfdddb20d64c68776698cc"
+      "sha256": "ed4bb73f33d8db4c02cd73a718988542e63c3377095e1ef7ee221b79bde8603f"
     },
     {
       "path": "dist/writes.js",
-      "sha256": "d5d237849209e4460217965a38bddcd02cabfbb2355c851c63b1651cb1780f9d"
+      "sha256": "4eb74f7542a55f0f08f1b0c7debbe28a02310f981dffaa4cd813af0f1b0df666"
     },
     {
       "path": "dist/SKILL.md",
-      "sha256": "82c7554bbabaf4ba7da3c08f32afca8c49a530dd492896e4f900d67808ea9552"
+      "sha256": "5e45e0d0237e09de4217311a998ecf99d0ee5da2b1a8842a1b19113c22c5d9d1"
     },
     {
       "path": "evidence/sources/network-10.6.109-openapi.json",
@@ -119,7 +131,7 @@
     },
     {
       "path": "dist/axi-credential.schema.json",
-      "sha256": "5f3abc35632ed9af9fe07fad03609459148a22b735d4c8a2f88062ad2c676090"
+      "sha256": "a6ee586dcf454a67570760843d980981dd894bb72ea1e9fb57ddfd0dac2ad4ce"
     }
   ],
   "credentialSchema": {
@@ -181,9 +193,15 @@
           "11.1.61"
         ]
       },
+      "showSecrets": {
+        "type": "boolean",
+        "default": false,
+        "description": "Show vendor secrets such as voucher codes and Wi-Fi passphrases in ordinary output, and allow --secret-output. The stored API key, credential-named fields, PEM blocks and JWTs stay hidden."
+      },
       "allowSecretExport": {
         "type": "boolean",
-        "default": false
+        "default": false,
+        "description": "Allow --secret-output to a private file only. Values stay hidden in ordinary output."
       },
       "tls": {
         "type": "object",
@@ -218,19 +236,43 @@
       "writes": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "allowWrites",
-          "operations"
-        ],
+        "description": "Optional write restriction. Absent means writes are allowed, except in hosted execution.",
         "properties": {
           "allowWrites": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "false refuses every write. Absent means allowed, except in hosted execution."
+          },
+          "operations": {
+            "type": "array",
+            "description": "When present, only these exact operation and variant grants may run. An empty list refuses every write. It also restricts internal writes when internalApi.allowWrites and internalApi.operations are both absent.",
+            "items": {
+              "type": "string",
+              "pattern": "^(?:OP-[0-9]{3}|[A-Za-z][A-Za-z0-9]*(?::[A-Z][A-Z0-9_]*)?)$"
+            }
+          }
+        }
+      },
+      "internalApi": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to the unofficial internal controller API."
+          },
+          "allowWrites": {
+            "type": "boolean",
+            "description": "false refuses internal writes. Absent follows writes.allowWrites, then allows, except in hosted execution where true and an operations list are required."
           },
           "operations": {
             "type": "array",
             "items": {
               "type": "string",
-              "pattern": "^(?:OP-[0-9]{3}|[A-Za-z][A-Za-z0-9]*(?::[A-Z][A-Z0-9_]*)?)$"
+              "pattern": "^(?:INT-[0-9]{3}|[A-Za-z][A-Za-z0-9]*(?::[A-Z][A-Z0-9_]*)?)$"
             }
           }
         }

@@ -5,7 +5,10 @@ import { chmodSync, copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createTestCertificates } from '../test/fake-service/certificates.ts'
+import tools from '../tools/package.json' with { type: 'json' }
 
+const pinnedFalcon = tools.dependencies['@knowttl/falcon-axi']
+const pinnedVectra = tools.dependencies['@knowttl/vectra-axi']
 const root = fileURLToPath(new URL('../', import.meta.url))
 const name = `artium-test-s20-21-${randomUUID()}`
 const image = `${name}-server`
@@ -70,7 +73,7 @@ try {
     const data = ['--mount', `type=volume,src=${volume},dst=/data`]
     run(`${mode}-setup`, ['--rm', '--user', '0', '--network', 'none', ...mounts, ...data,
       '--env', `ARTIUM_AXI_MASTER_KEY=${masterKey}`,
-      image, 'node', '/work/test/walking-skeleton/setup.mjs'])
+      image, 'node', '/work/test/walking-skeleton/setup.mjs', pinnedVectra])
     run(`${mode}-ownership`, ['--rm', '--user', '0', '--network', 'none', ...data, image, 'chown', '-R', '10001:10001', '/data'])
     const trust = mode !== 'canary' ? ['--env', 'ARTIUM_AXI_EXTRA_CA_FILE=/certs/ca.crt'] :
       ['--mount', `type=bind,src=${join(directory, 'fake-axi')},dst=/opt/tools/node_modules/@knowttl/falcon-axi/.typescript-build/src/bin.js,readonly`]
@@ -85,7 +88,7 @@ try {
       : [...mounts, '--mount', `type=volume,src=${volume},dst=/test-data,readonly`]
     console.log(run(`${mode}-client`, ['--rm', '--user', '0', '--network', `container:${service}`, ...clientMounts,
       mode === 'pinned' ? image : cliImage, 'node', ...(mode === 'pinned' ? ['--import', '/work/dist/test/fake-service/falcon-loopback-guard.js'] : []),
-      mode === 'distribution' ? '/probe.mjs' : '/work/test/walking-skeleton/probe.mjs', mode]))
+      mode === 'distribution' ? '/probe.mjs' : '/work/test/walking-skeleton/probe.mjs', mode, pinnedFalcon, pinnedVectra]))
     docker('stop', `${name}-${mode}-server`)
   }
 } catch (error) {
