@@ -115,7 +115,7 @@ export async function keyVaultCommand(args: string[], database: string, provider
       await new KeyVaultSecrets(vaults, transport).check(name!); return `check:\n  vault: ${name}\n  status: ok\n  access: secret read confirmed\n`
     } finally { db.close() }
   }
-  if (!['set', 'set-default', 'remove'].includes(command)) throw usageError()
+  if (command !== 'set' && command !== 'set-default' && command !== 'remove') throw usageError()
   const release = acquireMaintenanceLock(database)
   try {
     const db = openStore(database, provider)

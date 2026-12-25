@@ -107,7 +107,7 @@ Administration pages share a left sidebar grouped into Access, Tools and Securit
 
 | Screen | Purpose |
 | --- | --- |
-| `/admin` | Overview: enabled tools, health, people with access and write state; items that need attention, each with the action that fixes it; the setup checklist; enabled tools and recent administration changes. Older `/admin?…` users-list links redirect to `/admin/users`. |
+| `/admin` | Overview shows enabled tools, health, people with access and the count of enabled tools with writes on. **Needs attention** lists issues with a next action and puts an open restore review first. The page also shows the setup checklist, enabled tools and **Recent changes**, which names up to five successful administration activities and omits reads. Older `/admin?…` users-list links redirect to `/admin/users`. |
 | `/admin/users` | People: search and filter by sign-in, status or role; add local users from the Add user sheet (`?sheet=add-user` opens it without JavaScript; submission requires JavaScript). |
 | `/admin/users/:id` | Person detail: edit profile and role assignments, review effective access and sessions, and check whether the person can make a call. The **…** menu resets local passwords, signs out everywhere and sets break-glass designation. Unlock appears while locked. Disable and archive are in the danger zone. |
 | `/admin/invitations` | Prepare and resend SSO invitations from sheets (`?sheet=new-invitation` opens creation without JavaScript; submission requires JavaScript); revoke from the table; a banner explains when no enabled provider can accept claims; see [Sign-in settings](admin-guide.md#sign-in-settings). |
@@ -153,6 +153,7 @@ Choose **New role**, enter a name and select **Create role** to open the new rol
 The roles list marks disabled tools with a grey dot.
 The identity schema supports SSO users, providers, rules and invitations; see [Sign-in settings](admin-guide.md#sign-in-settings) for the available provider editor and current SSO limits.
 SSO accounts cannot be given a local password.
+Add user, Reset password and Enable explain the applicable [SSO password sign-in limits](#sign-in-settings).
 Enter temporary passwords manually in Add user and Reset password; the fields keep them masked.
 Archived user detail is read-only and displays the retained role and change history.
 Remove or retarget a role's SSO rules in **Sign-in & SSO** before deleting the role.
@@ -321,14 +322,17 @@ The Tools list, the Overview page and the tool header then say **Restrict comman
 Turning the switch off or on asks for confirmation and records an `admin-change` audit event.
 The confirmation previews whose access changes, the commands that become allowed or refused, the ones whose answer depends on the request, and the ones that keep their answer while a setting they need changes.
 For reads it names the roles that hold Read only or Read/write, and for writes the roles that hold Read/write, each with how many active people they reach.
-See [Restrict commands](safety.md#restrict-commands) for the defaults on new and upgraded stores.
 Kubernetes has no switch, because it keeps its limits, and neither has a tool the setting changes nothing for, such as LDAP.
 Use the limits on the tab to change writes without replacing other native settings.
+See [Restrict commands](safety.md#restrict-commands) for the defaults and when **Allow writes** and the stored operation selections apply.
 Fixed read-only tools show the reason in place of the setting.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for writes outside this setting.
 Review the current grant, actions enabled by the setting and actions that always stay blocked.
-With **Restrict commands** on for AWX, use **Allow writes**, **Allow destructive deletes** and **Allow security administration** for named writes.
-See the [AWX write gates](safety.md#write-gates-by-tool) for scope, preview requirements and the separate Raw API gates.
+For AWX named writes, use **Allow writes**, **Allow destructive deletes** and **Allow security administration**.
+Each starts off and decides while **Restrict commands** is on.
+**Allow writes** and **Allow security administration** also always decide for the commands that handle credentials, such as `user token-create`.
+Raw `api` writes need none of them and follow [Raw API access](safety.md#raw-api-access), but while **Restrict commands** is on, a launch that sends credential passwords needs **Allow writes**.
+Review the [AWX write boundary](safety.md#write-gates-by-tool) for its scope, preview requirements, legacy settings and operations awaiting support.
 For tools with an operations allow-list, select supported operations from the pinned catalogue, grouped by resource with a search box and All, Selected and Deletes filters; turning writes on requires at least one selection, and Save says so next to the operations before any confirmation.
 Once the picker is interactive, search and view changes apply live and open matching groups while a filter is active.
 If **Apply** is still visible, it reloads the page with the search and view you entered.
@@ -337,8 +341,7 @@ The card-level controls include collapsed groups, and the selection counts updat
 See the [UniFi capability boundary](safety.md#network-appliance-reads) for required operation and variant grants.
 See the [Falcon capability boundary](safety.md#write-gates-by-tool) for exact lifecycle grants and the independent RTR profile opt-in and command restriction.
 For BeyondTrust, the separate **Allow deletes** toggle can be saved while writes are off; see the [delete gates](safety.md#beyondtrust-endpoint-privilege-management) before enabling it.
-Check Point name-only event actions use exact `event.action.<name>` entries added through native settings or the write-access API, based on `event show`; no wildcard is accepted.
-Check Point email/attachment downloads are separately selected and use [host-owned CLI confirmation](client-reference.md#check-point-email-and-attachment-saving), while mutations retain their native gates.
+See [Check Point setup](tool-credentials.md#check-point-email-security) for adding event actions and configuring email and attachment downloads.
 See the [Vectra supported boundary and native write gates](safety.md) before selecting operations.
 Review the Vectra grant warnings: host/account close closes every active detection with no single inverse, assignment resolve is permanent, group deletion orphans triage rule references, syslog/Kafka redirects detection exports, and Match enablement changes cause a reboot.
 Tenable `raw write` and the Vectra and Hybrid Analysis API writes follow [Raw API access](safety.md#raw-api-access).
@@ -347,7 +350,9 @@ Choose **Save** in the save bar that appears after a change and confirm it, comp
 See [write-access audit events](#audit-screen-and-api) to review saved changes.
 The **Advanced** tab (`?tab=advanced`) shows the saved write settings.
 **Replace settings** replaces native settings.
-Omitting write settings disables the permissions those settings control.
+While **Restrict commands** is on, omitting write settings disables the permissions those settings control.
+While it is off, omitting them can still block the commands listed under **Limits that still apply**.
+Omitting the Shodan `sessions`, `scans`, `writes` or `exports` object blocks every command of that kind, whatever the switch says.
 The editor shows whether the saved settings are a valid JSON object when the page opens and updates the status as you type once the editor is interactive.
 The server validates the tool's native settings on save, including when replacing its single credential.
 The optional Kubernetes `allowedSessionKinds` and Shodan `allowedOperations` are tool-wide native settings governed by the [native settings schemas](../src/shared/api.ts).

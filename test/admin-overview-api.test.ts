@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, beforeEach, expect, test } from 'vitest'
+import { buildAccessExport, openRestoreReview } from '../src/server/access-migration/restore-review.js'
 import { createAppShell } from '../src/server/app.js'
-import { Audit } from '../src/server/audit/audit.js'
+import { Audit, type AuditEvent } from '../src/server/audit/audit.js'
 import { createDelegation } from '../src/server/auth/delegations.js'
 import { exchangeDelegation, issueLoginTokens, issueRecentAuthTicket } from '../src/server/auth/tokens.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
@@ -139,4 +140,53 @@ test('People with access counts only the people who can use something now', asyn
   const before = await count()
   records.person('disabled', { disabled: true }); records.hold('disabled', 'uses-instance'); records.person('archived', { archived: true }); records.hold('archived', 'uses-instance')
   expect(await count()).toBe(before)
+})
+
+const overview = async () => (await app.inject({ method: 'GET', url: '/v1/admin/overview', headers: { authorization: `Bearer ${adminToken}`, 'x-artium-reauth-ticket': adminTicket } })).json()
+
+test('Tools with writes on counts only the enabled tools, so it never exceeds Tools enabled', async () => {
+  db.exec("UPDATE tools SET enabled = 0, restrict_commands = 1; UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; UPDATE tools SET native_settings = '{\"writes\":{\"allowWrites\":true,\"operations\":[\"repo.create\"]}}' WHERE name = 'gitea-axi'")
+  accessRecords(db).instance('repositories', 'gitea-axi')
+  const writes = async () => { const body = await overview(); return [body.counts.toolsWritesOn, body.stats.find((s: { label: string }) => s.label === 'Tools with writes on')] }
+  expect(await writes()).toEqual([0, expect.objectContaining({ value: '0', note: 'Every enabled tool is read-only' })])
+  db.exec("UPDATE tools SET enabled = 1 WHERE name = 'gitea-axi'")
+  expect(await writes()).toEqual([1, expect.objectContaining({ value: '1', note: 'Writes are audited per operation' })])
+})
+
+test('Recent changes names each change in words and leaves out reads and the use of a tool', async () => {
+  const audit = new Audit(db), userId = 'synthetic-development-user', targetId = 'synthetic-target', base = { outcome: 'success', userId, targetId, tool: null, requestId: 'synthetic-request', clientAddress: '127.0.0.1' } as const
+  const record = (action: Extract<AuditEvent, { event: 'admin-change' }>['action']) => audit.record({ ...base, event: 'admin-change', action })
+  record('replace-role-access'); record('resolve-access-restore-line'); record('use-certificate-name')
+  audit.record({ ...base, event: 'invite-create' })
+  for (const action of ['ssh-audit-read', 'ssh-audit-export', 'ssh-execution-read', 'kubernetes-session-output', 'check-key-vault'] as const) record(action)
+  expect((await overview()).changes.map((c: { title: string }) => c.title)).toEqual(['Created an invitation', 'Set the certificate name to verify', 'Resolved a restore review line', 'Changed what a role gives'])
+})
+
+test('Recent changes names what earlier releases recorded, for as long as the audit log keeps it', async () => {
+  const labels = {
+    'assign-user-roles': 'Changed a person’s roles', 'replace-role-tools': 'Changed a role’s tools', 'replace-role-tool-instances': 'Changed a role’s instance access',
+    'grant-role-raw-api': 'Allowed Raw API for a role', 'revoke-role-raw-api': 'Removed Raw API from a role', 'grant-role-writes': 'Allowed writes for a role', 'revoke-role-writes': 'Removed writes from a role',
+    'update-tool-user-grants': 'Changed a person’s tool grants', 'ssh-grant-save': 'Changed a person’s access to an SSH host',
+    'access-trial-start': 'Started the access model trial', 'access-trial-pause': 'Paused the access model trial', 'access-trial-resume': 'Resumed the access model trial', 'access-trial-finish': 'Finished the move to the new access model',
+    'set-access-backup-directory': 'Set the backup directory of the access model move', 'set-access-migration-decision': 'Decided an access change in the migration review',
+    'repair-certificate-chain': 'Repaired a certificate chain', 'migrate-certificate-to-ca-trust': 'Moved a trusted certificate to CA trust',
+    'keep-self-signed-certificate-pin': 'Kept trust in a self-signed certificate', 'keep-certificate-pin-no-issuing-ca-stored': 'Kept trust in a certificate without a stored CA',
+  }
+  const stored = db.prepare("INSERT INTO audit (occurred_at, event, action, outcome, request_id) VALUES (?, 'admin-change', ?, 'success', ?)"), shown: Record<string, string> = {}
+  for (const action of Object.keys(labels)) { stored.run(Date.now(), action, `synthetic-${action}`); shown[action] = (await overview()).changes[0]?.title }
+  expect(shown).toEqual(labels)
+})
+
+// @ts-expect-error An `admin-change` takes its action from adminChangeNames or recordedActivity, so an action without either does not compile.
+void ({ event: 'admin-change', action: 'unnamed-change', outcome: 'success', userId: 'synthetic-development-user', targetId: 'synthetic-target', tool: null, requestId: 'synthetic-request', clientAddress: '127.0.0.1' } satisfies AuditEvent)
+
+test('an open restore review comes before everything else that needs attention', async () => {
+  db.exec(`INSERT INTO sso_providers (id, name, kind, issuer) VALUES ('idp-off', 'Synthetic Identity', 'oidc', 'https://identity.example.test');
+    INSERT INTO invitations (id, token_hash, provider_id, expected_username, display_name, created_at, created_by, expires_at) VALUES ('waiting', 'CANARY-hash', 'idp-off', 'waiting@example.test', 'Waiting Person', 1, 'synthetic-development-user', ${Date.now() + 3_600_000})`)
+  const before = (await overview()).attention
+  expect(before).toContainEqual(expect.objectContaining({ href: '/admin/invitations', action: 'Review' }))
+  expect(before).not.toContainEqual(expect.objectContaining({ href: '/admin/access-restore' }))
+  const exported = buildAccessExport(db, {})
+  openRestoreReview(db, { ...exported, tools: exported.tools.map(t => ({ ...t, enabled: false })) })
+  expect((await overview()).attention).toEqual([{ mark: 'RR', title: 'A restore review is open', text: 'Only administrators can sign in while the review is open.', href: '/admin/access-restore', action: 'Open restore review' }, ...before])
 })
