@@ -1,12 +1,14 @@
+import { type AccessRun, confirmed, savingRun } from './access-change.js'
 import { browserIntakeFlag, browserSecretIntake, usesBrowserIntake } from './browser-intake.js'
 import { resolveUser } from './users.js'
 import { lstatSync, writeSync } from 'node:fs'
 import type { RoleRuleMatchesResponse, SsoProvidersSchemaResponse } from '../../server/admin/parity-api.js'
+import { oidcIssuerSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { Client } from '../http.js'
 import { requireCachedReauthTicket } from '../reauth.js'
-import type { AdminOutputGuard } from '../secrets.js'
-import { assembleCredentialInput, credentialInputFlags, parseOfflineNonSecretInput } from './fields.js'
+import { type AdminOutputGuard, refusePlaceholder } from '../secrets.js'
+import { assembleCredentialInput, checkKnownFields, checkSingleValue, credentialInputFlags, parseOfflineNonSecretInput, previewCredentialInput, refuseValue } from './fields.js'
 import {
   computeChanges,
   emitDryRun,
@@ -74,6 +76,11 @@ export interface SsoCommandOptions {
   stdoutIsTty?: boolean
 }
 
+/** Refuses an issuer the save would refuse, without repeating it, because a dry run prints it. */
+function checkIssuer(issuer: string): void {
+  if (!oidcIssuerSchema.safeParse(issuer).success) throw new ArtiumError('INVALID_INPUT', '--issuer must be an HTTPS URL without a login, a query or a fragment. Nothing was sent.', 'Pass --issuer <https-url>.')
+}
+
 const ssoHelpText = [
   'purpose: Manage SSO providers, role rules, and invitations.',
   'usage: artium-axi admin sso <providers|rules|invitations> <subcommand> [options]',
@@ -105,7 +112,7 @@ const providersHelpText = [
 ].join('\n') + '\n'
 
 const rulesHelpText = [
-  'purpose: Manage SSO role-mapping rules.',
+  'purpose: Manage SSO role-mapping rules. A rule is saved for later and gives nothing yet. Changing or deleting one removes a role it set earlier.',
   'usage: artium-axi admin sso rules <list|create|update|delete|matches> [options]',
   'commands[5]{command,purpose}:',
   '  list,"List SSO role rules."',
@@ -120,7 +127,7 @@ const rulesHelpText = [
 ].join('\n') + '\n'
 
 const invitationsHelpText = [
-  'purpose: Manage one-time SSO invitations.',
+  'purpose: Manage one-time SSO invitations. Claiming one gives no role, so a person who claims one needs a role from an administrator.',
   'usage: artium-axi admin sso invitations <list|create|resend|revoke> [options]',
   'commands[4]{command,purpose}:',
   '  list,"List SSO invitations."',
@@ -205,10 +212,11 @@ async function findInvitationById(client: Client, ticket: string, id: string): P
   throw new ArtiumError('NOT_FOUND', `Invitation ${JSON.stringify(id)} was not found.`, 'Run artium-axi admin sso invitations list to see available invitations.')
 }
 
+/** Checks the claim URL flags, and for a save also that the claim URL can be delivered. A dry run delivers none, so it does not look at the destination, but its next step names one when the save needs it. */
 function validateClaimUrlPreflight(
   parsed: ReturnType<typeof parseCommandArgs>,
   stdoutIsTty: boolean,
-  dryRun: boolean,
+  access: AccessRun,
 ): { claimUrlFile?: string, claimUrlFd?: number, printClaimUrl: boolean } {
   const claimUrlFile = parsed.strings.get('--claim-url-file')
   const claimUrlFdRaw = parsed.strings.get('--claim-url-fd')
@@ -218,14 +226,20 @@ function validateClaimUrlPreflight(
   if (claimUrlFile !== undefined && claimUrlFd !== undefined) {
     throw new ArtiumError('INVALID_INPUT', '--claim-url-file and --claim-url-fd cannot be combined.', 'Choose one claim URL destination.')
   }
-  if (!dryRun && !stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl) {
+  refusePlaceholder('--claim-url-file', claimUrlFile)
+  const noDestination = !stdoutIsTty && !claimUrlFile && claimUrlFd === undefined && !printClaimUrl
+  if (access.previewing) {
+    if (noDestination) access.saveNeeds('--claim-url-file')
+    return { claimUrlFile, claimUrlFd, printClaimUrl }
+  }
+  if (noDestination) {
     throw new ArtiumError(
       'INVALID_INPUT',
       'Non-interactive invitation creation requires a claim URL destination.',
       'Pass --claim-url-file <0600-path>, --claim-url-fd <fd>, or --print-claim-url.',
     )
   }
-  if (!dryRun && claimUrlFile !== undefined) {
+  if (claimUrlFile !== undefined) {
     try {
       lstatSync(claimUrlFile)
       throw new ArtiumError('INVALID_INPUT', `Claim URL file ${JSON.stringify(claimUrlFile)} already exists.`, 'Choose a new file path that does not exist yet.')
@@ -360,6 +374,7 @@ async function handleProviders(
     if (kind === 'oidc' && (!issuer || tenantId)) {
       throw new ArtiumError('INVALID_INPUT', 'OIDC providers require --issuer and do not accept --tenant-id.', 'Pass --issuer <https-url>.')
     }
+    if (issuer) checkIssuer(issuer)
     const payload = kind === 'entra' ? { name, kind, tenantId: tenantId! } : { name, kind, issuer: issuer! }
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
@@ -405,6 +420,7 @@ async function handleProviders(
     if (nextName === undefined && nextTenantId === undefined && nextIssuer === undefined) {
       throw new ArtiumError('INVALID_INPUT', 'Specify at least one field to update.', 'Pass --name, --tenant-id, or --issuer.')
     }
+    if (nextIssuer) checkIssuer(nextIssuer)
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const current = await resolveProvider(client, ticket, selector)
@@ -480,7 +496,7 @@ async function handleProviders(
       || parsed.booleans.has('--browser-secret-intake')
     const browser = usesBrowserIntake(parsed)
 
-    if (hasWriteInput) parseOfflineNonSecretInput(parsed)
+    const input = parseOfflineNonSecretInput(parsed)
 
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
@@ -500,32 +516,27 @@ async function handleProviders(
 
     const schemaRes = await client.authenticated('/v1/admin/sso/providers/schema', 'GET', undefined, undefined, { 'x-artium-reauth-ticket': ticket }) as SsoProvidersSchemaResponse
     const kindSchema = schemaRes.providers[provider.kind]
-    const assembled = await assembleCredentialInput(kindSchema, parsed, guard, {
-      mode: 'patch',
-      configured: currentCred.configured,
-      dryRun,
-    })
-
-    const value: Record<string, unknown> = {
-      ...(provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}),
-      ...assembled.payload,
+    checkKnownFields(input, kindSchema.fields.map(field => field.name))
+    for (const [key, value] of Object.entries(input.configObject)) {
+      if (value === null) throw refuseValue(key, 'It must not be null.')
+      checkSingleValue(key, value)
     }
+    const credentialMode = { mode: 'patch', configured: currentCred.configured } as const
+    const tenant = provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}
 
     if (dryRun) {
-      const nonSecretTarget: Record<string, unknown> = {
-        ...(provider.kind === 'entra' && provider.tenantId ? { tenantId: provider.tenantId } : {}),
-        ...assembled.nonSecretFields,
-      }
+      const planned = previewCredentialInput(kindSchema, input, parsed, credentialMode)
       emitDryRun(guard, {
         action: 'sso-provider-credential',
         target: provider.name,
-        changes: computeChanges(currentCred.metadata, nonSecretTarget, assembled.secretMarkers),
+        changes: computeChanges(currentCred.metadata, { ...tenant, ...planned.nonSecretFields }, planned.secretMarkers),
         next: `artium-axi admin sso providers credential ${selector}${browser ? ' --browser-secret-intake' : ''}`,
         json: parsed.json,
       })
       return
     }
 
+    const value: Record<string, unknown> = { ...tenant, ...(await assembleCredentialInput(kindSchema, input, parsed, guard, credentialMode)).payload }
     const saved = browser ? await browserSecretIntake(client, { 'x-artium-reauth-ticket': ticket }, guard, { target: { kind: 'sso-provider-credential', provider: provider.id }, nonSecretFields: value, expectedRevision: currentCred.revision, expectedProviderRevision: provider.revision }) as ProviderCredentialResponse : await client.authenticated(
       `/v1/admin/sso/providers/${encodeURIComponent(provider.id)}/credential`,
       'PATCH',
@@ -595,6 +606,7 @@ async function handleRules(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment: NodeJS.ProcessEnv,
+  access: AccessRun,
 ): Promise<void> {
   if (handleGroupHelp(args, { helpText: rulesHelpText, usage: 'artium-axi admin sso rules <subcommand> [options]' }, guard)) return
   const sub = args[0]!
@@ -642,19 +654,17 @@ async function handleRules(
         '--claim': 'string',
         '--value': 'string',
         '--role': 'string',
-        '--dry-run': 'boolean',
       },
-      usage: 'artium-axi admin sso rules create --provider <provider> --claim <claim> --value <value> --role <role> [--dry-run] [--json]',
+      usage: 'artium-axi admin sso rules create --provider <provider> --claim <claim> --value <value> --role <role> [--dry-run | --access-fingerprint <fp>] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso rules create --provider <provider> --claim <claim> --value <value> --role <role> [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso rules create --provider <provider> --claim <claim> --value <value> --role <role> [--dry-run | --access-fingerprint <fp>] [--json]\n')
       return
     }
     const providerSelector = parsed.strings.get('--provider')
     const claim = parsed.strings.get('--claim')
     const value = parsed.strings.get('--value')
     const roleSelector = parsed.strings.get('--role')
-    const dryRun = parsed.booleans.has('--dry-run')
     if (!providerSelector || !claim || !value || !roleSelector) {
       throw new ArtiumError('INVALID_INPUT', '--provider, --claim, --value, and --role are required.', 'Specify --provider, --claim, --value, and --role.')
     }
@@ -663,16 +673,6 @@ async function handleRules(
     const provider = await resolveProvider(client, ticket, providerSelector)
     const roleId = await resolveRoleId(client, ticket, roleSelector)
     const payload = { providerId: provider.id, claim, value, roleId }
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'sso-rule-create',
-        target: `${provider.name}:${claim}=${value}`,
-        changes: computeChanges({}, payload),
-        next: `artium-axi admin sso rules create --provider ${providerSelector} --claim ${claim} --value ${value} --role ${roleSelector}`,
-        json: parsed.json,
-      })
-      return
-    }
     const created = await client.authenticated('/v1/admin/sso/role-rules', 'POST', payload, undefined, { 'x-artium-reauth-ticket': ticket }) as RoleRuleRecord
     emitStructured(guard, { status: 'created', rule: created }, parsed.json)
     return
@@ -685,14 +685,13 @@ async function handleRules(
         '--claim': 'string',
         '--value': 'string',
         '--role': 'string',
-        '--dry-run': 'boolean',
       },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin sso rules update <rule-id> [--provider <provider>] [--claim <claim>] [--value <value>] [--role <role>] [--dry-run] [--json]',
+      usage: 'artium-axi admin sso rules update <rule-id> [--provider <provider>] [--claim <claim>] [--value <value>] [--role <role>] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso rules update <rule-id> [--provider <provider>] [--claim <claim>] [--value <value>] [--role <role>] [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso rules update <rule-id> [--provider <provider>] [--claim <claim>] [--value <value>] [--role <role>] [--dry-run | --access-fingerprint <fp>] [--json]\n')
       return
     }
     const ruleId = parsed.positionals[0]!
@@ -700,7 +699,6 @@ async function handleRules(
     const claim = parsed.strings.get('--claim')
     const value = parsed.strings.get('--value')
     const roleSelector = parsed.strings.get('--role')
-    const dryRun = parsed.booleans.has('--dry-run')
     if (providerSelector === undefined && claim === undefined && value === undefined && roleSelector === undefined) {
       throw new ArtiumError('INVALID_INPUT', 'Specify at least one field to update.', 'Pass --provider, --claim, --value, or --role.')
     }
@@ -721,16 +719,6 @@ async function handleRules(
       emitNoOp(guard, { action: 'sso-rule-update', target: ruleId, message: 'Role rule already matches desired state.', json: parsed.json })
       return
     }
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'sso-rule-update',
-        target: ruleId,
-        changes,
-        next: `artium-axi admin sso rules update ${ruleId}`,
-        json: parsed.json,
-      })
-      return
-    }
     const updated = await client.authenticated(
       `/v1/admin/sso/role-rules/${encodeURIComponent(ruleId)}`,
       'PATCH',
@@ -746,41 +734,29 @@ async function handleRules(
     const parsed = parseCommandArgs(subArgs, {
       flags: {
         '--confirm': 'string',
-        '--dry-run': 'boolean',
       },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin sso rules delete <rule-id> --confirm <value> [--dry-run] [--json]',
+      usage: 'artium-axi admin sso rules delete <rule-id> (--dry-run | --confirm <value> --access-fingerprint <fp>) [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso rules delete <rule-id> --confirm <value> [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso rules delete <rule-id> (--dry-run | --confirm <value> --access-fingerprint <fp>) [--json]\n')
       return
     }
     const ruleId = parsed.positionals[0]!
     const confirm = parsed.strings.get('--confirm')
-    const dryRun = parsed.booleans.has('--dry-run')
-    if (!dryRun && !confirm) {
+    if (!access.previewing && !confirm) {
       throw new ArtiumError('INVALID_INPUT', 'Deleting an SSO role rule requires --confirm <value>.', `Repeat with --confirm <rule-value>.`)
     }
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const current = await findRuleById(client, ticket, ruleId)
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'sso-rule-delete',
-        target: ruleId,
-        changes: [{ field: 'deleted', before: false, after: true }],
-        next: `artium-axi admin sso rules delete ${ruleId} --confirm ${current.value}`,
-        json: parsed.json,
-      })
-      return
-    }
     const deleted = await client.authenticated(
       `/v1/admin/sso/role-rules/${encodeURIComponent(ruleId)}`,
       'DELETE',
       { expectedRevision: current.revision },
       undefined,
-      { 'x-artium-reauth-ticket': ticket, 'x-artium-confirm-name': confirm! },
+      confirmed({ 'x-artium-reauth-ticket': ticket }, access, current.value, confirm),
     ) as { id: string, deleted: true }
     emitStructured(guard, { status: 'deleted', ...deleted }, parsed.json)
     return
@@ -827,6 +803,7 @@ async function handleInvitations(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment: NodeJS.ProcessEnv,
+  access: AccessRun,
   options: SsoCommandOptions,
 ): Promise<void> {
   if (handleGroupHelp(args, { helpText: invitationsHelpText, usage: 'artium-axi admin sso invitations <subcommand> [options]' }, guard)) return
@@ -881,41 +858,36 @@ async function handleInvitations(
         '--username': 'string',
         '--display-name': 'string',
         '--user': 'string',
-        '--role': 'repeatable',
+        '--role': 'string',
         '--expires-in-days': 'string',
         '--claim-url-file': 'string',
         '--claim-url-fd': 'string',
         '--print-claim-url': 'boolean',
-        '--dry-run': 'boolean',
       },
-      usage: 'artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>]... [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run] [--json]',
+      usage: 'artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>] [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>]... [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso invitations create --provider <provider> --username <username> --display-name <name> [--user <user>] [--role <role>] [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]\n')
       return
     }
     const providerSelector = parsed.strings.get('--provider')
     const expectedUsername = parsed.strings.get('--username')
     const displayName = parsed.strings.get('--display-name')
     const userSelector = parsed.strings.get('--user')
-    const roleSelectors = parsed.repeatables.get('--role') ?? []
+    const roleSelector = parsed.strings.get('--role')
     const expiresRaw = parsed.strings.get('--expires-in-days')
     const expiresInDays = expiresRaw !== undefined ? parsePositiveInt(expiresRaw, '--expires-in-days', 1, 30) : 7
-    const dryRun = parsed.booleans.has('--dry-run')
 
     if (!providerSelector || !expectedUsername || !displayName) {
       throw new ArtiumError('INVALID_INPUT', '--provider, --username, and --display-name are required.', 'Pass --provider, --username, and --display-name.')
     }
-    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty, dryRun)
+    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty, access)
 
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const provider = await resolveProvider(client, ticket, providerSelector)
     const userId = userSelector ? (await resolveUser(client, ticket, userSelector)).id : undefined
-    const roleIds: string[] = []
-    for (const roleSelector of roleSelectors) {
-      roleIds.push(await resolveRoleId(client, ticket, roleSelector))
-    }
+    const roleIds = roleSelector ? [await resolveRoleId(client, ticket, roleSelector)] : []
     const payload = {
       providerId: provider.id,
       expectedUsername,
@@ -923,16 +895,6 @@ async function handleInvitations(
       ...(userId ? { userId } : {}),
       roleIds,
       expiresInDays,
-    }
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'sso-invitation-create',
-        target: expectedUsername,
-        changes: computeChanges({}, payload),
-        next: `artium-axi admin sso invitations create --provider ${providerSelector} --username ${expectedUsername} --display-name ${JSON.stringify(displayName)} --claim-url-file <path>`,
-        json: parsed.json,
-      })
-      return
     }
     const created = await client.authenticated('/v1/admin/sso/invitations', 'POST', payload, undefined, { 'x-artium-reauth-ticket': ticket }) as { invitation: InvitationRecord, claimPath: string }
     const claimInfo = deliverClaimUrl(client, created.claimPath, dest, stdoutIsTty, guard)
@@ -947,35 +909,23 @@ async function handleInvitations(
         '--claim-url-file': 'string',
         '--claim-url-fd': 'string',
         '--print-claim-url': 'boolean',
-        '--dry-run': 'boolean',
       },
       minPositionals: 1,
       maxPositionals: 1,
-      usage: 'artium-axi admin sso invitations resend <id> [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run] [--json]',
+      usage: 'artium-axi admin sso invitations resend <id> [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]',
     })
     if (parsed.help) {
-      guard.write('stdout', 'usage: artium-axi admin sso invitations resend <id> [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run] [--json]\n')
+      guard.write('stdout', 'usage: artium-axi admin sso invitations resend <id> [--expires-in-days <1-30>] [--claim-url-file <path> | --claim-url-fd <fd> | --print-claim-url] [--dry-run | --access-fingerprint <fp>] [--json]\n')
       return
     }
     const id = parsed.positionals[0]!
     const expiresRaw = parsed.strings.get('--expires-in-days')
     const expiresInDays = expiresRaw !== undefined ? parsePositiveInt(expiresRaw, '--expires-in-days', 1, 30) : 7
-    const dryRun = parsed.booleans.has('--dry-run')
-    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty, dryRun)
+    const dest = validateClaimUrlPreflight(parsed, stdoutIsTty, access)
 
     const client = createClient()
     const ticket = requireCachedReauthTicket(client, guard, { environment })
     const current = await findInvitationById(client, ticket, id)
-    if (dryRun) {
-      emitDryRun(guard, {
-        action: 'sso-invitation-resend',
-        target: id,
-        changes: [{ field: 'expiresInDays', before: null, after: expiresInDays }],
-        next: `artium-axi admin sso invitations resend ${id} --expires-in-days ${expiresInDays} --claim-url-file <path>`,
-        json: parsed.json,
-      })
-      return
-    }
     const resent = await client.authenticated(
       `/v1/admin/sso/invitations/${encodeURIComponent(id)}/resend`,
       'POST',
@@ -1041,6 +991,7 @@ export async function adminSsoCommand(
   createClient: () => Client,
   guard: AdminOutputGuard,
   environment = process.env,
+  access: AccessRun = savingRun,
   options: SsoCommandOptions = {},
 ): Promise<void> {
   if (handleGroupHelp(args, { helpText: ssoHelpText, usage: 'artium-axi admin sso <providers|rules|invitations> <subcommand> [options]' }, guard)) return
@@ -1052,11 +1003,11 @@ export async function adminSsoCommand(
     return
   }
   if (group === 'rules') {
-    await handleRules(rest, createClient, guard, environment)
+    await handleRules(rest, createClient, guard, environment, access)
     return
   }
   if (group === 'invitations') {
-    await handleInvitations(rest, createClient, guard, environment, options)
+    await handleInvitations(rest, createClient, guard, environment, access, options)
     return
   }
   throw new ArtiumError(

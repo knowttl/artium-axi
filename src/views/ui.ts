@@ -119,9 +119,15 @@ export function chk(name: string, title: string, o?: { desc?: string, value?: st
 
 export const asSwitch = (h: RawHtml) => new SwitchHtml(h.value)
 
-export function moreMenu(ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }): RawHtml {
-  return html`<details class="more-menu"><summary${attrs({ id: o?.id })} class="btn ${o?.sm ? 'btn-ghost btn-icon btn-sm' : 'btn-secondary btn-icon'}" aria-label="${ariaLabel}">${icon('more')}</summary><div class="popover">${items}</div></details>`
+/**
+ * The shared admin menu. See the menu pattern in docs/design-system.md.
+ */
+export function menu(o: { button: HtmlPart, buttonClass: string, buttonAttrs?: Record<string, string | undefined>, panelClass?: string, children: HtmlPart }): RawHtml {
+  return html`<details class="menu"><summary class="${o.buttonClass}"${attrs(o.buttonAttrs)}>${o.button}</summary><div class="menu-panel ${o.panelClass ?? 'menu-items'}">${o.children}</div></details>`
 }
+
+export const moreMenu = (ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }) =>
+  menu({ button: icon('more'), buttonClass: `btn btn-icon ${o?.sm ? 'btn-ghost btn-sm' : 'btn-secondary'}`, buttonAttrs: { id: o?.id, 'aria-label': ariaLabel }, children: items })
 
 export function fieldWrap(o: { label: string, inputId: string, description?: string, descriptionId?: string, hideLabel?: boolean, children: HtmlPart }): RawHtml {
   const descId = o.description ? (o.descriptionId ?? `${o.inputId}-hint`) : undefined
@@ -206,13 +212,28 @@ export function filterRow(o: {
 }
 
 export interface RoleOption { id: string, name: string, detail: string }
-export const roleOptions = (legend: string, roles: RoleOption[], selected: string[]) =>
+/** An optional single choice, because a person has at most one role. The API takes it as a list, which stays empty for "No role". */
+export const roleOptions = (legend: string, roles: RoleOption[]) =>
   html`<fieldset class="options"><legend>${legend}</legend><input type="hidden" name="roleIds" disabled data-type="array" />${roles.length
-    ? roles.map(r => chk('roleIds', r.name, { desc: r.detail, value: r.id, checked: selected.includes(r.id) }))
+    ? [{ id: '', name: 'No role', detail: 'Assign one later on the person page.' }, ...roles].map(r => html`<label class="check"><input type="radio" name="roleIds" value="${r.id}"${attrs({ checked: r.id === '' || undefined })} /><span><strong>${r.name}</strong><span>${r.detail}</span></span></label>`)
     : html`<p class="hint">No roles yet. Create a role on Roles to grant tool access.</p>`}</fieldset>`
 
-/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. */
+/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. The consequence says only what will happen. */
 export interface Confirmation { consequence: string, title: `${string}?`, action: string, typedName?: string }
+const restatingOpeners = /^(are you sure|you are about to|this will|do you want)\b/i
+/**
+ * How a consequence says its dialog's question again, or undefined when it does not.
+ * User-chosen names can contain question marks, including as their last character.
+ */
+function restatement({ consequence, title, action }: Confirmation): string | undefined {
+  const text = consequence.trim(), firstWord = (s: string) => s.trim().split(/\s+/)[0]!.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), word = firstWord(text)
+  if (text.startsWith(title)) return `repeats its title "${title}"`
+  if (text.endsWith('?') || text.split(/(?<=[.?!])\s/, 1)[0]!.endsWith('?')) return 'asks a question'
+  const opener = restatingOpeners.exec(text)?.[0]
+  if (opener) return `opens with "${opener}"`
+  if (word && [title, action].some(s => firstWord(s) === word)) return `starts with "${word}", as its title or button does`
+  return undefined
+}
 export interface ConfirmationTokens { issued: Record<string, string>, mint?: (method: string, path: string, name: string) => string }
 export const ConfirmationTokenContext = null as unknown as { Provider?: unknown }
 let activeConfirmations: ConfirmationTokens = { issued: {} }
@@ -221,15 +242,6 @@ export function withConfirmations<T>(tokens: ConfirmationTokens, fn: () => T): T
   activeConfirmations = tokens
   try { return fn() } finally { activeConfirmations = prev }
 }
-export type AccessModelName = 'shadow' | 'trial' | 'trial-paused' | 'final'
-let activeAccessModel: AccessModelName | undefined
-/** Renders with the access model the server read for this page. In `shadow` the old model decides, so access forms save as they did before previews. */
-export function withAccessModel<T>(model: AccessModelName | undefined, fn: () => T): T {
-  const prev = activeAccessModel
-  activeAccessModel = model
-  try { return fn() } finally { activeAccessModel = prev }
-}
-
 interface ActionFormBase {
   action: string, method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', csrf: string, confirmation?: Confirmation, successUrl?: string, successMessage?: string
   trackChanges?: boolean, claimLink?: boolean, bodyMode?: 'token-settings' | 'create-token', createdToken?: boolean, saveTool?: string, retestUrl?: string
@@ -250,13 +262,14 @@ export function actionForm(p: ActionFormProps): RawHtml {
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
-  // The dialog shows the title above the consequence, so a consequence that starts with the title says it twice.
-  if (confirmation && confirmation.consequence.trimStart().startsWith(confirmation.title)) throw new Error(`${method} ${action}: the confirmation's consequence repeats its title "${confirmation.title}"`)
+  // The dialog shows the title above the consequence, so a consequence that restates it says it twice.
+  const restated = confirmation && restatement(confirmation)
+  if (restated) throw new Error(`${method} ${action}: the confirmation's consequence ${restated}`)
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)
-  // Outside shadow the save needs the fingerprint of a preview that only the page script fetches, so the form stays gated until scripts load.
-  const previewInDialog = access && !p.previewedOnPage && activeAccessModel !== 'shadow', native = Boolean(route?.native) && !previewInDialog
+  // The save needs the fingerprint of a preview that only the page script fetches, so the form stays gated until scripts load.
+  const previewInDialog = access && !p.previewedOnPage, native = Boolean(route?.native) && !previewInDialog
   const token = confirmation && mintToken(method, action, confirmation.typedName)
   return html`<form${attrs({
     class: className, 'data-api': '', 'data-method': method, action, method: 'post',
@@ -280,13 +293,6 @@ export function trackedForm<C extends HtmlPart>(p: TrackedFormProps<C>): RawHtml
 /** The save bar of a form marked data-tracked. Discard resets the form and the primary button submits it. */
 export const saveBar = (submit: string, submitId?: string) => html`<div class="save-bar" role="region" aria-label="Unsaved changes" data-save-bar="" hidden><span class="save-bar-count" data-save-count="" aria-live="polite"></span><div class="row gap-2">${btn({ type: 'reset', label: 'Discard', variant: 'ghost', size: 'sm' })}${btn({ type: 'submit', label: submit, variant: 'primary', size: 'sm', id: submitId, ariaDisabled: true, attrs: { 'data-dirty-submit': '' } })}</div></div>`
 
-/** Controls of a tracked form that are saved through a second route, after the form's own route is planned. */
-export function subrequest<C extends HtmlPart>(o: { action: string, method: 'PUT' | 'PATCH', legend: string, part: string, tool: string, children: C & NoSwitch<C> }): RawHtml {
-  if (!confirmationRouteFor(o.method, o.action)) throw new Error(`${o.method} ${o.action} is not a confirmed route`)
-  if (isAccessChangeRoute(o.method, o.action)) throw new Error(`${o.method} ${o.action} changes access, so it needs its own form with a preview, not a subrequest`)
-  return html`<fieldset class="subrequest"${attrs({ 'data-subrequest': '', 'data-part': o.part, 'data-method': o.method, 'data-action': o.action, 'data-tool': o.tool, 'data-confirm-token': mintToken(o.method, o.action) || undefined })}><legend class="sr-only">${o.legend}</legend>${o.children}</fieldset>`
-}
-
 export const revisionInput = (value: number) => hid('expectedRevision', value, 'number')
 export const formMessage = () => raw('<p class="message" data-sheet-message="" role="alert" tabindex="-1"></p>')
 export const sheetTriggerAttrs = (sheetId: string) => ({ 'data-sheet': sheetId })
@@ -309,7 +315,7 @@ export function sheet(o: SheetOptions): RawHtml {
     children: actionForm({
       action: o.action, method: o.method ?? 'POST', csrf: o.csrf, confirmation: o.confirmation, trackChanges: o.trackChanges,
       successUrl: o.successUrl, successMessage: o.successMessage, claimLink: o.claimLink, saveTool: o.saveTool,
-      children: html`<div class="sheet-body">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
+      children: html`<div class="sheet-body stack gap-3">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
     }),
   })
 }

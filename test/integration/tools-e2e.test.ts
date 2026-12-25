@@ -69,7 +69,7 @@ beforeAll(async () => {
     createHaAdapter(source), createBeyondtrustAdapter(source, join(directory, 'bt-writes.log')), createTechnitiumAdapter(source),
     createCheckpointAdapter(source, join(directory, 'cp-writes.log')), createHybridAdapter(source, join(directory, 'hybrid-writes.log')), createProxmoxAdapter(source),
     createTenableAdapter(source, join(directory, 'tenable-writes.log')), createVectraAdapter(source, join(directory, 'vectra-writes.log')),
-    createLdapAdapter(source), createUnifiAdapter(source), createGiteaAdapter(source),
+    createLdapAdapter(source), createUnifiAdapter(source), createGiteaAdapter(source, join(directory, 'gitea-writes.log')),
     createAzAdapter(source, join(directory, 'az-writes.log'), cache),
   ] as unknown as Adapter<unknown>[]
   basePrepares = adapters.map(a => a.prepare.bind(a))

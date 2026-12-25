@@ -1,25 +1,25 @@
 {
   "generatedBy": "scripts/beyondtrust-inventory.ts",
   "tool": "beyondtrust-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-4jPfPTlDq9LENEfqikdcWHu/RlqGwYRg3cvJLC/vVlVWPsZYHSXOI3/8bYB1hEy8DK4wnWBWi+bEy3hyDYZ+Ag==",
+  "version": "0.2.2",
+  "integrity": "sha512-CHR1Y5/9PvXxoAwkEkJqmdd8XlfPM13ifbWniXhJybhVZD9pxjflpMHvipjUmtWJsxNQUVoAmyFuvZQeJ3s1LA==",
   "parserEvidence": "Published catalogue and reviewed native parsers, write coordinator, delete gates and download contracts",
   "sources": [
     {
       "path": "dist/src/catalogue.js",
-      "sha256": "9b35aab5a5d6f915507e4a930910a67fe6ba748d3ef592464787a7c9ef5359c2"
+      "sha256": "c49dd58267cd9420755b0c6bd859b444411eac2751299ef6dabf0905bf2c347b"
     },
     {
       "path": "dist/src/cli.js",
-      "sha256": "b8dbfe3d0d4e1e8dd9d92b7ce4ef35ead40795a6c9c1e9183b6a3d3b228d7c12"
+      "sha256": "44fd6c53c996920f361667af9f94a8e452c1a2e9dde575fba85a290892cfbb5a"
     },
     {
       "path": "dist/src/computer-writes.js",
-      "sha256": "a0e7bb6470a40e831bc3dd0490a7ab4154a200be6e9457cf52d8cf0a73db7726"
+      "sha256": "b1f90198ec1bd2b3a048459287ec3dde6803c5d8699f433981d73c439da8b3e2"
     },
     {
       "path": "dist/src/deletes.js",
-      "sha256": "7d10139b4dcc8b881d8bab7762a5730b5390544a791f4c6b3400347eb94d3917"
+      "sha256": "31a3cc6a8780d25cc49e76b634ed8e5e0999ea807c52ad02198a6fd1f56bd603"
     },
     {
       "path": "dist/src/downloads.js",
@@ -27,7 +27,7 @@
     },
     {
       "path": "dist/src/group-writes.js",
-      "sha256": "2dd6bbf8f3e2010307c4009d927de6e793ac1baf469885f0651b7f2a2ee7cc97"
+      "sha256": "19aef46b7b47ce9cad2762346776bcaff5312ea53c40b80961b2840872c5e4e7"
     },
     {
       "path": "dist/src/hooks.js",
@@ -51,23 +51,27 @@
     },
     {
       "path": "dist/src/profiles.js",
-      "sha256": "b1fc87b4018aa0cee648322679cda3d345a98f3bdbaa3a7ca47f430faea17e32"
+      "sha256": "438fbcfb30da8e82ee0d7913a8cfa89bbbc27243cbdba24c1adc5be4faa8b3bc"
     },
     {
       "path": "dist/src/redact.js",
-      "sha256": "1926f21afa96c592fe57d1dae6589922437d123d6acd25b2eab9d41ccacf3edd"
+      "sha256": "082574a572a5ff63267365492b455062f14ef0dc1f6f57fb399ccd3dd5719f27"
     },
     {
       "path": "dist/src/resource-reads.js",
-      "sha256": "f06a04c127dd8543599ebe117a1d635180b1de5e49c59f2524821badf5a55ada"
+      "sha256": "0989b68b4a3019d7fc91fa2be2b58ba66a51f8d962fae77fb6c81a51c872a61e"
     },
     {
       "path": "dist/src/response-diagnostics.js",
       "sha256": "f453ba098ff0ab7615d70ed77d5024735a052c57cb511e8c9cf74ecdbc732063"
     },
     {
+      "path": "dist/src/targets.js",
+      "sha256": "8120dcde1413ccf8c89ee2e3e1a99f13dc30a46d5ea0d095fa95ede45dd53596"
+    },
+    {
       "path": "dist/src/transport.js",
-      "sha256": "621115be0b9598b2b1a796e30062f1a50e235d2f520948e5ce7d40d92799e82e"
+      "sha256": "5c3393f22bb03c10deffff23c2ae822a6af380dd6007a2ef5760fd5ffe59ee54"
     },
     {
       "path": "dist/src/windows-download.js",
@@ -1283,7 +1287,7 @@
         "confirm": "Exact confirmation from preview",
         "confirm-delete": "Exact deleteConfirmation from preview: DELETE <operation> <count> <targets>",
         "os": "Required windows|macos",
-        "app-group": "Required application group UUID; one or more application UUIDs follow as positional arguments"
+        "app-group": "Required application group UUID; 1-20 application UUIDs follow as positional arguments"
       }
     },
     {

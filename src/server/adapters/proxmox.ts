@@ -26,6 +26,8 @@ const compiledExecTargets = commands.flatMap(command => {
 })
 export const proxmoxWritePolicy = hostWritePolicy(inventory.writeOperations, 'JSON and managed byte writes with independent native profile and host grants, exact single-use confirmation, private results and durable recovery.', 'Caller credentials, separate PVE sign-in, server file selection and session overrides remain unavailable. Byte routes require stream --.')
 export const proxmoxProfile = new CredentialProfile(inventory.credentialSchema, 'proxmox-axi')
+// 0.2 allows every write when the profile has no writes list outside a hosted run, so Artium always passes one.
+const proxmoxWritesOff = { operations: [] }
 
 function protectedInput(text: string): { api: Record<string, unknown>, secrets: Record<string, string> } {
   if (Buffer.byteLength(text) > 65536) throw new ArtiumError('INVALID_INPUT')
@@ -107,7 +109,7 @@ export function createProxmoxAdapter(source: SecretSource, writeLog?: string): P
     return { call, state }
   }
   const prepare = async (args: readonly string[], ref: CredentialReference, input?: RunnerInput, streaming = false): Promise<PreparedCall> => {
-    const { call, state } = check(args, ref, input, streaming), value = await source.getCredential(ref), prep = proxmoxProfile.prepare('proxmox-axi', value, writeLog, !state.enabled), nextArgs = [...call.args]
+    const { call, state } = check(args, ref, input, streaming), value = await source.getCredential(ref), prep = proxmoxProfile.prepare('proxmox-axi', value, writeLog, !state.enabled, {}, { writes: proxmoxWritesOff }), nextArgs = [...call.args]
     if (call.body) { prep.files.push({ name: 'proxmox-input.json', content: JSON.stringify(call.body.api) }); nextArgs.push('--body-file', '/proc/self/cwd/proxmox-input.json'); Object.assign(prep.environment, call.body.secrets); prep.secrets.push(...Object.values(call.body.secrets)) }
     const childArgs = call.invocation.help ? ['--help', ...(nextArgs.includes('json') ? ['--format', 'json'] : [])] : nextArgs, stream = streaming ? streamSel(call) : undefined, val = value as Record<string, unknown>
     return { ...prep, args: [toolPaths['proxmox-axi'], ...childArgs], executable: process.execPath, effect: call.effect, invocation: call.invocation, publicContent: providerContent,

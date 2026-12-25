@@ -8,11 +8,13 @@ import { ArtiumError, errors, type ErrorCode } from '../../shared/errors.js'
 import { intakeCodeSchema, intakeCreateSchema, intakeTokenSchema, type IntakeCreate } from '../../shared/secret-intake.js'
 import type { AuthBlock, AuthField } from '../../views/auth.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
 import { AuthRateLimits } from '../auth/attempts.js'
 import { browserCookie, recentBrowserAuth, type BrowserSession } from '../auth/sessions.js'
 import { hashToken, verifyAccessSession } from '../auth/tokens.js'
 import { intakeDefaults } from '../config.js'
+import { tlsCredentialRoots } from '../credential-tls-settings.js'
 import { bearerToken, parseInput, stmt, type BrowserShell } from '../shell.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { ProviderCredentials } from '../store/provider-credentials.js'
@@ -76,7 +78,7 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
       const { tool, name } = target
       if (tool === 'ssh-axi') throw new ArtiumError('INVALID_INPUT', 'SSH uses dedicated host bindings and credentials.')
       const schema = buildToolSchema(tool, editorProfile(tool, options.credentialProfiles[tool]), readers), url = `/v1/admin/tools/${tool}/instances`
-      fixed(schema.fields.map(f => f.name))
+      fixed([...schema.fields.map(f => f.name), ...tlsCredentialRoots(tool)])
       const { expectedToolRevision } = input as { expectedToolRevision: number }
       expectRevision(readers.readTool(tool).revision, expectedToolRevision)
       const keeps = target.kind === 'tool-instance-save'
@@ -129,7 +131,7 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
     for (const [key, row] of intakes) { settle(row); if (row.expiresAt + intakeDefaults.lifetimeMs <= now) intakes.delete(key) }
   }
   const sweeper = setInterval(() => sweep(Date.now()), intakeDefaults.sweepMs); sweeper.unref()
-  const auditIntake = (req: FastifyRequest, row: Intake, action: string): AuditEvent => ({ event: 'admin-change', action, targetId: row.target, userId: row.actorUserId, tool: row.tool, instance: row.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip, requestingAddress: row.requestIp })
+  const auditIntake = (req: FastifyRequest, row: Intake, action: AdminChangeAction): AuditEvent => ({ event: 'admin-change', action, targetId: row.target, userId: row.actorUserId, tool: row.tool, instance: row.instance, outcome: 'success', requestId: req.id, clientAddress: req.ip, requestingAddress: row.requestIp })
   const deny = (req: FastifyRequest, userId: string): never => {
     audit.record({ event: 'denial', userId, tool: null, outcome: 'ADMIN_REQUIRED', requestId: req.id, clientAddress: req.ip })
     throw new ArtiumError('ADMIN_REQUIRED')
@@ -275,10 +277,9 @@ export function registerSecretIntake(shell: BrowserShell, db: Database.Database,
         }
         if (malformed || !Object.keys(values).length) return reject(reply, row, current, 'INVALID_INPUT')
       }
-      // Outside shadow an access change is previewed first. A change that affects nobody saves at once with the preview's fingerprint, and any other waits for the administrator to confirm its effect.
-      // In shadow the old model decides, so the change saves as it did before previews, as access forms do.
+      // An access change is previewed first. A change that affects nobody saves at once with the preview's fingerprint, and any other waits for the administrator to confirm its effect.
       let fingerprint = decision?.accessFingerprint
-      if (!decision && current.access_model !== 'shadow' && isAccessChangeRoute(row.method, row.url)) {
+      if (!decision && isAccessChangeRoute(row.method, row.url)) {
         const preview = await send(previewPath({ method: row.method, path: row.url }), row.body(values))
         const effect = preview.statusCode === 200 ? preview.json() as AccessEffectShape : undefined
         if (effect && affects(effect)) { move(row, 'reviewing', { values, effect, stale: false }); return reviewPage(reply, row, current) }

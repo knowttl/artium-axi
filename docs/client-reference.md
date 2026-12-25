@@ -64,7 +64,7 @@ artium-axi falcon-axi detection list
 Replace the synthetic username with your account; login uses a hidden terminal password prompt.
 For `PASSWORD_CHANGE_REQUIRED`, run `artium-axi passwd`, then log in again.
 For SSO, use `artium-axi login --sso` and approve only the browser code matching your own terminal.
-See [SSO role mapping](admin-guide.md#sign-in-settings) for access restrictions.
+See [sign-in settings](admin-guide.md#sign-in-settings) for SSO access restrictions.
 After ordinary login, later commands, installed hooks and skills use [saved connection settings](client-reference.md#client-settings).
 After a server upgrade, run `artium-axi update` if your client has that command, then `artium-axi --version`.
 For clients without `update`, repeat the verified download and checksum check above to install the server's current client.
@@ -99,7 +99,7 @@ Install `@knowttl/artium-axi@<server-version>` or download from the server to ma
 
 ## Microsoft Graph mail saving
 
-Administrators enable the mail pack, application sign-in, `writes.allowWrites` and each exact `mail.message.export` or `mail.attachment.save` operation independently.
+See the [Graph capability boundary](safety.md#microsoft-graph) for mail pack and write gates.
 Follow [Graph credential setup](tool-credentials.md#microsoft-graph) for the scoped Exchange role, prohibited Entra mail grants and credential-test limitations.
 The [shared API contract](../src/shared/api.ts) owns accepted operation/type pairs, selectors and transfer limits.
 The [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) must pass before saving is available.
@@ -138,12 +138,13 @@ Outside delegated sessions, the first prints local Artium help without signing i
 The second forwards `--help` through the authenticated upstream adapter, except that SSH top-level, execution and connection help are handled locally by the bundled client.
 Delegated sessions authenticate both forms to obtain filtered command discovery; bare tool calls also return discovery instead of live dashboard data.
 See [delegated capability boundaries](safety.md#delegated-sessions) for filtering and leaf help behavior.
-For full sessions, bare tool calls retain their native behavior:
+For full sessions, bare tool calls retain their native behavior, except for Home Assistant:
 A bare `artium-axi falcon-axi` reads recent detections; use `artium-axi falcon-axi --help` for its command list.
 A bare `artium-axi vectra-axi` reads bounded live detection context; use `artium-axi vectra-axi --help` for its command list.
 `artium-axi az-axi` and `artium-axi az-axi home` run the Azure dashboard with ARM authentication.
 For GitHub's dashboard limitation and repository selection, see the [supported boundary](safety.md); `artium-axi gh-axi --help` lists the reviewed commands and write gates.
 A bare `artium-axi ldap-axi` shows directory discovery with managed-credential guidance.
+A bare `artium-axi ha-axi` prints the same command list as `artium-axi ha-axi --help` and contacts no Home Assistant instance.
 Arguments after a tool name belong to upstream, subject to adapter restrictions on credential, configuration and file paths.
 The ADO, AWX, Azure, Check Point, Falcon, GitHub, Graph, Hybrid Analysis, LDAP and Tenable adapters distinguish unknown or incomplete commands (`INVALID_INPUT`, with command guidance) from managed policy restrictions (`FLAG_BLOCKED`).
 Unknown flags in these adapters return `INVALID_INPUT` with the flag name and hosted help guidance; Azure diagnostics also list valid flags.
@@ -180,7 +181,8 @@ Credential secrets continue to use the controlled file channel; see the [AWX bou
 Upstream validates the command-specific format; inventory source variables require a JSON object, while inventory variables accept JSON or YAML.
 Server paths, nested `@path` references and stdin for other AWX flags are refused.
 Authentication, role checks, write confirmations, redaction and call limits apply as usual.
-GitHub writes require an administrator-enabled exact operation, then an Artium preview and `--confirm <returned-value>` on the same request.
+GitHub writes require an Artium preview, then `--confirm <returned-value>` on the same request.
+See [GitHub setup](tool-credentials.md#github) for the administrator write settings.
 GitHub gist create/edit with `--filename` captures bounded piped stdin; repeat identical content when confirming.
 Other GitHub commands leave stdin unread and reject input through the API.
 GitHub `release upload TAG FILE...` is the only GitHub command that reads local files; the client uploads them with the request.
@@ -270,8 +272,7 @@ Cancellation, expiry or relevant revocation closes delivery and the provider pro
 
 ### Check Point email and attachment saving
 
-Use `artium-axi download` after the [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) and the [Check Point administrator selections](tool-credentials.md#check-point-email-security) pass.
-All operations are off by default and require the write switch plus their exact operation ID.
+Use `artium-axi download` after meeting the [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) and the applicable [Check Point write limits](tool-credentials.md#check-point-email-security).
 
 | Operation | Selector | Type |
 | --- | --- | --- |

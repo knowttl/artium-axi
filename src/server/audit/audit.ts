@@ -9,6 +9,7 @@ import { safeDiagnostic } from '../health/diagnostic.js'
 import type { RawApiCall } from '../policy/raw-api.js'
 import type { ToolName } from '../store/credential-store.js'
 import { stmt } from '../store/db.js'
+import type { AdminAction } from './admin-actions.js'
 
 export interface SensitiveArguments { flags: readonly string[]; positions: readonly number[] }
 const safeText = (v: string) => { const s = v.replace(/[\x00-\x1f\x7f-\x9f]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`); return s.length > 512 ? `${s.slice(0, 509)}...` : s }
@@ -58,7 +59,7 @@ export type AuditEvent = Context & (
   | { event: 'device-approve' | 'device-deny'; outcome: Outcome; requestingAddress: string }
   | { event: 'sign-out'; outcome: Outcome; action?: string; targetId?: string }
   | ({ event: 'credential-test' | 'health-check'; outcome: Outcome; action?: string } & TestEv)
-  | { event: 'admin-change'; outcome: Outcome; action: string; targetId: string; subject?: string; settingsChanges?: SettingChange[]; requestingAddress?: string }
+  | { event: 'admin-change'; outcome: Outcome; action: AdminAction; targetId: string; subject?: string; settingsChanges?: SettingChange[]; requestingAddress?: string }
   | { event: 'tool-write-access'; outcome: Outcome; enabled: boolean; allowDeletes?: boolean; allowSecurityAdministration?: boolean; operations: string[]; unsupportedOperationCount: number }
   | { event: 'invite-create' | 'invite-resend' | 'invite-revoke'; outcome: Outcome; targetId: string }
   | { event: 'invite-claim' | 'identity-link'; outcome: Outcome; targetId: string; providerId: string; subject: string }

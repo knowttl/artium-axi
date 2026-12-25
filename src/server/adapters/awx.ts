@@ -1,5 +1,6 @@
 import inventory from '../../../tools/inventories/awx-axi.json' with { type: 'json' }
 import { ArtiumError } from '../../shared/errors.js'
+import { awxWriteGrants } from '../../shared/write-grants.js'
 import { writePolicy } from './write-policy.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -15,7 +16,7 @@ export const awxManifest = { ...inventory, ...inventory.adapterBoundary }
 const openPassthroughs = inventory.commands.filter(r => r.effect === 'passthrough-write').map(r => r.command), openSet = new Set(openPassthroughs)
 const index = indexInventory(inventory.commands, awxManifest.unsafeOverrides), structuredFlagSet = new Set(awxManifest.structuredInputFlags)
 export const awxWritePolicy = writePolicy({ allowDeletes: true, allowSecurityAdministration: true,
-  unlocks: 'Named AWX writes for this tenant support preview and require explicit confirmation and AWX resource permission. Deletes and bulk host operations additionally require Allow destructive deletes. Security administration additionally requires Allow security administration. Both grants default off. Raw api writes need no grant here; this switch only lets them send launch credential passwords. Use user token-create for protected token delivery.',
+  unlocks: awxWriteGrants + ' Preview each named write, then confirm it explicitly. AWX resource permission is required. Use user token-create for protected token delivery.',
   blocked: 'Unsafe overrides remain blocked. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. SCM URLs must have no userinfo, credential query parameters or fragments; use --credential and credential create/edit --inputs-file for SCM secrets. Already-retained AWX logs from URLs set outside Artium are AWX-held data, outside Artium SCM input protection. Credential inputs-file and password-file accept stdin (-). Server file paths are refused.' })
 export const awxProfile = new CredentialProfile(inventory.credentialSchema, 'awx-axi'), awxCredentialSchema = awxProfile.credentialSchema
 
@@ -86,14 +87,21 @@ function awxArguments(args: readonly string[], input: RunnerInput = {}) {
 }
 
 type AwxCall = ReturnType<typeof awxArguments>
-const awxSecurity = (norm: AwxCall) => norm.mutation && index.byCommand.get(norm.invocation.command)?.securityAdministration === true
+const awxSecurityCommand = (command: string) => index.byCommand.get(command)?.securityAdministration === true
+const awxDestructiveCommand = (command: string) => !openSet.has(command) && /(?:^|[ -])delete$|^inventory host-bulk-create$/.test(command)
+const awxSecurity = (norm: AwxCall) => norm.mutation && awxSecurityCommand(norm.invocation.command)
 // Deletes, bulk host creation and security administration need their own switch, on a preview as on a confirmed change.
-function awxMutationLimits(norm: AwxCall, s: Record<string, unknown>): void {
-  const destructive = !norm.invocation.help && !openSet.has(norm.invocation.command) && /(?:^|[ -])delete$|^inventory host-bulk-create$/.test(norm.invocation.command)
+function awxSwitchLimits(destructive: boolean, security: boolean, s: Record<string, unknown>): void {
   if (destructive && s.allowDeletes !== true) throw new ArtiumError('FLAG_BLOCKED', 'Destructive deletes and bulk host operations are disabled for this tool.', 'Ask an administrator to enable Allow destructive deletes, then preview with --dry-run and repeat with --confirm.')
-  if (awxSecurity(norm) && s.allowSecurityAdministration !== true) throw new ArtiumError('FLAG_BLOCKED', 'Security administration is disabled for this tool.', 'Ask an administrator to enable Allow security administration (allowSecurityAdministration), then preview with --dry-run and repeat with --confirm.')
+  if (security && s.allowSecurityAdministration !== true) throw new ArtiumError('FLAG_BLOCKED', 'Security administration is disabled for this tool.', 'Ask an administrator to enable Allow security administration (allowSecurityAdministration), then preview with --dry-run and repeat with --confirm.')
 }
+const awxMutationLimits = (norm: AwxCall, s: Record<string, unknown>) => awxSwitchLimits(!norm.invocation.help && awxDestructiveCommand(norm.invocation.command), awxSecurity(norm), s)
+/** The switches a write command needs besides Allow writes, checked from its name alone for the access preview. */
+export const awxCommandLimits = (command: string, s: Record<string, unknown>) => awxSwitchLimits(awxDestructiveCommand(command), awxSecurityCommand(command), s)
 const awxLimits = (norm: AwxCall, s: Record<string, unknown>) => { awxMutationLimits(norm, s); if (norm.mutation && !norm.invocation.help && s.allowWrites !== true) throw new ArtiumError('FLAG_BLOCKED') }
+
+// Up to 0.2.0 the CLI itself refused these spellings; other spellings of the route were sent and still are.
+const startsBulkLaunch = (path: string) => { try { return /(?:^|\/)bulk\/job_launch$/.test(decodeURIComponent(path).toLowerCase().replace(/\/$/, '')) } catch { return false } }
 
 export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
   return createInventoryAdapter({
@@ -105,9 +113,11 @@ export function createAwxAdapter(source: SecretSource): Adapter<unknown> {
       if (settings) awxLimits(norm, settings)
       const data = await loadCheckedCredential('awx-axi', source, ref, awxCredentialSchema); awxMutationLimits(norm, data)
       const ro = data.allowWrites !== true; if (reqWrite && ro) throw new ArtiumError('FLAG_BLOCKED')
+      if (open && startsBulkLaunch(norm.args[2])) throw new ArtiumError('FLAG_BLOCKED', 'Raw AWX calls cannot start jobs through bulk/job_launch.', 'Launch each job on its own with artium-axi awx-axi template launch or workflow launch.')
       const profile = awxProfile.prepare('awx-axi', data, undefined, ro && !open)
-      if (open && !ro) profile.environment.AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS = '1'
-      if (norm.mutation && !ro) Object.assign(profile.environment, { AWX_AXI_ALLOW_CONFIG_WRITES: '1', AWX_AXI_ALLOW_SECURITY_WRITES: '1', AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: '1', ...(data.allowDeletes === true && (!settings || settings.allowDeletes === true) ? { AWX_AXI_ALLOW_DELETES: '1' } : {}) })
+      const granted = norm.mutation && !ro, flag = (on: boolean) => on ? '1' : '0'
+      Object.assign(profile.environment, { AWX_AXI_ALLOW_CONFIG_WRITES: flag(granted), AWX_AXI_ALLOW_SECURITY_WRITES: flag(granted), AWX_AXI_ALLOW_CREDENTIAL_PASSWORDS: flag(granted || open && !ro),
+        AWX_AXI_ALLOW_DELETES: flag(granted && data.allowDeletes === true && (!settings || settings.allowDeletes === true)) })
       const { structured, ...call } = norm, prefix = ['--input-type=module', '-e', awxInputBridge, toolPaths['awx-axi']], tokenCreate = call.effect === 'write' && call.invocation.command === 'user token-create', stdoutDl = call.invocation.command === 'job stdout' && call.args.some(a => a.startsWith('--download='))
       const bridge = Boolean(structured.length || input?.files?.length || input?.stdin !== undefined || tokenCreate || stdoutDl || !call.invocation.help && (call.invocation.command.startsWith('api ') || ['inventory show', 'inventory constructed-show', 'project show', 'activity-stream show'].includes(call.invocation.command)))
       const output = bridge ? awxPrivateOutput(input ?? {}, structured, call.args) : undefined

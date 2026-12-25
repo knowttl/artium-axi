@@ -1,17 +1,25 @@
 import type Database from 'better-sqlite3'
 import { falconRtrSettingsSchema, falconWriteOperations } from '../../shared/api.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
-import { userGrantPolicies } from '../../shared/user-grants.js'
+import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
+import { shodanWriteCommands } from '../../shared/shodan-write.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { Adapter } from '../adapters/types.js'
+import { applied, brand, parsed, row, toolUnrestricted, withCallSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
 import { protectedCommand, settingsKeptTools, shodanCredentialGrants } from './credential-commands.js'
 import { toolWriteCatalogues } from './policy.js'
-import { applied, brand, parsed, row, toolUnrestricted, withCallSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
-export { callToolSettings, noToolSettings, processToolSettings, storedToolSettings, toolUnrestricted, withCallSettings, withStoredSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
+
+export { callToolSettings, callVendorDecidesScope, readableSettings, noToolSettings, processToolSettings, storedToolSettings, toolUnrestricted, withCallSettings, withStoredSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
+
+/** The tool's "Restrict commands" setting as stored, whether or not it has an effect. */
+export const restrictCommandsStored = (db: Database.Database, tool: ToolName): boolean => row(db, tool)?.restrict_commands !== 0
+const sortedSettings = (v: unknown): unknown => Array.isArray(v) ? [...new Set(v.map(e => JSON.stringify(sortedSettings(e))))].sort().map(e => JSON.parse(e) as unknown) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1).map(([k, e]) => [k, sortedSettings(e)])) : v
+/** Settings as canonical text. Every list in them is a set, so another key or list order is the same settings. */
+export const canonicalSettings = (value: unknown): string | undefined => JSON.stringify(sortedSettings(value))
 
 /**
  * The settings that apply to the tool, or with `commands` to one call whose own and nested commands those are.
- * With "Restrict commands" on, or when the old model decides, they are today's stored settings.
+ * With "Restrict commands" on, they are today's stored settings.
  * With it off, the vendor decides: the write switch, the allow-lists and the delete, security and pack toggles let every write through.
  * A call that runs a protected command, or a command no inventory names, still gets today's stored settings.
  */
@@ -21,27 +29,58 @@ export function toolSettings(db: Database.Database, tool: ToolName, commands?: r
 }
 /** Whether a call that runs the command keeps today's stored settings whatever "Restrict commands" says: a protected command, or one no inventory names. */
 export const keepsStoredSettings = (tool: ToolName, command: string): boolean => protectedCommand(tool, command) || !inventoried(tool, command)
+/** What a call is answered with: the tool's settings and whether the vendor decides them. */
+export type CallAnswerSettings = Pick<AppliedToolSettings, 'native' | 'vendorDecides'>
 /**
  * The settings `toolSettings` applies to one call of the commands from `stored`, with "Restrict commands" in effect and off (`unrestricted`) or not.
  * For the "Restrict commands" preview, which asks the run's own steps with the settings before and after the switch.
  */
-export const commandSettings = (tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): ToolSettings =>
-  brand(unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c)) ? vendorDecided(tool, stored) : stored)
+export function commandAnswerSettings(tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): CallAnswerSettings {
+  const vendorDecides = unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c))
+  return { native: brand(vendorDecides ? vendorDecided(tool, stored) : stored), vendorDecides }
+}
+/** The tool's settings of `commandAnswerSettings`. */
+export const commandSettings = (...a: Parameters<typeof commandAnswerSettings>): ToolSettings => commandAnswerSettings(...a).native
+/** What `toolSettings` applies to each call of the tool, from one read of its row, for a preview that asks about every command. */
+export function answerSettingsSnapshot(db: Database.Database, tool: ToolName): (commands: readonly string[]) => CallAnswerSettings {
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, unrestricted = r?.restrict_commands === 0
+  return commands => commandAnswerSettings(tool, stored, unrestricted, commands)
+}
+/** The tool's settings of `answerSettingsSnapshot`. */
+export const toolSettingsSnapshot = (db: Database.Database, tool: ToolName): (commands: readonly string[]) => ToolSettings => { const answer = answerSettingsSnapshot(db, tool); return commands => answer(commands).native }
 
 const sections = ['commands', 'writeCommands', 'workflows', 'managedCommands', 'streamCommands'] as const
+type InventoryRow = { command: string; canonicalCommand?: string; operation?: string; operationId?: string }
+const inventoryRows = (tool: ToolName) => { const manifest = toolManifests[tool] as Partial<Record<typeof sections[number], readonly InventoryRow[]>>; return sections.flatMap(s => manifest[s] ?? []) }
 const inventoryCommands = new Map<ToolName, Set<string>>()
 function inventoried(tool: ToolName, command: string): boolean {
   let known = inventoryCommands.get(tool)
   if (!known) {
-    const manifest = toolManifests[tool] as Partial<Record<typeof sections[number], readonly { command: string; canonicalCommand?: string }[]>>
     // A transfer names its reviewed write operation rather than a command, so the tool's write catalogue counts as known too.
-    inventoryCommands.set(tool, known = new Set(['home', 'version', ...sections.flatMap(s => (manifest[s] ?? []).flatMap(r => [r.command || 'home', ...(r.canonicalCommand ? [r.canonicalCommand] : [])])), ...toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []]))
+    inventoryCommands.set(tool, known = new Set(['home', 'version', ...inventoryRows(tool).flatMap(r => [r.command || 'home', ...(r.canonicalCommand ? [r.canonicalCommand] : [])]), ...toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []]))
   }
   return known.has(command)
 }
 
+/** The write operations a protected command runs, for the tools whose inventory does not name them. A test keeps every tool's equal to its adapter's own check. */
+const operationsOf: Partial<Record<ToolName, (command: string) => readonly string[]>> = {
+  'gitea-axi': c => c === 'secret set' ? ['updateRepoSecret', 'updateOrgSecret'] : [],
+  'beyondtrust-axi': c => [c.replaceAll(' ', '.')],
+  'vectra-axi': c => ['qux', 'rux'].map(kind => `${kind}.${c.replace('notification destination', 'notification-destination').replaceAll(' ', '.')}`),
+}
+const protectedByOperation = new Map<ToolName, Map<string, string[]>>()
+/** The protected commands that run the write operation, so its answer can be asked with the settings those commands get. Empty for an operation only ordinary commands run. */
+export function protectedCommandsRunning(tool: ToolName, operation: string): readonly string[] {
+  let known = protectedByOperation.get(tool)
+  if (!known) {
+    protectedByOperation.set(tool, known = new Map())
+    for (const r of inventoryRows(tool)) if (protectedCommand(tool, r.command)) for (const op of operationsOf[tool]?.(r.command) ?? [r.operation ?? r.operationId ?? []].flat()) known.set(op, [...known.get(op) ?? [], r.command])
+  }
+  return known.get(operation) ?? []
+}
+
 const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
-const shodanCatalogue = (policy: string) => userGrantPolicies['shodan-axi']![policy]!.operations.map(o => o.id)
+const shodanCatalogue = (category: keyof typeof shodanOperationCatalogues) => shodanOperationCatalogues[category].map(o => o.id)
 /** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
 export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)
 /**
@@ -65,11 +104,11 @@ function vendorDecided(tool: ToolName, s: Record<string, unknown>): Record<strin
     case 'checkpoint-axi': return { ...s, writes: writes('writes', [...catalogue, ...listed('writes').filter(o => o.startsWith('event.action.'))]) }
     case 'gitea-axi': case 'unifi-axi': case 'gh-axi': case 'ha-axi': case 'hybrid-axi': case 'vectra-axi': return { ...s, writes: writes('writes') }
     case 'shodan-axi': {
-      // A category opens only where its policy object, which holds the budgets and grants, exists. Without one every binding refuses, so nothing opens.
+      // A category opens only where its policy object, which holds the budgets, exists. Without one every binding refuses, so nothing opens.
       const stored = (s.allowedOperations ?? {}) as Partial<Record<'streams' | 'scans' | 'writes' | 'exports', string[]>>
-      const writeCodes = shodanCatalogue('writes').filter(c => !shodanCredentialGrants[c] || stored.writes?.includes(c))
+      const writeCodes = [...new Set([...shodanCatalogue('writes'), ...Object.values(shodanWriteCommands).flatMap(c => c.grants)])].filter(c => !shodanCredentialGrants[c] || stored.writes?.includes(c))
       const open = (policy: string, codes: string[], kept: string[] | undefined) => s[policy] ? codes : kept
-      const allowedOperations = { streams: open('sessions', shodanCatalogue('sessions'), stored.streams), scans: open('scans', shodanCatalogue('scans'), stored.scans), writes: open('writes', writeCodes, stored.writes), exports: open('exports', shodanCatalogue('exports'), stored.exports) }
+      const allowedOperations = { streams: open('sessions', shodanCatalogue('streams'), stored.streams), scans: open('scans', shodanCatalogue('scans'), stored.scans), writes: open('writes', writeCodes, stored.writes), exports: open('exports', shodanCatalogue('exports'), stored.exports) }
       return { ...s, allowedOperations: Object.fromEntries(Object.entries(allowedOperations).filter(([, v]) => v !== undefined)) }
     }
     default: return s

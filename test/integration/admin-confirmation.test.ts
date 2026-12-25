@@ -14,6 +14,7 @@ import { SharedIdentityResolver } from '../../src/server/policy/identity-resolve
 import { Runner } from '../../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../../src/server/store/db.js'
 import { EnvironmentKeyProvider } from '../../src/server/store/key-provider.js'
+import { FakeCredentialStore } from '../fixtures/credential-store.js'
 import { createStoreSnapshot } from '../fixtures/store-reset.js'
 import { seedToolUser } from '../fixtures/tokens.js'
 
@@ -34,6 +35,7 @@ beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-admin-confirmation-'))
   db = openStore(join(directory, 'artium.db'), key)
   await seedToolUser(db)
+  new FakeCredentialStore([{ reference: { tool: 'falcon-axi', id: 'synthetic-falcon' }, value: {} }]).seed(db)
   db.exec("UPDATE users SET administrator = 1; UPDATE tools SET enabled = 1 WHERE name = 'falcon-axi'; UPDATE delegation_settings SET minting_enabled = 1")
   const store = createCredentialStore(db, key)
   routes = []
@@ -155,10 +157,12 @@ test.each([
   const session = headers.cookie!.split(`${browserCookie}=`)[1]!.split(';')[0]!
   const sessionId = (await app.inject({ method: 'GET', url: '/reauth?status=1', headers: { cookie: `${browserCookie}=${session}` } })).json().sessionId
   const confirmation = mintConfirmation(sessionId, method, url, name)
-  const req = (typed: string) => app.inject({ method, url, headers, payload: { _csrf: csrf, ...payload, _confirm: confirmation, _confirmName: typed } })
+  const req = (typed: string, extra: Record<string, string> = {}) => app.inject({ method, url, headers, payload: { _csrf: csrf, ...payload, _confirm: confirmation, _confirmName: typed, ...extra } })
   expect((await req('wrong-name')).json().error.code).toBe('CONFIRMATION_REQUIRED')
   expect(db.prepare(`SELECT id FROM ${table} WHERE id = ?`).get(id)).toEqual({ id })
-  expect((await req(name)).statusCode).toBe(200)
+  const preview = await app.inject({ method: 'POST', url: `${url}/preview/${method.toLowerCase()}`, headers: { ...headers, 'x-artium-confirm-name': name }, payload: { _csrf: csrf, ...payload } })
+  expect(preview.statusCode, preview.body).toBe(200)
+  expect((await req(name, { accessFingerprint: preview.json().fingerprint })).statusCode).toBe(200)
   expect(db.prepare(`SELECT id FROM ${table} WHERE id = ?`).get(id)).toBeUndefined()
 })
 
@@ -169,20 +173,16 @@ test('unauthenticated or missing-session requests cannot bypass confirmation', a
   expect(revoked()).toEqual([])
 })
 
-// Proposal section 6.3: outside shadow an access change saves only with its preview's fingerprint, which a form posted without the page script cannot carry.
-test('outside shadow a native post to an access change answers with the page-script page, before and after its confirmation, and saves nothing', async () => {
+// Proposal section 6.3: an access change saves only with its preview's fingerprint, which a form posted without the page script cannot carry.
+test('a native post to an access change answers with the page-script page, before and after its confirmation, and saves nothing', async () => {
   db.exec("INSERT INTO sso_providers (id, name, kind, issuer, enabled) VALUES ('provider-one', 'Provider', 'oidc', 'https://example.test', 1)")
   const url = '/v1/admin/sso/role-rules', inputs = { _csrf: csrf, providerId: 'provider-one', claim: 'groups', value: 'Group.One', roleId: 'synthetic-role' }
   const session = headers.cookie!.split(`${browserCookie}=`)[1]!.split(';')[0]!
   const sessionId = (await app.inject({ method: 'GET', url: '/reauth?status=1', headers: { cookie: `${browserCookie}=${session}` } })).json().sessionId
-  expect((await postForm(url, inputs)).body).toContain('name="_confirm"')
-  for (const model of ['trial', 'trial-paused', 'final']) {
-    db.prepare('UPDATE access_settings SET access_model = ?').run(model)
-    for (const extra of [{}, { _confirm: mintConfirmation(sessionId, 'POST', url, '') }] as Record<string, string>[]) {
-      const response = await postForm(url, { ...inputs, ...extra })
-      expect([response.statusCode, response.headers['content-type']], `${model} ${Object.keys(extra)}`).toEqual([409, expect.stringMatching(/^text\/html/)])
-      expect(response.body).toContain('Page script required')
-    }
+  for (const extra of [{}, { _confirm: mintConfirmation(sessionId, 'POST', url, '') }] as Record<string, string>[]) {
+    const response = await postForm(url, { ...inputs, ...extra })
+    expect([response.statusCode, response.headers['content-type']], `${Object.keys(extra)}`).toEqual([409, expect.stringMatching(/^text\/html/)])
+    expect(response.body).toContain('Page script required')
   }
   expect(db.prepare('SELECT COUNT(*) AS n FROM role_rules').get()).toEqual({ n: 0 })
 })

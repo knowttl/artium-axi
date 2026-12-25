@@ -10,8 +10,8 @@ This document describes the stylesheets, their token policy, the render seam, th
 | File | Owns |
 | --- | --- |
 | [tokens.css](../src/server/admin/design/tokens.css) | Palette custom properties, including `light-dark()` pairs and the fixed `--danger-fg` and `--transparent` values, plus typography, radius, control-size, layout and gutter tokens. The only hand-written stylesheet that defines colour values. |
-| [base.css](../src/server/admin/design/base.css) | Global box sizing, page background, body text, focus rings, link colour outside the Astryx root, `code`, `pre` and `kbd` fonts, `[hidden]`, 120ms colour transitions and their reduced-motion override, `svg.i`, `.sr-only` and `.skip`. The plain `h2`, link, label, select, textarea and button fallbacks in `.content`, `.auth-card` and `dialog` exclude descendants of `[data-astryx-root]`. The same exclusion applies to disabled field styles and to default input styles, which cover input types other than checkbox, radio, hidden and file. The `h3`, `details`, `summary`, `label small` and `pre` rules in `.content` and `dialog` can also match inside the Astryx root. The cursor, font size and weight for `.auth-help summary` come from here. The `.more-menu`, `.menu` and `.inline-edit` disclosure menus, `.popover-note`, the `.btn-ghost.danger` and `.astryx-button.revoke` variants, `.status` modifiers, form margin resets and the `.modal-foot` and `.dialog-actions` rules. |
-| [frame.css](../src/server/admin/design/frame.css) | The top bar, breadcrumbs, side navigation footer, mobile navigation drawer, header controls, account menu, Learn panel, recent-authentication pill (`.unlock`), the `.popover` surface with its button overrides shared with page action menus, and the `.logo` brand mark shared with the auth view. |
+| [base.css](../src/server/admin/design/base.css) | Global box sizing, page background, body text, focus rings, link colour outside the Astryx root, `code`, `pre` and `kbd` fonts, `[hidden]`, 120ms colour transitions and their reduced-motion override, `svg.i`, `.sr-only` and `.skip`. The plain `h2`, link, label, select, textarea and button fallbacks in `.content`, `.auth-card` and `dialog` exclude descendants of `[data-astryx-root]`. The same exclusion applies to disabled field styles and to default input styles, which cover input types other than checkbox, radio, hidden and file. The `h3`, `details`, `summary`, `label small` and `pre` rules in `.content` and `dialog` can also match inside the Astryx root. The cursor, font size and weight for `.auth-help summary` come from here. The `.inline-edit` disclosure, the `.btn-ghost.danger` and `.astryx-button.revoke` variants, `.status` modifiers, form margin resets and the `.modal-foot` and `.dialog-actions` rules. |
+| [frame.css](../src/server/admin/design/frame.css) | The top bar, breadcrumbs, side navigation footer, mobile navigation drawer, header controls, recent-authentication pill (`.unlock`), and the `.logo` brand mark shared with the auth view. See [Menus](#patterns) for panel styles. |
 | [forms.css](../src/server/admin/design/forms.css) | Shared `.btn` controls and `.link`, `.field`, `.input` and `.select`, `.check`, `.option` cards and `.tile` tiles, `.switch`, `.switch-row` and `.toggle`, the `.seg` segmented control, `.filters` and `.filter` chips, `.copyfield`, the CLI setup host picker (`.host-command`), the credential editor (`[data-credential-editor]`) and the operation picker (`.ops`, `.ops-group`, `label.op`). Base form, fieldset, legend, checkbox, radio and file input styles in `.content` and `dialog`, `fieldset[data-hydration-gate]` as `display: contents`, and the `.astryx-text-input` border override shared with sign-in. |
 | [tables.css](../src/server/admin/design/tables.css) | `.table-wrap`, the `.link-rows` row links, and the people, roles, tools, instances, invitations, providers, rules, tokens, audit, SSH events and session tables with their stacked narrow layouts. In `.content` and `dialog`, the base table, cell, column header and last-row border rules exclude Astryx descendants. Caption styles and body header cell font weights can also apply inside the Astryx root. |
 | [cards.css](../src/server/admin/design/cards.css) | `.note` and `.hint`, the `.muted`, `.faint` and `.mono` utilities, `.card-body`, `.card-foot` and `.card-note`, `.list-row`, `.avatar`, `.tool-ico`, `.dot` and `.status`, page grids, the `.split` layout with docked record sheets, shared `.sheet-head` and `.sheet-body` layout for docked and modal sheets, `.kv` lists, `.code` and `.copyblock`, `.vsteps` and `.steps`, `.disclosure` and `.all-fields`, `.tool-grid`, `.audit-toolbar` and `.execution`. Also the Advanced tool tab's JSON validation note colours inside the Astryx root (`.note[data-valid]`). |
@@ -24,7 +24,8 @@ This document describes the stylesheets, their token policy, the render seam, th
 
 ## Stylesheet bundle
 
-Every page links one stylesheet, `/admin/assets/astryx.css`.
+Every page links one stylesheet, `/admin/assets/astryx.css?v=<fingerprint>`.
+The stylesheet and `hydrate.js` each use the fingerprint from their own ETag so a new build can replace either file while browsers still cache the previous one.
 The retired `/admin/assets/style.css` route answers 404.
 `scripts/build-admin-client.mjs` writes the bundle at build time by concatenating, in this order, `tokens.css`, `base.css`, `frame.css`, `forms.css`, `tables.css`, `cards.css`, `dialogs.css`, the Astryx reset, the Astryx component stylesheet, the Astryx neutral theme and four self-hosted Figtree `@font-face` rules.
 The same script builds the React and Astryx browser bundle, and writes both with the font files to `src/server/admin/client/`, which git ignores.
@@ -138,19 +139,17 @@ Both use `renderToString` and `hoistInlineStyles()` to move emitted `style` attr
 `src/client/hydrate.tsx` first writes each hoisted declaration back onto its element through `element.style`, which the policy allows because it is not markup, then reads the root's view name, its theme mode from `data-mode`, and the data block to hydrate the same tree.
 The React root passes that mode to `Frame` or `Auth` for the shared `ThemeSwitch`, whose serialized props contain only the form's return path.
 React therefore finds the markup it rendered and owns later style changes.
-Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/role.tsx`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx`, `src/views/tool-writes.tsx` and `src/views/tool-access.tsx`) is the eighth.
+Overview is the first page on the seam, People (`src/views/people.tsx`) is the second, the person detail page (`src/views/person.tsx`) is the third, the Roles list (`src/views/roles.tsx`) is the fourth, the role detail page (`src/views/pages-role.ts`) is the fifth, Invitations (`src/views/invitations.tsx`) is the sixth, the Tools list (`src/views/tools.tsx`) is the seventh, and the tool page (`src/views/tool.tsx` and `src/views/tool-writes.tsx`) is the eighth.
 The Tools list offers no action of its own: enabling and disabling a tool is on the tool page.
 The tool page frame holds the setup steps, the Enabled switch (a native `button` with `role="switch"` alone in an `ActionForm`, which applies at once after a "Turn on" or "Turn off" confirmation), the shared tab links (see [Navigation](#navigation)) and one panel per tab.
 The tool panels are rendered in `src/views/pages-tools.ts`, with the shared tab structure described in [Browser administration](admin-guide.md#browser-administration).
 The operation picker in `renderWrites` derives filtered rows and selection counts for server rendering, and the client picker updates them interactively.
 The search and view inputs belong to the `ops-filter` GET form through the `form` attribute, and the operation checkboxes belong to the write permissions form.
 The write permissions fieldset gates its controls until scripts load, while the native `details` groups can be opened or closed during page load.
-The Instances and Hosts tabs use `tbl` and the shared `moreMenu` disclosure with the responsive layout described in [Layout breakpoints](#layout-breakpoints).
+The Instances and Hosts tabs use `tbl` and the shared `moreMenu` with the responsive layout described in [Layout breakpoints](#layout-breakpoints).
 Their row props carry displayed target details and status, action paths, identity and revision, but no credential values or raw metadata.
 The Access grid uses `roleEffectiveAccess` through `accessGrid` in `src/server/admin/tool-page.ts`, so it evaluates the role as a person's role with the same locks and limits.
 The Check a call picker uses a GET form, and the tool page route checks that the selected person and target exist before redirecting to the person page.
-The legacy role scopes and per-person grant sheets still render in shadow, keeping their `instances-<role>` and `grants-<policy>-<person or add>` names and `?sheet=` open state.
-Their props contain the people, role scopes and grants an administrator already sees, and no credential values.
 The Add instance sheet uses the shared `sheet` and `actionForm` helpers in `src/views/ui.ts` and `renderCredentialEditor` in `src/views/credentials.ts`.
 `credentialEditor()` in `src/server/admin/credential-form.ts` builds the editor's props once from the credential profile, for the Add instance sheet and the instance page's Connection card, so the profile alone decides which fields are secret and the view never infers it from a name.
 The sign-in provider's Credential tab renders the same `CredentialEditor`, built by `credentialEditor()` from the provider credential profile.
@@ -200,9 +199,7 @@ See [Sign-in settings](admin-guide.md#sign-in-settings) for copying and dismissi
 The provider choice stays a native `select` inside an Astryx `Field`, and the lifetime in days is sent as a number.
 The Roles list opens its New role sheet from `?sheet=new-role`, and the earlier `?dialog=new-role` link redirects there.
 The role detail page opens its Rename role sheet from `?sheet=rename-role`.
-In shadow, its legacy tool tiles, dedicated write and Raw API checkboxes stay native checkboxes in one tracked form, with per-tool `subrequest` saves.
-The new role editor (`src/views/pages-role.ts`) appears outside shadow and as the read-only After the move preview in shadow.
-It uses native radio controls for access levels and native checkboxes for raw API and SSH sudo, with a shared save bar labelled Review and save.
+The role editor (`src/views/pages-role.ts`) uses native radio controls for access levels and native checkboxes for raw API and SSH sudo, with a shared save bar labelled Review and save.
 Its review sheet uses a server preview and submits the fingerprint with the single role access update.
 The edit controls remain disabled before scripts load while the page and tab links remain readable.
 `renderPage()` takes an optional heading that replaces the page title in the `h1` and the breadcrumb while the document title and help topic keep the section name.
@@ -216,8 +213,8 @@ The provider page (`Provider` in `src/views/provider.tsx`, route `/admin/setting
 It shows the provider's identity, its status and the Enable or Disable sign-in control, the shared `Tabs` strip, and either the setup checklist with its readiness banner and copy fields, the credential form, the role rules or the Provider settings form.
 For the setup checklist, the server sends state (whether a credential is saved, whether a break-glass administrator is ready, the readiness problems and the redirect URIs) and the view owns the checklist copy.
 Enable and Disable sign-in is an `ActionForm` that patches `/activation` with `expectedRevision` and the opposite `enabled` value; a provider that is not ready shows a disabled button and no form, and the server still refuses activation without a usable credential and break-glass administrator.
-Outside shadow, the Sign-in & SSO list, provider and who-matches pages display the deferred role mapping notice.
-In shadow, the Role rules tab (`?tab=rules`, `renderRoleRules` in `src/views/pages-access.ts`) lists each rule with its role, the tools that role grants and its match count, which links to the who-matches page.
+The Sign-in & SSO list, provider and who-matches pages display the deferred role mapping notice.
+The Role rules tab (`?tab=rules`, `renderRoleRules` in `src/views/pages-access.ts`) lists each rule with its role and its match count, which links to the who-matches page.
 Its row menu holds Edit rule, a link to `?tab=rules&rule=<id>`, and Remove rule, an `ActionForm` that sends `DELETE` with `expectedRevision` and needs the rule's value typed to confirm.
 Add rule opens the `add-rule` sheet in place and uses `?tab=rules&rule=new` for navigation without JavaScript.
 Dismiss Edit rule to return focus to the edited row's menu summary.
@@ -265,8 +262,8 @@ See [browser administration](admin-guide.md#browser-administration) for the acti
 The New role and Rename sheets pass no confirmation text, so they submit without a confirmation dialog.
 Astryx checkboxes emit inline SVG shapes, so the role and administrator checkboxes stay native.
 `actionForm` in `src/views/ui.ts` owns the `data-api` form attributes (method, consequence, title, action, typed name, success URL and success message), and `sheet` builds on it, so a view writes an API form without repeating them.
-It rejects a confirmation whose consequence begins with its title, which the dialog already displays.
-The person detail page's "More actions" overflow menu keeps a native `details` disclosure, because Astryx dropdown components need runtime inline styles (see issue 462), and builds its items from Astryx `Button` and `ActionForm`.
+See [Confirmations](#confirmations) for the rules `actionForm` enforces.
+The person detail page's "More actions" overflow menu is the shared [menu](#patterns).
 The Sessions card (`Sessions` in `src/views/sessions.tsx`) is also on the Account page; see the Account rendering details below.
 The shared list filter, `filterRow` in `src/views/ui.ts`, renders a GET form with the search first, native `select` elements where needed, an Apply button that normally hides once scripts load, Clear when a filter is set and the count last.
 It is available before scripts load (see [Browser administration](admin-guide.md#browser-administration)).
@@ -276,7 +273,7 @@ The CLI approval page's Go back button (`BackButton` in `src/views/auth.tsx`) re
 Views avoid Astryx components that emit inline SVG or style values the hoister rejects (`Avatar`, `ProgressBar`, the default `Stepper` and `Banner` icons, and `Table` without its own `scrollWrapper`).
 See the `base.css` and `tables.css` entries under [Files](#files) for which fallback selectors apply inside the Astryx root.
 The Audit log (`renderAuditLog` in `src/views/pages-ops.ts`, route `/admin/audit`) is the fourteenth page on the seam.
-It is a filter row (Request ID and Token ID search, native `select` elements for Time, Runs, User, Tool, Instance, Event and Outcome, the Error code select that appears only when the query sets it, and the From and To fields of a custom range), an Export menu (a native `details` with the CSV and JSON lines download links to `/v1/admin/audit/export` for the applied filters), the records table and a cursor pager.
+It is a filter row (Request ID and Token ID search, native `select` elements for Time, Runs, User, Tool, Instance, Event and Outcome, the Error code select that appears only when the query sets it, and the From and To fields of a custom range), an Export menu (the shared [menu](#patterns) with the CSV and JSON lines download links to `/v1/admin/audit/export` for the applied filters), the records table and a cursor pager.
 Its props carry what a row displays (time, event, break-glass flag, actor name, tool, instance and outcome word and tone) and no other stored field; the open record is a separate `detail` prop.
 The record detail panel (`renderAuditDetail` in `src/views/pages-ops.ts`, opened by `?record=<id>`) is a docked `aside` beside the list with a Close details link, the facts (actor, tool, instance, outcome, a read-only Request ID with a copy button, client address, sign-in method, action and error code), the Settings changes of an admin change, the Failure diagnostic of a run, and a native `details` disclosure listing every stored field.
 Its props are exactly what the panel displays: the heading, time, record number, facts, settings changes as text, the diagnostic as text, and each stored field as text (or an ISO time) with `null` for a field that has no value, so no markup string reaches the page or the hydration data.
@@ -347,14 +344,14 @@ It also checks that `/admin/assets/style.css` returns 404 and scans the served A
 For its fixed set of route and viewer combinations, it checks the rendered responses for the following:
 
 - Colour presentation attributes (`fill`, `stroke`, `color`, `bgcolor`, `bordercolor`, `text`, `link`, `alink`, `vlink` and any attribute ending in `-color`) contain no colour literals.
-- Stylesheet links include `/admin/assets/astryx.css` and exclude `/admin/assets/style.css`.
 - Elements have no `style` attributes, and the response has at most one `<style>` element.
   When present, that element carries the response nonce, contains no colour literals, and passes the same resource checks as the served bundle.
 - Resource attributes on elements such as `link`, `script` and `img` have no absolute or protocol-relative references, and the CSP requires same-origin scripts, styles and fonts, permits the style nonce and rejects `unsafe-`, `style-src-attr` and `style-src-elem`.
 - Each `<svg>` has `class="i"`, `viewBox="0 0 24 24"` and at least one descendant element, with no `<use>` or `<symbol>` descendants.
 - The response has exactly one `h1`.
 
-`test/admin-client-assets.test.ts` checks that the served bundle loads only the four Figtree font files and declares the Astryx theme tokens `--color-text-primary`, `--color-background-surface`, `--color-accent` and `--radius-container`.
+`test/admin-client-assets.test.ts` checks the [stylesheet and script fingerprints](#stylesheet-bundle) on sign-in, Roles and Account pages against the served files.
+It also checks that the served bundle loads only the four Figtree font files and declares the Astryx theme tokens `--color-text-primary`, `--color-background-surface`, `--color-accent` and `--radius-container`.
 
 ## Patterns
 
@@ -368,27 +365,45 @@ Create and edit flows that need several fields open in a side sheet.
 Astryx `Drawer` and `Dialog` render closed until hydration, so the server view uses the native dialog.
 Close and Cancel link back to the page without JavaScript.
 Once React hydrates, `sheetTrigger` opens an already rendered sheet in place when available.
+Change role on a person is a plain link instead, so each opening starts on the current role with no earlier preview.
 After hydration, `SheetFrame` promotes a server-open sheet to a modal without firing a dismissal event, removes its opening query parameters while preserving unrelated parameters, and hides the server-rendered scrim.
 Close, Cancel and Escape dismiss the modal and return focus to the actual in-page launcher or to the associated control for a server-opened sheet.
 For a launcher inside a menu, focus returns to the menu summary.
 `Sheet` wraps `SheetFrame` with an `ActionForm` and uses `FormMessage` to show and focus plain-form errors inside the open dialog.
+
+**Menus.**
+`menu` in `src/views/ui.ts` renders every menu: row and page actions (through `moreMenu`), Export, Learn, the account menu and the phone Navigation menu.
+Do not build another one from `details`.
+It is a native `details` with a `.menu-panel`, so it opens and its links work before scripts load, with the pointer or the keyboard.
+[`admin.css`](../src/server/admin/design/admin.css) styles the panel and its contents.
+An action that needs a preview stays disabled until then, as everywhere else.
+Until then the panel opens in the page under its button, where no table or card can cut it off, and over the page in the top bar and the sidebar.
+`initMenus` in `src/views/menu-client.ts` then makes each panel a `popover`, which the browser draws above everything, and places it below the button if it fits there.
+When it does not fit below, the panel opens on the side with more room.
+Placement uses an 8px inset from the layout viewport, and the panel scrolls when it is taller than the room it has.
+Escape closes the menu and returns focus to its button when no modal dialog is open.
+A press or focus elsewhere in the page closes the menu without moving focus, except inside a dialog.
+An action confirmation opened from a menu leaves the menu open so focus can return to the action when the dialog closes.
+A menu inside another one, as the account menu in the phone Navigation menu, closes first.
+Firefox 120 to 124 has no `popover`, so there the panel stays in the page.
+Escape closes it in the same way, and a completed click elsewhere closes it, because closing it earlier would move the control being pressed.
+CSS anchor positioning is not used, because no supported browser has it at its [minimum version](#browser-support).
 
 **Forms and saving.**
 There are two ways to change something.
 A switch applies at once, after one confirmation when the change is risky.
 Everything else is edited in place in a `trackedForm` and saved with its sticky save bar, which appears only when something changed and shows "N unsaved changes", Discard and Save (Review and save for the new role editor).
 While the save bar shows, the page reserves scroll padding below it, so a focused control is never hidden underneath it (WCAG 2.2, 2.4.11).
-`trackedForm` and `subrequest` reject a switch at type level, because `html` marks any markup containing an `asSwitch` control, and they throw at render time for a switch the types cannot see.
+`trackedForm` rejects a switch at type level, because `html` marks any markup containing an `asSwitch` control, and it throws at render time for a switch the types cannot see.
 Save is never enabled when nothing changed, including Save in an edit sheet that sets `trackChanges`.
 Leaving a page with unsaved changes through a link asks "Leave without saving?" with "Keep editing" and "Discard changes", and other navigation uses the browser's own prompt.
-An edit sheet closed with Cancel keeps its draft, so it counts as unsaved changes too.
+A tracked edit sheet closed with Cancel keeps its draft, so it counts as unsaved changes too.
 Saving one form reloads the page, so when another form on it holds a draft, Save first asks "Discard your other changes?" with the same two choices.
 Client-side checks such as valid JSON run before either question.
 The other drafts are only discarded, and the saved form only leaves without the browser's prompt, once the save succeeds and the page reloads.
 A cancelled confirmation, a cancelled sign-in check or a failed save keeps every draft.
 Selection rules such as "at least one operation" are checked next to the field before the confirmation opens.
 A failed save keeps the draft and shows the message at the top of the form, with any error code on a separate details line.
-When an earlier part of a legacy multi-request save succeeded and a later part failed or was cancelled, the message names the parts that were saved, such as "Raw API access for Vectra was saved.", says which part failed, was not saved or could not be confirmed, and offers Reload latest.
 
 **Tables.**
 The pager is hidden when the whole list fits on one page.
@@ -411,13 +426,16 @@ API forms choose their tier:
 - Tier 1 has an empty or absent `data-confirm`: the change saves without an action confirmation dialog, and `data-success-message` (default "Change saved.") is shown in the toast after the page reloads.
 - Tier 2 sets `data-confirm` to the consequence, `data-confirm-title` to the action as a question, such as "Turn off Vectra?", and `data-confirm-action` to the verb that labels the confirm button, such as "Turn off".
   The `Confirmation` type requires both, and the title must end with a question mark, so the label of the control that opened the dialog never becomes its title or button.
+  The title asks the question, so the consequence states only what will happen and what cannot be undone, such as "New calls are blocked. People keep their roles."
+  `actionForm` refuses to render a consequence that starts with its title or with the first word of its title or button, asks a question in its first sentence or at its end, or opens with "Are you sure", "You are about to", "This will" or "Do you want".
+  Start with a sentence of fixed words, place user-chosen names in later sentences, and end the consequence with a period.
 - Tier 3 also sets `data-confirm-name`: the dialog asks for that name and shows a red confirm button, which stays disabled until that exact name is typed.
 
 `data-success-url` sends the person to another page after success; `{id}` in it is replaced with the created record's id.
 Recent-auth confirmation and CSRF apply to every tier; revision-checked mutations also include `expectedRevision`.
 Confirmed browser requests carry a server-issued confirmation token.
-For access mutations, `src/shared/access-change-routes.ts` owns the list of routes and `actionForm` derives the shared dialog preview from that list outside shadow.
-A form with its own preview supplies `previewedOnPage` and `staleUrl`, and a `subrequest` cannot use a listed access-changing route.
+For access mutations, `src/shared/access-change-routes.ts` owns the list of routes and `actionForm` derives the shared dialog preview from that list.
+A form with its own preview supplies `previewedOnPage` and `staleUrl`.
 See [Browser administration](admin-guide.md#browser-administration) for what the preview displays and how stale effects are handled.
 
 **Interstitials.**
@@ -433,8 +451,7 @@ See [sheet behavior](#patterns) for server-rendered add and edit views and [brow
 
 ## Navigation
 
-The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Key Vaults, Access tokens, Audit log and, while pending, Access migration).
-The frame shows the access trial bar to administrators during trial and paused trial.
+The sidebar groups administration into Overview, Access (People, Roles, Invitations), Tools (Tools) and Security (Sign-in & SSO, Key Vaults, Access tokens, Audit log and, while pending, Restore review and Needs review).
 Shared `tabsNav` links in `src/views/ui.ts` mark the current tab with `aria-current="page"` and a contrasting underline, and continue to work without JavaScript.
 The current section is derived from the request path.
 In the render-seam page frame, the sidebar is an Astryx `SideNav` that gives way to a navigation disclosure in the header at the viewport width listed in [Layout breakpoints](#layout-breakpoints).

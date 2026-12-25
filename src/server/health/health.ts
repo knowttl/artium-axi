@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { healthSchema, toolAllowsWrites } from '../../shared/api.js'
 import { leavesCachedHealth, type StructuredDiagnostic } from '../../shared/diagnostic.js'
 import { ArtiumError, errors, type Diagnostic, type ErrorCode } from '../../shared/errors.js'
+import { azureWriteScope } from '../adapters/az.js'
 import { falconManifest } from '../adapters/falcon.js'
 import { hostedGhOutput } from '../adapters/gh-output.js'
 import { prepareRunJournal } from '../adapters/run-journal.js'
@@ -18,7 +19,7 @@ import { readCredentialTrust } from '../store/trusted-certificates.js'
 import { toolEndpoints } from '../tool-endpoints.js'
 import { diagnosticError, safeDiagnostic, toolFailure } from './diagnostic.js'
 import { preflight } from './preflight.js'
-import { toolSettings, withStoredSettings } from '../policy/tool-settings.js'
+import { toolSettings, toolUnrestricted, withCallSettings, withStoredSettings } from '../policy/tool-settings.js'
 export { azureAdvice, certificateErrorCodePattern, diagnosticError, retestCodes, retestFields, safeDiagnostic, toolFailure, toolFailureCode } from './diagnostic.js'
 export { inspectEndpoint, preflight, preflightEndpoint } from './preflight.js'
 
@@ -132,7 +133,10 @@ export class ToolHealth {
         }
         const credentialTrust = readCredentialTrust(db, reference)
         if (!background) await preflight(tool, credential, credentialTrust)
-        const prepared = await adapter.prepare(args, reference); secrets.push(...prepared.secrets)
+        // Azure's settings can refuse every call, reads included, so with "Restrict commands" off this check prepares with the settings a call gets.
+        const callSettings = tool === 'az-axi' && toolUnrestricted(db, tool) ? toolSettings(db, tool) : undefined, prepare = () => adapter.prepare(args, reference!)
+        if (callSettings && azureWriteScope({ ...credential, ...callSettings.native }, callSettings.vendorDecidesScope) === 'nobody') throw diagnosticError('CREDENTIAL_INVALID', { stage: 'configuration', message: 'The stored Azure settings allow changes to no subscription, so every call is refused. Name at least one in subscriptions, or remove the setting to let Azure decide.' })
+        const prepared = await (callSettings ? withCallSettings(tool, callSettings, prepare) : prepare()); secrets.push(...prepared.secrets)
         journal = await prepareRunJournal(prepared.environment, tool, prepared.effect)
         const beforeSpawn = () => { prepared.beforeSpawn?.(); authorize?.(); if (background && !this.isRequired(tool, reference) && !(stmt(db, 'SELECT enabled FROM tools WHERE name = ?').get(tool) as { enabled: number }).enabled) throw new ArtiumError('TOOL_DISABLED'); if (!this.isCurrent(tool, reference)) throw new ArtiumError('REVISION_CONFLICT') }
         const invoke = (limits: Partial<RunnerLimits> = {}) => runner.run(tool, background ? `${actor}:${tool}` : actor, prepared.executable, prepared.args, journal!.environment, prepared.secrets, { ...prepared.limits, publicContent: prepared.publicContent, credentialTrust, ...limits }, {}, prepared.files, beforeSpawn, prepared.pathPrefix)

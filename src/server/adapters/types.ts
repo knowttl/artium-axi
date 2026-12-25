@@ -1,4 +1,4 @@
-import type { ToolSettings } from '../policy/call-settings.js'
+import type { ToolSettings } from '../policy/tool-settings.js'
 import type { z } from 'zod'
 import type { Serializable } from 'node:child_process'
 import type { CredentialReference, ToolName } from '../store/credential-store.js'

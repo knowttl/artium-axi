@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, test } from 'vitest'
 
 // Proposal sections 6.3 and 6.4: the structural check fails the build when a file outside its owners queries or writes the access tables, reads the tool's write switch and allow-list, or builds a form for the shared submit outside actionForm.
+// Section 8, phase 4: it also fails when any file but the migrations names a table of the old access model.
 
 const script = join(import.meta.dirname, '..', 'scripts', 'access-policy.ts')
 const roots: string[] = []
@@ -17,7 +18,13 @@ function tree(files: Record<string, string>) {
 }
 
 test.each([
-  ['an old table read', 'server/planted.ts', "stmt(db, 'SELECT role_id FROM user_roles WHERE user_id = ?')", 'server/planted.ts: queries user_roles outside the access owners'],
+  ['an old table read', 'server/planted.ts', "stmt(db, 'SELECT role_id FROM user_roles WHERE user_id = ?')", "server/planted.ts: names the old access model's user_roles, which only the migrations may name"],
+  ['an old table read by an access owner', 'server/policy/policy.ts', "stmt(db, 'SELECT 1 FROM role_tools rt JOIN role_tool_instances i ON i.role_id = rt.role_id')", "server/policy/policy.ts: names the old access model's role_tool_instances, role_tools, which only the migrations may name"],
+  ['an old table write by the role store', 'server/store/role-access.ts', "stmt(db, 'INSERT INTO ssh_grants (user_id, host_id, shell, sudo) VALUES (?, ?, 1, 0)')", "server/store/role-access.ts: names the old access model's ssh_grants, which only the migrations may name"],
+  ['an access model read outside the migrations', 'server/store/db.ts', "stmt(db, 'SELECT access_model FROM access_settings WHERE id = 1')", "server/store/db.ts: names the old access model's access_settings, which only the migrations may name"],
+  ['an old invitation role read in a template', 'server/admin/invitations.ts', 'stmt(db, `SELECT role_id FROM invitation_roles WHERE invitation_id = ${id}`)', "server/admin/invitations.ts: names the old access model's invitation_roles, which only the migrations may name"],
+  ['the old role view', 'server/admin/roles.ts', "stmt(db, 'SELECT name FROM legacy_roles WHERE id = ?')", "server/admin/roles.ts: names the old access model's legacy_roles, which only the migrations may name"],
+  ['a shadow comparison record', 'server/planted.ts', "stmt(db, 'INSERT INTO access_mismatches (key) VALUES (?)')", "server/planted.ts: names the old access model's access_mismatches, which only the migrations may name"],
   ['a role level read', 'server/planted.ts', 'stmt(db, `SELECT level FROM role_instance_levels WHERE role_id = ${id}`)', 'server/planted.ts: queries role_instance_levels outside the access owners'],
   ['an instance lock write', 'server/planted.ts', "stmt(db, 'UPDATE credentials SET read_only = 0 WHERE id = ?')", 'server/planted.ts: writes read_only outside the access mutation contract'],
   ['a person role write', 'server/planted.ts', "stmt(db, 'UPDATE users SET role_id = ?, role_rule_id = NULL WHERE id = ?')", 'server/planted.ts: writes users.role_id, users.role_rule_id outside the access mutation contract'],
@@ -68,23 +75,23 @@ test.each([
   expect(r.output).toContain(failure)
 })
 
+const via = (...files: string[]) => `${files[0]}: loads the access policy through ${files.join(' -> ')}`
 test.each([
-  ['a direct import', { 'server/policy/call-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
-  ['type-only names in a runtime import', { 'server/policy/call-settings.ts': "import { type AnsweringModel } from './policy.js'" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
-  ['type-only names in a runtime re-export', { 'server/policy/call-settings.ts': "export { type AnsweringModel } from './policy.js'" }, 'server/policy/call-settings.ts: loads the access policy through server/policy/call-settings.ts -> server/policy/policy.ts'],
-  ['a re-export', { 'server/store/statements.ts': "export { decideAccess } from '../policy/policy.js'" }, 'server/store/statements.ts: loads the access policy through server/store/statements.ts -> server/policy/policy.ts'],
-  ['an import through another module', { 'server/store/db.ts': "import { toolSettings } from '../policy/tool-settings.js'\nvoid toolSettings", 'server/policy/tool-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, 'server/store/db.ts: loads the access policy through server/store/db.ts -> server/policy/tool-settings.ts -> server/policy/policy.ts'],
-])('it fails when a call settings module loads the access policy by %s', (_label, files, failure) => {
+  ['a direct import', { 'server/policy/call-settings.ts': "import { decideAccess } from './policy.js'\nvoid decideAccess" }, via('server/policy/call-settings.ts', 'server/policy/policy.ts')],
+  ['type-only names in a runtime import', { 'server/policy/call-settings.ts': "import { type Gate } from './policy.js'" }, via('server/policy/call-settings.ts', 'server/policy/policy.ts')],
+  ['type-only names in a runtime re-export', { 'server/store/db.ts': "export { type Gate } from '../policy/policy.js'" }, via('server/store/db.ts', 'server/policy/policy.ts')],
+  ['an import through other modules, one of them a page', { 'server/store/db.ts': "import '../policy/tool-settings.js'", 'server/policy/tool-settings.ts': "import '../admin/page.js'", 'server/admin/page.tsx': "import '../policy/policy.js'" }, via('server/store/db.ts', 'server/policy/tool-settings.ts', 'server/admin/page.tsx', 'server/policy/policy.ts')],
+])('it fails when the store loads the access policy by %s', (_label, files, failure) => {
   const r = tree(files)
   expect(r.status).toBe(1)
   expect(r.output).toContain(failure)
 })
 
 test.each([
-  ['a type-only import', "import type { AnsweringModel } from './policy.js'"],
-  ['a type-only re-export', "export type { AnsweringModel } from './policy.js'"],
-])('it passes when a call settings module takes %s from the access policy', (_label, source) => {
-  expect(tree({ 'server/policy/call-settings.ts': source })).toMatchObject({ status: 0 })
+  ['a type-only import', "import type { Gate } from '../policy/policy.js'"],
+  ['a type-only re-export', "export type { Gate } from '../policy/policy.js'"],
+])('it passes when the store takes %s from the access policy', (_label, source) => {
+  expect(tree({ 'server/store/db.ts': source })).toMatchObject({ status: 0 })
 })
 
 test.each([
@@ -92,7 +99,9 @@ test.each([
   ['a contract owner writing them', 'server/store/role-access.ts', "stmt(db, 'DELETE FROM role_instance_levels WHERE role_id = ?')"],
   ['an adapter reading its write switch', 'server/adapters/planted.ts', "import { toolAllowsWrites } from '../../shared/api.js'\nexport const open = toolAllowsWrites('gh-axi', {})"],
   ["the delegations table's own read_only column", 'server/planted.ts', "stmt(db, 'SELECT read_only FROM delegations WHERE id = ?')"],
-  ["another table's own role_id", 'server/planted.ts', "stmt(db, 'SELECT role_id FROM invitation_roles WHERE invitation_id = ?')"],
+  ["another table's own role_id", 'server/planted.ts', "stmt(db, 'SELECT role_id FROM role_rules WHERE id = ?')"],
+  ['the migrations that made and dropped the old tables', 'server/store/schema.ts', "export const SQL = 'DROP TABLE role_tools; DROP TABLE user_roles; DROP TABLE access_settings;'"],
+  ['a word that only contains an old table name', 'server/planted.ts', "stmt(db, 'SELECT user_roles_count FROM stats')"],
   ['operations that are not the write allow-list', 'server/planted.ts', 'export const names = catalogue.operations.map(o => o.name)'],
   ['operations destructured from something other than writes', 'server/planted.ts', 'const { operations } = catalogue\nexport const names = operations'],
   ['a check that an adapter has an authorize step, without calling it', 'server/planted.ts', 'export const gated = Boolean(adapter.authorizeOperation)'],

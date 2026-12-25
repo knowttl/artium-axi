@@ -170,7 +170,7 @@ test('admin subcommands reject missing flag values followed by another flag offl
     const emptyEnv: NodeJS.ProcessEnv = { XDG_CONFIG_HOME: emptyConfig }
     for (const argv of [
       ['users', 'list', '--q', '--bogus'],
-      ['users', 'roles', 'alice', '--add', '--bogus'],
+      ['users', 'update', 'alice', '--display-name', '--bogus'],
       ['reauth', '--password-file', '--bogus'],
     ]) {
       let caught: unknown
