@@ -180,7 +180,8 @@ Credential secrets continue to use the controlled file channel; see the [AWX bou
 Upstream validates the command-specific format; inventory source variables require a JSON object, while inventory variables accept JSON or YAML.
 Server paths, nested `@path` references and stdin for other AWX flags are refused.
 Authentication, role checks, write confirmations, redaction and call limits apply as usual.
-GitHub writes require an administrator-enabled exact operation, then an Artium preview and `--confirm <returned-value>` on the same request.
+GitHub writes require an Artium preview, then `--confirm <returned-value>` on the same request.
+See [GitHub setup](tool-credentials.md#github) for the administrator write settings.
 GitHub gist create/edit with `--filename` captures bounded piped stdin; repeat identical content when confirming.
 Other GitHub commands leave stdin unread and reject input through the API.
 GitHub `release upload TAG FILE...` is the only GitHub command that reads local files; the client uploads them with the request.
@@ -270,7 +271,7 @@ Cancellation, expiry or relevant revocation closes delivery and the provider pro
 
 ### Check Point email and attachment saving
 
-Use `artium-axi download` after the [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) and the [Check Point administrator selections](tool-credentials.md#check-point-email-security) pass.
+Use `artium-axi download` after meeting the [shared artifact-mount prerequisites](runbook.md#scope-and-prerequisites) and the applicable [Check Point write limits](tool-credentials.md#check-point-email-security).
 
 | Operation | Selector | Type |
 | --- | --- | --- |

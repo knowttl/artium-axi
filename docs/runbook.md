@@ -120,14 +120,17 @@ To publish an existing release tag whose publication failed, run the workflow ma
 Tags before `v0.0.29` have no `test:gate` script, so the `verify` job fails and they cannot be published this way.
 A manual run builds and publishes from the tag, and takes only the container acceptance tooling from the workflow's own ref, `main`.
 After checking out the tag, the container acceptance entry of the `verify` job replaces `scripts/container-checks.mjs`, the image, headless and runner check scripts, `scripts/host-limits.mjs` and `test/runner/probe.mjs` with their `main` versions.
-This applies the Docker resource caps to acceptance for tags that predate them; acceptance must still pass before publication.
+This applies the Docker resource caps to acceptance for tags that predate them.
 The npm publish and image jobs build the tag's commit unchanged.
-A release is published only after the `verify` job passes on that exact commit.
+Both entries of the `verify` job must pass before publication.
 It runs the quick check, `pnpm test:gate`, and container acceptance, `pnpm test:containers`, as parallel entries, both after `pnpm build`, with read-only repository access and no publishing identity.
 If either entry fails, nothing is published to npm or GHCR, although the GitHub release and tag already exist.
 Re-run the failed jobs when the failure came from the runner.
-Run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
-Otherwise fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+If the release is for manual deployment, run the workflow manually from `main` with the tag when the failure came from container acceptance tooling that has since been fixed on `main`, because re-running failed jobs keeps using the original workflow commit.
+If the failure came from the tag's source, fix the cause on `main` and release a new version, because a manual run verifies the tag's own source again.
+The [host updater](#automatic-host-updates) refuses an image from a manual run that started after `main` moved past the tag.
+Its attestation names the `main` commit that started the run, and the updater requires the release tag's commit.
+For hosts using automatic updates, publish a new version through the release PR and follow the [updater recovery steps](#automatic-host-updates) for the old release.
 The image carries OCI version, source and checked-out revision labels, BuildKit provenance and a GitHub build-provenance attestation bound to the pushed digest.
 The image job exposes the digest as an output and records the immutable `ghcr.io/knowttl/artium-axi@sha256:...` identity, tag and revision in the workflow summary.
 Use that digest for deployments and rollback records; version tags can move on a rerun.
@@ -498,9 +501,10 @@ Users with no tool access receive an explanatory empty list.
 Review actor, change time and revision before saving; reload stale forms instead of overwriting newer edits.
 See [browser administration](admin-guide.md#browser-administration) for timestamp display and inline identity confirmation.
 
-See [Restrict commands](safety.md#restrict-commands) for when the administrator's saved write limits apply.
+See [Restrict commands](safety.md#restrict-commands) for defaults and when the stored write limits apply.
 Follow [browser administration](admin-guide.md#browser-administration) to use **Safety limits** or preserve write policy when replacing settings on the Advanced tab.
 For scripted administration, read `GET /v1/admin/tools` or `GET /v1/admin/tools/:tool` to review normalized `writeAccess` capability, current state, fixed read-only reasons, supported and allowed operations, and the actions a grant unlocks or leaves blocked.
+`writeAccess` describes the stored settings, and `restrictCommands` in the same response says whether the tool's setting is on.
 Use `PATCH /v1/admin/tools/:tool/write-access` to change only write access while preserving other native settings and credential values.
 Saving write access, even without changing it, or saving native settings advances every instance's credential revision and invalidates revision-bound work.
 Follow the [scripted administrator session procedure](#scripted-administrator-sessions); the request requires administrator capability, recent confirmation and the current tool revision.
@@ -530,7 +534,7 @@ See the [write capability boundaries](safety.md#write-gates-by-tool) for Graph a
 Write-policy changes, including changes through the Advanced tab or complete credential replacement, commit atomically with a dedicated [write-access audit event](admin-guide.md#audit-screen-and-api).
 Stale revisions never mutate settings, and an audit failure rolls back the change.
 Tool lists and health responses report `readOnly`; LDAP remains fixed read-only.
-GitHub writes require exact administrator-selected operations and Artium-owned preview/confirmation; see [GitHub setup](tool-credentials.md#github) for the tiers and interrupted-write recovery.
+See [GitHub setup](tool-credentials.md#github) for write settings, operation tiers and interrupted-write recovery.
 Existing explicit write opt-ins are preserved; omitted grants remain off.
 The write-access endpoint rejects changes for LDAP with the fixed read-only reason.
 See the [Falcon capability boundary](safety.md#azure-falcon-and-vectra-reads) for named and passthrough write gates.
@@ -742,7 +746,7 @@ Keep the original input, confirmation digest and native audit ID after any uncer
 When a validated completed receipt is available but later publication, private-file handling, cleanup or terminal auditing fails, the Artium error's `recovery.receipt` preserves the native audit ID, status and recovery fields without response bytes.
 Use that receipt even when the outer error reports an access or credential refusal; completion does not restore result access or authorize replay.
 When terminal auditing succeeds, `native_audit_id` and `native_journal_result` retain the same completed outcome for administrator inspection.
-For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; both current host and native write grants remain required.
+For operations supporting native postcondition reconciliation, use the [reconciliation command](commands.md#technitium-dns) with the original input and binding; the current host and native write grants are required as they are for the write itself.
 Reconciliation never resends the mutation and cannot recover private response bytes.
 Other operations require trusted read inspection of the selected target; changed-binding cluster recovery remains subject to the [capability boundary](safety.md#technitium-dns).
 After timeout or cancellation, a cleanup failure remains secondary to the original uncertainty guidance; never replay a mutation or obtain a fresh preview to bypass its journal claim.
@@ -1234,6 +1238,10 @@ A first deploy from a locally built image keeps that image under an `artium-axi-
 An interrupted run is finished or rolled back by the next run before anything else happens.
 A release that failed after the new image started is listed in `failed-release` in the state directory and passed over; remove its line to retry it.
 A release without an image record holds back newer ones until the record appears; add its tag to `failed-release` to pass over it.
+A release whose image fails verification, such as one from a [late manual run](#npm-client-releases), also holds back newer ones and is retried on every run.
+Mark it as a pre-release on GitHub, and every host passes over it.
+Releases from `v0.1.0` refuse a store that has not finished the move to the role-based access model, so the updater rolls back and lists the release in `failed-release`.
+Finish the move first, through the releases that [Backup, restore and upgrade rollback](#backup-restore-and-upgrade-rollback) names for an unfinished store.
 Releases older than the first one with an image record cannot be deployed and are passed over.
 
 The append-only log is `/var/lib/artium-axi-update/deploy.jsonl`, with one JSON line per run containing the release, digest, previous digest, start and end times and result.

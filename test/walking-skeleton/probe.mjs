@@ -8,6 +8,8 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+const [, , mode, pinnedFalcon, pinnedVectra] = process.argv
+assert.ok(pinnedFalcon && pinnedVectra)
 const directory = mkdtempSync(join(tmpdir(), 'artium-cli-standalone-'))
 const install = join(directory, 'bin')
 mkdirSync(install)
@@ -114,7 +116,8 @@ try {
     const listing = await cli(['tools'])
     assert.equal(listing.code, 0, listing.stdout + listing.stderr)
     // Discovery is independent of background health-check timing.
-    assert.match(listing.stdout, /^  falcon-axi,[^,\r\n]+,"1\.4\.0",/m)
+    assert.equal(/^  falcon-axi,[^,\r\n]+,"([^"\r\n]+)",/m.exec(listing.stdout)?.[1], pinnedFalcon)
+    assert.equal(/^  vectra-axi,[^,\r\n]+,"([^"\r\n]+)",/m.exec(listing.stdout)?.[1], pinnedVectra)
     const home = await cli([])
     assert.equal(home.code, 0, home.stdout + home.stderr)
     assert.match(home.stdout, /user: "synthetic-admin"/)
@@ -123,14 +126,14 @@ try {
     const detail = await cli(['tools', 'show', 'falcon-axi'])
     assert.equal(detail.code, 0, detail.stdout + detail.stderr)
     assert.match(detail.stdout, /example: artium-axi --instance <name> falcon-axi detection list/)
-    if (process.argv[2] === 'distribution') {
+    if (mode === 'distribution') {
       const first = await cli(['falcon-axi', 'detection', 'list'])
       assert.equal(first.code, 0, first.stdout + first.stderr)
       assert.match(first.stdout, /synthetic-detection/)
       assert.equal(process.version, 'v24.21.0')
       assert.deepEqual(readdirSync(install), ['artium-axi'])
       console.log(JSON.stringify({ distribution: 'clean Linux Node-only image, HTTPS download, verified SHA-256, executable launcher, all supported setup hosts, password change and first pinned fake call', sha256: digest, runtime: process.version }))
-    } else if (process.argv[2] === 'canary') {
+    } else if (mode === 'canary') {
       const result = await cli(['falcon-axi', 'auth', 'status'])
       assert.equal(result.code, 1)
       assert.match(result.stdout, /SECRET_IN_OUTPUT/)
@@ -142,7 +145,7 @@ try {
       const falconHelp = await cli(['falcon-axi', '--help'])
       assert.equal(falconHelp.code, 0, falconHelp.stdout + falconHelp.stderr)
       assert.match(falconHelp.stdout, /Passive reads are available/)
-      assert.match(falconHelp.stdout, /exact administrator grants, off by default/)
+      assert.match(falconHelp.stdout, /exact administrator grants, and rtr run also requires [^.]* while the tool's Restrict commands setting is on, and always for commands that handle credentials\./)
       assert.doesNotMatch(falconHelp.stdout, /^  (?:profile|config|setup)\b/m)
       const clean = text => text.replace(/^(?:duration_ms|elapsed_ms|durationMs):.*\n/gm, '')
       const { decode } = await import(createRequire('/opt/artium/package.json').resolve('@toon-format/toon'))
@@ -227,9 +230,9 @@ try {
         assert.equal(statSync(dirname(log)).mode & 0o777, 0o700)
       }
       assert.equal(statSync(logs).mode & 0o777, 0o700)
-      console.log(JSON.stringify({ pinnedVectra: '0.1.14', profile: 'local and Artium parity', dryRun: 'zero mutations',
+      console.log(JSON.stringify({ pinnedVectra, profile: 'local and Artium parity', dryRun: 'zero mutations',
         execute: 'one confirmed canary write', nativeLog: 'durable mode 0600 after runner cleanup', live: 'unverified' }))
-      console.log(JSON.stringify({ runtime: process.version, bundle: 'no sibling assets or node_modules', pinnedFalcon: '1.4.0', parity: 'read, pagination, empty and malformed-response stdout/stderr/exit match', live: 'unverified' }))
+      console.log(JSON.stringify({ runtime: process.version, bundle: 'no sibling assets or node_modules', pinnedFalcon, parity: 'read, pagination, empty and malformed-response stdout/stderr/exit match', live: 'unverified' }))
     }
   } finally { await new Promise((resolve, reject) => proxy.close(error => error ? reject(error) : resolve())) }
 } finally { rmSync(directory, { recursive: true, force: true }) }

@@ -46,9 +46,13 @@ test('custom formats declare normalization policy and save-boundary normalizes o
 test('an LDAP address with white space, control characters or an @ sign is refused at save but still runs once stored', () => {
   const schemaFile = join(process.cwd(), 'tools/node_modules/@knowttl/ldap-axi/axi-credential.schema.json'), ldap = loadCredentialProfile('ldap-axi', schemaFile)!
   const fields = { auth: 'simple', bindDn: 'uid=s', bindPassword: 'CANARY pw', startTls: false }
-  for (const url of ['ldaps://directory.test ', 'ldaps://directory\t.test', 'ldaps://directory\u0001.test', 'ldaps://directory.test\u00a0', 'ldaps://@directory.test']) {
+  // The tool gets the address without the characters the URL parser drops. Any other character reaches it as stored.
+  for (const [url, read] of [['ldaps://directory.test ', 'ldaps://directory.test'], ['ldaps://directory.test\u0001', 'ldaps://directory.test'], ['ldaps://directory\t.test', 'ldaps://directory.test'], ['ldaps://directory\u0001.test', 'ldaps://directory\u0001.test'],
+    ['ldaps://directory.test\u00a0', 'ldaps://directory.test\u00a0'], ['ldaps://@directory.test', 'ldaps://directory.test'], ['ldaps://:@directory.test', 'ldaps://directory.test']] as const) {
     expect(() => ldap.parseInput({ ...fields, url })).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: expect.stringMatching(/^url must not contain white space, control characters or an @ sign\./) }))
-    expect(() => ldap.prepare('ldap-axi', { ...fields, url }, undefined, true)).not.toThrow()
+    const stored = { ...fields, url }, config = ldap.prepare('ldap-axi', stored, undefined, true).files!.find(f => f.name === 'ldap-axi/config.json')!
+    expect(JSON.parse(String(config.content)).profiles.artium.url).toBe(read)
+    expect(stored.url).toBe(url)
   }
   expect(ldap.parseInput({ ...fields, url: 'ldaps://directory.test' }).value.url).toBe('ldaps://directory.test')
   const unpatterned = JSON.parse(readFileSync(schemaFile, 'utf8')); delete unpatterned.properties.url.pattern

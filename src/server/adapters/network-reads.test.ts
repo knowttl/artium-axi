@@ -92,8 +92,8 @@ test('UniFi dashboard empty-command and Proxmox read/flag/config boundaries', as
   }
 })
 
-test('UniFi 0.1.4 inventory and adapter support Network 11.1.61 non-device writes offline', async () => {
-  expect(unifiInventory.version).toBe('0.1.4')
+test('UniFi 0.2.3 inventory and adapter support Network 11.1.61 non-device writes offline', async () => {
+  expect(unifiInventory.version).toBe('0.2.3')
   expect(unifiInventory.sources.some(entry => entry.path === 'evidence/sources/network-11.1.61-openapi.json')).toBe(true)
   expect(unifiInventory.credentialSchema.properties.apiContract.enum).toContain('11.1.61')
   const baseCredential = await source.getCredential()

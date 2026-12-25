@@ -93,10 +93,11 @@ test.each([
   vi.stubEnv('MG_AXI_READ_ONLY', 'false')
   const { validateProfile } = await load('mg-axi', 'profiles.js')
   const { createMutationCoordinator } = await load('mg-axi', 'mutations.js')
-  const profile = validateProfile({ mode, ...credentials, tenantId: '00000000-0000-0000-0000-000000000001',
+  const stored = { mode, ...credentials, tenantId: '00000000-0000-0000-0000-000000000001',
     clientId: '00000000-0000-0000-0000-000000000002', cloud: 'commercial', allowDeviceCode: false,
     enabledPacks: ['entra'], sensitiveAreas: [], preview: false,
-    writes: { allowWrites: true, operations: ['synthetic.allowed'] } })
+    writes: { allowWrites: true, operations: ['synthetic.allowed'] } }
+  const profile = validateProfile(stored)
   const coordinator = createMutationCoordinator({ profile,
     transport: async () => { throw new Error('Unexpected synthetic network request') } })
   const definition = { operation: 'synthetic.allowed', method: 'PATCH', version: 'v1.0',
@@ -104,7 +105,8 @@ test.each([
   expect(coordinator.preview(definition).operation).toBe('synthetic.allowed')
   expect(() => coordinator.preview({ ...definition, operation: 'synthetic.outside' }))
     .toThrow(expect.objectContaining({ code: 'OPERATION_NOT_WRITABLE' }))
-  const disabled = createMutationCoordinator({ profile: { ...profile, writes: undefined },
+  // Only a hosted profile, as every Artium run is, keeps writes off when it leaves them out.
+  const disabled = createMutationCoordinator({ profile: validateProfile({ ...stored, writes: undefined }, undefined, true),
     transport: async () => { throw new Error('Unexpected synthetic network request') } })
   expect(() => disabled.preview(definition)).toThrow(expect.objectContaining({ code: 'WRITES_DISABLED' }))
 })

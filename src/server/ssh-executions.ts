@@ -12,6 +12,7 @@ import { ArtiumError } from '../shared/errors.js'
 import { sshExecutionInput, sshExecutionStatus, type SshExecutionInput } from '../shared/ssh-execution.js'
 import { createSshAdapter, sshProfile, verifySshArtifact } from './adapters/ssh.js'
 import { registerSshAudit } from './admin/ssh-audit.js'
+import type { RecordedActivity } from './audit/admin-actions.js'
 import type { Audit } from './audit/audit.js'
 import { authorizeDelegatedOperation, sshReadOnlyRefused } from './auth/delegations.js'
 import { verifyFamilyPrincipal } from './auth/tokens.js'
@@ -249,7 +250,7 @@ export function registerSshExecutions(shell: BrowserShell, options: SshExecution
     } finally { plain.fill(0); active.delete(row.id) }
   }
 
-  const recordRead = (req: FastifyRequest, userId: string, action: string, targetId = 'ssh-executions') => {
+  const recordRead = (req: FastifyRequest, userId: string, action: RecordedActivity, targetId = 'ssh-executions') => {
     const delegation = req.headers.authorization ? verifiedPrincipal(db, req).delegation : null
     audit.record({ event: 'admin-change', userId, delegationId: delegation?.id ?? null, tool: 'ssh-axi', requestId: req.id, clientAddress: req.ip, outcome: 'success', action, targetId })
   }
