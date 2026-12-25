@@ -16,8 +16,8 @@
     "integrity": "sha512-9z9cA0OqOw/ZxBDM1MmFvdOQ0DtCRes77GBrMxZXQ5HUy1WWteNh9U/HllLD6Glntmp7/YVN8J44ZnwXeIJadA=="
   },
   "@knowttl/unifi-axi": {
-    "version": "0.1.4",
-    "integrity": "sha512-/09wbMYF/WZcgSZMXwikhw38lTOVD3tFP/0b1W3rDXu2DWF3I72BIC+l1JmSCMwPyB3yqHr+zF5Z8HtLbTXigw=="
+    "version": "0.2.3",
+    "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg=="
   },
   "@knowttl/proxmox-axi": {
     "version": "0.1.4",
@@ -56,8 +56,8 @@
     "integrity": "sha512-1VT+C8JuSR3yEmJHqpEFIqSFfDjyLSOZymkboVABa/ZyzNwzPs4gRvwnlpPDILypHHpPIcZTFvmKPQp5+qLUwg=="
   },
   "@knowttl/tenable-axi": {
-    "version": "0.1.9",
-    "integrity": "sha512-3D97OcdVO3igbchmIu46H+bLbScDTXcokPHp8AP5+N39Fuo7+RCmco38B33PZ7/KvUAZuA76FIYbFjdOC1/cqA=="
+    "version": "0.2.3",
+    "integrity": "sha512-iAaX30qRbXhIltVm5R2ir8EiljHCu85Z32FyhHdkREVw0cujE8F/9H8flitHPRRrL2GHdl98ZafDxSWQhO2tZA=="
   },
   "@knowttl/awx-axi": {
     "version": "0.2.0",

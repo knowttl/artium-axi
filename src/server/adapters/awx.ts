@@ -1,5 +1,6 @@
 import inventory from '../../../tools/inventories/awx-axi.json' with { type: 'json' }
 import { ArtiumError } from '../../shared/errors.js'
+import { awxWriteGrants } from '../../shared/write-grants.js'
 import { writePolicy } from './write-policy.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
@@ -15,7 +16,7 @@ export const awxManifest = { ...inventory, ...inventory.adapterBoundary }
 const openPassthroughs = inventory.commands.filter(r => r.effect === 'passthrough-write').map(r => r.command), openSet = new Set(openPassthroughs)
 const index = indexInventory(inventory.commands, awxManifest.unsafeOverrides), structuredFlagSet = new Set(awxManifest.structuredInputFlags)
 export const awxWritePolicy = writePolicy({ allowDeletes: true, allowSecurityAdministration: true,
-  unlocks: 'Named AWX writes for this tenant support preview and require explicit confirmation and AWX resource permission. Deletes and bulk host operations additionally require Allow destructive deletes. Security administration additionally requires Allow security administration. Both grants default off. Raw api writes need no grant here; this switch only lets them send launch credential passwords. Use user token-create for protected token delivery.',
+  unlocks: awxWriteGrants + ' Preview each named write, then confirm it explicitly. AWX resource permission is required. Use user token-create for protected token delivery.',
   blocked: 'Unsafe overrides remain blocked. File flags upload local bytes privately; structured flags and SCM URLs accept inline text or @local-file. SCM URLs must have no userinfo, credential query parameters or fragments; use --credential and credential create/edit --inputs-file for SCM secrets. Already-retained AWX logs from URLs set outside Artium are AWX-held data, outside Artium SCM input protection. Credential inputs-file and password-file accept stdin (-). Server file paths are refused.' })
 export const awxProfile = new CredentialProfile(inventory.credentialSchema, 'awx-axi'), awxCredentialSchema = awxProfile.credentialSchema
 
