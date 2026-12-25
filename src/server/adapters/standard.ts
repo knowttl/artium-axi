@@ -24,6 +24,7 @@ import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferCommand, transferOperations, transferTool, transferWarning } from '../../shared/api.js'
+import { discoveryHelp } from '../../shared/discovery-help.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, normalizeGiteaFileArguments } from '../../shared/file-input.js'
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
@@ -57,7 +58,7 @@ const wrapPolicy = <T extends ReturnType<typeof writePolicy>>(fn: (s: Record<str
 export const beyondtrustManifest = { ...btInv, ...btInv.adapterBoundary }, beyondtrustProfile = new CredentialProfile(btInv.credentialSchema, 'beyondtrust-axi'), beyondtrustCredentialSchema = beyondtrustProfile.credentialSchema
 export const beyondtrustWritePolicy = writePolicy({ allowDeletes: true, supportedOperations: btInv.nativeWriteSettings.supportedOperations,
   unlocks: 'Selected Endpoint Privilege Management operations with native preview, execute, exact confirmation and durable journal. Deletes additionally require Allow deletes and exact --confirm-delete. Downloads use artium-axi download.',
-  blocked: 'Unselected operations, local configuration, origin overrides and ordinary tool-run downloads.' })
+  blocked: 'Local configuration, origin overrides and ordinary tool-run downloads.' })
 const btIndex = indexInventory(btInv.commands, beyondtrustManifest.unsafeOverrides, beyondtrustManifest.inputFileFlags), btBool = new Set(['help', 'full', 'all', 'execute', 'force', 'auto-assign', 'offline']), btDl = new Set(beyondtrustManifest.downloadCommands)
 export function createBeyondtrustAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
   return createInventoryAdapter({
@@ -79,7 +80,7 @@ export const checkpointManifest = { ...cpInv, ...cpInv.adapterBoundary }, checkp
 const cpIndex = indexInventory(cpInv.commands, checkpointManifest.unsafeOverrides, checkpointManifest.inputFileFlags), cpBool = new Set(['help', 'full', 'all', 'items', 'specific', 'execute', 'dry-run', 'expand', 'wait']), cpDl = new Set(checkpointManifest.downloadCommands)
 const cpPol = (ops: readonly string[] = []) => writePolicy({ supportedOperations: [...cpInv.nativeWriteSettings.supportedOperations, ...ops.filter(o => checkpointEventActionOperation.test(o))],
   unlocks: 'Selected email and exception writes with native preview, execute, exact confirmation and journal; exact event.action.<name> scopes can be added in native settings. Three downloads use authenticated CLI transfers with host-owned confirmation and verified bytes.',
-  blocked: 'Unselected operations, ambiguous deletes, local configuration, origin overrides and ordinary tool-run downloads remain blocked. Live API contracts require owner commissioning.' })
+  blocked: 'Ambiguous deletes, local configuration, origin overrides and ordinary tool-run downloads remain blocked. Live API contracts require owner commissioning.' })
 export const checkpointWritePolicy = wrapPolicy((s, ops) => ({ pol: cpPol(ops ?? (s.writes as { operations?: string[] } | undefined)?.operations), s }))
 const parseCp = memoizeParse((a, i) => parseStandardArgs(a, i, { tool: 'checkpoint-axi', index: cpIndex, booleanFlags: cpBool, downloadCommands: cpDl, rejectExtraUploads: true, onRoute(r, t) { if (r.command === 'exception remove' && ['malware', 'url', 'dlp'].includes(t[2])) throw new ArtiumError('FLAG_BLOCKED', 'These delete endpoints remain unverified and unavailable.') } }))
 export function createCheckpointAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
@@ -102,7 +103,7 @@ export function createCheckpointAdapter(source: SecretSource, writeLog: string):
 export const hybridManifest = { ...hyInv, ...hyInv.adapterBoundary }, hybridBooleanFlags = ['help', 'full', 'labs', 'offline', 'execute', 'dry-run'], hybridProfile = new CredentialProfile(hyInv.credentialSchema, 'hybrid-axi'), hybridCredentialSchema = hybridProfile.credentialSchema
 export const hybridWritePolicy = writePolicy({ supportedOperations: hyInv.nativeWriteSettings.supportedOperations,
   unlocks: 'Sandbox submissions, YARA create/update/delete, consuming hunting matches and four reviewed sample, dropped-file and memory downloads selected independently, with native preview, --execute, exact --confirm and durable journal. Use artium-axi download for authenticated one-shot CLI verified saving.',
-  blocked: 'Unselected writes, ordinary tool-run downloads, browser artifact saving, local configuration and origin overrides are blocked. API writes need no grant here; the native environment-profile bar still applies. Downloads require the dedicated artifact mount and current user permission; administrator selection cannot grant upstream entitlement.' })
+  blocked: 'Ordinary tool-run downloads, browser artifact saving, local configuration and origin overrides are blocked. API writes need no grant here; the native environment-profile bar still applies. Downloads require the dedicated artifact mount and current user permission; administrator selection cannot grant upstream entitlement.' })
 const hyIndex = indexInventory(hyInv.commands, hybridManifest.unsafeOverrides, hybridManifest.inputFileFlags)
 const hyOps: Record<string, string> = { 'hunting matches': 'huntingMatches', 'hunting yara create': 'yaraCreate', 'hunting yara update': 'yaraUpdate', 'hunting yara delete': 'yaraDelete', 'quick-scan submit': 'convertQuickScan', 'submit dropped-file': 'submitDroppedFile', 'submit file': 'submitFile', 'submit url': 'submitUrl' }
 const hyTransfers = transferOperations.filter(o => transferTool(o) === 'hybrid-axi'), hyDownloads = new Set(hyTransfers.map(transferCommand))
@@ -123,7 +124,7 @@ export function createHybridAdapter(source: SecretSource, writeLog: string): Ada
 // Tenable
 export const tenableManifest = { ...tnInv, ...tnInv.adapterBoundary }, tenableBooleanFlags = ['help', 'full', 'all', 'include-resolved', 'execute', 'dry-run'], tenableProfile = new CredentialProfile(tnInv.credentialSchema, 'tenable-axi'), tenableCredentialSchema = tenableProfile.credentialSchema
 const tnIndex = indexInventory(tnInv.commands, tenableManifest.unsafeOverrides, tenableManifest.inputFileFlags), tnBool = new Set(tenableBooleanFlags)
-const tnCap = writePolicy({ supportedOperations: tnInv.nativeWriteSettings.supportedOperations, unlocks: 'Selected business writes and export-job creation, with native preview, --execute, exact --confirm and journal gates. Raw write needs no grant here.', blocked: 'Operations outside the allow-list, local configuration, output downloads, raw get --out and credential or origin overrides remain blocked.' })
+const tnCap = writePolicy({ supportedOperations: tnInv.nativeWriteSettings.supportedOperations, unlocks: 'Selected business writes and export-job creation, with native preview, --execute, exact --confirm and journal gates. Raw write needs no grant here.', blocked: 'Local configuration, output downloads, raw get --out and credential or origin overrides remain blocked.' })
 export const tenableWritePolicy = wrapPolicy(s => ({ pol: tnCap, s: tenableWriteSettings(s) }))
 const tnOps: Record<string, string> = { 'combination create': 'combinations-create', 'combination update': 'combinations-update', 'combination delete': 'combinations-delete', 'initiative create': 'initiatives-create', 'initiative update': 'initiatives-update', 'initiative delete': 'initiatives-delete', 'export asset start': 'inventory-export-assets', 'export finding start': 'inventory-export-findings', 'export attack-path start': 'apa-export-attack-path', 'export attack-technique start': 'apa-export-attack-technique', 'export mitre-heatmap start': 'apa-export-mitre-heatmap', 'tag assignment add': 'tags-assign-asset-tags', 'tag assignment remove': 'tags-assign-asset-tags', 'tag category create': 'tags-create-tag-category', 'tag category update': 'tags-edit-tag-category', 'tag category delete': 'tags-delete-tag-category', 'tag value create': 'tags-create-tag-value', 'tag value update': 'tags-update-tag-value', 'tag value delete': 'tags-delete-tag-value', 'tag value bulk-delete': 'tags-delete-tag-values-bulk' }
 export function createTenableAdapter(source: SecretSource, writeLog: string): Adapter<unknown> {
@@ -150,7 +151,7 @@ export function createTenableAdapter(source: SecretSource, writeLog: string): Ad
       return { args: norm, fileArguments, invocation: { command: route?.command ?? (help ? 'home' : 'version'), help }, effect: !help && route?.effect === 'write' && (route.command === 'raw write' || hasExec) ? 'write' as const : 'read' as const }
     },
     async prepare(norm, _a, ref) {
-      const cred = tenableWriteSettings(await loadCheckedCredential('tenable-axi', source, ref, tenableCredentialSchema)), profile = tenableProfile.prepare('tenable-axi', cred, writeLog, isReadOnlyCall('tenable-axi', cred, source, ref, norm.invocation.command === 'raw write'))
+      const checked = tenableWriteSettings(await loadCheckedCredential('tenable-axi', source, ref, tenableCredentialSchema)), cred = { ...checked, writes: checked.writes ?? { allowWrites: false, operations: [] } }, profile = tenableProfile.prepare('tenable-axi', cred, writeLog, isReadOnlyCall('tenable-axi', cred, source, ref, norm.invocation.command === 'raw write'))
       const content = profile.files[0].content, id = createHash('sha256').update(JSON.stringify([ref.id, ref.revision, content])).digest('hex'), dir = join(dirname(writeLog), 'profiles'), cfg = join(dir, `${id}.json`)
       if (!(await access(cfg).then(() => true, () => false))) {
         await mkdir(dir, { recursive: true, mode: 0o700 }); const tmp = join(dir, `${randomUUID()}.tmp`)
@@ -197,6 +198,8 @@ export function createLdapAdapter(source: SecretSource, profile = loadCredential
 // UniFi
 export const unifiProfile = new CredentialProfile(ufInv.credentialSchema, 'unifi-axi'), unifiWritePolicy = writePolicy({ supportedOperations: ufInv.writeOperations, unlocks: 'Exact native operation and variant grants. Preview first, then execute with the matching confirmation and a stable request ID.', blocked: 'Local configuration, credential overrides, secret export and byte transports remain unavailable in hosted execution.' })
 const ufIndex = indexInventory(ufInv.commands, ufInv.adapterBoundary.unsafeOverrides), ufSecPat = /^(?:api[-_]?key|authorization|password|passphrase|token|accessToken|refreshToken|clientSecret|privateKey)$/i
+// UniFi 0.2 reads a missing writes setting as allowed outside hosted runs, so Artium always passes one.
+const unifiWritesOff = { allowWrites: false, operations: [] }
 const ufAuth = (c: string, s: Record<string, unknown>) => unifiWritePolicy.authorize(s, a => a === ufIndex.byCommand.get(c)?.operation)
 export function createUnifiAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
@@ -227,7 +230,7 @@ export function createUnifiAdapter(source: SecretSource, writeLog?: string): Ada
       const settings = source.getSettings?.(ref) ?? {}, state = unifiWritePolicy.read(settings)
       if (call.executing) ufAuth(call.invocation.command, settings)
       if ((call.executing || call.invocation.command.startsWith('write ')) && (!writeLog || !isAbsolute(writeLog))) throw new ArtiumError('TEMP_UNAVAILABLE')
-      const value = await source.getCredential(ref), prepared = unifiProfile.prepare('unifi-axi', value, writeLog, !state.enabled), cred = value as { origin: string, tls?: { connectAddress?: string } }, launcher: string[] = []
+      const value = await source.getCredential(ref), prepared = unifiProfile.prepare('unifi-axi', value, writeLog, !state.enabled, {}, { writes: unifiWritesOff }), cred = value as { origin: string, tls?: { connectAddress?: string } }, launcher: string[] = []
       if (cred.tls?.connectAddress) {
         const origin = new URL(cred.origin)
         prepared.files.push({ name: 'unifi-axi/connect.cjs', content: `const tls=require('node:tls'),{connect}=require('node:net'),orig=tls.connect,address=${JSON.stringify(cred.tls.connectAddress)},hostname=${JSON.stringify(origin.hostname.replace(/^\[|\]$/g, ''))},port=${Number(origin.port || 443)};tls.connect=function(o,...a){if(o.host===address&&Number(o.port)===port)o={...o,host:hostname,socket:connect({host:address,port})};return orig.call(this,o,...a)};require('node:module').syncBuiltinESMExports();\n` })
@@ -242,7 +245,7 @@ export function createUnifiAdapter(source: SecretSource, writeLog?: string): Ada
 }
 
 // Home Assistant
-export const haProfile = new CredentialProfile(haInv.credentialSchema, 'ha-axi'), haWritePolicy = writePolicy({ supportedOperations: haInv.writeOperations, unlocks: 'Selected dedicated Home Assistant write commands with native preview, --execute, exact --confirm and intent journal. Raw api and ws writes are open passthroughs set by the Raw API mode.', blocked: 'Unselected write grants, local profile changes, config path, native journal inspection and configuration overrides remain unavailable.' })
+export const haProfile = new CredentialProfile(haInv.credentialSchema, 'ha-axi'), haWritePolicy = writePolicy({ supportedOperations: haInv.writeOperations, unlocks: 'Selected dedicated Home Assistant write commands with native preview, --execute, exact --confirm and intent journal. Raw api and ws writes are open passthroughs set by the Raw API mode.', blocked: 'Local profile changes, config path, native journal inspection and configuration overrides remain unavailable.' })
 const haOpen = ['api', 'ws'], haIndex = indexInventory(haInv.commands, haInv.adapterBoundary.unsafeOverrides, haInv.adapterBoundary.inputFileFlags)
 const haAuth = (c: string, s: Record<string, unknown>) => { const r = haIndex.byCommand.get(c), g = r && 'grantId' in r ? r.grantId : undefined; if (!g) throw new ArtiumError('FLAG_BLOCKED'); haWritePolicy.authorize(s, a => a === g) }
 const haFlowSecrets = (args: readonly string[], input: RunnerInput) => {
@@ -291,7 +294,7 @@ const parseHa = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
 })
 export const haHostedHelp = (stdout: string, commands: readonly string[] = haInv.discovery.commands): string => {
   const doc = decode(stdout) as { description: string, commands: { name: string, effect: string, summary: string }[] }
-  return encode({ ...doc, tool: 'artium-axi ha-axi', commands: doc.commands.filter(({ name }) => haInv.discovery.commands.includes(name) && commands.includes(name)), help: [haInv.discovery.help] }) + '\n'
+  return encode({ ...doc, tool: 'artium-axi ha-axi', commands: doc.commands.filter(({ name }) => haInv.discovery.commands.includes(name) && commands.includes(name)), help: [discoveryHelp('ha-axi')] }) + '\n'
 }
 export function createHaAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
@@ -317,7 +320,7 @@ export const vectraCredentialSchema = z.union([
 export type VectraCredential = z.infer<typeof vectraCredentialSchema>
 export const vectraWritePolicy = writePolicy({ supportedOperations: vcInv.nativeWriteSettings.supportedOperations,
   unlocks: 'Selected detection, entity, tag, note, assignment, triage, group, proxy, threat-feed, network, export, notification and Match writes supported by the configured QUX or RUX deployment; native preview, --execute and exact --confirm gates still apply. Warning: host/account close closes all active detections with no single inverse; assignment resolve is permanent; group delete orphans triage rule references; syslog/Kafka redirects detection export (data egress); Match enablement changes cause a reboot.',
-  blocked: 'Operations outside the allow-list, unsupported deployment or API operations, user, role, API-client and credential administration and unsafe overrides remain blocked. Raw API writes need no grant here; credential, token and secret routes stay blocked natively. Upstream permissions are still required.' })
+  blocked: 'Unsupported deployment or API operations, user, role, API-client and credential administration and unsafe overrides remain blocked. Raw API writes need no grant here; credential, token and secret routes stay blocked natively. Upstream permissions are still required.' })
 export const vectraManifest = { ...vcInv, ...vcInv.adapterBoundary }
 const vcIndex = indexInventory(vcInv.commands, vectraManifest.unsafeOverrides, vectraManifest.inputFileFlags), vcBlocked = new Set(vectraManifest.blockedCommands), vcClassify = vcInv.commands.map(r => ({ ...r, effect: vectraReadCommands.has(r.command) ? 'read' : 'write' }))
 export function vectraApiWrite(args: readonly string[]) {
@@ -390,7 +393,7 @@ export const mgCredentialSchema = z.discriminatedUnion('auth', [z.strictObject({
 export type MgCredential = z.infer<typeof mgCredentialSchema>
 export const mgManifest = { ...mgInv, ...mgInv.adapterBoundary }, mgWritePolicy = writePolicy({ supportedOperations: mgInv.nativeWriteSettings.supportedOperations,
   unlocks: 'Selected Graph group membership, user account state, session revocation, risk dismissal, conditional-access policy and mail operations; native execution and confirmation gates still apply.',
-  blocked: 'Named operations outside the allow-list, named beta writes, unsupported targets and unsafe overrides remain blocked. API post, put, patch and delete need no grant here: they send once without preview or confirmation in the tool\'s Raw API read-writes mode with a role grant, keep the native mail and security pack denials, and reach beta only with the credential preview setting. Raw API calls in read-writes mode with a role grant also reach file areas and /$batch, with every batch request checked by the same native policy as a single call. Explicit read-only access refuses raw writes. Graph permissions and roles are still required.' })
+  blocked: 'Named beta writes, unsupported targets and unsafe overrides remain blocked. API post, put, patch and delete need no grant here: they send once without preview or confirmation in the tool\'s Raw API read-writes mode with a role grant, keep the native mail and security pack denials, and reach beta only with the credential preview setting. Raw API calls in read-writes mode with a role grant also reach file areas and /$batch, with every batch request checked by the same native policy as a single call. Explicit read-only access refuses raw writes. Graph permissions and roles are still required.' })
 const mgOps: Record<string, string> = { 'entra user revoke-sessions': 'entra.user.revokeSessions', 'entra group member add': 'mg.entra.group.member.add' }
 export const mgOperation = (command: string): string => mgOps[command] ?? command.replaceAll(' ', '.')
 const mgIndex = indexInventory(mgInv.commands, mgManifest.unsafeOverrides), mgClassify = mgInv.commands.map(r => ({ ...r, effect: mgReadCommands.has(r.command) ? 'read' : 'write' })), mgAllowed = mgInv.commands.filter(r => mgManifest.allowedCommands.some(c => r.command === c || r.command.startsWith(c + ' '))).map(r => r.command), mgAllowedSet = new Set(mgAllowed), mgDlSet = new Set(mgManifest.downloadCommands), mgSens = mgManifest.sensitiveFlags.map(n => `--${n}`)
@@ -483,6 +486,14 @@ export const falconWritePolicy = { read: (s: Record<string, unknown>) => fcCap.r
 const fcAuth = (c: string, s: Record<string, unknown>) => falconWritePolicy.authorize(s, a => a === c)
 // A previewed operation is prepared with its write enabled, so its limits apply to the preview too.
 const fcPrepareLimits = (call: ReturnType<typeof parseFc>, s: Record<string, unknown>) => { if ((call.executing || call.operation && fcPreviewed.has(call.operation)) && !fcOpenSet.has(call.invocation.command)) fcAuth(call.operation!, s) }
+// 2.0 allows writes and RTR when a profile leaves them out, unless it runs hosted, so Artium always passes both. A hosted run keeps RTR to the read commands itself.
+function fcExplicit(prep: ReturnType<CredentialProfile['prepare']>, operation?: string) {
+  const cfg = JSON.parse(String(prep.files[0].content)), native = cfg.profiles.artium
+  native.writes = operation ? { allowWrites: true, operations: [operation.replaceAll(' ', '-')] } : { allowWrites: false, operations: [] }
+  native.rtr ??= { enabled: false }
+  prep.files[0].content = JSON.stringify(cfg)
+  return prep
+}
 export const falconCredentialFiles = z.object({ clientIdFile: z.string().min(1), clientSecretFile: z.string().min(1), region: z.string().min(1), memberCid: z.string().min(1).optional() }).strict()
 export type FalconCredentialFiles = z.infer<typeof falconCredentialFiles>
 function graphqlWrites(src: string): boolean {
@@ -528,8 +539,7 @@ export function createFalconAdapter(source: SecretSource, writeLog = fcDefaultLo
       if (ref.tool !== 'falcon-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const previewed = Boolean(call.operation && fcPreviewed.has(call.operation)), open = fcOpenSet.has(call.invocation.command)
       fcPrepareLimits(call, source.getSettings?.(ref) ?? {})
-      const prep = profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open)
-      if (previewed) { const cfg = JSON.parse(String(prep.files[0].content)); cfg.profiles.artium.writes = { allowWrites: true, operations: [call.operation!.replaceAll(' ', '-')] }; prep.files[0].content = JSON.stringify(cfg) }
+      const prep = fcExplicit(profile.prepare('falcon-axi', await source.getCredential(ref), writeLog, !call.executing && !open), previewed ? call.operation! : undefined)
       return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...call.args], invocation: call.invocation, fileArguments: call.fileArguments.map(i => i + 1), effect: call.effect, ...prep, files: [...prep.files, ...(call.queryFile ? [call.queryFile] : [])], environment: { ...prep.environment, FALCON_AXI_CREDENTIAL_REVISION: `${ref.id}:${ref.revision}` }, limits: { ...fcLimits, ...(call.device ? { falconRtrDevice: call.device } : {}) } }
     },
   })
@@ -539,7 +549,7 @@ export async function prepareFalcon(args: readonly string[], configuration: Falc
   const { clientIdFile, clientSecretFile, region, memberCid } = parsed.data
   const [clientId, clientSecret] = await Promise.all([readFile(clientIdFile, 'utf8'), readFile(clientSecretFile, 'utf8')]).then(vs => vs.map(v => v.trim())).catch(() => { throw new ArtiumError('CREDENTIAL_INVALID') })
   if (!clientId || !clientSecret) throw new ArtiumError('CREDENTIAL_INVALID')
-  return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...args], invocation, effect: 'read', limits: fcLimits, ...falconProfile.prepare('falcon-axi', { clientId, clientSecret, region, ...(memberCid ? { memberCid } : {}) }, fcDefaultLog, true) }
+  return { executable: process.execPath, args: [toolPaths['falcon-axi'], ...args], invocation, effect: 'read', limits: fcLimits, ...fcExplicit(falconProfile.prepare('falcon-axi', { clientId, clientSecret, region, ...(memberCid ? { memberCid } : {}) }, fcDefaultLog, true)) }
 }
 
 // Gitea

@@ -37,7 +37,7 @@ test('sanitizes secret references, paths, and setup hints across tools while pre
     expect(out.exitCode).toBe(c.exitCode ?? 0)
   }
   const falcon = hostedStatus('falcon-axi', { command: 'scopes', help: false }, { ...result, stdout: encode({ scopes: [] }) })
-  expect((decode(falcon.stdout) as { posture: string }).posture).toContain('Writes default off and require administrator enablement')
+  expect((decode(falcon.stdout) as { posture: string }).posture).toContain('Search start/stop, host usb, identity activity, identity rule create and delete, identity traffic-exclusion remove, malquery search and rtr run require exact administrator grants, and rtr run also requires native profile rtr.enabled and obeys command restrictions, while the tool\'s Restrict commands setting is on, and always for commands that handle credentials.')
   const original = { ...result, stdout: encode({ bin: '/synthetic/data', config: '/synthetic/data' }) }
   expect(hostedStatus('hybrid-axi', { command: 'hash show', help: false }, original)).toBe(original)
 })

@@ -42,7 +42,7 @@ const runner = await Runner.create(join(directory, 'calls'))
 const db = openStore(join(directory, 'store.db'), new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') }))
 const audit = new Audit(db, Date.now, () => {})
 db.exec(`INSERT INTO users (id, username, display_name, password_hash) VALUES ('synthetic-user', 'synthetic-user', 'Synthetic User', 'CANARY-hash');
-  UPDATE tools SET enabled = 1 WHERE name = 'mg-axi';
+  UPDATE tools SET enabled = 1, restrict_commands = 1 WHERE name = 'mg-axi';
   INSERT INTO roles (id, name) VALUES ('synthetic-role', 'Synthetic Role');
   UPDATE users SET role_id = 'synthetic-role' WHERE id = 'synthetic-user';
   INSERT INTO role_tool_access (role_id, tool, later_level) VALUES ('synthetic-role', 'mg-axi', 'write');`)
