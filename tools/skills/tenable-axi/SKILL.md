@@ -79,21 +79,24 @@ Software has no stable ID or show command.
 
 The table above is read-only, including POST searches and waiting on an existing export.
 Export start commands accept `--wait` after `--execute --confirm '<exact-preview-confirmation>'`, sharing the creation deadline and request budget.
-Preview, configured operation scope and the durable journal remain required; previews never poll, creation sends at most once and unknown outcomes never start a replacement.
+Export start commands are reads: Tenable lets the role that reads an export start it, so they need no write setting and run under `TENABLE_AXI_READ_ONLY`.
+Preview, `--execute`, the exact `--confirm` and the durable journal remain required. Previews never poll, creation sends at most once and unknown outcomes never start a replacement.
 A failed status read after creation retains the created job and audit ID with `complete: false` and an error; reconcile that ID instead of creating again.
-Other remote reads: `home`, `card show`, `tag properties`, platform `tag category/value list/show`, `tag assignment/exclusion/asset-filter list`, `initiative list/show`, `combination list/show/filters`, `export asset/finding jobs`, `export inventory status` and `doctor`.
+Other remote reads: `home`, `card show`, `tag properties`, platform `tag category/value list/show`, `tag assignment/exclusion/asset-filter list`, `initiative list/show`, `combination list/show/filters`, `export asset/finding jobs`, `export * start`, `export inventory status` and `doctor`.
 `doctor` makes eight module probes without retries; use it for access diagnosis, not before each case.
 Local reads: `auth status`, `profile list`, `config path`, `hook`, help and version.
 Configured home reads up to five live cards; the optional hook reports local named-command write posture.
 
-Exclude all `create/update/delete/bulk-delete`, `tag assignment add/remove`, `export * start` and `raw write` commands from read allowlists.
-Named writes require a file profile's `allowWrites` and exact operation allowlist even for previews, followed by `--execute` and the exact preview `--confirm` string.
-`raw write` sends once immediately with no profile scope, preview, confirmation or journal.
+Exclude all `create/update/delete/bulk-delete`, `tag assignment add/remove` and `raw write` commands from read allowlists.
+`command-effects.json` in the package gives every command a read, write or local label.
+Without a write setting the key's Tenable role decides, and named writes still need a preview, then `--execute` and the exact preview `--confirm` string.
+A profile's `writes.allowWrites: false` or `writes.operations` list restricts them, previews included.
+`raw write` sends once immediately with no preview, confirmation or journal, and `writes.allowWrites: false` refuses it.
 `TENABLE_AXI_READ_ONLY=1` or `true` forces read-only, including for `raw write`.
-Unset, `0` or `false` leaves raw writes open for file profiles, subject to the path and body security blocks.
 An empty or malformed value fails closed with `CONFIG_INVALID`.
 Export downloads read remotely but create a local file at an explicit new output path; `setup hooks` changes local integration files and needs explicit installation intent.
-Users, roles, access control and credential minting are unavailable; raw HTTP is available through `raw get` and `raw write` on validated paths.
+Secret values Tenable returns show as `***redacted***` unless the profile sets `showSecrets: true`, or `TENABLE_AXI_SHOW_SECRETS=true` is set for an environment profile, and routes that create or show the tool's own keys are refused.
+Raw HTTP is available through `raw get` and `raw write` on validated paths, and raw JSON answers hide secret fields with the notice on stderr.
 
 ## Help and failures
 
