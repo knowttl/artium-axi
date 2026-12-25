@@ -15,7 +15,7 @@ Run `artium-axi tools` for current access and `artium-axi ado-axi project list -
 ## Managed access
 
 Artium manages the organization, profile, config and credentials.
-Named writes are off by default and journaled by Artium; only an authorized named write child receives the native write switch.
+Artium journals named writes and requires administrator allowWrites for them while the tool's Restrict commands setting is on, and always for commands that handle credentials; only an authorized named write child receives the native write switch.
 The api command defaults to GET; POST/PATCH/PUT/DELETE need Raw API read-writes access and a bounded JSON --body, not allowWrites, and must match any configured write route.
 Stdin, attachment uploads and attachment downloads are unsupported.
 Use pipeline runs artifact download <run-id> --name <name> for a pipeline artifact ZIP: it is delivered unextracted, up to the protected result size limit, through a one-time protected result path, never a file; --out is refused.
