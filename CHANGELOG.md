@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.1.4](https://github.com/knowttl/artium-axi/compare/v0.1.3...v0.1.4) (2026-12-25)
+
+
+### Features
+
+* **ado:** pin @knowttl/ado-axi 0.6.0 with today's access ([#780](https://github.com/knowttl/artium-axi/issues/780)) ([c1d4dde](https://github.com/knowttl/artium-axi/commit/c1d4ddedc9c013009dd9da94e805b48d586e7c92))
+* **awx:** pin @knowttl/awx-axi 0.3.1 with today's access ([#777](https://github.com/knowttl/artium-axi/issues/777)) ([588513c](https://github.com/knowttl/artium-axi/commit/588513c41492aba38cfdcacc325f5677ad17c79c))
+* **az:** allow Azure writes without stored subscriptions when unrestricted ([#806](https://github.com/knowttl/artium-axi/issues/806)) ([83eb75d](https://github.com/knowttl/artium-axi/commit/83eb75db86cd189850644839123d535fa2ac5485))
+* **az:** pin @knowttl/az-axi 0.2.1 with today's access ([#782](https://github.com/knowttl/artium-axi/issues/782)) ([4a8a027](https://github.com/knowttl/artium-axi/commit/4a8a02769297ae28138d8923f987cc8430b026a5))
+* **falcon:** pin @knowttl/falcon-axi 2.0.1 with today's access ([#778](https://github.com/knowttl/artium-axi/issues/778)) ([180ffb5](https://github.com/knowttl/artium-axi/commit/180ffb542aea5f78e8e9f65d37d98e392bf0b640))
+* **gitea:** pin @knowttl/gitea-axi 0.2.1 with today's access ([#781](https://github.com/knowttl/artium-axi/issues/781)) ([ddadfe6](https://github.com/knowttl/artium-axi/commit/ddadfe6de53bb4ba0859b511205cd24920828e34))
+* **ha:** pin @knowttl/ha-axi 0.1.0-alpha.9 with today's access ([#792](https://github.com/knowttl/artium-axi/issues/792)) ([3d0890f](https://github.com/knowttl/artium-axi/commit/3d0890f2a8709cb3fd2c6c09070e8a676395bef0))
+* **hybrid:** pin @knowttl/hybrid-axi 0.2.2 with today's access ([#786](https://github.com/knowttl/artium-axi/issues/786)) ([fffde82](https://github.com/knowttl/artium-axi/commit/fffde820bc57f357c6a3ef2d869d1cef010cc4f9))
+* **kubernetes:** pin @knowttl/kubernetes-axi 0.2.1 with today's access ([#789](https://github.com/knowttl/artium-axi/issues/789)) ([5a062bb](https://github.com/knowttl/artium-axi/commit/5a062bb46b8d03fb59cf160591733982cea3acef))
+* **ldap:** pin @knowttl/ldap-axi 1.0.0 with today's access ([#776](https://github.com/knowttl/artium-axi/issues/776)) ([64d3b4d](https://github.com/knowttl/artium-axi/commit/64d3b4d7efde732a7830d07678f41b6636d9eced))
+* **mg:** pin @knowttl/mg-axi 0.2.1 with today's access ([#779](https://github.com/knowttl/artium-axi/issues/779)) ([f43c566](https://github.com/knowttl/artium-axi/commit/f43c5662267547eba612cad8f339b17c37d85a6c))
+* **proxmox:** pin @knowttl/proxmox-axi 0.2.0 with today's access ([#795](https://github.com/knowttl/artium-axi/issues/795)) ([913ff67](https://github.com/knowttl/artium-axi/commit/913ff672374dab16ba80ba0698db1328c52578bf))
+* **shodan:** pin @knowttl/shodan-axi 0.2.2 with today's access ([#790](https://github.com/knowttl/artium-axi/issues/790)) ([4ea008b](https://github.com/knowttl/artium-axi/commit/4ea008b686137f8bc95e3cc9237b8bb8eac55ed7))
+* Show secrets, one switch per tool ([#774](https://github.com/knowttl/artium-axi/issues/774)) ([1f11274](https://github.com/knowttl/artium-axi/commit/1f11274548566ff468647e16f68d728d1dd7df20))
+* **ssh:** pin @knowttl/ssh-axi 0.2.2 with today's access ([#787](https://github.com/knowttl/artium-axi/issues/787)) ([c5030b4](https://github.com/knowttl/artium-axi/commit/c5030b4467d493e522a761860c77248dd3252eef))
+* **tenable:** pin @knowttl/tenable-axi 0.2.3 with today's access ([#769](https://github.com/knowttl/artium-axi/issues/769)) ([a7cf6b8](https://github.com/knowttl/artium-axi/commit/a7cf6b876ffa0f4b4daf4d13c48af1a7d3af524a))
+* **unifi:** pin @knowttl/unifi-axi 0.2.3 with today's access ([#775](https://github.com/knowttl/artium-axi/issues/775)) ([1bcba3d](https://github.com/knowttl/artium-axi/commit/1bcba3d13a4c9ead5182cebac4e024faaeea6990))
+* **vectra:** pin @knowttl/vectra-axi 0.2.2 with today's access ([#783](https://github.com/knowttl/artium-axi/issues/783)) ([6c8530e](https://github.com/knowttl/artium-axi/commit/6c8530e18550f7028206df35f6edd50daff969a4))
+
+
+### Bug Fixes
+
+* **beyondtrust:** pin @knowttl/beyondtrust-axi 0.2.2 with the 20 target limit ([#785](https://github.com/knowttl/artium-axi/issues/785)) ([bd30411](https://github.com/knowttl/artium-axi/commit/bd30411c754645bc5c7c31fae5c1d5eac4b0ec8b))
+* **checkpoint:** pin @knowttl/checkpoint-axi 0.2.2 with the 20 target limit ([#784](https://github.com/knowttl/artium-axi/issues/784)) ([221ea55](https://github.com/knowttl/artium-axi/commit/221ea559fd212acab4f4d1484c6f1c29084612f5))
+* **ha:** answer a tool call without a command with its help ([#793](https://github.com/knowttl/artium-axi/issues/793)) ([966c59b](https://github.com/knowttl/artium-axi/commit/966c59b18f5ecf53e23cef0abd21c52d5ad1c0bf))
+* **scripts:** stabilize Gitea, UniFi and Proxmox inventory source order ([#802](https://github.com/knowttl/artium-axi/issues/802)) ([5487b25](https://github.com/knowttl/artium-axi/commit/5487b25822e66595e50b5f7fda15a2af8456b294))
+
 ## [0.1.3](https://github.com/knowttl/artium-axi/compare/v0.1.2...v0.1.3) (2026-12-25)
 
 
