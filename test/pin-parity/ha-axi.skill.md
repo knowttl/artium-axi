@@ -9,7 +9,7 @@ Run every command through artium-axi ha-axi after signing in to Artium.
 Use `artium-axi ha-axi status` or doctor for a bounded check and `artium-axi ha-axi help` for the native command list with effects.
 Artium supplies the HTTPS origin and long-lived access token from the managed credential profile; plain HTTP origins are unavailable.
 Managed reads cover diagnostics (config check, logs list, repairs list, integrations list, template render, history get, logbook list), states, actions, automations, scripts, scenes, registries, helpers and dashboards.
-Dedicated writes (states set, actions call, events fire, automations, scripts, scenes, registries, helpers and dashboards) preview without --execute and require administrator write enablement, the matching grant ID, a role write grant for the selected instance and --execute --confirm <digest> to execute with the native intent journal.
+Dedicated writes (states set, actions call, events fire, automations, scripts, scenes, registries, helpers and dashboards) preview without --execute and require a role write grant for the selected instance and --execute --confirm <digest> to execute with the native intent journal. They also require administrator write enablement and the matching grant ID while the tool's Restrict commands setting is on, and always for commands that handle credentials.
 Use api <METHOD> <path> for REST requests under /api/ and ws <type> for one WebSocket command.
 Upload a request body with --body-file <local-file> or a payload with --payload-file <local-file>; stdin input is unavailable.
 GET requests without a body, the read-only POST routes and the reviewed WebSocket read types are reads; every other api or ws request is a write.

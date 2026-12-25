@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createSshAdapter } from './ssh.js'
+import { toolPaths } from '../config.js'
 import { SshHosts } from '../store/ssh-hosts.js'
 import { openStore } from '../store/db.js'
 import { EnvironmentKeyProvider } from '../store/key-provider.js'
@@ -36,6 +37,8 @@ test('SSH discovery supplies only the caller ordinary binding without decrypting
   expect((await adapter.prepareForCaller!([], 'other')).trustedIpc).toEqual({ revision: 1, hosts: [] })
 })
 test('SSH doctor supplies SecretRefs and forces read-only ordinary authentication', async () => {
+  // The entry file alone makes a run hosted. dist/main.js would apply the tool's native rules.
+  expect(toolPaths['ssh-axi']).toMatch(/\/ssh-axi\/dist\/hosted\.js$/)
   const prepared = await adapter.prepareForCaller!(['doctor', 'synthetic'], 'synthetic-development-user')
   expect(prepared.environment).toMatchObject({ SSH_AXI_READ_ONLY: 'true', ARTIUM_SECRET_0: 'CANARY-ordinary-key', ARTIUM_SECRET_1: 'CANARY-passphrase' })
   expect(JSON.parse(String(prepared.files[0].content)).profiles.artium).toMatchObject({ username: 'ordinary', privateKey: { env: 'ARTIUM_SECRET_0' } })

@@ -114,8 +114,7 @@ route('api', 'read', 'method body query api-version host limit content-type', 'n
 route('config', 'blocked')
 for (const sub of ['list', 'show', 'path', 'init', 'add']) route(`config ${sub}`, 'blocked')
 route('update', 'blocked')
-const sourcePaths = ['dist/bin/ado-axi.js', ...['auth', 'client', 'args', 'argv', 'config', 'adoUrl', 'stdin', 'context', 'writes', 'audit'].map(name => `dist/lib/${name}.js`),
-  ...readdirSync(new URL('dist/commands/', packageRoot)).filter(name => name.endsWith('.js')).sort().map(name => `dist/commands/${name}`)]
+const sourcePaths = readdirSync(new URL('dist/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.js')).sort().map(name => `dist/${name}`)
 const digest = (path: URL) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const sdk = new URL('../../axi-sdk-js/dist/cli.js', pathToFileURL(realpathSync(packageRoot) + '/'))
 const data = { generatedBy: 'scripts/ado-inventory.ts', tool: 'ado-axi', ...pin,
@@ -124,7 +123,7 @@ const data = { generatedBy: 'scripts/ado-inventory.ts', tool: 'ado-axi', ...pin,
   sources: [...sourcePaths.map(path => ({ path, sha256: digest(new URL(path, packageRoot)) })),
     { path: 'axi-sdk-js/dist/cli.js', sha256: digest(sdk) }],
   adapterBoundary: { unsafeOverrides: ['org', 'profile', 'config'], blockedCommands: commands.filter(route => route.effect === 'blocked').map(route => route.command),
-    nativeWrites: 'host-classified. Named writes require the administrator write switch. Raw api writes send once without ADO_AXI_WRITES; ADO_AXI_READ_ONLY refuses them. Hosted raw api writes require read-writes mode, an instance role raw grant and a match to any configured write routes.', inputs: { stdin: 'unsupported', files: 'unsupported' } },
+    nativeWrites: 'host-classified. Named writes require the administrator write switch. Every other call gets ADO_AXI_WRITES=0, which a hosted run ignores for raw api writes, so those send once. ADO_AXI_READ_ONLY refuses them. Hosted raw api writes require read-writes mode, an instance role raw grant and a match to any configured write routes.', inputs: { stdin: 'unsupported', files: 'unsupported' } },
   aliases: { wi: 'work-item', workitem: 'work-item', 'work-items': 'work-item', prs: 'pr', pipelines: 'pipeline',
     tests: 'test', repos: 'repo', refs: 'ref', projects: 'project' },
   discovery: { commands: ['work-item', 'query', 'area', 'iteration', 'pr', 'pipeline', 'test', 'repo', 'ref', 'wiki', 'project',

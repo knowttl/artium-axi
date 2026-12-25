@@ -29,6 +29,7 @@ const locked = (u: { lockedUntil: number | null }) => u.lockedUntil !== null && 
 export function registerUsersPage(shell: BrowserShell, db: Database.Database, accessCheck: AccessCheckContext): void {
   const { app, services: { readBrowserSession, requireBrowserAdmin } } = shell
   registerAdminClientAssets(app)
+  const ssoEnabled = () => Boolean(stmt(db, 'SELECT 1 FROM sso_providers WHERE enabled = 1').get())
   app.get('/admin/users', async (req, reply) => {
     requireBrowserAdmin(req, false)
     const current = readBrowserSession(req), { sheet: open, ...filters } = Object.fromEntries(Object.entries(req.query as Record<string, unknown>).filter(([, v]) => v !== '')), query = parseBody(adminUserRoutes.list.input, filters)
@@ -41,8 +42,8 @@ export function registerUsersPage(shell: BrowserShell, db: Database.Database, ac
       people: users.users.map(u => ({ href: '/admin/users/' + encodeURIComponent(u.id), name: u.displayName, initials: initials(u.displayName), username: u.username, you: u.id === current.user_id, signIn: describe('signIn', signInState(u)), administrator: u.administrator, status: describe('person', u.enabled ? (locked(u) ? 'locked' : 'enabled') : 'disabled'), enabled: u.enabled, roles: u.roleIds.map(id => roleLink(u, id, roleNames.get(id) ?? id, false)) })),
       empty: filtered ? 'Nobody matches these filters. Clear the filters or add a user.' : 'Add a local user, or invite someone to sign in with SSO.',
       pager: { summary: `Showing ${users.users.length} of ${users.totalCount}`, first: query.cursor ? link() : null, next: users.nextCursor ? link(users.nextCursor) : null },
-      addUser: { open: open === 'add-user', closeHref: link(query.cursor), csrf: reply.generateCsrf(), roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })) },
-    }, current, 'Everyone who can sign in. Tool access comes from their roles.', [{ label: 'Invite with SSO', href: '/admin/invitations?sheet=new-invitation', variant: 'secondary', icon: 'mail' }, { label: 'Add user', href: link(query.cursor).replace('?', '?sheet=add-user&'), variant: 'primary', icon: 'plus', sheet: 'sheet-add-user' }])
+      addUser: { open: open === 'add-user', closeHref: link(query.cursor), csrf: reply.generateCsrf(), roles: roles.map(r => ({ id: r.id, name: r.name, detail: roleTools(r) })), ssoEnabled: ssoEnabled() },
+    }, current, 'Everyone with an account. Tool access comes from their roles.', [{ label: 'Invite with SSO', href: '/admin/invitations?sheet=new-invitation', variant: 'secondary', icon: 'mail' }, { label: 'Add user', href: link(query.cursor).replace('?', '?sheet=add-user&'), variant: 'primary', icon: 'plus', sheet: 'sheet-add-user' }])
   })
   const personPage = async (req: FastifyRequest, reply: FastifyReply, check: CheckOutcome | null) => {
     requireBrowserAdmin(req, false)
@@ -54,7 +55,7 @@ export function registerUsersPage(shell: BrowserShell, db: Database.Database, ac
     const page = '/admin/users/' + encodeURIComponent(id), path = '/v1' + page, csrf = reply.generateCsrf(), sessions = listUserSessions(db, user.id, current.family_id)
     const isLocked = locked(user)
     return respond({ identity: identity(describe('person', user.enabled ? (isLocked ? 'locked' : 'enabled') : 'disabled')), changed, archived: null,
-      active: { csrf, path, revision: user.revision, displayName: user.displayName, administrator: user.administrator, enabled: user.enabled, menu: { auditHref: '/admin/audit?user=' + encodeURIComponent(user.id), breakGlass: user.source === 'local' && user.administrator ? { designated: user.breakGlass } : null }, linkToSso: user.source === 'local' && user.enabled ? `/admin/invitations?userId=${encodeURIComponent(user.id)}&sheet=new-invitation` : null, sessions: sessionsProps(csrf, path + '/sessions', sessions.sessions), facts: { method: user.source === 'sso' ? 'SSO' : user.breakGlass ? 'Break-glass password' : 'Local password', failedAttempts: user.failedAttempts, lockedUntil: isLocked ? new Date(user.lockedUntil!).toISOString() : null, password: user.source === 'local' ? (user.mustChange ? 'Password change required' : 'Set by them') : null }, reset: user.source === 'local' ? { open: open.sheet === 'reset-password', closeHref: page } : null, access } })
+      active: { csrf, path, revision: user.revision, displayName: user.displayName, administrator: user.administrator, enabled: user.enabled, menu: { auditHref: '/admin/audit?user=' + encodeURIComponent(user.id), breakGlass: user.source === 'local' && user.administrator ? { designated: user.breakGlass } : null }, linkToSso: user.source === 'local' && user.enabled ? `/admin/invitations?userId=${encodeURIComponent(user.id)}&sheet=new-invitation` : null, sessions: sessionsProps(csrf, path + '/sessions', sessions.sessions), facts: { method: user.source === 'sso' ? 'SSO' : user.breakGlass ? 'Break-glass password' : 'Local password', failedAttempts: user.failedAttempts, lockedUntil: isLocked ? new Date(user.lockedUntil!).toISOString() : null, password: user.source === 'local' ? (user.mustChange ? 'Password change required' : 'Set by them') : null }, passwordRefused: user.source === 'local' && !(user.breakGlass && user.administrator) && ssoEnabled(), reset: user.source === 'local' ? { open: open.sheet === 'reset-password', closeHref: page } : null, access } })
   }
   app.get('/admin/users/:id', (req, reply) => personPage(req, reply, null))
   // Check a call as a plain form post, so it works before scripts load. Nothing is run or saved.

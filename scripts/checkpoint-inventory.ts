@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { catalogue } from '../tools/node_modules/@knowttl/checkpoint-axi/dist/src/catalogue.js'
+import { catalogue, commandHelp } from '../tools/node_modules/@knowttl/checkpoint-axi/dist/src/catalogue.js'
 import { REGIONS } from '../tools/node_modules/@knowttl/checkpoint-axi/dist/src/regions.js'
 
 const root = new URL('../tools/', import.meta.url)
@@ -24,7 +24,7 @@ if (labels.size !== Object.keys(catalogue).length || Object.keys(catalogue).some
 const commands = Object.entries(catalogue).sort(([a], [b]) => a.localeCompare(b)).map(([command, entry]) => {
   const write = labels.get(command) === 'write'
   if (write !== Object.hasOwn(entry.flags, 'execute')) throw new Error(`checkpoint-axi ${command} is labelled ${labels.get(command)}; review its read or write class before re-pinning`)
-  return { command, effect: blockedCommands.includes(command) ? 'blocked' : write ? 'write' : 'read', flags: entry.flags }
+  return { command, effect: blockedCommands.includes(command) ? 'blocked' : write ? 'write' : 'read', flags: commandHelp(command as keyof typeof catalogue, true).flags }
 })
 const skill = readFileSync(new URL('skills/checkpoint-axi/SKILL.md', packageRoot), 'utf8')
 const sources = readdirSync(new URL('dist/src/', packageRoot), { recursive: true, encoding: 'utf8' }).filter(path => path.endsWith('.js')).sort()

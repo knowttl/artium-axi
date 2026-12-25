@@ -2,9 +2,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { createReadStream } from 'node:fs'
 import { mkdir, rm, stat } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
-import { pathToFileURL } from 'node:url'
 import type Database from 'better-sqlite3'
 import { withAppliedSettings } from './policy/tool-settings.js'
 import type { FastifyRequest } from 'fastify'
@@ -17,13 +16,13 @@ import { verifyShodanPackage } from './adapters/shodan-package.js'
 import { inspectShodanStream } from './adapters/shodan-stream.js'
 import type { Adapter } from './adapters/types.js'
 import type { Audit } from './audit/audit.js'
-import { toolPaths } from './config.js'
 import { log } from './log.js'
 import { shodanBinding, shodanExportBinding, shodanOwner, shodanScanBinding, shodanWriteBinding, type IdentityResolver, type ShodanOwner, type auditShodanDenials } from './policy/policy.js'
 import type { Runner } from './runner/runner.js'
 import { initScratchDir, parseInput, registerReconciler, waitEvent, type PluginApp } from './shell.js'
 import { ShodanCapacity, ShodanSpool, ShodanWorker, clearProfile, collectShodanEvents, executeShodanWrite, inspectShodanScan, previewShodanWrite, runShodanNative, shodanMutation, shodanNativePreview, shodanWriteOperation } from './shodan-stream.js'
 import type { CredentialReference } from './store/credential-store.js'
+import { importTool } from './tool-process.js'
 
 const parseWaitMs = (raw?: string) => { const w = raw === undefined ? 0 : Number(raw); if (!Number.isSafeInteger(w) || w < 0 || w > 30000) throw new ArtiumError('INVALID_INPUT'); return w }
 const sameOwner = (a: ShodanOwner, b: ShodanOwner) => a.user === b.user && a.family === b.family
@@ -300,7 +299,7 @@ async function exportBoundsSufficient(input: z.infer<typeof shodanExportInput>) 
   verifyShodanPackage()
   const flags = new Map<string, string | boolean>([['--allow-operation', 'OP-003'], ['--filename', '/export'], ['--limit', String(input.limit)], ['--max-bytes', String(input.maxBytes)], ['--query-credit-budget', String(input.queryCreditBudget)]])
   try {
-    const native = await import(pathToFileURL(resolve(dirname(toolPaths['shodan-axi']), '../dist/hosted-writes.js')).href) as { hostedWriteBudget: (w: string[], f: Map<string, string | boolean>, c: () => Promise<never>) => Promise<{ minimumCredit: number; minimumRequests: number }> }
+    const native = await importTool<{ hostedWriteBudget: (w: string[], f: Map<string, string | boolean>, c: () => Promise<never>) => Promise<{ minimumCredit: number; minimumRequests: number }> }>('shodan-axi', 'dist/hosted-writes.js')
     const rules = await native.hostedWriteBudget(['download', input.command === 'download' ? input.query : 'selected-alert-networks'], flags, async () => { throw new Error() })
     return input.queryCreditBudget >= rules.minimumCredit && input.maxRequests >= rules.minimumRequests
   } catch { return false }
