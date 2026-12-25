@@ -511,6 +511,7 @@ Synthetic verification does not establish live cluster commissioning.
 ## Network appliance reads
 
 UniFi admits the pinned package's implemented read commands, including application information, sites, inventory and policies.
+Six implemented commands are held back until a release decides who may use them: `hotspot guest list`, `hotspot guest show`, `hotspot guest unauthorize`, `hotspot guest unauthorize-many`, `hotspot guest password issue` and `hotspot guest password revoke`.
 The package retains its version, schema and contract-conflict checks.
 Proxmox admits every plain read and offline discovery command in the [pinned inventory](../tools/inventories/proxmox-axi.json), except private-result reads and local authentication, profile and configuration commands.
 Firewall option reads are available at cluster, node, QEMU and LXC scopes.

@@ -198,6 +198,8 @@ export function createLdapAdapter(source: SecretSource, profile = loadCredential
 // UniFi
 export const unifiProfile = new CredentialProfile(ufInv.credentialSchema, 'unifi-axi'), unifiWritePolicy = writePolicy({ supportedOperations: ufInv.writeOperations, unlocks: 'Exact native operation and variant grants. Preview first, then execute with the matching confirmation and a stable request ID.', blocked: 'Local configuration, credential overrides, secret export and byte transports remain unavailable in hosted execution.' })
 const ufIndex = indexInventory(ufInv.commands, ufInv.adapterBoundary.unsafeOverrides), ufSecPat = /^(?:api[-_]?key|authorization|password|passphrase|token|accessToken|refreshToken|clientSecret|privateKey)$/i
+// UniFi 0.2 reads a missing writes setting as allowed outside hosted runs, so Artium always passes one.
+const unifiWritesOff = { allowWrites: false, operations: [] }
 const ufAuth = (c: string, s: Record<string, unknown>) => unifiWritePolicy.authorize(s, a => a === ufIndex.byCommand.get(c)?.operation)
 export function createUnifiAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
   return createInventoryAdapter({
@@ -228,7 +230,7 @@ export function createUnifiAdapter(source: SecretSource, writeLog?: string): Ada
       const settings = source.getSettings?.(ref) ?? {}, state = unifiWritePolicy.read(settings)
       if (call.executing) ufAuth(call.invocation.command, settings)
       if ((call.executing || call.invocation.command.startsWith('write ')) && (!writeLog || !isAbsolute(writeLog))) throw new ArtiumError('TEMP_UNAVAILABLE')
-      const value = await source.getCredential(ref), prepared = unifiProfile.prepare('unifi-axi', value, writeLog, !state.enabled), cred = value as { origin: string, tls?: { connectAddress?: string } }, launcher: string[] = []
+      const value = await source.getCredential(ref), prepared = unifiProfile.prepare('unifi-axi', value, writeLog, !state.enabled, {}, { writes: unifiWritesOff }), cred = value as { origin: string, tls?: { connectAddress?: string } }, launcher: string[] = []
       if (cred.tls?.connectAddress) {
         const origin = new URL(cred.origin)
         prepared.files.push({ name: 'unifi-axi/connect.cjs', content: `const tls=require('node:tls'),{connect}=require('node:net'),orig=tls.connect,address=${JSON.stringify(cred.tls.connectAddress)},hostname=${JSON.stringify(origin.hostname.replace(/^\[|\]$/g, ''))},port=${Number(origin.port || 443)};tls.connect=function(o,...a){if(o.host===address&&Number(o.port)===port)o={...o,host:hostname,socket:connect({host:address,port})};return orig.call(this,o,...a)};require('node:module').syncBuiltinESMExports();\n` })

@@ -60,8 +60,8 @@ importers:
         specifier: 0.2.3
         version: 0.2.3
       '@knowttl/unifi-axi':
-        specifier: 0.1.4
-        version: 0.1.4
+        specifier: 0.2.3
+        version: 0.2.3
       '@knowttl/vectra-axi':
         specifier: 0.1.15
         version: 0.1.15
@@ -84,10 +84,6 @@ packages:
   '@azure/msal-node@7.0.1':
     resolution: {integrity: sha512-mrHLCwXird58rdk7LjvlUn5YybvVb3qXwlw3tvSWqHllmatFeQYuFhX/cJ7CoGgpdAOmNzm6Un4KDu+v/O3Tcw==}
     engines: {node: '>=20'}
-
-  '@decimalturn/toml-patch@3.3.2':
-    resolution: {integrity: sha512-UUsjKkIJWC4JwhAK7IUMZeN4TjjtCWapAkdIuvllT3/fYcNooDQ0HtwgGDV77ew+arh/15hazN9M9/oSNV+PDg==}
-    engines: {node: '>=16'}
 
   '@fast-csv/format@4.3.5':
     resolution: {integrity: sha512-8iRn6QF3I8Ak78lNAa+Gdl5MJJBM5vRHivFtMRUWINdevNo00K7OXxS2PshawLKTejVwieIlPmK5YlLu6w4u8A==}
@@ -184,8 +180,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/unifi-axi@0.1.4':
-    resolution: {integrity: sha512-/09wbMYF/WZcgSZMXwikhw38lTOVD3tFP/0b1W3rDXu2DWF3I72BIC+l1JmSCMwPyB3yqHr+zF5Z8HtLbTXigw==}
+  '@knowttl/unifi-axi@0.2.3':
+    resolution: {integrity: sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1219,8 +1215,6 @@ snapshots:
       '@azure/msal-common': 16.14.2
       jsonwebtoken: 9.0.3
 
-  '@decimalturn/toml-patch@3.3.2': {}
-
   '@fast-csv/format@4.3.5':
     dependencies:
       '@types/node': 14.18.63
@@ -1363,9 +1357,8 @@ snapshots:
       axi-sdk-js: 0.1.13
       zod: 4.3.6
 
-  '@knowttl/unifi-axi@0.1.4':
+  '@knowttl/unifi-axi@0.2.3':
     dependencies:
-      '@decimalturn/toml-patch': 3.3.2
       '@toon-format/toon': 2.3.1
 
   '@knowttl/vectra-axi@0.1.15':
