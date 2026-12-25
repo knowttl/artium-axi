@@ -1,6 +1,6 @@
 import type { KeyVault } from '../shared/key-vault.js'
 import { attrs, html, raw, type RawHtml } from './html.js'
-import { actionForm, badge, breakable, btn, chk, emptyCard, emptyState, fieldWrap, filterRow, hid, icon, metaList, mono, pagerFooter, panel, revisionInput, sheet, sheetTriggerAttrs, statusBadge, tbl, textArea, textInput, timeEl, type FilterSelect, type Status } from './ui.js'
+import { actionForm, badge, breakable, btn, chk, emptyCard, emptyState, fieldWrap, filterRow, hid, icon, menu, metaList, mono, pagerFooter, panel, revisionInput, sheet, sheetTriggerAttrs, statusBadge, tbl, textArea, textInput, timeEl, type FilterSelect, type Status } from './ui.js'
 
 export interface AuditDetailProps {
   closeHref: string, id: string
@@ -45,7 +45,7 @@ export function renderAuditLog({ filters: f, exports: exp, rows, pager, detail }
           alsoSearch: textInput({ label: 'Token ID', hideLabel: true, name: 'delegationId', value: f.delegationId, size: 'sm', placeholder: 'Token ID', maxLength: 100 }),
           extra: html`${f.custom ? html`<div class="row wrap gap-2">${textInput({ label: 'From (UTC)', id: 'audit-from', name: 'from', value: f.custom.from, size: 'sm', placeholder: '2026-01-01T00:00:00Z', controlClassName: 'mono' })}${textInput({ label: 'To (UTC)', id: 'audit-to', name: 'to', value: f.custom.to, size: 'sm', placeholder: '2026-01-31T23:59:59Z', controlClassName: 'mono' })}</div>` : ''}`,
           hidden: f.hidden.map(h => hid(h.name, h.value)), count: pager.summary, clearHref: f.clear ? '/admin/audit' : null })}
-        <details class="menu"><summary class="btn btn-secondary">${icon('download')}Export${icon('chevd')}</summary><div class="popover"><p class="popover-note">Uses the current filters. Downloads include all retained records matching the applied filters, across every page.</p><a download href="${exp.csv}">${icon('download')}CSV</a><a download href="${exp.jsonl}">${icon('download')}JSON lines</a></div></details>
+        ${menu({ buttonClass: 'btn btn-secondary', button: html`${icon('download')}Export${icon('chevd')}`, children: html`<p class="popover-note">Uses the current filters. Downloads include all retained records matching the applied filters, across every page.</p><a download href="${exp.csv}">${icon('download')}CSV</a><a download href="${exp.jsonl}">${icon('download')}JSON lines</a>` })}
       </div>
       ${rows.length ? html`<div class="card card-flush">${tbl('Audit records', ['Time', 'Event', 'Actor', 'Tool', 'Instance', 'Outcome'], rows.map(r => html`<tr${r.current ? raw(' class="sel"') : ''}>
         <th scope="row"><a class="row-link" href="${r.href}"${attrs({ 'aria-current': r.current ? 'true' : undefined })}>${timeEl(r.time)}</a></th>

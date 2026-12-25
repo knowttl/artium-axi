@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import btInv from '../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
+import { discoveryHelp, discoveryHelpCorrections } from '../../src/shared/discovery-help.js'
 import { beyondtrustProfile, createBeyondtrustAdapter } from '../../src/server/adapters/beyondtrust.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Vendor } from './harness.js'
@@ -90,9 +90,11 @@ const cases: ParityCase[] = [
 ]
 
 // Artium drops native hints that name local settings, so an emptied hint falls back to the managed discovery help.
-const managedHelp = JSON.stringify(`artium-axi ${btInv.discovery.help}`)
+const managedHelp = JSON.stringify(`artium-axi ${discoveryHelp('beyondtrust-axi')}`)
 const stdout = (step: number, ...replacements: [string, string][]) => (recorded: Observation[]) => recorded.map((o, i) =>
   i !== step || o.outcome !== 'ran' ? o : { ...o, stdout: replacements.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
+// The recording predates the hosted help that says when the write settings apply.
+const hostedHelp = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: discoveryHelpCorrections['beyondtrust-axi']!.reduce((text, [generated, hosted]) => text.replace(generated, hosted), o.stdout) }
 const readOnlyPreview = () => expectedDifferences['write on a read-only credential is refused']!(earlierRecording('beyondtrust-axi')!.recording.cases['write on a read-only credential is refused']!)[0]!
 /** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the role model's Read only and calls whose output held an encoded secret. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
@@ -136,7 +138,7 @@ test('re-pinned beyondtrust-axi gives every case the access, requests and visibl
   const observed = await harness.observe(cases), earlier = earlierRecording('beyondtrust-axi')
   if (record('beyondtrust-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
-  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!)])))
+  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(hostedHelp))])))
   const ran = (name: string) => observed[name]!.map(o => { if (o.outcome !== 'ran') throw new Error(`${name}: ${o.code}`); return o })
   for (const [command] of multiTarget) {
     expect(ran(`${command} with twenty targets`).map(o => o.stdout.split('\n')[0]), command).toEqual(['status: preview', 'status: sent'])

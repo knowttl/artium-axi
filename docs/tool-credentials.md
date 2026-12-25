@@ -86,7 +86,8 @@ Its optional `connectAddress` selects the connection IP while certificate identi
 Certificate chain, validity, identity and fingerprint verification remain required.
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for inspection and administrator-confirmed trust.
 After saving, testing, enabling and granting the tool, use `artium-axi unifi-axi info` for the first managed read.
-For writes, use an API key authorized for the intended vendor operations, enable **Allow writes** and select the exact operation and management/action variant grants on **Safety limits**.
+For writes, use an API key authorized for the intended vendor operations.
+While [Restrict commands](safety.md#restrict-commands) is on, and always for commands that handle credentials, enable **Allow writes** and select the exact operation and management/action variant grants on **Safety limits**.
 For example, unmanaged network creation needs both `createNetwork` and `createNetwork:UNMANAGED`.
 Preview first with a private JSON `--body-file`, then execute the identical request with `--execute --confirm <digest> --request-id <stable-id>`.
 Changing credentials or write settings requires a new preview.
@@ -146,7 +147,7 @@ See the [Gitea capability boundary](safety.md#gitea-reads) for supported operati
 See [write-permission administration](admin-guide.md#browser-administration) to grant the required native operations.
 Credentials and SecretRefs never belong in command arguments.
 Protected Gitea secret values enter through private `--input` uploads or explicit stdin, while variable values are non-secret.
-Grant each attachment download operation separately; uploads retain native operation grants and preview/confirmation.
+While [Restrict commands](safety.md#restrict-commands) is on, grant each attachment download operation separately; uploads retain native operation grants and preview/confirmation.
 
 #### Proxmox
 
@@ -165,16 +166,17 @@ For a fingerprint pin, **Use fingerprint instead of hostname verification** perm
 This intentional Proxmox-only exception skips only hostname comparison; the exact leaf fingerprint remains mandatory on every connection, including when endpoint CA trust is also saved.
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for inspection and administrator-confirmed trust.
 After saving, testing, enabling and granting the tool, use `artium-axi proxmox-axi get /version` for the first managed read.
-JSON writes require exact operation IDs in native `writes.operations` and the independent host grant list controlled by **Safety limits**.
-For example, starting a virtual machine requires `OP-POST-f879c7c9f8` in both lists and the host **Allow writes** switch enabled.
+While [Restrict commands](safety.md#restrict-commands) is on, JSON writes and stream writes require exact operation IDs in native `writes.operations` and the independent host grant list controlled by **Safety limits**.
+The operations that handle credentials always require them.
+For example, starting a virtual machine then requires `OP-POST-f879c7c9f8` in both lists and the host **Allow writes** switch enabled.
 Set native `writes.operations` on **Advanced**; selecting host grants does not silently grant native permission.
 Use `create /nodes/{node}/qemu/{vmid}/status/start --api-node <node> --api-vmid <id> --preview`, then repeat the identical command with the exact returned `--confirm` instead of `--preview`.
-Native batches require explicit native and host grants for their node-relative read children; ordinary reads do not require write grants.
+Native batches then also require explicit native and host grants for their node-relative read children; ordinary reads do not require write grants.
 For sensitive operation fields, follow the [private Proxmox stdin contract](client-reference.md#command-surface-and-subcommands).
 These values exist for one invocation and are removed with its private inputs; authentication credentials still come only from the managed profile.
 Secret-producing JSON writes deliver one-time private results; follow the [private result retrieval contract](client-reference.md#proxmox-private-results).
 Managed read transfers use the same credential and work with writes off.
-Uploads, SPICE setup and duplex require their exact native and host operation grants; use the [managed stream CLI](client-reference.md#proxmox-managed-streams) with native preview and confirmation.
+Uploads, SPICE setup and duplex follow the same native and host operation grants; use the [managed stream CLI](client-reference.md#proxmox-managed-streams) with native preview and confirmation.
 Supplied tickets, caller-managed sign-in, server-file selection and arbitrary forwarding remain unavailable.
 See [write safety and recovery](safety.md#network-appliance-reads) before enabling writes.
 
@@ -189,7 +191,7 @@ Obtain the exact application name and any download `scope` from your tenant admi
 Scope accepts printable ASCII with no spaces (characters `!` through `~`); comma-separated values are sent verbatim, and omitting it leaves it unset.
 Hosted email downloads require the stored `scope` as the `scopes` header; attachment downloads send it as the `scope` query when set and omit that query when unset.
 Hosted transfers have no per-download scope override.
-The `downloads` profile field defaults to `{"allow":false}`; Artium manages download permissions through the **Allow writes** switch and exact operation selection, so this field does not enable hosted downloads.
+The `downloads` profile field defaults to `{"allow":false}`; Artium manages download permissions as described below, so this field does not enable hosted downloads.
 Tenant scope authorization and the relationship between these selectors remain unverified; do not guess a value.
 Each hosted invocation exchanges a token again because its private XDG directory is removed after execution.
 
@@ -201,16 +203,17 @@ The owner commissions all capabilities together through Artium after the build, 
 
 See the [Check Point command reference](commands.md#check-point-email-security) for detail expansion and bounded task waiting.
 
-With **Restrict commands** on, writes and downloads require the administrator write switch and the exact operation on its allow-list.
+While [Restrict commands](safety.md#restrict-commands) is on, every write and download needs the administrator write switch and its exact entry in the operation allow-list.
 The [reviewed inventory](../tools/inventories/checkpoint-axi.json) owns static operation IDs.
 For an event action offered by `event show`, add its exact `event.action.<name>` entry through native settings or the write-access API; wildcards are refused.
+See [Restrict commands](safety.md#restrict-commands) for how stored event actions are handled with the switch off.
 Parameterized event actions remain unverified.
 Email and exception writes retain native preview, `--execute`, exact `--confirm`, durable intent and read-back reconciliation.
 Exception create/update uploads a private JSON file with `--input`; updates replace documented fields, and stdin/server paths are unavailable.
 Malware, URL and DLP remove/clear and click-time clear remain unavailable pending endpoint commissioning, regardless of administrator settings.
 Unknown outcomes require read-only reconciliation rather than replay.
 
-Select `email.download`, `attachment.download` and `attachment.download-all` independently to enable [hosted saving](client-reference.md#check-point-email-and-attachment-saving).
+When configuring those limits for [hosted saving](client-reference.md#check-point-email-and-attachment-saving), select `email.download`, `attachment.download` and `attachment.download-all` independently.
 The adapter enables native `downloads.allow` only for an authenticated transfer after current policy checks; a stored profile field cannot enable ordinary tool-run downloads.
 Downloads use host-owned confirmation and evidence because the published native downloader has no preview or write journal.
 Missing or mismatched upstream SHA-256 fails closed; attachment ZIP HTTP 200 can contain only some attachments.
@@ -254,7 +257,7 @@ QUX OAuth requires appliance release 9.1 or later; `applianceRelease` is optiona
 For RUX, select `kind=rux`, `apiVersion=3.4`, `auth=oauth`, `clientId` and `clientSecret`; leave `applianceRelease` blank.
 Create a QUX personal token under **My Profile** using a local account, or have a Vectra administrator create an OAuth API client under **Manage > API Clients** and record the displayed ID and secret.
 Tokens inherit their user's rights and clients inherit their assigned role; grant read access to health and the Hosts, Accounts, Detections or other areas you need.
-See [Vectra's credential issuance guidance](https://github.com/vectranetworks/vectraautomatedresponse#getting-a-vectra-api-token-for-vectra-detect-api-v2) and the pinned [Vectra configuration contract](https://github.com/knowttl/vectra-axi/tree/v0.1.15#configuration) for deployment-specific requirements.
+See [Vectra's credential issuance guidance](https://github.com/vectranetworks/vectraautomatedresponse#getting-a-vectra-api-token-for-vectra-detect-api-v2) and the pinned [Vectra configuration contract](https://github.com/knowttl/vectra-axi/tree/v0.2.2#configuration) for deployment-specific requirements.
 Saved credential-specific `caBundle` PEM is displayed read-only and retained on edits for the same endpoint; use the certificate controls to replace or remove it.
 For shared trust across tools, follow the [private CA runbook](runbook.md#tls-inspection-and-private-upstream-cas).
 Enable the instance's **Read-only** switch for read-only use.
@@ -423,7 +426,8 @@ Artium acquires and caches an Azure DevOps access token with client credentials 
 The stand-in answers only the pinned tool's Azure DevOps token request; no Azure CLI sign-in or device flow is used.
 Save, run **Test connection**, enable the tool, grant it to a role, then run `artium-axi ado-axi project list --limit 1`.
 
-See [write-access administration](runbook.md#roles-credentials-and-health) for configuring named write limits.
+While [Restrict commands](safety.md#restrict-commands) is on, named writes need **Allow writes**.
+See [write-access administration](runbook.md#roles-credentials-and-health).
 Artium classifies every command using the reviewed [ADO inventory](../tools/inventories/ado-axi.json), which binds the routing review to upstream source digests.
 Artium manages `--org`, `--profile` and `--config`; those overrides and the top-level `config` and `update` commands are refused.
 Use `--project` to select another project within the managed organization.
@@ -474,7 +478,8 @@ That test guards only the groups listed in [scripts/gh-inventory.mjs](../scripts
 When regenerating the inventory for a new pinned gh-axi release, review the upstream command groups and add any new group to that list.
 `api` accepts `[GET] <relative-path>` with optional output shaping; GraphQL, other methods, request fields, headers and input bodies are refused.
 
-With **Restrict commands** on, an administrator enables exact operations on **Safety limits**, persisted as `{"writes":{"allowWrites":true,"operations":["issue comment"]}}` in native settings.
+While [Restrict commands](safety.md#restrict-commands) is on, a GitHub write runs only when an administrator selected its exact operation.
+The selection is made on **Safety limits** and persisted as `{"writes":{"allowWrites":true,"operations":["issue comment"]}}` in native settings.
 The collaboration and repository tiers describe capabilities; selecting one operation never enables its siblings.
 For exact operation names and tier membership, use the `effect: "write"` command entries and their `tier` fields in the [reviewed inventory](../tools/inventories/gh-axi.json).
 
@@ -576,7 +581,7 @@ Artium encrypts the value and supplies a private SecretRef for each invocation.
 Changing the origin, authentication or token kind requires a replacement secret.
 Saved `caFile` PEM is displayed read-only; use the certificate controls to replace or remove it.
 **Certificate name to verify** edits `tlsServerName`, which selects the name verified by native calls, manual preflight and certificate inspection.
-For writes, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants; see the [write boundary](safety.md#technitium-dns).
+For writes while [Restrict commands](safety.md#restrict-commands) is on, and always for commands that handle credentials, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants; see the [write boundary](safety.md#technitium-dns).
 The connection test uses authenticated `user session get`; the unauthenticated `status` read alone does not validate a token.
 
 See [Technitium commands and result retrieval](commands.md#technitium-dns), the [supported capability boundary](safety.md#technitium-dns) and [result retention](runbook.md#retention-and-export).
@@ -588,7 +593,7 @@ See the [reviewed Home Assistant inventory](../tools/inventories/ha-axi.json) fo
 Enter a canonical HTTPS `origin` and the long-lived access token of a Home Assistant administrator account in the managed credential editor.
 Artium encrypts the token and supplies a private SecretRef for each invocation.
 To use a private CA, configure the server's [trusted CA bundle](runbook.md#tls-inspection-and-private-upstream-cas).
-With **Restrict commands** on, dedicated writes use native settings `writes.allowWrites` and `writes.operations`, configured on the tool's **Safety limits** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
+While [Restrict commands](safety.md#restrict-commands) is on, dedicated writes need the native settings `writes.allowWrites` and `writes.operations`, configured on the tool's **Safety limits** tab (or `PATCH /v1/admin/tools/ha-axi/write-access`) with the reviewed grant IDs from the inventory.
 Set the selected instance to **Read/write** in the role editor.
 Raw `api` and `ws` writes follow [Raw API access](safety.md#raw-api-access).
 
