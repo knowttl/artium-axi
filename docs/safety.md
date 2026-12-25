@@ -247,7 +247,8 @@ While [Restrict commands](#restrict-commands) is on, every write requires config
 The commands that can set a SCIM user's password always require them.
 Preview before --execute and exact --confirm.
 Delete operations, including computer deactivate and policy application removal, always require exact --confirm-delete, and also writes.allowDeletes while [Restrict commands](#restrict-commands) is on.
-Bulk computer, group and policy application commands accept explicit UUIDs up to the 64-argument run limit.
+Bulk computer, group and policy application commands accept at most 20 explicit UUIDs, and a longer list is refused before any request, in the preview too.
+A write that the API refuses with HTTP 401 or 403 reports fixed text without the reason the API gave.
 Computer authorise, deactivate and delete, and group add-computers and remove-computers, also accept supported filters.
 Filter previews show the matching count and first 20 hosts without a count maximum; confirmation binds the count and execution re-applies the filter.
 All-computers selectors remain refused.
