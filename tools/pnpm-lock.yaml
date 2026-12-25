@@ -63,8 +63,8 @@ importers:
         specifier: 0.2.3
         version: 0.2.3
       '@knowttl/vectra-axi':
-        specifier: 0.1.15
-        version: 0.1.15
+        specifier: 0.2.2
+        version: 0.2.2
       '@toon-format/toon':
         specifier: 2.3.1
         version: 2.3.1
@@ -185,8 +185,8 @@ packages:
     engines: {node: '>=24.11.0'}
     hasBin: true
 
-  '@knowttl/vectra-axi@0.1.15':
-    resolution: {integrity: sha512-Deb1TUeikrbjiiao45x7W6h3MB5jUOCfhAu1p9KQhtaaGDpJhtlFdgNIKSf4NlGZZ/D3K9dizITAGUuDcGGfYg==}
+  '@knowttl/vectra-axi@0.2.2':
+    resolution: {integrity: sha512-sJ1dakDgtV3qelVqgrdPN2h1OsgX5hpCGs/RqzJnZ3h6fOGF7BGIMT4Oulm7iU84HUwoEw9VzrubGcUJC3nHUQ==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -1359,7 +1359,7 @@ snapshots:
     dependencies:
       '@toon-format/toon': 2.3.1
 
-  '@knowttl/vectra-axi@0.1.15':
+  '@knowttl/vectra-axi@0.2.2':
     dependencies:
       '@toon-format/toon': 2.3.1
       axi-sdk-js: 0.1.13

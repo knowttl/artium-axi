@@ -355,6 +355,8 @@ const parseVc = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   }
   return { args: norm, fileArguments, invocation: { command: cmd, help }, effect: !help && hasExec ? 'write' as const : 'read' as const }
 })
+// vectra-axi 0.2 allows the writes a profile leaves out unless the run is hosted, so Artium closes them explicitly. A hosted run refuses an empty list, and no operation is named none.
+const vectraNoWrites = { allowWrites: false, operations: ['none'] }
 export function createVectraAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('vectra-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
@@ -377,11 +379,11 @@ export function createVectraAdapter(source: SecretSource, writeLog: string, prof
       if (ref.tool !== 'vectra-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const open = apiOpen4Set.has(call.invocation.command), value = await source.getCredential(ref)
       if (call.effect === 'write' && !open) { const c = value as Record<string, unknown>; vectraWritePolicy.authorize(source.getSettings?.(ref) ?? c, a => a.startsWith(`${c.kind}.`) && vcOpAccepts(call.invocation.command, a.slice(`${c.kind}.`.length), args)) }
-      if (profile) return { executable: toolPaths['vectra-axi'], ...call, ...profile.prepare('vectra-axi', value, writeLog, !open && !toolAllowsWrites('vectra-axi', value as Record<string, unknown>)), limits: { timeoutMs: runnerLimits.timeoutMs } }
+      if (profile) return { executable: toolPaths['vectra-axi'], ...call, ...profile.prepare('vectra-axi', value, writeLog, !open && !toolAllowsWrites('vectra-axi', value as Record<string, unknown>), {}, { writes: vectraNoWrites }), limits: { timeoutMs: runnerLimits.timeoutMs } }
       const parsed = vectraCredentialSchema.safeParse(value); if (!parsed.success) throw new ArtiumError('CREDENTIAL_INVALID')
       const { caBundle, ...c } = parsed.data, isTok = c.auth === 'token', secret = isTok ? c.token : c.clientSecret, { token: _t, ...tp } = isTok ? c : { token: undefined }, { clientSecret: _s, ...op } = !isTok ? c : { clientSecret: undefined }
       return { executable: toolPaths['vectra-axi'], ...call, environment: { VECTRA_AXI_CONFIG: 'vectra-profile.json', VECTRA_AXI_WRITE_LOG: writeLog, VECTRA_AXI_READ_ONLY: String(!open && c.writes?.allowWrites !== true), ARTIUM_SECRET_0: secret },
-        files: [{ name: 'vectra-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: { ...(isTok ? { ...tp, tokenEnv: 'ARTIUM_SECRET_0' } : { ...op, secretEnv: 'ARTIUM_SECRET_0' }), ...(caBundle ? { caBundle: 'vectra-ca.pem' } : {}) } } }) }, ...(caBundle ? [{ name: 'vectra-ca.pem', content: caBundle, appendTrustedCa: true }] : [])],
+        files: [{ name: 'vectra-profile.json', content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: { writes: vectraNoWrites, ...(isTok ? { ...tp, tokenEnv: 'ARTIUM_SECRET_0' } : { ...op, secretEnv: 'ARTIUM_SECRET_0' }), ...(caBundle ? { caBundle: 'vectra-ca.pem' } : {}) } } }) }, ...(caBundle ? [{ name: 'vectra-ca.pem', content: caBundle, appendTrustedCa: true }] : [])],
         secrets: isTok ? [secret] : [secret, c.clientId, Buffer.from(`${c.clientId}:${secret}`).toString('base64')], limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
   })

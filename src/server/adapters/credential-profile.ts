@@ -141,7 +141,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     for (const n of ['gssapiService', 'gssapiProtection', 'flavor', 'showSecrets']) delete s.properties[n]
     s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp]://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp][Ss]://' } } }, then: { properties: { startTls: { const: false } } } }]
   } },
-  'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => { if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] } } },
+  'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => {
+    delete s.properties?.showSecrets; const w = s.properties?.writes
+    if (w) { delete w.description; w.required = ['allowWrites', 'operations']; w.properties.operations.minItems = 1 }
+    if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] }
+  } },
 }
 
 export function withCredentialProfile<Credential>(adapter: Adapter<Credential>, source: SecretSource, writeLog: string, profile: CredentialProfile | undefined,

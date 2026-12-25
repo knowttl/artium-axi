@@ -216,8 +216,9 @@ for (const [tool, commands] of Object.entries(inventories)) {
       blockedCommands: ['setup'],
       unsafeOverrides: ['config', 'profile'], inputFileFlags: ['tags-file', 'ids-file', 'note-file', 'file', 'config-file', 'members-file', 'rule-file'],
       parser: { aliases: {}, shortFlags: {}, repeats: 'refused', equals: true, doubleDash: 'unknown flag' },
-      source: { path: 'dist/src/catalogue.js', sha256: createHash('sha256')
-        .update(readFileSync(new URL('node_modules/@knowttl/vectra-axi/dist/src/catalogue.js', root))).digest('hex') },
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/vectra-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
+        .update(readFileSync(new URL(`node_modules/@knowttl/vectra-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     ...(tool === 'mg-axi' ? { headlessInventory: {
       activation: 'Wired into the production runtime registry. Live Graph authentication, application permissions, consent and deployment remain unverified; enabling Graph on a running installation requires live results and maintainer approval.',
