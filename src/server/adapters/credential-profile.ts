@@ -125,7 +125,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     refuseOnSave: v => typeof v.url === 'string' && /[\s\p{Cc}@]/u.test(v.url) ? 'url must not contain white space, control characters or an @ sign. Enter it as ldaps://host or ldap://host with StartTLS.' : undefined, patch: s => {
     s.required = [...new Set([...s.required ?? [], 'auth', 'bindDn', 'bindPassword'])]; s.properties.auth = { const: 'simple', title: 'Authentication' }; s.properties.url = { ...s.properties.url, format: 'ldap-url' }
     s.properties.caFile = { type: 'string', minLength: 1, description: 'Trusted CA PEM contents, not a server file path' }
-    for (const n of ['gssapiService', 'gssapiProtection', 'flavor']) delete s.properties[n]
+    for (const n of ['gssapiService', 'gssapiProtection', 'flavor', 'showSecrets']) delete s.properties[n]
     s.allOf = [...s.allOf ?? [], { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp]://' } } }, then: { required: ['startTls'], properties: { startTls: { const: true } } } }, { if: { properties: { url: { pattern: '^[Ll][Dd][Aa][Pp][Ss]://' } } }, then: { properties: { startTls: { const: false } } } }]
   } },
   'vectra-axi': { caFile: { field: 'caBundle', file: 'vectra-axi/vectra-ca.pem', value: 'vectra-ca.pem' }, patch: s => { if (s.properties?.origin) s.properties.origin = { ...s.properties.origin, allOf: [...(s.properties.origin.allOf ?? []), { format: 'canonical-https-origin' }] } } },
@@ -149,6 +149,8 @@ export function loadCredentialProfile(tool: ToolName, file: string | undefined =
 }
 
 const unescPtr = (s: string) => s.replace(/~1/g, '/').replace(/~0/g, '~')
+// ldap-axi 1.0 refuses the characters the URL parser drops, which addresses stored before the save check may hold.
+const parserUrl = (s: string) => s.replace(/^[\0-\x20]+|[\0-\x20]+$/g, '').replace(/[\t\n\r]/g, '').replace(/^(ldaps?:\/\/):?@/, '$1')
 
 export class CredentialProfile {
   readonly credentialSchema: z.ZodType<Record<string, unknown>>
@@ -229,16 +231,18 @@ export class CredentialProfile {
     const cached = ck ? this.profileCache.get(ck) : undefined, parsed = cached ? { value: structuredClone(value as Record<string, unknown>), paths: cached.paths } : this.parsed(value)
     for (const f of patch?.strip ?? []) delete parsed.value[f]
     Object.assign(parsed.value, hostFields)
+    if (tool === 'ldap-axi') parsed.value.url = parserUrl(parsed.value.url as string)
     const environment: Record<string, string> = { ...patch?.extraEnv }, secrets: string[] = []
     for (const path of parsed.paths) { const { parent, key } = this.location(parsed.value, path), n = `ARTIUM_SECRET_${secrets.length}`, sec = parent[key] as string; secrets.push(sec); environment[n] = sec; parent[key] = { env: n } }
-    if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
-    for (const [key, setting] of Object.entries(defaults)) parsed.value[key] ??= structuredClone(setting)
-    if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
+    // The check sees the CA file path the tool reads, not the stored PEM.
     const files: PreparedCall['files'] = []
     if (patch?.caFile && (patch.caFile.always || typeof parsed.value[patch.caFile.field] === 'string')) {
       files.push({ name: patch.caFile.file, content: typeof parsed.value[patch.caFile.field] === 'string' ? parsed.value[patch.caFile.field] as string : '', appendTrustedCa: true })
       parsed.value[patch.caFile.field] = patch.caFile.value
     }
+    if (!cached?.valid) { if (!this.validateProfile(parsed.value)) throw new ArtiumError('CREDENTIAL_INVALID'); if (ck) { if (this.profileCache.size >= 256) this.profileCache.clear(); this.profileCache.set(ck, { paths: parsed.paths, valid: true }) } }
+    for (const [key, setting] of Object.entries(defaults)) parsed.value[key] ??= structuredClone(setting)
+    if (tool !== 'ldap-axi') { const pre = tool.toUpperCase().replaceAll('-', '_'); environment[`${pre}_READ_ONLY`] = String(readOnly); if (writeLog) environment[`${pre}_WRITE_LOG`] = writeLog }
     return { environment, secrets, files: [...files, { name: `${tool}/config.json`, ...(patch?.appendTrustedCaAt ? { appendTrustedCaAt: patch.appendTrustedCaAt } : {}), content: JSON.stringify({ version: 1, defaultProfile: 'artium', profiles: { artium: parsed.value } }) }] }
   }
 
