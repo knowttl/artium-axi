@@ -519,6 +519,27 @@ test('a menu works by keyboard: Enter opens it, Tab goes through its items, and 
   `)
 })
 
+test('Tab past the last focusable menu item in the document closes the menu, while a non-Tab blur keeps it open', () => {
+  browser(`${helpers}${menuHelpers}
+    await page.open(base + '/admin/tools/vectra-axi');
+    await loaded();
+    const button = await page.eval(() => { const buttons = [...document.querySelectorAll('table.tbl summary[aria-label^="More actions for "]')]; return 'summary[aria-label="' + buttons.at(-1).getAttribute('aria-label') + '"]'; });
+    await inPage(b => document.querySelector(b).focus(), button);
+    await page.press('Enter');
+    check(await isOpen(button), 'Enter did not open the last row menu');
+    const items = await inPage(b => [...document.querySelector(b).nextElementSibling.querySelectorAll('a, button')].map(e => e.textContent.trim()), button);
+    check(items.length === 3, 'Expected 3 menu items, got: ' + JSON.stringify(items));
+    for (const item of items) { await page.press('Tab'); check(await focused() === item, 'Tab reached ' + await focused() + ' instead of ' + item); }
+    await page.press('Tab');
+    check(!(await isOpen(button)), 'Tab past the last item in the document left the menu open');
+    await inPage(b => document.querySelector(b).focus(), button);
+    await page.press('Enter');
+    check(await isOpen(button), 'Enter did not reopen the menu');
+    await inPage(b => { const item = document.querySelector(b).nextElementSibling.querySelector('button'); item.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null })); }, button);
+    check(await isOpen(button), 'A non-Tab focusout closed the open menu');
+  `)
+})
+
 test('the account menu inside the phone Navigation menu opens on top, and Escape closes one menu at a time', () => {
   resize(390, 844)
   try {

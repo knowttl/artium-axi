@@ -44,11 +44,21 @@ export function initMenus(root: HTMLElement) {
     sync(menu)
   }
   for (const type of liftable ? ['pointerdown', 'focusin'] : ['click']) document.addEventListener(type, e => closeOutside(e.target))
+  // Tabbing past the last focusable element leaves the document without firing focusin. Only Tab-driven focusout closes, so non-focusing clicks and window switches keep the menu open.
+  let tabbing = false
   document.addEventListener('keydown', e => {
+    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) tabbing = true
     const menu = menus.filter(m => m.open).at(-1)
     if (e.key !== 'Escape' || !menu || document.querySelector('dialog:modal')) return
     e.preventDefault(); set(menu, false); button(menu).focus()
   })
+  document.addEventListener('focusout', e => {
+    const byTab = tabbing; tabbing = false
+    if (!byTab || document.querySelector('dialog:modal')) return
+    if (e.relatedTarget === null) for (const menu of menus) if (menu.open) set(menu, false)
+    else if (!liftable) closeOutside(e.relatedTarget)
+  })
+  for (const type of ['keyup', 'pointerdown']) document.addEventListener(type, () => { tabbing = false })
   document.addEventListener('scroll', replace, { capture: true, passive: true })
   window.addEventListener('resize', replace)
 }
