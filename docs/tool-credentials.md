@@ -87,7 +87,7 @@ Certificate chain, validity, identity and fingerprint verification remain requir
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for inspection and administrator-confirmed trust.
 After saving, testing, enabling and granting the tool, use `artium-axi unifi-axi info` for the first managed read.
 For writes, use an API key authorized for the intended vendor operations.
-While [Restrict commands](safety.md#restrict-commands) is on, and always for commands that handle credentials, enable **Allow writes** and select the exact operation and management/action variant grants on **Safety limits**.
+While [Restrict commands](safety.md#restrict-commands) is on, and for commands that return a secret unless [Show secrets](safety.md#show-secrets) opens them, enable **Allow writes** and select the exact operation and management/action variant grants on **Safety limits**.
 For example, unmanaged network creation needs both `createNetwork` and `createNetwork:UNMANAGED`.
 Preview first with a private JSON `--body-file`, then execute the identical request with `--execute --confirm <digest> --request-id <stable-id>`.
 Changing credentials or write settings requires a new preview.
@@ -167,7 +167,7 @@ This intentional Proxmox-only exception skips only hostname comparison; the exac
 See the [certificate trust runbook](runbook.md#trusting-one-tool-from-the-administration-ui) for inspection and administrator-confirmed trust.
 After saving, testing, enabling and granting the tool, use `artium-axi proxmox-axi get /version` for the first managed read.
 While [Restrict commands](safety.md#restrict-commands) is on, JSON writes and stream writes require exact operation IDs in native `writes.operations` and the independent host grant list controlled by **Safety limits**.
-The operations that handle credentials always require them.
+The operations that return a secret or touch the account Artium signs in with require them then too.
 For example, starting a virtual machine then requires `OP-POST-f879c7c9f8` in both lists and the host **Allow writes** switch enabled.
 Set native `writes.operations` on **Advanced**; selecting host grants does not silently grant native permission.
 Use `create /nodes/{node}/qemu/{vmid}/status/start --api-node <node> --api-vmid <id> --preview`, then repeat the identical command with the exact returned `--confirm` instead of `--preview`.
@@ -584,7 +584,8 @@ Artium encrypts the value and supplies a private SecretRef for each invocation.
 Changing the origin, authentication or token kind requires a replacement secret.
 Saved `caFile` PEM is displayed read-only; use the certificate controls to replace or remove it.
 **Certificate name to verify** edits `tlsServerName`, which selects the name verified by native calls, manual preflight and certificate inspection.
-For writes while [Restrict commands](safety.md#restrict-commands) is on, and always for commands that handle credentials, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants; see the [write boundary](safety.md#technitium-dns).
+For writes while [Restrict commands](safety.md#restrict-commands) is on, and for writes that [Show secrets](safety.md#show-secrets) lists as limited or does not open, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants.
+See the [write boundary](safety.md#technitium-dns).
 The connection test uses authenticated `user session get`; the unauthenticated `status` read alone does not validate a token.
 
 See [Technitium commands and result retrieval](commands.md#technitium-dns), the [supported capability boundary](safety.md#technitium-dns) and [result retention](runbook.md#retention-and-export).

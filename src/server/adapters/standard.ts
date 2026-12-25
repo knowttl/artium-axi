@@ -358,13 +358,32 @@ const parseVc = memoizeParse((args: readonly string[], input: RunnerInput = {}) 
   }
   return { args: norm, fileArguments, invocation: { command: cmd, help }, effect: !help && hasExec ? 'write' as const : 'read' as const }
 })
+/** How many leading words of a Vectra call name a command or a group of commands. */
+const vcCommandWords = (args: readonly string[]): number => { const n = args.findIndex((_, i) => !vcInv.commands.some(r => `${r.command} `.startsWith(`${args.slice(0, i + 1).join(' ')} `))); return n < 0 ? args.length : n }
+/**
+ * The words of a Vectra call that the audit log hides besides the known sensitive options: Artium passes an option the command does not know on to the tool, so its value can be a secret.
+ * Hidden are every word after such an option up to the next known one, the option itself unless it is a plain name, and any word the command does not take.
+ */
+function vcUnknownWords(args: readonly string[]): { flags: string[]; positions: number[] } {
+  const open = apiOpen4Set.has(args.slice(0, 2).join(' ')), route = matchPrefixRoute(vcIndex, args), known: Record<string, string | undefined> = open ? { body: 'value', query: 'value', help: 'boolean' } : route?.route.flags ?? { help: 'boolean' }
+  const words = open ? 2 : route?.words.length || vcCommandWords(args), id = open || route?.route.command.endsWith(' show') ? words : -1, flags: string[] = [], positions: number[] = []
+  let takesValue = false, afterUnknown = false
+  for (let i = words; i < args.length; i++) {
+    const word = args[i], name = /^(?:--[a-z][a-z-]*|-[a-z])(?==|$)/i.exec(word)?.[0], option = name?.startsWith('--') ? name.slice(2) : ''
+    if (Object.hasOwn(known, option)) { takesValue = word === name && known[option] !== 'boolean'; afterUnknown = false; continue }
+    if (name && !afterUnknown) { if (word === name) afterUnknown = true; else flags.push(name); takesValue = false; continue }
+    if (!takesValue && i !== id || word.startsWith('-') && word !== '-') positions.push(i)
+    takesValue = afterUnknown = false
+  }
+  return { flags, positions }
+}
 // vectra-axi 0.2 allows the writes a profile leaves out unless the run is hosted, so Artium closes them explicitly. A hosted run refuses an empty list, and no operation is named none.
 const vectraNoWrites = { allowWrites: false, operations: ['none'] }
 export function createVectraAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('vectra-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   return createInventoryAdapter({
     name: 'vectra-axi', sendsCallerData: [], argumentDependentCommands: [], index: vcIndex, credentialProfile: profile, credentialSchema: profile?.credentialSchema ?? vectraCredentialSchema, openPassthroughs: [...apiOpen4], parse: parseVc,
-    sensitiveArguments: a => ({ flags: apiOpen4Set.has(a.slice(0, 2).join(' ')) ? ['--note', '--body', '--query'] : ['--note', '--body'], positions: [] }),
+    sensitiveArguments: a => { const unknown = vcUnknownWords(a); return { flags: ['--note', '--body', ...apiOpen4Set.has(a.slice(0, 2).join(' ')) ? ['--query'] : [], ...unknown.flags], positions: unknown.positions } },
     authorizeOperation: (c, s, a) => vectraWritePolicy.authorize(s, al => vcOpAccepts(c, al.replace(/^(?:qux|rux)\./, ''), a)),
     rawApi: { commands: ['api get', ...apiOpen4], writes: true, async pathPrefix(ref) { const c = vectraCredentialSchema.safeParse(await source.getCredential(ref)); if (!c.success) throw new ArtiumError('CREDENTIAL_INVALID'); return `/api/v${c.data.apiVersion}/` } },
     classify: (args, input) => classifyCommand(vcClassify, (a, i) => {

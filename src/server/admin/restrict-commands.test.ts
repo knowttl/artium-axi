@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { toolSchema } from '../../shared/cli-api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { toolManifests } from '../../shared/tool-manifests.js'
@@ -10,16 +10,25 @@ import { shodanWriteCommands, type ShodanWriteCommand } from '../../shared/shoda
 import { createServerAdapters } from '../adapters/all.js'
 import { AzureTokenCache } from '../adapters/azure-token-cache.js'
 import type { Adapter } from '../adapters/types.js'
-import { protectedCommand, settingsKeptTools } from '../policy/credential-commands.js'
+import { redactArguments } from '../audit/redact.js'
+import { toolCredentialSchemaPaths } from '../config.js'
+import mainAnswers from '../../../test/fixtures/main-command-answers.json' with { type: 'json' }
+import { confidentialReads, credentialCommands, mayShowSecrets, moreCredentialCommands, protectedCommand, setOnlyCommands, settingsKeptTools, shownAnswers } from '../policy/credential-commands.js'
 import { shodanOperationsAllowed, toolWriteCatalogues } from '../policy/policy.js'
 import { prepareLimitRefusal, toolLimits } from '../policy/tool-limits.js'
-import { commandSettings, toolSettings, type ToolSettings } from '../policy/tool-settings.js'
+import { commandAnswerSettings, commandSettings, keepsStoredSettings, toolSettings, type ToolSettings } from '../policy/tool-settings.js'
 import { createCredentialStore, openStore } from '../store/db.js'
 import { EnvironmentKeyProvider } from '../store/key-provider.js'
 import { SshHosts } from '../store/ssh-hosts.js'
 import { shodanWriteOperation } from '../shodan-stream.js'
 import type { ToolName } from '../store/credential-store.js'
-import { limitsThatStillApply, offeredCommands, readOnlyAfter, restrictMatters, restrictPreview, type PreviewList, type RestrictPreview } from './restrict-commands.js'
+import { limitsThatStillApply, offeredCommands, readOnlyAfter, restrictMatters, restrictPreview, secretValues, showSecretsMatters, showSecretsPreview, toolKnowsShowSecrets, type PreviewList, type RestrictPreview } from './restrict-commands.js'
+
+// The adapters read the credential schemas of the packages this repository installs, as the server reads the ones in its image.
+vi.mock('../config.js', async original => {
+  const config = await original<typeof import('../config.js')>()
+  return { ...config, toolCredentialSchemaPaths: Object.fromEntries(Object.entries(config.toolCredentialSchemaPaths).map(([tool, path]) => [tool, path?.replace('/opt/tools/', join(process.cwd(), 'tools/'))])) }
+})
 
 // The preview must give, for every command a tool offers, the answer the run's own steps give with the settings before and after the switch.
 // The oracle below asks those steps directly: toolLimits, the adapter's prepare limits and its check of the operation alone, and the Shodan operation check the bindings use.
@@ -89,30 +98,57 @@ const unasked = (a: Adapter<unknown>, command: string, answer: Answer, s: ToolSe
 const expectedList = (before: Answer, after: Answer): PreviewList =>
   before === 'depends' || after === 'depends' ? 'depends' : before === after ? (after === 'allowed' ? 'unchanged' : 'refused') : after === 'allowed' ? 'opens' : 'closes'
 
+/** Both switches: "Restrict commands" off (`unrestricted`) or in effect, and "Show secrets" on or off. */
+type Switches = { unrestricted: boolean; showSecrets: boolean }
+/** Whether the credential schema the installed package publishes has the setting, read from the package itself. */
+const knowsSetting = (tool: ToolName) => { const path = toolCredentialSchemaPaths[tool as keyof typeof toolCredentialSchemaPaths]; return !!path && (JSON.parse(readFileSync(path, 'utf8')) as { properties?: Record<string, unknown> }).properties?.showSecrets !== undefined }
+// The tool is told to show the secrets it returns only on the vendor's path with "Show secrets" on, and only a version that knows the setting hides them otherwise.
+// LDAP would show the password attributes of the entry Artium binds as, so it is never told.
+const everTold = (tool: ToolName) => !settingsKeptTools[tool] && tool !== 'ldap-axi' && knowsSetting(tool)
+const showsSecrets = (tool: ToolName, w: Switches) => w.unrestricted && w.showSecrets && everTold(tool)
+/** The run's answer with the settings the tool process would get with the switches. */
+function runAnswer(tool: ToolName, stored: Record<string, unknown>, c: string, w: Switches, other: Switches): Answer {
+  if (c === secretValues) return showsSecrets(tool, w) ? 'allowed' : 'refused'
+  // A Shodan session, scan, write or export binding takes the tool's settings for no command in particular.
+  const commands = tool === 'shodan-axi' && shodanHosted.has(c) ? [] : [c]
+  const a = adapter(tool), settings = commandSettings(tool, stored, w.unrestricted, commands, w.showSecrets)
+  if (azureRefusesAll(tool, stored, w.unrestricted)) return 'refused'
+  const answer = oracle(a, c, settings)
+  return azureRefusesAll(tool, stored, other.unrestricted) ? unasked(a, c, answer, settings) : answer
+}
 /** Every offered command sits in exactly one list, and in the list the run's own answers before and after put it. */
-function checkAgainstRun(tool: ToolName, stored: Record<string, unknown>, context: string): void {
-  const p = preview(tool, stored), offered = offeredCommands(tool), a = adapter(tool)
+function checkAgainstRun(tool: ToolName, stored: Record<string, unknown>, context: string, from: Switches = { unrestricted: false, showSecrets: false }, to: Switches = { unrestricted: true, showSecrets: false }): void {
+  const p = from.showSecrets === to.showSecrets ? restrictPreview(adapter(tool), tool, stored, to.showSecrets) : showSecretsPreview(adapter(tool), tool, stored, to.unrestricted)
+  const offered = [...offeredCommands(tool), ...everTold(tool) || tool === 'kubernetes-axi' && knowsSetting(tool) ? [secretValues] : []]
   expect(p.unavailable, context).toBeUndefined()
   const listed = Object.values(p.lists).flat().map(e => e.command)
-  expect(listed.length, `${context}: every command once`).toBe(offered.length)
-  expect(new Set(listed), `${context}: every command once`).toEqual(new Set(offered))
-  const wrong = offered.flatMap(c => {
-    // A Shodan session, scan, write or export binding takes the tool's settings for no command in particular.
-    const commands = tool === 'shodan-axi' && shodanHosted.has(c) ? [] : [c]
-    const [before, after] = [false, true].map(off => ({ answer: oracle(a, c, commandSettings(tool, stored, off, commands)), none: azureRefusesAll(tool, stored, off) }))
-    const want = expectedList(before!.none ? 'refused' : after!.none ? unasked(a, c, before!.answer, commandSettings(tool, stored, false, commands)) : before!.answer, after!.none ? 'refused' : before!.none ? unasked(a, c, after!.answer, commandSettings(tool, stored, true, commands)) : after!.answer), got = listOf(p, c)
+  // The preview of "Show secrets" leaves out a command that depends on its request and keeps the same settings, because the switch cannot change its answer.
+  const settings = (c: string, w: Switches) => JSON.stringify(commandSettings(tool, stored, w.unrestricted, tool === 'shodan-axi' && shodanHosted.has(c) ? [] : [c], w.showSecrets))
+  const leftOut = from.showSecrets === to.showSecrets ? [] : offered.filter(c => c !== secretValues && expectedList(runAnswer(tool, stored, c, from, to), runAnswer(tool, stored, c, to, from)) === 'depends' && settings(c, from) === settings(c, to))
+  expect([...listed].sort(), `${context}: every command once`).toEqual(offered.filter(c => !leftOut.includes(c)).sort())
+  const wrong = offered.filter(c => !leftOut.includes(c)).flatMap(c => {
+    const want = expectedList(runAnswer(tool, stored, c, from, to), runAnswer(tool, stored, c, to, from)), got = listOf(p, c)
     return got.length === 1 && got[0] === want ? [] : [`${c}: preview ${got.join('+')}, run ${want}`]
   })
   expect(wrong, context).toEqual([])
 }
+/** Every pair of the four switch combinations that one switch moves between, which is every change a person can make with one switch. */
+const switchChanges: [Switches, Switches, string][] = [
+  [{ unrestricted: false, showSecrets: false }, { unrestricted: true, showSecrets: false }, 'Restrict commands off, Show secrets off'],
+  [{ unrestricted: false, showSecrets: true }, { unrestricted: true, showSecrets: true }, 'Restrict commands off, Show secrets on'],
+  [{ unrestricted: false, showSecrets: false }, { unrestricted: false, showSecrets: true }, 'Show secrets on, Restrict commands on'],
+  [{ unrestricted: true, showSecrets: false }, { unrestricted: true, showSecrets: true }, 'Show secrets on, Restrict commands off'],
+]
 
 const tools = toolSchema.options.filter(t => !settingsKeptTools[t])
 
 describe('every command the tool offers', () => {
   test('is in exactly one list, for every tool, with nothing stored and with every limit opened', () => {
     for (const tool of tools) {
-      checkAgainstRun(tool, {}, `${tool} with nothing stored`)
-      checkAgainstRun(tool, commandSettings(tool, tool === 'shodan-axi' ? { sessions: {}, scans: {}, writes: {}, exports: {} } : {}, true, []), `${tool} with every limit opened`)
+      for (const [from, to, change] of switchChanges) {
+        checkAgainstRun(tool, {}, `${tool} with nothing stored, ${change}`, from, to)
+        checkAgainstRun(tool, commandSettings(tool, tool === 'shodan-axi' ? { sessions: {}, scans: {}, writes: {}, exports: {} } : {}, true, []), `${tool} with every limit opened, ${change}`, from, to)
+      }
     }
   })
 
@@ -207,8 +243,8 @@ describe('the preview against the run, with random stored settings', () => {
   test(`every tool, seed ${seed}`, () => {
     const r = random(seed)
     for (const tool of tools) for (let round = 0; round < (tool === 'proxmox-axi' ? 5 : 25); round++) {
-      const stored = storedShape(tool, r)
-      checkAgainstRun(tool, stored, `seed ${seed}, ${tool}, round ${round}, stored ${JSON.stringify(stored)}`)
+      const stored = storedShape(tool, r), [from, to, change] = switchChanges[round % switchChanges.length]!
+      checkAgainstRun(tool, stored, `seed ${seed}, ${tool}, round ${round}, ${change}, stored ${JSON.stringify(stored)}`, from, to)
     }
   }, 60_000)
 })
@@ -270,20 +306,20 @@ describe('the cases the hand-written preview got wrong', () => {
   })
 
   test('the Azure preview lists every command, reads included, as refused where the stored settings name no scope', () => {
-    const all = offeredCommands('az-axi').sort(), lists = (p: RestrictPreview) => Object.fromEntries(Object.entries(p.lists).filter(([, l]) => l.length).map(([k, l]) => [k, l.map(e => e.command).sort()]))
+    const all = [...offeredCommands('az-axi'), secretValues].sort(), lists = (p: RestrictPreview) => Object.fromEntries(Object.entries(p.lists).filter(([, l]) => l.length).map(([k, l]) => [k, l.map(e => e.command).sort()]))
     const named = ['defender alerts update', 'network nsg rule create', 'security alert update', 'sentinel incident comment create', 'sentinel incident update', 'tag update'], never = preview('az-axi', {}).lists.refused.map(e => e.command), others = all.filter(c => ![...named, ...never].includes(c))
     expect(others).toEqual(expect.arrayContaining(['account list', 'api', 'home']))
     const none = 'Stored subscriptions: a list that names none, so every Azure call is refused with Restrict commands off, reads included.'
     const empty = preview('az-axi', { subscriptions: [] })
     expect(lists(empty)).toEqual({ closes: others, refused: [...named, ...never].sort() })
-    for (const e of Object.values(empty.lists).flat()) expect(e.note, e.command).toBe(none)
+    for (const e of Object.values(empty.lists).flat()) expect(e.note, e.command).toBe(e.command === secretValues ? undefined : none)
     expect(empty).toMatchObject({ changes: true, writableAfter: false })
     expect(lists(preview('az-axi', { allowWrites: true, subscriptions: [] }))).toEqual({ refused: all })
     // Writes on without a list refuses every call while Restrict commands is on.
     expect(lists(preview('az-axi', { allowWrites: true }))).toEqual({ opens: [...named, ...others].sort(), refused: never.sort() })
     const still = limitsThatStillApply(adapter('az-axi'), 'az-axi', { subscriptions: [] })
     expect(still.stillRefused.map(e => e.command).sort()).toEqual(all)
-    expect(still.stillRefused.every(e => e.note === none)).toBe(true)
+    for (const e of still.stillRefused) expect(e.note, e.command).toBe(e.command === secretValues ? undefined : none)
   })
 
   test.each([false, true])('Tenable raw write is an open passthrough, and the retired raw-write selection changes and explains nothing with writes %s', allowWrites => {
@@ -329,5 +365,118 @@ describe('whether the switch matters, and what still applies', () => {
     const kept = limitsThatStillApply(adapter('vectra-axi'), 'vectra-axi', {}).keptCommands
     expect(kept.length).toBeGreaterThan(0)
     for (const c of kept) expect(offeredCommands('vectra-axi')).toContain(c)
+  })
+})
+
+// Recorded from main before "Show secrets" (a4e8a258 with the tool versions of this change): for every tool, the commands that kept their stored settings,
+// the settings the vendor decides with nothing stored, and the Restrict commands preview with nothing stored and with every limit opened, without its unchanged list.
+type MainAnswers = Record<string, { kept: string[]; vendor: Record<string, unknown>; preview: Record<'nothingStored' | 'everyLimitOpened', Partial<Record<PreviewList, string[]>>> }>
+const main = mainAnswers as MainAnswers
+const credentialCommandsOf = (tool: ToolName) => [...credentialCommands[tool] ?? [], ...Object.keys(moreCredentialCommands[tool] ?? {}), ...Object.keys(confidentialReads[tool] ?? {})]
+
+describe('with "Show secrets" off, every tool answers as main did', () => {
+  test('every command and every credential command keeps the same settings, except the commands that only set a secret, which follow the vendor with Restrict commands off', () => {
+    for (const tool of toolSchema.options) {
+      const commands = [...new Set([...offeredCommands(tool), ...credentialCommandsOf(tool)])].sort(), setOnly = setOnlyCommands[tool] ?? []
+      const kept = commands.filter(c => keepsStoredSettings(tool, c))
+      expect(kept, tool).toEqual(main[tool]!.kept.filter(c => !setOnly.includes(c)))
+      expect(main[tool]!.kept.filter(c => !kept.includes(c)), tool).toEqual(commands.filter(c => setOnly.includes(c)))
+      for (const c of commands) {
+        expect(commandSettings(tool, {}, false, [c]), `${tool} ${c} restricted`).toEqual({})
+        expect(commandSettings(tool, {}, true, [c]), `${tool} ${c} unrestricted`).toEqual(main[tool]!.kept.includes(c) && !setOnly.includes(c) ? {} : main[tool]!.vendor)
+      }
+    }
+  })
+
+  test('the Restrict commands preview of every tool lists every command as main did, apart from Azure scope refusals and commands that only set a secret', () => {
+    const lists = (p: RestrictPreview, drop: readonly string[]) => Object.fromEntries((Object.keys(p.lists) as PreviewList[]).filter(l => l !== 'unchanged')
+      .map(l => [l, p.lists[l].map(e => e.command).filter(c => !drop.includes(c) && c !== secretValues).sort()]).filter(([, v]) => v!.length))
+    for (const tool of toolSchema.options) {
+      const setOnly = setOnlyCommands[tool] ?? [], opened = commandSettings(tool, tool === 'shodan-axi' ? { sessions: {}, scans: {}, writes: {}, exports: {} } : {}, true, [])
+      const mainLists = (k: 'nothingStored' | 'everyLimitOpened') => Object.fromEntries(Object.entries(main[tool]!.preview[k]).map(([l, v]) => [l, v!.filter(c => !setOnly.includes(c))]).filter(([, v]) => v!.length))
+      expect(lists(preview(tool, {}), setOnly), `${tool} with nothing stored`).toEqual(mainLists('nothingStored'))
+      // With writes on and no subscription list, Azure refuses all calls until Restrict commands is turned off.
+      const refused = mainLists('everyLimitOpened').refused
+      const expected = tool === 'az-axi' ? { refused, opens: offeredCommands(tool).filter(c => !refused.includes(c)).sort() } : mainLists('everyLimitOpened')
+      expect(lists(preview(tool, opened), setOnly), `${tool} with every limit opened`).toEqual(expected)
+    }
+  })
+
+  test('a stored "Show secrets" off gives every call the same settings as no stored choice, and no call is told to show secrets', () => {
+    for (const tool of toolSchema.options) for (const restrict of [1, 0]) {
+      db.prepare('UPDATE tools SET restrict_commands = ? WHERE name = ?').run(restrict, tool)
+      const answers = (stored: string) => {
+        db.prepare('UPDATE tools SET native_settings = ? WHERE name = ?').run(stored, tool)
+        return [undefined, ...offeredCommands(tool).map(c => [c])].map(commands => { const { native, vendorDecides, showSecrets } = toolSettings(db, tool, commands); return { native, vendorDecides, showSecrets } })
+      }
+      const absent = answers('{}')
+      expect(answers('{"showSecrets":false}'), `${tool} restrict ${restrict}`).toEqual(absent)
+      expect(absent.filter(a => a.showSecrets !== undefined), `${tool} restrict ${restrict}`).toEqual([])
+    }
+    db.prepare("UPDATE tools SET native_settings = '{}', restrict_commands = 1").run()
+  })
+})
+
+describe('the tools and calls told to show secrets', () => {
+  test('are the installed tools whose own credential schema publishes the setting, so a new version needs no list here', () => {
+    const knowing = toolSchema.options.filter(knowsSetting)
+    expect(toolSchema.options.filter(t => toolKnowsShowSecrets(adapters.get(t)))).toEqual(knowing)
+    expect([...knowing].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'ldap-axi', 'mg-axi', 'shodan-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
+  })
+
+  test('are calls with Restrict commands off and Show secrets on, never a command on Artium\'s own account, a Kubernetes or LDAP command, a raw Graph POST or a raw Hybrid Analysis or Home Assistant call', () => {
+    for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) {
+      // Azure DevOps and GitHub have their decisions but no setting yet, so their tools ignore being told.
+      const never = (tool === 'ado-axi' ? c === 'api' : tool !== 'gh-axi' && !everTold(tool)) || keepsStoredSettings(tool, c, true) || tool === 'mg-axi' && c === 'api post' || tool === 'hybrid-axi' && /^api /.test(c) || tool === 'ha-axi' && ['api', 'ws'].includes(c)
+      const told = (unrestricted: boolean, showSecrets: boolean) => commandAnswerSettings(tool, {}, unrestricted, [c], showSecrets).showSecrets
+      expect([told(true, true), told(true, false), told(false, true), told(false, false)], `${tool} ${c}`).toEqual([never ? undefined : true, undefined, undefined, undefined])
+    }
+  })
+
+  /** Every raw API command, and every tool with one or with its own setting, without a decision on whether its answers can hold a credential of Artium's own account. */
+  const undecided = (decisions: typeof shownAnswers) => toolSchema.options.flatMap(tool => {
+    const raw = adapter(tool).rawApi?.commands ?? [], d = decisions[tool] ?? {}
+    return raw.length || knowsSetting(tool) ? ['named', ...raw].filter(c => (d[c]?.reason.trim().length ?? 0) < 20).map(c => `${tool} ${c}`) : []
+  })
+  test('each have a decision with a reason for their named commands and for every raw API command, and one without a decision is never told', () => {
+    expect(undecided(shownAnswers)).toEqual([])
+    const decided = Object.entries(shownAnswers).flatMap(([t, d]) => Object.keys(d!).filter(c => c !== 'named' && !adapter(t as ToolName).rawApi?.commands.includes(c)).map(c => `${t} ${c}`))
+    expect(decided, 'a decision on a command that is not a raw API command').toEqual([])
+    const { 'api post': _, ...mg } = shownAnswers['mg-axi']!, { 'gitea-axi': __, ...rest } = shownAnswers
+    expect(undecided({ ...rest, 'mg-axi': mg })).toEqual(['mg-axi api post', 'gitea-axi named', 'gitea-axi api'].sort((a, b) => toolSchema.options.indexOf(a.split(' ')[0] as ToolName) - toolSchema.options.indexOf(b.split(' ')[0] as ToolName)))
+    for (const tool of toolSchema.options.filter(t => !shownAnswers[t])) expect(mayShowSecrets(tool, []), tool).toBe(false)
+  })
+
+  test('the Show secrets switch is offered where it can open something, and with it on the Restrict commands switch is offered too', () => {
+    const offered = toolSchema.options.filter(t => showSecretsMatters(adapter(t), t))
+    expect([...offered].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'shodan-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
+    for (const tool of offered) expect(restrictMatters(adapter(tool), tool, true), tool).toBe(true)
+    expect([restrictMatters(adapter('ldap-axi'), 'ldap-axi', true), restrictMatters(adapter('kubernetes-axi'), 'kubernetes-axi', true)]).toEqual([false, false])
+  })
+})
+
+describe('an option a command does not have', () => {
+  test('is refused before the run is recorded, or its value is hidden in the audit log, for every command of every tool', () => {
+    const canary = 'CANARY-unknown-option-value', accepted = new Set<string>(), shown: string[] = []
+    const forms = [['--zz-secret', canary], [`--zz-secret=${canary}`], ['-Z', canary], [`-Z${canary}`], ['--zz-secret', 'synthetic', canary], ['--zz-secret', `--${canary}`],
+      // Names every JavaScript object has, which a lookup in the command's options must not take for one of them.
+      ...Object.getOwnPropertyNames(Object.prototype).flatMap(n => [[`--${n}`, canary], [`--${n}=${canary}`]])]
+    for (const tool of toolSchema.options) for (const c of offeredCommands(tool)) for (const form of forms) {
+      const args = [...c === 'home' && !namesHome(tool) ? [] : c.split(' '), ...form]
+      try { adapter(tool).validateArgs(args) } catch { continue }
+      accepted.add(tool)
+      if (JSON.stringify(redactArguments(args, adapter(tool).sensitiveArguments(args))).includes(canary)) shown.push(`${tool} ${args.join(' ')}`)
+    }
+    expect(shown).toEqual([])
+    // Only Vectra's adapter passes such an option on to its own tool. A new name here is a tool that started to.
+    expect([...accepted]).toEqual(['vectra-axi'])
+  })
+
+  test.each([
+    ['detection --help', 'detection --help'], ['--json --limit 5', '--json [redacted] [redacted]'], ['detection list --json --limit 5', 'detection list --json --limit 5'], ['detection list --zz SECRET --limit 5', 'detection list --zz [redacted] --limit 5'],
+    ['detection SECRET --help', 'detection [redacted] --help'], ['SECRET --help', '[redacted] --help'], ['detection list --zz -SECRET --limit 5', 'detection list --zz [redacted] --limit 5'], ['detection list --limit -SECRET', 'detection list --limit [redacted]'],
+  ])('leaves the command words and known options of a Vectra call readable and hides the rest: %s', (typed, logged) => {
+    const args = typed.split(' ')
+    expect(redactArguments(args, adapter('vectra-axi').sensitiveArguments(args)).join(' ')).toBe(logged)
   })
 })

@@ -123,6 +123,7 @@ describe('Azure', () => {
 
   test.each([
     ['nothing', {}, {}],
+    ['only Show secrets', { showSecrets: true }, { showSecrets: true }],
     ['only the write switch, off', { allowWrites: false }, {}],
     ['only settings that limit no write', { managementGroup: 'mg-synthetic', description: 'synthetic' }, { managementGroup: 'mg-synthetic', description: 'synthetic' }],
   ])('decides every scope itself with Restrict commands off and %s stored', async (_name, stored, kept) => {
@@ -150,7 +151,7 @@ describe('Azure', () => {
   })
 
   // A limit that is empty, damaged or misspelled must never read as one nobody stored.
-  const damaged = ['{"subscriptions":[]}', '{"subscriptions":null}', '{"subscriptions":""}', `{"subscriptions":"${id}"}`, '{"subscriptions":{}}', '{"subscriptions":[null]}', '{"subscriptions":[""]}', '{"subscriptions":false}', `{"Subscriptions":["${id}"]}`,
+  const damaged = ['{"showSecrets":true,"subscriptions":[]}', '{"subscriptions":[]}', '{"subscriptions":null}', '{"subscriptions":""}', `{"subscriptions":"${id}"}`, '{"subscriptions":{}}', '{"subscriptions":[null]}', '{"subscriptions":[""]}', '{"subscriptions":false}', `{"Subscriptions":["${id}"]}`,
     '{"writeManagementGroups":[]}', '{"writeTenant":false}', '{"allowWrites":true,"subscriptions":[]}', 'null', '[]', `["${id}"]`, '"x"', '0', 'false', '', '{', '{"subscriptions":["']
   test.each(damaged)('refuses every call with Restrict commands off and %s stored', async stored => {
     install('az-axi'); storeSettings(false, stored)

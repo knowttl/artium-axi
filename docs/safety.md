@@ -67,8 +67,8 @@ With it off, Read only gives the tool's reads and Read/write gives its writes, a
 The stored limits are kept and apply again when the setting is turned back on.
 These keep their stored settings with the setting off:
 
-- Commands that create, return, rotate or set a credential, listed with their reasons in the [credential command list](../src/server/policy/credential-commands.ts), by name and inside nested calls.
-- The confidential Technitium reads: user session get, zone export, zone record get and settings get.
+- Commands that create, return or rotate a credential, listed with their reasons in the [credential command list](../src/server/policy/credential-commands.ts), by name and inside nested calls, unless [Show secrets](#show-secrets) opens them.
+- Commands on the account Artium signs in with, whatever Show secrets says.
 - Commands that no reviewed inventory names, such as a command typed in another case.
 - Raw API mode, route patterns and each role's Raw API checkbox, because a raw call can reach credential routes.
 - Budgets that cost money, such as Shodan query credits, and scopes, such as Azure subscriptions.
@@ -77,10 +77,16 @@ These keep their stored settings with the setting off:
   An empty or unreadable list never counts as no list, so with the setting off every Azure call is refused until it is corrected.
 - The Check Point event actions on the stored write list.
   Only the stored ones are known, so only they apply, but with the setting off they apply even when the stored write switch is off.
-- The Shodan notifier grants that set the provider's secrets.
+- The Shodan notifier grants that set the provider's secrets, unless Show secrets opens them.
 - The Shodan `sessions`, `scans`, `writes` and `exports` objects, which hold the budgets.
   Without its object, every operation of that kind stays blocked.
 - Every Kubernetes limit, because its manifest writes can create a Secret that a command name cannot show.
+
+A command that only sets a password or key and never returns one follows the vendor's permissions with the setting off.
+**Read/write** may run it and **Read only** may not, because it is a write.
+These commands are in `setOnlyCommands` in the credential command list.
+A command that both sets and returns a secret counts as returning one, and a command whose effect nobody has decided counts as one on the account Artium signs in with, so both keep their stored settings.
+The stored settings limit only writes, so the Technitium reads in the credential command list run in every case, and [Show secrets](#show-secrets) lists them with the level each needs.
 
 Turning the setting off or on previews, for every command the tool offers, how Artium answers it before and after, from the same classify, limit and prepare steps a call runs.
 Each command is in exactly one list: opens, closes, unchanged, still refused, or depends on the request.
@@ -92,6 +98,73 @@ A delegated token never gets more than its scope or more than the person who cre
 New stores and newly added tools start with **Restrict commands** off.
 The stored **Allow writes** setting starts off for tools that offer it.
 Existing tools keep their saved setting after the [upgrade migration](runbook.md#backup-restore-and-upgrade-rollback).
+
+## Show secrets
+
+A tool whose secrets the setting can open has a **Show secrets** switch on its **Safety limits** tab, next to **Restrict commands**.
+It is off for every tool until an administrator turns it on, and while it is off nothing about access or output changes.
+
+| Restrict commands | Show secrets | Commands that return or show a secret |
+| --- | --- | --- |
+| On | Off or on | The stored limits decide, and the tool hides what it hides today. |
+| Off | Off | The stored limits still decide, and the tool hides what it hides today. |
+| Off | On | The role's level and the vendor's permissions decide, and the tool may show the values. |
+
+A read of a secret then needs **Read only**, and a write that returns one needs **Read/write**.
+A delegated token gets such a command only when its scope picked that exact command, and the tool shows the values only when the token picked every command of the call.
+
+The switch does up to two things, and the tab says which ones apply to the installed tool version:
+
+- It opens the commands that keep their stored settings because they return a secret.
+- It tells the tool to show the values it otherwise hides, when that version publishes the `showSecrets` setting in its credential schema.
+  Artium reads this from the installed tool, and tells it only when `shownAnswers` in the [credential command list](../src/server/policy/credential-commands.ts) says that its answers cannot hold a credential of the account Artium signs in with.
+  A tool without that decision is never told.
+  A tool without the setting keeps hiding what it hides, and the switch decides only which commands may run.
+
+Artium names `showSecrets` to a tool only for a call that may show secrets, and otherwise leaves it out.
+It never sends `false`, because several tools hide less with an explicit `false` than with no setting.
+Sessions, streams, file transfers, health checks and connection tests are never told, and neither are these, because their answer can hold a credential of the account Artium signs in with:
+
+- A raw Microsoft Graph POST, which can issue a new password for the app registration.
+- The raw Hybrid Analysis calls, which reach the API key routes.
+- The raw Home Assistant calls, `api` and `ws`, which can register a mobile app or list webhooks. Such a webhook acts as the account without a sign-in.
+- A raw Azure call on the `publishingUsers` route, which returns the publishing password of the account. A Resource Manager batch and a call whose path Artium cannot read are not told either.
+- LDAP, where the setting would show the password attributes of every entry, the one Artium binds as included.
+  LDAP therefore has no switch.
+
+Shodan writes are not told either, so the notifier arguments stay hidden in their output.
+Raw API mode, route patterns and each role's Raw API checkbox still decide which raw calls run at all.
+
+These writes stay limited whatever both switches say, because they can give out or change a credential of the account Artium signs in with:
+
+- Technitium: `user change-password`, `user 2fa init`, `user 2fa enable`, `user 2fa disable`, `user create-token`, `user create-single-use-token`, `admin user set`, `admin session create-token`, `admin cluster init-join`, `admin cluster primary join`, `admin cluster primary update-secondary` and `settings restore`.
+- Proxmox: `set /access/password`, `create /access/tfa/{userid}`, `set /access/tfa/{userid}/{id}`, `delete /access/tfa/{userid}/{id}`, `create /access/users/{userid}/token/{tokenid}`, `set /access/users/{userid}/token/{tokenid}`, and the terminal, VNC, SPICE and migration tunnel commands, which return a ticket for the account.
+- AWX: `user edit`, and `user token-create`, because AWX issues the token for the account that makes the request, whatever user the argument names.
+
+"Limited" means they keep their stored settings, so nothing opens them until an administrator selects them under **Safety limits**.
+Each has its reason in `ownCredentialCommands` in the [credential command list](../src/server/policy/credential-commands.ts).
+Some of them name their target user in an argument.
+Artium does not compare that argument with the account it signs in with, so they stay limited for every user.
+
+These Technitium reads run for **Read only** whatever both switches say, because the stored Technitium settings limit only writes: `user session get`, `settings get`, `app config get`, `zone export` and `zone record get`.
+Give **Read only** on Technitium only to people who may see what these return.
+These Technitium reads run for **Read/write** whatever both switches say: `settings backup` and `admin cluster primary transfer-config`.
+A role with **Read only** is refused them, and a delegated token gets one only when its scope picked that exact command.
+
+The output scanner refuses an answer that holds the stored credential or an Artium token, as plain text or in base64, URL-encoded or JSON-escaped form, whatever the switch says.
+It knows only the credentials Artium stores or uses for the call, so it does not recognize another session or token of the same account.
+It does not scan a result the tool delivers as a protected file, and it cannot look inside an archive, a compressed file or another container.
+A Technitium `settings backup` with `--auth-config true` and an `admin cluster primary transfer-config` return a ZIP file that holds the server's active sessions and API tokens, the ones of the account Artium signs in with included.
+
+The content of an input file or of stdin never reaches the audit log, a preview, an error or the run history.
+The audit log masks the value of every option Artium marks as sensitive for the tool, and of every option it passes on without knowing it.
+It can keep every other argument as typed, such as names, paths, filters and the remote command of an SSH call, so send a secret only in an input file, on stdin or in an option made for it.
+
+Show secrets changes only with its switch.
+The Advanced settings editor and instance saves refuse `showSecrets`, and every other settings write keeps the stored choice.
+Turning it on or off asks for the same preview and confirmation as **Restrict commands**, names what opens and the roles that hold it, and records an `admin-change` audit event.
+Turning it on counts as more access, and a restore names a tool whose choice differs from the backup.
+Kubernetes has no switch because it keeps every stored limit, and a tool the switch changes nothing for has none.
 
 ## Agent session context
 
@@ -610,7 +683,7 @@ Delegated discovery applies the same rule independently to WebSocket reads and w
 The pinned tool still refuses Supervisor, backup, HACS, integration config flow and auth families for every method.
 Artium runs the tool with `HA_AXI_HOSTED=1` and names the write setting on every call, so the wider defaults of a direct run never apply.
 Of the tool's `integrations` commands the hosted inventory admits only `integrations list`, without `--domain`.
-The tool's `showSecrets` setting is not offered, and a credential that carries it is refused.
+The tool's `showSecrets` setting comes only from the [Show secrets](#show-secrets) switch, and a credential that carries it is refused.
 Independently of the inventory, Artium refuses `--secret-env` for `integrations flows step` with `FLAG_BLOCKED`, so a flow field can never read the server environment.
 It also refuses any `--secret-file <field>=<value>` whose value is not the name of a file uploaded with the call, because only uploaded files live in the private per-call `TMPDIR`.
 Absolute, relative, `..` and symlink paths are refused.

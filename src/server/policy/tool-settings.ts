@@ -5,8 +5,8 @@ import { shodanOperationCatalogues } from '../../shared/shodan-operations.js'
 import { shodanWriteCommands } from '../../shared/shodan-write.js'
 import type { ToolName } from '../store/credential-store.js'
 import type { Adapter } from '../adapters/types.js'
-import { applied, brand, parsed, row, toolUnrestricted, withCallSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
-import { protectedCommand, settingsKeptTools, shodanCredentialGrants } from './credential-commands.js'
+import { applied, parsed, row, settingsForPreview, storedShowSecrets, toolUnrestricted, withCallSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
+import { mayShowSecrets, protectedCommand, secretEffect, settingsKeptTools, shodanCredentialGrants } from './credential-commands.js'
 import { toolWriteCatalogues } from './policy.js'
 
 export { callToolSettings, callVendorDecidesScope, readableSettings, noToolSettings, processToolSettings, storedToolSettings, toolUnrestricted, withCallSettings, withStoredSettings, type AppliedToolSettings, type ToolSettings } from './call-settings.js'
@@ -21,30 +21,41 @@ export const canonicalSettings = (value: unknown): string | undefined => JSON.st
  * The settings that apply to the tool, or with `commands` to one call whose own and nested commands those are.
  * With "Restrict commands" on, they are today's stored settings.
  * With it off, the vendor decides: the write switch, the allow-lists and the delete, security and pack toggles let every write through.
- * A call that runs a protected command, or a command no inventory names, still gets today's stored settings.
+ * A call still gets today's stored settings when it runs a command no inventory names, a command on a credential Artium itself uses,
+ * or a command that returns a secret while "Show secrets" is off. With `picked`, for a delegated token, such a command also needs the token's exact pick.
+ * A command that only sets a secret follows the vendor.
  */
-export function toolSettings(db: Database.Database, tool: ToolName, commands?: readonly string[]): AppliedToolSettings {
-  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, vendorDecides = toolUnrestricted(db, tool) && !commands?.some(c => keepsStoredSettings(tool, c))
-  return applied(r, vendorDecides ? vendorDecided(tool, stored) : stored, vendorDecides)
+export function toolSettings(db: Database.Database, tool: ToolName, commands?: readonly string[], picked?: (command: string) => boolean): AppliedToolSettings {
+  const r = row(db, tool), stored = r ? parsed(r.native_settings) ?? {} : {}, showSecrets = !!r && storedShowSecrets(r.native_settings) === true
+  const vendorDecides = toolUnrestricted(db, tool) && !commands?.some(c => keepsStoredSettings(tool, c, showSecrets, picked))
+  // A delegated token's call shows secrets only when the token picked every command of the call, whichever command returns them.
+  return applied(r, vendorDecides ? vendorDecided(tool, stored, showSecrets) : stored, vendorDecides, vendorDecides && showSecrets && mayShowSecrets(tool, commands ?? []) && (!picked || !!commands?.length && commands.every(picked)))
 }
-/** Whether a call that runs the command keeps today's stored settings whatever "Restrict commands" says: a protected command, or one no inventory names. */
-export const keepsStoredSettings = (tool: ToolName, command: string): boolean => protectedCommand(tool, command) || !inventoried(tool, command)
-/** What a call is answered with: the tool's settings and whether the vendor decides them. */
-export type CallAnswerSettings = Pick<AppliedToolSettings, 'native' | 'vendorDecides'>
+/**
+ * Whether a call that runs the command keeps today's stored settings whatever "Restrict commands" says: a command no inventory names,
+ * one on a credential Artium itself uses, or one that returns a secret unless "Show secrets" is on and, with `picked`, the delegated token picked it.
+ */
+export function keepsStoredSettings(tool: ToolName, command: string, showSecrets = false, picked?: (command: string) => boolean): boolean {
+  if (!inventoried(tool, command)) return true
+  const effect = secretEffect(tool, command)
+  return effect === 'own' || effect === 'returns' && !(showSecrets && (picked?.(command) ?? true))
+}
+/** What a call is answered with: the tool's settings, whether the vendor decides them, and whether the tool is told to show secrets. */
+export type CallAnswerSettings = Pick<AppliedToolSettings, 'native' | 'vendorDecides' | 'showSecrets'>
 /**
  * The settings `toolSettings` applies to one call of the commands from `stored`, with "Restrict commands" in effect and off (`unrestricted`) or not.
- * For the "Restrict commands" preview, which asks the run's own steps with the settings before and after the switch.
+ * For the previews of "Restrict commands" and "Show secrets", which ask the run's own steps with the settings before and after the switch.
  */
-export function commandAnswerSettings(tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[]): CallAnswerSettings {
-  const vendorDecides = unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c))
-  return { native: brand(vendorDecides ? vendorDecided(tool, stored) : stored), vendorDecides }
+export function commandAnswerSettings(tool: ToolName, stored: Record<string, unknown>, unrestricted: boolean, commands: readonly string[], showSecrets = false): CallAnswerSettings {
+  const vendorDecides = unrestricted && !settingsKeptTools[tool] && !commands.some(c => keepsStoredSettings(tool, c, showSecrets))
+  return applied(undefined, vendorDecides ? vendorDecided(tool, stored, showSecrets) : stored, vendorDecides, vendorDecides && showSecrets && mayShowSecrets(tool, commands))
 }
 /** The tool's settings of `commandAnswerSettings`. */
 export const commandSettings = (...a: Parameters<typeof commandAnswerSettings>): ToolSettings => commandAnswerSettings(...a).native
 /** What `toolSettings` applies to each call of the tool, from one read of its row, for a preview that asks about every command. */
 export function answerSettingsSnapshot(db: Database.Database, tool: ToolName): (commands: readonly string[]) => CallAnswerSettings {
-  const r = row(db, tool), stored = r ? parsed(r.native_settings) : {}, unrestricted = r?.restrict_commands === 0
-  return commands => commandAnswerSettings(tool, stored, unrestricted, commands)
+  const r = row(db, tool), stored = r ? settingsForPreview(r.native_settings) : {}, unrestricted = r?.restrict_commands === 0, showSecrets = !!r && storedShowSecrets(r.native_settings) === true
+  return commands => commandAnswerSettings(tool, stored, unrestricted, commands, showSecrets)
 }
 /** The tool's settings of `answerSettingsSnapshot`. */
 export const toolSettingsSnapshot = (db: Database.Database, tool: ToolName): (commands: readonly string[]) => ToolSettings => { const answer = answerSettingsSnapshot(db, tool); return commands => answer(commands).native }
@@ -82,13 +93,13 @@ export function protectedCommandsRunning(tool: ToolName, operation: string): rea
 const rtrCommands = falconRtrSettingsSchema.shape.commands.unwrap().element.options
 const shodanCatalogue = (category: keyof typeof shodanOperationCatalogues) => shodanOperationCatalogues[category].map(o => o.id)
 /** The settings that apply to an ordinary command of the tool with "Restrict commands" off, from its stored settings. */
-export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>): Record<string, unknown> => vendorDecided(tool, stored)
+export const unrestrictedSettings = (tool: ToolName, stored: Record<string, unknown>, showSecrets = false): Record<string, unknown> => vendorDecided(tool, stored, showSecrets)
 /**
  * The tool's settings with every permission the vendor decides opened, and every other setting as stored.
  * Kept as stored: budgets and limits, scopes such as Azure subscriptions, Graph preview, Raw API writes kept in an allow-list (Tenable raw-write),
- * Check Point event actions (each is named, so only the stored ones are known) and the Shodan grants that set a notifier's secrets.
+ * Check Point event actions (each is named, so only the stored ones are known) and, unless `showSecrets`, the Shodan grants that set a notifier's secrets.
  */
-function vendorDecided(tool: ToolName, s: Record<string, unknown>): Record<string, unknown> {
+function vendorDecided(tool: ToolName, s: Record<string, unknown>, showSecrets: boolean): Record<string, unknown> {
   const catalogue = toolWriteCatalogues[tool as keyof typeof toolWriteCatalogues] ?? []
   const listed = (key: string) => ((s[key] as { operations?: unknown } | undefined)?.operations as string[] | undefined) ?? []
   const writes = (key: string, operations: readonly string[] = catalogue, extra: Record<string, unknown> = {}) => ({ ...s[key] as object | undefined, allowWrites: true, operations: [...new Set(operations)], ...extra })
@@ -106,7 +117,7 @@ function vendorDecided(tool: ToolName, s: Record<string, unknown>): Record<strin
     case 'shodan-axi': {
       // A category opens only where its policy object, which holds the budgets, exists. Without one every binding refuses, so nothing opens.
       const stored = (s.allowedOperations ?? {}) as Partial<Record<'streams' | 'scans' | 'writes' | 'exports', string[]>>
-      const writeCodes = [...new Set([...shodanCatalogue('writes'), ...Object.values(shodanWriteCommands).flatMap(c => c.grants)])].filter(c => !shodanCredentialGrants[c] || stored.writes?.includes(c))
+      const writeCodes = [...new Set([...shodanCatalogue('writes'), ...Object.values(shodanWriteCommands).flatMap(c => c.grants)])].filter(c => showSecrets || !shodanCredentialGrants[c] || stored.writes?.includes(c))
       const open = (policy: string, codes: string[], kept: string[] | undefined) => s[policy] ? codes : kept
       const allowedOperations = { streams: open('sessions', shodanCatalogue('streams'), stored.streams), scans: open('scans', shodanCatalogue('scans'), stored.scans), writes: open('writes', writeCodes, stored.writes), exports: open('exports', shodanCatalogue('exports'), stored.exports) }
       return { ...s, allowedOperations: Object.fromEntries(Object.entries(allowedOperations).filter(([, v]) => v !== undefined)) }

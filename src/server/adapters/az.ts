@@ -113,7 +113,7 @@ export function azureWriteScope({ allowWrites, subscriptions }: Record<string, u
 }
 export function createAzAdapter(source: SecretSource, writeLog: string, cache = new AzureTokenCache(), profile = loadCredentialProfile('az-axi')): Adapter<AzCredential> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
-  return createInventoryAdapter({
+  return { knowsShowSecrets: profile?.knowsShowSecrets === true, ...createInventoryAdapter({
     name: 'az-axi', sendsCallerData: [], argumentDependentCommands: ['api'], index, credentialSchema: azCredentialSchema, openPassthroughs, prepareLimits: azLimits, parse: parseAz, invalidateCredential: r => { cache.replace(r.id, r.revision!) },
     sensitiveArguments: args => ({ flags: sensitiveFlags, positions: queryRouteWords.flatMap(w => { const s = args.findIndex((_, i) => w.every((x, o) => args[i + o] === x)); return s < 0 ? [] : args.map((_, i) => i).slice(s + w.length) }) }),
     rawApi: { commands: ['api'], writes: true, effect: c => c.rawEffect },
@@ -137,5 +137,5 @@ export function createAzAdapter(source: SecretSource, writeLog: string, cache = 
       return { executable: toolPaths['az-axi'], args: norm.args, invocation: norm.invocation, fileArguments: norm.fileArguments, write: norm.write, effect: open ? norm.rawEffect : undefined, ...injection,
         secrets: [...new Set([cred.auth === 'secret' ? cred.clientSecret : cred.privateKey, ...Object.values(tokens).flatMap(t => t.secrets)])], limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
-  }) as Adapter<AzCredential>
+  }) as Adapter<AzCredential> }
 }
