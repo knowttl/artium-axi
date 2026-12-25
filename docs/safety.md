@@ -307,6 +307,7 @@ With **Restrict commands** on, include `security` in `enabledPacks` to allow the
 Hunting accepts exactly one UTF-8 plain-text upload named `query.kql`, at most 64 KiB, through `artium-axi mg-axi security hunting query --file query.kql`.
 See [client input handling](client-reference.md#command-surface-and-subcommands) for local file paths and upload restrictions.
 Queries must use the upstream restricted read-only KQL subset.
+A multi-line string literal (`~~~`) and the line separators U+2028 and U+2029 are refused outside quoted strings, because Kusto reads the text after them as code.
 Hunting parses KQL before the read-only allowlist and upstream authentication; syntax errors return positioned diagnostics without query excerpts or quoted literals.
 Parsing does not check tables, columns, types or permissions; recognized Graph 400 errors expose only the error class and line/column, while unknown error shapes remain opaque.
 The existing mg-axi role grant is required; other security commands remain unavailable.

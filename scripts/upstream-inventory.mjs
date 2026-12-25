@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import './ldap-inventory.ts'
@@ -30,7 +30,12 @@ const azConfig = await load('az-axi', 'lib/config.js')
 const azReads = await load('az-axi', 'lib/azReadCatalogue.js')
 const vectra = await load('vectra-axi', 'src/catalogue.js')
 const vectraWrites = await load('vectra-axi', 'src/writes.js')
+// Artium runs mg-axi hosted, and its catalogue reads that marker when it loads, so the inventory holds the flags a hosted run has.
+process.env.MG_AXI_HOSTED = '1'
 const mg = await load('mg-axi', 'catalogue.js')
+// A flag that acknowledges a risk lets through what the tool otherwise refuses, so a new one needs a decision before it reaches a role.
+const mgRiskFlags = mg.LEAVES.flatMap(leaf => Object.keys(leaf.flags ?? {}).filter(name => /acknowledge|risk/i.test(name)).map(name => `${leaf.path} --${name}`))
+if (mgRiskFlags.join() !== 'entra conditional-access policy update --acknowledge-lockout-risk') throw new Error(`mg-axi risk flags changed: ${mgRiskFlags.join(', ')}`)
 const mgWrites = await load('mg-axi', 'mutations.js')
 const mgWriteOperations = await Promise.all([
   ['entra-group-member-add.js', 'GROUP_MEMBER_ADD_OPERATION'],
@@ -238,7 +243,8 @@ for (const [tool, commands] of Object.entries(inventories)) {
       nativeGates: ['configured writes.allowWrites for named writes', 'configured writes.operations for named writes', 'v1.0 operation scope for named writes',
         '--execute for named writes', '--confirm for disruptive named writes', 'durable intent before single named send', 'durable named outcome',
         'MG_AXI_READ_ONLY for every write', 'rawBatch for raw /$batch', 'preview for raw beta writes'],
-      parserSources: ['catalogue.js', 'cli.js', 'mail-message-writes.js', 'mail-folder-writes.js', 'mail-rule-writes.js', 'mail-write-runner.js', 'mail-download.js', 'mutations.js'].map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
+      // Every shipped script, so a change anywhere in the package shows in the inventory check.
+      parserSources: readdirSync(new URL('node_modules/@knowttl/mg-axi/dist/', root), { recursive: true }).map(String).filter(path => path.endsWith('.js')).sort().map(path => ({ path: `dist/${path}`, sha256: createHash('sha256')
         .update(readFileSync(new URL(`node_modules/@knowttl/mg-axi/dist/${path}`, root))).digest('hex') })),
     } } : {}),
     flags: [...new Set(commands.flatMap(command => [...Object.keys(command.flags), ...Object.keys(command.flagAliases ?? {})]))].sort()

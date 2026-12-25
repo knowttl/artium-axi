@@ -23,7 +23,7 @@ const overlays = {
   'ado-axi': { sha256: adoInventory.skillSha256, sections: [] },
   'az-axi': { sha256: 'dc57e7780a5b90215c7c5a45e53f39673e10d08f425842430a12644881961f50', sections: ['Reads', 'Safe shell input', 'Writes', 'Conventions'] },
   'vectra-axi': { sha256: '5e91803626b55d90bdf07480472e946ea8e5e0a6e43e116b9bb1f96dc0a21c6f', sections: ['Safety'] },
-  'mg-axi': { sha256: '6f3471eabbe5a444e1b08e34024deec8fa58b52bc3fa7ea872d63dced194c9ee', sections: ['Safety'] },
+  'mg-axi': { sha256: '32a9bdb76845b6746422c42c9309d64611be52eeac4ff87f4c7f422fa66f03f5', sections: ['Safety'] },
   'ldap-axi': { sha256: '7c81f058d4732e8c9b048b51ca30524616debe813b3ebea133246e2930b16460', sections: ['Investigation reads', 'One invocation instead of hand-written loops', 'Keep output bounded'] },
   'falcon-axi': { sha256: toolManifests['falcon-axi'].skillSha256, sections: [] },
 } as const

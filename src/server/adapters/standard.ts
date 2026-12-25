@@ -433,6 +433,8 @@ const mgLimits = (norm: { invocation: { command: string } }, s: Record<string, u
   const pack = (mgManifest.commandPacks as Record<string, string>)[norm.invocation.command]
   if (pack && !(s.enabledPacks as string[] | undefined)?.includes(pack)) throw new ArtiumError('FLAG_BLOCKED', `Command requires the administrator enabledPacks: ["entra", "${pack}"] opt-in.`)
 }
+// mg-axi 0.2 allows everything a profile leaves out unless the run is hosted, so Artium passes the 0.1 defaults explicitly.
+const mgHostedDefaults = { enabledPacks: ['entra'], preview: false, sensitiveAreas: [], rawBatch: false, writes: { allowWrites: false, operations: [] } }
 export function createMgAdapter(source: SecretSource, writeLog: string, profile = loadCredentialProfile('mg-axi')): Adapter<unknown> {
   if (!isAbsolute(writeLog)) throw new TypeError('Native write log path must be absolute')
   async function prepareCall(args: readonly string[], ref: Parameters<Adapter<unknown>['prepare']>[1], input?: RunnerInput, { artifact = false, rawReadWrites = false } = {}) {
@@ -447,7 +449,7 @@ export function createMgAdapter(source: SecretSource, writeLog: string, profile 
     const query = norm.invocation.command === 'security hunting query' && input?.files?.[0] ? Buffer.from(input.files[0].contentBase64, 'base64').toString('utf8').trim() : undefined
     const rawW = !norm.invocation.help && apiOpen4Set.has(norm.invocation.command), rawLift = rawReadWrites && !norm.invocation.help && norm.invocation.command.startsWith('api '), effect = rawW ? { effect: 'write' as const } : {}
     if (profile) {
-      const prep = profile.prepare('mg-axi', parsed.data, writeLog, !rawW && (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true, rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {})
+      const prep = profile.prepare('mg-axi', parsed.data, writeLog, !rawW && (parsed.data.writes as { allowWrites?: boolean } | undefined)?.allowWrites !== true, rawLift ? { rawBatch: true, sensitiveAreas: ['files'] } : {}, mgHostedDefaults)
       return { executable: toolPaths['mg-axi'], args: norm.args, fileArguments: norm.fileArguments, invocation: norm.invocation, ...effect, ...prep, secrets: [...prep.secrets, ...(query ? [query] : [])], limits: { timeoutMs: runnerLimits.timeoutMs, nodeHeapMiB: 512 } }
     }
     const c = mgCredentialSchema.parse(parsed.data), sec = c.auth === 'secret' ? c.clientSecret : c.privateKey
