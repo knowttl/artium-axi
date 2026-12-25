@@ -36,8 +36,8 @@ importers:
         specifier: 0.2.2
         version: 0.2.2
       '@knowttl/kubernetes-axi':
-        specifier: 0.1.7
-        version: 0.1.7
+        specifier: 0.2.1
+        version: 0.2.1
       '@knowttl/ldap-axi':
         specifier: 1.0.0
         version: 1.0.0
@@ -140,8 +140,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/kubernetes-axi@0.1.7':
-    resolution: {integrity: sha512-fj4GIjmokY7YCsp3UZsi6LnqmHQ9kcJWDHBvKks63OcaFvJlm02qB5juyQOkjrQUEES6A2C/PHwOjCtjfpZqiw==}
+  '@knowttl/kubernetes-axi@0.2.1':
+    resolution: {integrity: sha512-WVtYtQDBCaEYwuMmvNzNdKm1+ny6A4QjUT9nDuOGWs39sxxROiyoLgL4Xmp1M+C9HWVooNEPH0xSWJZAIojcEw==}
     engines: {node: 24.14.0, npm: 11.9.0}
     hasBin: true
 
@@ -1298,7 +1298,7 @@ snapshots:
       axi-sdk-js: 0.1.13
       zod: 4.3.6
 
-  '@knowttl/kubernetes-axi@0.1.7':
+  '@knowttl/kubernetes-axi@0.2.1':
     dependencies:
       '@toon-format/toon': 4.4.0
       '@types/node': 24.10.0

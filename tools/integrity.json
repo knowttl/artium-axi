@@ -4,8 +4,8 @@
     "integrity": "sha512-EM5W7PORK5RzH/qd/BXYfVYJly6bCvURdRnWPPbPJrmPJ35dVf1Soc5ei6bV+BwM173wDpLXBZGZ7/k86a+TDg=="
   },
   "@knowttl/kubernetes-axi": {
-    "version": "0.1.7",
-    "integrity": "sha512-fj4GIjmokY7YCsp3UZsi6LnqmHQ9kcJWDHBvKks63OcaFvJlm02qB5juyQOkjrQUEES6A2C/PHwOjCtjfpZqiw=="
+    "version": "0.2.1",
+    "integrity": "sha512-WVtYtQDBCaEYwuMmvNzNdKm1+ny6A4QjUT9nDuOGWs39sxxROiyoLgL4Xmp1M+C9HWVooNEPH0xSWJZAIojcEw=="
   },
   "@knowttl/gitea-axi": {
     "version": "0.2.1",

@@ -36,6 +36,7 @@ import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
 import { RunnerError } from '../runner/runner.js'
 import type { SecretSource } from '../store/secret-source.js'
+import { hostedMarker } from '../tool-process.js'
 import { classifyCommand } from './classify.js'
 import { CredentialProfile, isCanonicalHttpsOrigin, loadCredentialProfile } from './credential-profile.js'
 import { createInventoryAdapter, hostWritePolicy, indexInventory, isReadOnlyCall, loadCheckedCredential, matchPrefixRoute, memoizeParse, parseStandardArgs, prepareArtifactCall, stageUploads } from './factory.js'
@@ -741,6 +742,8 @@ export function createShodanAdapter(source: SecretSource): Adapter<unknown> {
 export const kubernetesProfile = new CredentialProfile(kbInv.credentialSchema, 'kubernetes-axi'), kubernetesWritePolicy = writePolicy({ unlocks: 'Prepare resource mutations, inspect saved previews, confirm exact digests and explicitly request server dry run. Bounded byte operations additionally require explicit per-caller session-kind grants in advanced native settings.', blocked: 'Bulk deletion additionally requires collectionDelete=true; service-account token issuance requires acquireCredential=true and private-pipe delivery. Use owned workspaces for file input and explicitly granted sessions for bounded execution, copy and authenticated port forwarding. Native passthrough writes require Raw API read-writes mode, a role raw grant, a match to any configured write route and writable access. Local configuration and interactive execution remain unavailable.' })
 const kbOpen = kbInv.commands.filter(r => r.effect === 'write').map(r => r.command), kbOpenSet = new Set(kbOpen), kbIndex = indexInventory(kbInv.commands, kbInv.adapterBoundary.unsafeOverrides), kbBlocked = new Set(kbInv.adapterBoundary.blockedCommands), kbWrites = new Map(kbInv.writeCommands.map(r => [r.command, r])), kbWfs = new Set(kbInv.workflows.map(w => w.command)), kbClassify = [...kbInv.commands, ...kbInv.writeCommands, ...kbInv.workflows, ...kubernetesHostedRoutes]
 const kbAuth = (c: string, s: Record<string, unknown>) => { if (c === 'create token' && s.acquireCredential !== true) throw new ArtiumError('FLAG_BLOCKED') }
+// The tool's parser runs in Artium's own process here, where no process start sets the hosted marker. It reads the marker at every call, so parseKube sets it around the call and not when the module loads.
+const kbParserEnvironment = { [hostedMarker('kubernetes-axi')]: '1', KUBERNETES_AXI_READ_ONLY: 'false', KUBERNETES_AXI_ACQUIRE_CREDENTIAL: 'true' }
 interface KubeInv { native: boolean; command: { path: string }; flags: Map<string, string>; positionals: string[]; help: boolean; home: boolean; workflow?: { kind: 'prepare' | 'server-dry-run' } | { kind: 'preview' | 'confirm', key: string } }
 export async function createKubernetesAdapter(source: SecretSource, executable: string = toolPaths['kubernetes-axi'], workflowRoot?: string): Promise<Adapter<unknown>> {
   const parser = existsSync(executable) ? (await import(new URL('../dist/grammar.js', pathToFileURL(executable)).href) as { parse: (a: string[]) => KubeInv }).parse : undefined
@@ -748,9 +751,9 @@ export async function createKubernetesAdapter(source: SecretSource, executable: 
     if (input.stdin !== undefined || input.files?.length) throw new ArtiumError('UNSUPPORTED_INPUT')
     if (args.some(a => a.startsWith('--') && kbIndex.unsafeSet.has(a.slice(2).split('=')[0])) || kbBlocked.has(args[0] ?? '') || args.some((a, i) => a === '--' && !(i === 1 && ['native', 'prepare', 'server-dry-run'].includes(args[0])))) throw new ArtiumError('FLAG_BLOCKED')
     if (!parser) throw new ArtiumError('SPAWN_FAILED')
-    let parsed: KubeInv; const prevRo = process.env.KUBERNETES_AXI_READ_ONLY, prevAcq = process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL
-    try { process.env.KUBERNETES_AXI_READ_ONLY = 'false'; process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL = 'true'; parsed = parser([...args]) } catch { throw new ArtiumError('INVALID_INPUT') }
-    finally { if (prevRo === undefined) delete process.env.KUBERNETES_AXI_READ_ONLY; else process.env.KUBERNETES_AXI_READ_ONLY = prevRo; if (prevAcq === undefined) delete process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL; else process.env.KUBERNETES_AXI_ACQUIRE_CREDENTIAL = prevAcq }
+    let parsed: KubeInv; const previous = Object.keys(kbParserEnvironment).map(name => [name, process.env[name]] as const)
+    try { Object.assign(process.env, kbParserEnvironment); parsed = parser([...args]) } catch { throw new ArtiumError('INVALID_INPUT') }
+    finally { for (const [name, value] of previous) { if (value === undefined) delete process.env[name]; else process.env[name] = value } }
     const cmd = (parsed.native ? 'native -- ' : '') + (parsed.home ? 'home' : parsed.command.path), wf = parsed.workflow?.kind
     const route = wf === 'prepare' || wf === 'server-dry-run' ? kbWrites.get(parsed.command.path) : wf === 'confirm' ? { flags: { digest: 'value' } } : wf || parsed.help && kbWfs.has(parsed.command.path) ? { flags: {} } : kbIndex.byCommand.get(cmd)
     if (!route || (parsed.command.path === 'describe' || parsed.command.path === 'apply view-last-applied' || parsed.native && parsed.command.path === 'get') && parsed.positionals.some((v, i) => v.split(',').some(r => (i === 0 || r.includes('/')) && /^secrets?(?:$|[/.])/i.test(r))) || [...parsed.flags.keys()].some(n => !Object.hasOwn(route.flags, n))) throw new ArtiumError('FLAG_BLOCKED')

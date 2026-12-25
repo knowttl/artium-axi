@@ -47,7 +47,7 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     Object.assign(s.properties, { allowWrites: { type: 'boolean', title: 'Allow Kubernetes mutation workflows' }, acquireCredential: { type: 'boolean', title: 'Allow private Kubernetes token acquisition' }, sessions: z.toJSONSchema(kubernetesSessionPolicy), allowedSessionKinds: z.toJSONSchema(nativeSettingsSchemas['kubernetes-axi'].shape.allowedSessionKinds),
       collectionDelete: { type: 'boolean', title: 'Allow Kubernetes bulk deletion', description: 'Requires Allow writes and native frozen-target confirmation. Off by default.' },
       tlsServerName: { type: 'string', format: 'hostname', description: 'Certificate DNS name verified by the managed relay. Requires a saved exact certificate pin for this endpoint.' } })
-    s.properties.origin.format = 'canonical-https-origin'
+    delete s.properties.showSecrets; s.properties.origin.format = 'canonical-https-origin'
     s.properties.certificateAuthority.description = 'Paste the cluster issuing CA PEM. Managed tokens and client certificates also support strict leaf pins for reads and mutation workflows. Hosted byte sessions require issuing CA trust.'
     s.properties.clientCertificate.description = 'Paste the client certificate PEM for certificate authentication. Changing it requires a new private key.'
   } },
