@@ -1,10 +1,9 @@
 import type { ChildProcess } from 'node:child_process'
-import { spawnTool } from './tool-process.js'
+import { importTool, spawnTool } from './tool-process.js'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import type { Duplex } from 'node:stream'
-import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { ArtiumError } from '../shared/errors.js'
 import { shodanScanInput, shodanStreamBounds, shodanStreamPolicy, shodanStreamStart, shodanWorkerBounds, type shodanWriteInput } from '../shared/shodan-stream.js'
@@ -221,7 +220,7 @@ export async function inspectShodanScan(input: z.infer<typeof shodanScanInput>) 
   const operation = 'OP-009'; verifyShodanPackage()
   const words = ['scan', 'submit', input.scope.targets], flags = new Map<string, string | boolean>([['--allow-operation', operation], ['--scan-credit-budget', String(input.scanCreditBudget)], ['--max-requests', '1'], ['--accept-unknown-cost', true], ...(input.scope.force ? [['--force', true] as const] : [])])
   try {
-    const native = await import(pathToFileURL(resolve(dirname(toolPaths['shodan-axi']), '../dist/mutations.js')).href) as { draftMutation: (w: string[], f: Map<string, string | boolean>) => Promise<{ context?: { targets?: string[]; estimatedScanCredits?: number } }> }
+    const native = await importTool<{ draftMutation: (w: string[], f: Map<string, string | boolean>) => Promise<{ context?: { targets?: string[]; estimatedScanCredits?: number } }> }>('shodan-axi', 'dist/mutations.js')
     const draft = await native.draftMutation(words, flags)
     if (!draft.context?.targets || (draft.context.estimatedScanCredits ?? Infinity) > input.scanCreditBudget) throw new Error()
     return { operation, words, targets: draft.context.targets }
@@ -235,7 +234,7 @@ export async function shodanMutation(directory: string, adapter: Adapter<unknown
   return result.data
 }
 export async function collectShodanEvents(scope: { kind: 'targets'; networks: string[] }, events: unknown[]) {
-  const native = await import(pathToFileURL(resolve(dirname(toolPaths['shodan-axi']), '../dist/scan-results.js')).href) as { collectScanEvents: (s: unknown, i: unknown[]) => { events: unknown[]; duplicates: number; outOfScope: number } }
+  const native = await importTool<{ collectScanEvents: (s: unknown, i: unknown[]) => { events: unknown[]; duplicates: number; outOfScope: number } }>('shodan-axi', 'dist/scan-results.js')
   return native.collectScanEvents(scope, events)
 }
 

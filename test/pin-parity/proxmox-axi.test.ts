@@ -204,7 +204,7 @@ const cases: ParityCase[] = [
 
 type Seen = { observed: Record<string, Observation[]>, audit: Record<string, string[][]> }
 /** Masks what differs between runs besides the values the harness masks: the port, the request and credential revision numbers, millisecond timestamps and the tool's memory use. */
-const steady = <T>(value: T): T => JSON.parse(JSON.stringify(value).replace(/localhost:4637\d/g, 'localhost:<port>').replace(/(CREDENTIAL_REVISION\\*":\\*"<uuid>):\d+/g, '$1:<n>').replace(/synthetic-parity-\d{4}/g, 'synthetic-parity-<n>').replace(/\b1[789]\d{11}\b/g, '1').replace(/(peakRssBytes\\*"?: ?)\d+/g, '$11')) as T
+const steady = <T>(value: T): T => JSON.parse(JSON.stringify(value).replace(/localhost:4638\d/g, 'localhost:<port>').replace(/(CREDENTIAL_REVISION\\*":\\*"<uuid>):\d+/g, '$1:<n>').replace(/synthetic-parity-\d{4}/g, 'synthetic-parity-<n>').replace(/\b1[789]\d{11}\b/g, '1').replace(/(peakRssBytes\\*"?: ?)\d+/g, '$11')) as T
 const auditPath = join(process.cwd(), 'test/pin-parity/proxmox-axi.audit.json'), helpPath = join(process.cwd(), 'test/pin-parity/proxmox-axi.help.json')
 const recorded = <T>(path: string): T => JSON.parse(readFileSync(path, 'utf8')) as T
 const recording = process.env.ARTIUM_PARITY_RECORD_PACKAGE !== undefined
@@ -267,7 +267,7 @@ const previous = toolPaths['proxmox-axi']
 let harnesses: Awaited<ReturnType<typeof parityHarness>>[] = []
 beforeAll(async () => {
   Object.assign(toolPaths, { 'proxmox-axi': join(installed, 'bin/proxmox-axi.mjs') })
-  harnesses = await Promise.all([46371, 46372, 46373].map(port => parityHarness({ tool: 'proxmox-axi', adapter: (source, writeLog) => createProxmoxAdapter(source, writeLog), bin: 'bin/proxmox-axi.mjs', port, vendor: vendor(),
+  harnesses = await Promise.all([46381, 46382, 46383].map(port => parityHarness({ tool: 'proxmox-axi', adapter: (source, writeLog) => createProxmoxAdapter(source, writeLog), bin: 'bin/proxmox-axi.mjs', port, vendor: vendor(),
     credential: { auth: 'api-token', origin: `https://localhost:${port}`, tokenId: 'reader@pve!automation', token } })))
 }, 60_000)
 afterAll(async () => { for (const h of harnesses) await h.close(); Object.assign(toolPaths, { 'proxmox-axi': previous }) })

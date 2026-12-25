@@ -119,9 +119,15 @@ export function chk(name: string, title: string, o?: { desc?: string, value?: st
 
 export const asSwitch = (h: RawHtml) => new SwitchHtml(h.value)
 
-export function moreMenu(ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }): RawHtml {
-  return html`<details class="more-menu"><summary${attrs({ id: o?.id })} class="btn ${o?.sm ? 'btn-ghost btn-icon btn-sm' : 'btn-secondary btn-icon'}" aria-label="${ariaLabel}">${icon('more')}</summary><div class="popover">${items}</div></details>`
+/**
+ * The shared admin menu. See the menu pattern in docs/design-system.md.
+ */
+export function menu(o: { button: HtmlPart, buttonClass: string, buttonAttrs?: Record<string, string | undefined>, panelClass?: string, children: HtmlPart }): RawHtml {
+  return html`<details class="menu"><summary class="${o.buttonClass}"${attrs(o.buttonAttrs)}>${o.button}</summary><div class="menu-panel ${o.panelClass ?? 'menu-items'}">${o.children}</div></details>`
 }
+
+export const moreMenu = (ariaLabel: string, items: HtmlPart, o?: { id?: string, sm?: boolean }) =>
+  menu({ button: icon('more'), buttonClass: `btn btn-icon ${o?.sm ? 'btn-ghost btn-sm' : 'btn-secondary'}`, buttonAttrs: { id: o?.id, 'aria-label': ariaLabel }, children: items })
 
 export function fieldWrap(o: { label: string, inputId: string, description?: string, descriptionId?: string, hideLabel?: boolean, children: HtmlPart }): RawHtml {
   const descId = o.description ? (o.descriptionId ?? `${o.inputId}-hint`) : undefined
@@ -212,8 +218,22 @@ export const roleOptions = (legend: string, roles: RoleOption[]) =>
     ? [{ id: '', name: 'No role', detail: 'Assign one later on the person page.' }, ...roles].map(r => html`<label class="check"><input type="radio" name="roleIds" value="${r.id}"${attrs({ checked: r.id === '' || undefined })} /><span><strong>${r.name}</strong><span>${r.detail}</span></span></label>`)
     : html`<p class="hint">No roles yet. Create a role on Roles to grant tool access.</p>`}</fieldset>`
 
-/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. */
+/** The title is the action as a question and the action repeats its verb. Neither may default to the label of the control that opened the dialog. The consequence says only what will happen. */
 export interface Confirmation { consequence: string, title: `${string}?`, action: string, typedName?: string }
+const restatingOpeners = /^(are you sure|you are about to|this will|do you want)\b/i
+/**
+ * How a consequence says its dialog's question again, or undefined when it does not.
+ * User-chosen names can contain question marks, including as their last character.
+ */
+function restatement({ consequence, title, action }: Confirmation): string | undefined {
+  const text = consequence.trim(), firstWord = (s: string) => s.trim().split(/\s+/)[0]!.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLowerCase(), word = firstWord(text)
+  if (text.startsWith(title)) return `repeats its title "${title}"`
+  if (text.endsWith('?') || text.split(/(?<=[.?!])\s/, 1)[0]!.endsWith('?')) return 'asks a question'
+  const opener = restatingOpeners.exec(text)?.[0]
+  if (opener) return `opens with "${opener}"`
+  if (word && [title, action].some(s => firstWord(s) === word)) return `starts with "${word}", as its title or button does`
+  return undefined
+}
 export interface ConfirmationTokens { issued: Record<string, string>, mint?: (method: string, path: string, name: string) => string }
 export const ConfirmationTokenContext = null as unknown as { Provider?: unknown }
 let activeConfirmations: ConfirmationTokens = { issued: {} }
@@ -242,8 +262,9 @@ export function actionForm(p: ActionFormProps): RawHtml {
   if (Boolean(route) !== Boolean(confirmation) || route && (route.tier === 3) !== Boolean(confirmation?.typedName)) {
     throw new Error(`${method} ${action} and its confirmation disagree with the confirmation routes`)
   }
-  // The dialog shows the title above the consequence, so a consequence that starts with the title says it twice.
-  if (confirmation && confirmation.consequence.trimStart().startsWith(confirmation.title)) throw new Error(`${method} ${action}: the confirmation's consequence repeats its title "${confirmation.title}"`)
+  // The dialog shows the title above the consequence, so a consequence that restates it says it twice.
+  const restated = confirmation && restatement(confirmation)
+  if (restated) throw new Error(`${method} ${action}: the confirmation's consequence ${restated}`)
   const access = isAccessChangeRoute(method, action)
   if (p.previewedOnPage && !access) throw new Error(`${method} ${action} is not an access change, so it has no preview`)
   if (access && !p.previewedOnPage && !confirmation) throw new Error(`${method} ${action} changes access, so its form needs a confirmation to show the preview in`)
@@ -294,7 +315,7 @@ export function sheet(o: SheetOptions): RawHtml {
     children: actionForm({
       action: o.action, method: o.method ?? 'POST', csrf: o.csrf, confirmation: o.confirmation, trackChanges: o.trackChanges,
       successUrl: o.successUrl, successMessage: o.successMessage, claimLink: o.claimLink, saveTool: o.saveTool,
-      children: html`<div class="sheet-body">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
+      children: html`<div class="sheet-body stack gap-3">${formMessage()}${o.children}</div><div class="sheet-foot">${sheetCancel(o.closeHref)}${o.footLead ?? ''}${btn({ type: 'submit', label: o.submit, variant: 'primary', ariaDisabled: o.trackChanges, attrs: o.trackChanges ? { 'data-dirty-submit': '' } : undefined })}</div>`,
     }),
   })
 }

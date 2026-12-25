@@ -48,7 +48,12 @@ const pins = JSON.parse(readFileSync(new URL('integrity.json', root), 'utf8')) a
 const unsafeOverrides = ['config', 'profile', 'origin', 'token', 'api-key', 'allow-insecure-http', 'session', 'body-file']
 const qualifiedGrants: Record<string, string> = { 'network create': 'management', 'network update': 'management',
   'client action': 'action', 'device action': 'action', 'device interfaces ports action': 'action' }
-const writeOperations = [...new Set(catalogue.filter(route => route.effect === 'write' && route.status === 'implemented').flatMap(route => {
+// New UniFi commands stay out of hosted runs until a release decides who may use them.
+const heldCommands = new Set(['hotspot guest list', 'hotspot guest show', 'hotspot guest unauthorize', 'hotspot guest unauthorize-many',
+  'hotspot guest password issue', 'hotspot guest password revoke'])
+const implemented = catalogue.filter(route => route.status === 'implemented' && !heldCommands.has(route.command))
+if (heldCommands.size !== catalogue.filter(route => heldCommands.has(route.command)).length) throw new Error('UniFi held commands changed')
+const writeOperations = [...new Set(implemented.filter(route => route.effect === 'write').flatMap(route => {
   const field = qualifiedGrants[route.command]
   const variants = field ? route.contracts.flatMap(contract => {
     const document = JSON.parse(read('unifi-axi', `evidence/sources/network-${contract.version}-openapi.json`)) as {
@@ -70,7 +75,7 @@ const specifications = {
       { command: 'commands', flags: { help: 'boolean' }, effect: 'read' },
       { command: 'doctor', flags: { help: 'boolean', full: 'boolean' }, effect: 'read' },
       ...['write show', 'write reconcile'].map(command => ({ command, flags: { help: 'boolean', 'request-id': 'value' }, effect: 'read' })),
-      ...catalogue.filter(entry => entry.status === 'implemented').map(entry => ({
+      ...implemented.map(entry => ({
         command: entry.command, operation: entry.vendorOperationId, effect: entry.effect, flags: { help: 'boolean',
           ...Object.fromEntries(entry.contracts[0].parameters.map(parameter => [parameter.name === 'siteId' ? 'site'
             : parameter.name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`), 'value'])),

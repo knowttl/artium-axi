@@ -165,7 +165,6 @@ The private hygiene requirements still apply.
 ### Removed coverage and accepted risk
 
 - `test/browser/admin-shell.ts` keeps the sign-in, token-policy and tool-run journeys.
-  `test/browser/access-migration.ts` drives the move to the new access model on its own fixture server, because finishing the move cannot be undone.
   The access and shared-control browser journeys cover layout, keyboard navigation, hydration and permission presentation for those screens.
   The earlier wider browser journeys for audit presentation, certificate recovery, credential draft clearing and credential redaction in rendered errors remain removed.
 - `test/browser/confirmations.ts` is removed because the retained admin write covers the normal confirmation and API integration exercises authorization.
@@ -188,7 +187,7 @@ The private hygiene requirements still apply.
 
 Run `pnpm test:containers` for image builds and the release runtime probes.
 `pnpm test:full` includes the isolated readiness smoke.
-After release-please creates a release, the release workflow's `verify` job runs acceptance and `pnpm test:gate` against the release commit, and both must pass before npm and image publication, as described in [npm client releases](docs/runbook.md#npm-client-releases).
+See [npm client releases](docs/runbook.md#npm-client-releases) for release verification and manual publication of existing tags.
 
 The repository ships a [nightly cron definition](scripts/container-acceptance.cron) for an owner to install on a permitted Docker host.
 Until an owner installs it, `main` has no scheduled container acceptance.
@@ -244,6 +243,8 @@ Missing decisions fail with the command or flag name and the decision file, incl
 Review support in `scripts/awx-inventory.mjs` and `scripts/awx-parity.mjs`, record each new decision in `tools/inventories/awx-axi-parity.json`, and update the executable digest and reviewed surface in `scripts/awx-parity.mjs` when required.
 Then regenerate with `node scripts/upstream-inventory.mjs --write` and review the resulting decisions.
 For focused regeneration, run `node scripts/ado-inventory.ts --write`, `node scripts/ldap-inventory.ts --write` or `node scripts/hybrid-inventory.ts --write`.
+The Hybrid Analysis script stops when the commands, flags, operations or credential settings of the pin differ from the reviewed set, and names each difference.
+Decide on each one and update the digest in `scripts/hybrid-inventory.ts` before regenerating.
 Regeneration rejects a recorded classification that differs from the generator; reconcile both before writing the updated matrix.
 The check and its synthetic command/flag regressions run offline against the installed pin; they do not fetch a newer upstream version.
 For top-level, auth, setup and global capabilities, the pinned upstream exposes help rather than a complete executable registry, so the check cannot detect capabilities omitted from that help.

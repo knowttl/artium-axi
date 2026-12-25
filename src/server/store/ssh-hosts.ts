@@ -4,7 +4,7 @@ import { decryptJson, type EncryptedCredential } from './crypto.js'
 import { stmt, upsertEncryptedRow } from './db.js'
 import { ArtiumError } from '../../shared/errors.js'
 import { sshCredentialValue, type SshCredentialValue } from '../../shared/ssh-admin.js'
-import { sshHostReached } from '../policy/policy.js'
+import { sshHostReached, sshHostUnavailableError } from '../policy/policy.js'
 
 export interface SshHost { id: string; address: string; port: number; username: string }
 interface Binding extends SshHost { approved_host_keys: string; allowed_addresses: string; credential_id: string; host_revision: number; binding_revision: number; credential_revision: number; read_only: number; command_seconds: number; output_bytes: number; idle_minutes: number }
@@ -38,7 +38,7 @@ export class SshHosts {
   }
   executionBinding(userId: string, hostId: string, sudo = false): Binding {
     const b = this.bindings(userId, sudo).find(h => h.id === hostId)
-    if (!b) throw new ArtiumError('NOT_FOUND')
+    if (!b) throw sshHostUnavailableError()
     return b
   }
   profile(userId: string, hostId: string, sudo = false): Record<string, unknown> {

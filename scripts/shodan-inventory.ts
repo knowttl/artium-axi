@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
 interface Command { command: string, operation?: string, effect: string, cost?: string, flags: string[], arguments: { name: string }[], selectors?: string[], outputSchema?: object }
+interface Schema { properties?: Record<string, Schema>, items?: Schema }
 const root = new URL('../tools/', import.meta.url)
 const packageRoot = new URL('node_modules/@knowttl/shodan-axi/', root)
 const source = (path: string) => new URL(path, packageRoot)
@@ -14,6 +15,20 @@ const admitted = ['OP-001', 'OP-002', 'OP-003', 'OP-004', 'OP-005', 'OP-006', 'O
 const confirmedWriteCommands = ['alert create', 'alert remove', 'alert update', 'alert enable', 'alert disable', 'alert ignore', 'alert unignore',
   'alert notifier add', 'alert notifier remove', 'notifier create', 'notifier remove', 'notifier update', 'org add', 'org remove']
 const confirmedExportCommands = ['download', 'alert download']
+// What the package offers beyond Artium's own lists. A changed command, flag, argument or hosted write fails the build until someone decides here whether it stays out.
+const reviewedSurface = '4327e028bb552a1e988fafbf582e6c07752d8dda40656a1f89807c5f6fcfcb56', heldHostedWrites = ['scan internet', 'scan submit'], bulkWriteCommands = ['alert clear', 'alert domain', 'alert import']
+const surface = [...upstream.commands.map(entry => [entry.command, entry.operation ?? '', entry.effect, ...(entry.arguments ?? []).map(a => a.name), ...[...entry.flags].sort(), ...[...entry.selectors ?? []].sort()].join(' ')),
+  ...upstream.hostedWrites.approved.map(entry => ['hosted', entry.command, ...[...entry.operations].sort()].join(' '))].sort()
+const surfaceDigest = createHash('sha256').update(surface.join('\n')).digest('hex')
+if (surfaceDigest !== reviewedSurface) throw new Error(`Shodan commands, flags or hosted writes changed (${surfaceDigest}). Decide whether each stays out, then update reviewedSurface:\n${surface.join('\n')}`)
+const unreviewedWrites = upstream.hostedWrites.approved.map(entry => entry.command).filter(command => ![...confirmedWriteCommands, ...confirmedExportCommands, ...bulkWriteCommands].includes(command)).sort()
+if (unreviewedWrites.join() !== heldHostedWrites.join()) throw new Error(`Shodan hosted writes outside Artium's lists: ${unreviewedWrites.join(', ')}`)
+// Notifier arguments are provider secrets that only showSecrets prints. Without them in the schema, Artium refuses an answer that holds them.
+for (const [operation, holder] of [['OP-025', (s: Schema) => s.properties?.items?.items], ['OP-029', (s: Schema) => s]] as const) {
+  const properties = holder(upstream.commands.find(entry => entry.operation === operation)?.outputSchema as Schema)?.properties
+  if (!properties?.args) throw new Error(`Shodan notifier arguments missing: ${operation}`)
+  delete properties.args
+}
 const confirmedWrites = [...confirmedWriteCommands, ...confirmedExportCommands].map(command => {
   const approved = upstream.hostedWrites.approved.find(entry => entry.command === command)
   const grants = confirmedExportCommands.includes(command) ? upstream.commands.filter(entry => entry.command === command).map(entry => entry.operation) : approved?.operations
@@ -45,8 +60,8 @@ const datasetSchemas = ['description', 'size'].map(field => {
   if (!item) throw new Error('Shodan dataset variant missing')
   return { ...dataSchema, properties: { ...dataSchema.properties, items: { ...dataSchema.properties.items, items: item } } }
 })
-const sources = ['package.json', 'command-inventory.json', 'axi-credential.schema.json', 'bin/shodan-axi.js',
-  ...readdirSync(source('dist/')).filter(name => name.endsWith('.js')).sort().map(name => `dist/${name}`),
+const scripts = (directory: string) => readdirSync(source(`${directory}/`), { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.js')).sort().map(name => `${directory}/${name}`)
+const sources = ['package.json', 'command-inventory.json', 'axi-credential.schema.json', ...scripts('bin'), ...scripts('dist'),
   'skills/shodan-axi/SKILL.md'].map(path => ({ path,
   sha256: createHash('sha256').update(readFileSync(source(path))).digest('hex') }))
 const output = JSON.stringify({ generatedBy: 'scripts/shodan-inventory.ts', tool: 'shodan-axi', package: pkg.name,
