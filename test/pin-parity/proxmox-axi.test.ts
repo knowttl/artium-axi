@@ -267,8 +267,8 @@ const previous = toolPaths['proxmox-axi']
 let harnesses: Awaited<ReturnType<typeof parityHarness>>[] = []
 beforeAll(async () => {
   Object.assign(toolPaths, { 'proxmox-axi': join(installed, 'bin/proxmox-axi.mjs') })
-  harnesses = await Promise.all([46381, 46382, 46383].map(port => parityHarness({ tool: 'proxmox-axi', adapter: (source, writeLog) => createProxmoxAdapter(source, writeLog), bin: 'bin/proxmox-axi.mjs', port, vendor: vendor(),
-    credential: { auth: 'api-token', origin: `https://localhost:${port}`, tokenId: 'reader@pve!automation', token } })))
+  harnesses = await Promise.all(Array.from({ length: 3 }, () => parityHarness({ tool: 'proxmox-axi', adapter: (source, writeLog) => createProxmoxAdapter(source, writeLog), bin: 'bin/proxmox-axi.mjs', recordedPort: '<port>', vendor: vendor(),
+    credential: origin => ({ auth: 'api-token', origin, tokenId: 'reader@pve!automation', token }) })))
 }, 60_000)
 afterAll(async () => { for (const h of harnesses) await h.close(); Object.assign(toolPaths, { 'proxmox-axi': previous }) })
 

@@ -11,7 +11,7 @@ import { earlierRecording, parityHarness, previewField, record, type Access, typ
 import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldRuns, missingControls, newlyShown, recordHiddenFields } from './hidden-fields.js'
 
 const pkg = process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), 'tools/node_modules/@knowttl/ha-axi')
-// Four separate Artium instances share the cases. The stored origin names the port, so recordings hold fixed ones.
+// Four separate Artium instances share the cases. Each binds an ephemeral port and maps it to its recorded port for comparison.
 const ports = [46374, 46375, 46376, 46377], token = 'CANARY-ha-token', address = (port: number) => `https://localhost:${port}`
 const hiddenChunks = hiddenFieldChunks('H', 1500), control = (i: number) => `shown-control-${i}`
 type Body = Record<string, any>
@@ -307,15 +307,15 @@ const expectedDifferences: Record<string, (recorded: Observation[]) => Observati
 type Instance = { harness: Awaited<ReturnType<typeof parityHarness>>, fresh: () => ReturnType<typeof synthetic> }
 let instances: Instance[] = []
 beforeAll(async () => {
-  instances = await Promise.all(ports.map(async port => {
+  instances = await Promise.all(ports.map(async recordedPort => {
     let fresh!: Instance['fresh']
-    const harness = await parityHarness({ tool: 'ha-axi', adapter: (source, writeLog) => createHaAdapter(source, writeLog), bin: 'dist/cli.js', credential: { origin: address(port), token }, port, listen: (certificate, recorded) => {
+    const harness = await parityHarness({ tool: 'ha-axi', adapter: (source, writeLog) => createHaAdapter(source, writeLog), bin: 'dist/cli.js', transport: 'test/fake-service/ha-parity-transport.mjs', credential: origin => ({ origin, token }), recordedPort, listen: (certificate, recorded, origin) => {
       const seen = ({ method, path, body, query }: { method: string, path: string, body?: unknown, query?: [string, string][] }) =>
         recorded({ method, path: (path + (query ? `?${new URLSearchParams(query)}` : '')).replace(/\d{4}-\d\d-\d\dT\d\d(?::|%3A)\d\d(?::|%3A)[\d.]+Z/g, '<time>'), body: body === undefined ? '' : JSON.stringify(body) })
       let controller: ReturnType<typeof homeAssistantController>
       fresh = () => { const vendor = synthetic(); controller = homeAssistantController(seen, vendor.answer, [token, repeated]); return vendor }
       fresh()
-      const server = createServer(certificate, (req, res) => { if (!controller(req, res, new URL(req.url ?? '', address(port)))) { recorded({ method: req.method ?? '', path: `${req.url} without the token`, body: '' }); res.writeHead(401).end('401: Unauthorized') } })
+      const server = createServer(certificate, (req, res) => { if (!controller(req, res, new URL(req.url ?? '', origin()))) { recorded({ method: req.method ?? '', path: `${req.url} without the token`, body: '' }); res.writeHead(401).end('401: Unauthorized') } })
       server.on('upgrade', (req, socket, head) => { controller.upgrade(req, socket, head) })
       return server
     } })
@@ -324,15 +324,23 @@ beforeAll(async () => {
 }, 60_000)
 afterAll(() => Promise.all(instances.map(({ harness }) => harness.close())))
 
-/** Gives item n to instance n modulo four, so each case always meets the same address. */
-const share = async <T>(items: readonly T[], observe: (instance: Instance, item: T) => Promise<Record<string, Observation[]>>) => Object.assign({}, ...await Promise.all(instances.map(async (instance, n) => {
-  const observed: Record<string, Observation[]> = {}
-  for (const item of items.filter((_, i) => i % instances.length === n)) Object.assign(observed, await observe(instance, item))
+/** Gives item n to instance n modulo four, so each case always meets the same recorded address. */
+const share = async <T>(items: readonly T[], observe: (instance: Instance, item: T) => Promise<Record<string, Observation[]>>, solo?: (item: T) => boolean) => {
+  const indexed = items.map((item, i) => ({ item, i }))
+  const parallel = solo ? indexed.filter(({ item }) => !solo(item)) : indexed
+  const serial = solo ? indexed.filter(({ item }) => solo(item)) : []
+  const observed = Object.assign({}, ...await Promise.all(instances.map(async (instance, n) => {
+    const lane: Record<string, Observation[]> = {}
+    for (const { item } of parallel.filter(({ i }) => i % instances.length === n)) Object.assign(lane, await observe(instance, item))
+    return lane
+  }))) as Record<string, Observation[]>
+  for (const { item, i } of serial) Object.assign(observed, await observe(instances[i % instances.length]!, item))
   return observed
-}))) as Record<string, Observation[]>
+}
 
 test('re-pinned ha-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const observed = await share(cases, ({ harness, fresh }, c) => { fresh(); return harness.observe([c]) }), earlier = earlierRecording('ha-axi')
+  // Run the 300-target action case without sibling lanes contending on the same event loop during its 2-second readback window.
+  const observed = await share(cases, ({ harness, fresh }, c) => { fresh(); return harness.observe([c]) }, c => c.name === 'targets of one action'), earlier = earlierRecording('ha-axi')
   // Every command's help is the same list, so the recording holds it once.
   const help = observed['help of every command']!, first = help[0] as Extract<Observation, { outcome: 'ran' }>
   observed['help of every command'] = help.map((o, i) => i && o.outcome === 'ran' && o.stdout === first.stdout ? { ...o, stdout: 'the same as the first' } : o)

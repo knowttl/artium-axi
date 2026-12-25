@@ -37,8 +37,10 @@ const hidden = { next: -1, status: 200 }
 let drift: Record<string, unknown> = {}
 let nextLink: string | undefined, labels: Record<string, unknown>[] = [label], comments: Record<string, unknown>[] = []
 
-const vendor: Vendor = ({ method, path, body }, res) => {
-  const url = new URL(path, origin), p = url.pathname, sent = body.startsWith('{') ? JSON.parse(body) as Record<string, unknown> : {}
+const vendor = ({ method, path, body }: Parameters<Vendor>[0], res: Parameters<Vendor>[1], actualOrigin: string) => {
+  const url = new URL(path, actualOrigin), p = url.pathname, sent = body.startsWith('{') ? JSON.parse(body) as Record<string, unknown> : {}
+  const actualAsset = { ...asset, browser_download_url: `${actualOrigin}/attachments/99999999-9999-4999-8999-999999999999` }
+  const actualRelease = { ...release, assets: [actualAsset] }
   const refusal = /refuse (\d+) (\w+)/.exec(body)
   if (refusal) { const [type, text] = refusalBodies[refusal[2]!]!; res.setHeader('content-type', type); res.statusCode = Number(refusal[1]); res.end(text); return }
   if (/fail 5\d\d/.test(body)) return json(res, 502, { message: 'Synthetic gateway failure' })
@@ -74,7 +76,7 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (p === '/api/v1/user/repos') return json(res, 200, [repository])
   if (p === '/api/v1/settings/api') return json(res, 200, { max_response_items: 50, default_paging_num: 30, default_git_trees_per_page: 1000, default_max_blob_size: 10485760 })
   if (p === base) return json(res, 200, method === 'PATCH' ? { ...repository, ...sent } : repository)
-  if (p === `${base}/issues`) { if (nextLink) res.setHeader('link', `<${nextLink}>; rel="next"`); return method === 'GET' ? json(res, 200, [issue]) : json(res, 201, { ...issue, id: 102, number: 43, ...sent }) }
+  if (p === `${base}/issues`) { if (nextLink) res.setHeader('link', `<${nextLink.replace(origin, actualOrigin)}>; rel="next"`); return method === 'GET' ? json(res, 200, [issue]) : json(res, 201, { ...issue, id: 102, number: 43, ...sent }) }
   if (p === `${base}/issues/42`) return json(res, 200, { ...issue, ...sent })
   if (p === `${base}/issues/45`) return json(res, 200, { ...issue, id: 105, number: 45, ...drift, ...sent })
   if (p === `${base}/issues/43`) return json(res, 200, { ...issue, id: 102, number: 43 })
@@ -82,10 +84,10 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (p === `${base}/issues/44/comments`) return json(res, method === 'GET' ? 200 : 201, method === 'GET' ? [] : { id: 6, body: 'Done', user, ...sent })
   if (p === `${base}/issues/42/comments`) { if (method === 'GET') return json(res, 200, comments); const added = { id: 5, body: 'Done', user, ...sent }; comments = [...comments, added]; return json(res, 201, added) }
   if (p === `${base}/labels`) { if (method === 'GET') return json(res, 200, labels); const added = { ...label, ...sent, id: 8 + labels.length }; labels = [...labels, added]; return json(res, 201, added) }
-  if (p === `${base}/releases`) return json(res, 200, [release])
-  if (p === `${base}/releases/3` || p === `${base}/releases/tags/v1`) return json(res, 200, release)
-  if (p === `${base}/releases/3/assets`) return json(res, 200, [asset])
-  if (p === `${base}/releases/3/assets/77`) return json(res, 200, asset)
+  if (p === `${base}/releases`) return json(res, 200, [actualRelease])
+  if (p === `${base}/releases/3` || p === `${base}/releases/tags/v1`) return json(res, 200, actualRelease)
+  if (p === `${base}/releases/3/assets`) return json(res, 200, [actualAsset])
+  if (p === `${base}/releases/3/assets/77`) return json(res, 200, actualAsset)
   if (p.startsWith('/attachments/')) { res.setHeader('content-type', 'application/octet-stream'); res.end(file); return }
   if (p === `${base}/actions/tasks`) return json(res, 200, { total_count: 1, workflow_runs: [{ id: 5, name: 'build', status: 'success' }] })
   if (/\/actions\/secrets\/REFUSED_\d+$/.test(p) && method === 'PUT') return json(res, Number(p.slice(-3)), { message: vendorText })
@@ -216,7 +218,7 @@ beforeAll(async () => {
     for (const e of [event].flat()) if (['run-terminal', 'raw-api-result', 'denial'].includes(e.event)) audited.set(e.requestId, [...audited.get(e.requestId) ?? [], [e.event, 'outcome' in e ? e.outcome : '', 'errorCode' in e ? e.errorCode ?? '' : ''].join(' ').trim()])
     return change.call(this, event, mutation) as never
   })
-  harness = await parityHarness({ tool: 'gitea-axi', adapter: (source, writeLog) => createGiteaAdapter(source, writeLog), bin: 'dist/cli.js', vendor, credential, port: 46361 })
+  harness = await parityHarness({ tool: 'gitea-axi', adapter: (source, writeLog) => createGiteaAdapter(source, writeLog), bin: 'dist/cli.js', vendor, credential: actualOrigin => ({ ...credential, origin: actualOrigin, tokenOrigin: actualOrigin }), recordedPort: 46361 })
 }, 30_000)
 afterAll(async () => { await harness?.close(); rmSync(artifactPath, { force: true }) })
 

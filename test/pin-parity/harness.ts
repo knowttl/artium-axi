@@ -91,10 +91,12 @@ function stable(text: string, directory: string, credential: string): string {
 }
 
 export async function parityHarness(options: {
-  tool: ToolName, adapter: (source: EmbeddedSecretSource, writeLog: string) => Adapter<unknown>, credential: Record<string, unknown>,
-  bin: string, transport?: string, vendor?: Vendor, configEnvironment?: string,
-  /** Serves a vendor that does not speak HTTP, such as LDAP, in place of `vendor`, on `port` when given so recordings can hold the address. */
-  listen?: (certificate: { key: Buffer, cert: Buffer }, record: (request: VendorRequest) => void) => Server, port?: number,
+  tool: ToolName, adapter: (source: EmbeddedSecretSource, writeLog: string) => Adapter<unknown>, credential: Record<string, unknown> | ((origin: string, port: number) => Record<string, unknown>),
+  bin: string, transport?: string, vendor?: (request: VendorRequest, response: ServerResponse, origin: string) => void, configEnvironment?: string,
+  /** Serves a vendor that does not speak HTTP, such as LDAP, in place of `vendor`. Always listens on an ephemeral port. */
+  listen?: (certificate: { key: Buffer, cert: Buffer }, record: (request: VendorRequest) => void, origin: () => string) => Server,
+  /** Replaces the ephemeral localhost port in recorded outputs so comparisons against earlier recordings stay deterministic. */
+  recordedPort?: number | '<port>',
   /** Module files to put next to the started script, for a tool whose module Artium loads from there. The preloads then run inside a script of their own. */
   beside?: Record<string, string>, journal?: boolean, audited?: boolean,
 }) {
@@ -102,25 +104,28 @@ export async function parityHarness(options: {
   createTestCertificates(directory, ['localhost'])
   const requests: VendorRequest[] = []
   const certificate = { key: readFileSync(join(directory, 'server.key')), cert: readFileSync(join(directory, 'server.crt')) }
-  const server = options.listen ? options.listen(certificate, request => requests.push(request)) : createServer(certificate, (req: IncomingMessage, res: ServerResponse) => {
+  let origin = ''
+  const server = options.listen ? options.listen(certificate, request => requests.push(request), () => origin) : createServer(certificate, (req: IncomingMessage, res: ServerResponse) => {
     let body = ''
     req.on('data', chunk => { body += chunk })
     req.on('end', () => {
       const request = { method: req.method ?? '', path: req.url ?? '', body }
       requests.push(request)
       res.setHeader('content-type', 'application/json; charset=utf-8')
-      options.vendor!(request, res)
+      options.vendor!(request, res, origin)
     })
   })
-  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(options.port ?? 0, '127.0.0.1', resolve))
-  const origin = `https://localhost:${(server.address() as AddressInfo).port}`
+  await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
+  const port = (server.address() as AddressInfo).port
+  origin = `https://localhost:${port}`
+  const baseCredential = typeof options.credential === 'function' ? options.credential(origin, port) : options.credential
   const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.alloc(32, 1).toString('base64') })
   const db = openStore(join(directory, 'artium.db'), provider), store = createCredentialStore(db, provider)
   // The recording was made with the stored Safety limits applying.
   restrictEveryTool(db)
   await seedToolUser(db)
   db.prepare('UPDATE tools SET enabled = 1 WHERE name = ?').run(options.tool)
-  store.replaceCredential(options.tool, options.credential, 0, 'synthetic-development-user', Date.now())
+  store.replaceCredential(options.tool, baseCredential, 0, 'synthetic-development-user', Date.now())
   const source = new EmbeddedSecretSource(store), resolver = new SharedIdentityResolver(store, db), audit = new Audit(db, Date.now, () => {})
   writeFileSync(join(directory, 'trusted.crt'), readFileSync(join(directory, 'ca.crt')))
   const runner = await Runner.create(join(directory, 'calls'), loadTrustedCa({ ARTIUM_AXI_EXTRA_CA_FILE: join(directory, 'trusted.crt') }))
@@ -161,14 +166,16 @@ await import(${JSON.stringify(pathToFileURL(executable).href)})
   }
   const protectedResults = new RecordingResults()
 
-  let storedCredential = JSON.stringify(options.credential)
+  let storedCredential = JSON.stringify(baseCredential)
+  const portPattern = options.recordedPort === undefined ? undefined : new RegExp(`(?<=localhost:)${port}(?!\\d)`, 'gi')
   // A write journal also holds credential revisions and times in milliseconds.
   const settled = (text: string) => {
     const masked = stable(text, directory, storedCredential)
-    return options.journal ? masked.replace(/\b1[789]\d{11}\b/g, '<milliseconds>').replace(/<uuid>:\d+/g, '<uuid>:<revision>') : masked
+    const ported = portPattern ? masked.replace(portPattern, String(options.recordedPort)) : masked
+    return options.journal ? ported.replace(/\b1[789]\d{11}\b/g, '<milliseconds>').replace(/<uuid>:\d+/g, '<uuid>:<revision>') : ported
   }
   const configure = (access: Access) => {
-    const credential = JSON.stringify({ ...options.credential, ...access.credential })
+    const credential = JSON.stringify({ ...baseCredential, ...access.credential })
     if (credential !== storedCredential) {
       store.replaceCredential(options.tool, JSON.parse(credential) as Record<string, unknown>, reference().revision, 'synthetic-development-user', Date.now())
       storedCredential = credential
@@ -224,6 +231,8 @@ await import(${JSON.stringify(pathToFileURL(executable).href)})
     }
   }
   return {
+    port,
+    origin,
     async observe(cases: readonly ParityCase[]): Promise<Record<string, Observation[]>> {
       const observed: Record<string, Observation[]> = {}
       for (const c of cases) {

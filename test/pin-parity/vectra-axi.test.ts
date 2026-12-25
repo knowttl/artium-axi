@@ -10,7 +10,7 @@ import { earlierHiddenFields, hiddenFieldChunks, hiddenFieldCounts, hiddenFieldR
 // Production loads the profile from the installed package's schema, so the test does too.
 const pkg = process.env.ARTIUM_PARITY_RECORD_PACKAGE ?? join(process.cwd(), 'tools/node_modules/@knowttl/vectra-axi')
 const profile = new CredentialProfile(JSON.parse(readFileSync(join(pkg, 'axi-credential.schema.json'), 'utf8')), 'vectra-axi')
-// The stored origin names the port, so recordings hold a fixed one.
+// Recordings hold a fixed port in stored origins and cursors. The fake server binds an ephemeral port and maps it back.
 const port = 46125, origin = `https://localhost:${port}`, token = 'CANARY-vectra-token'
 const credential = { kind: 'qux', apiVersion: '2.5', origin, auth: 'token', token }
 const rux = { kind: 'rux', apiVersion: '3.4', auth: 'oauth', token: undefined, clientId: 'synthetic-client', clientSecret: 'CANARY-vectra-secret' }
@@ -38,8 +38,8 @@ const hiddenBefore: Record<number, Record<string, unknown>> = {
 // Answers that repeat the tool's own credential in base64, alone and inside a longer text, and the access token it got.
 const base64 = (text: string) => Buffer.from(text).toString('base64')
 const repeated: Record<number, string> = { 90: base64(token), 91: encoded(`${token}?`), 92: base64(`user:${token}`), 93: base64(rux.clientSecret), 94: base64(`${rux.clientId}:${rux.clientSecret}`), 95: base64('CANARY-vectra-access') }
-const vendor: Vendor = ({ method, path, body }, res) => {
-  const url = new URL(path, origin), p = decodeURIComponent(url.pathname).replace(/^\/api\/v[\d.]+/, '').replace(/\/$/, '')
+const vendor = ({ method, path, body }: Parameters<Vendor>[0], res: Parameters<Vendor>[1], actualOrigin: string) => {
+  const url = new URL(path, actualOrigin), p = decodeURIComponent(url.pathname).replace(/^\/api\/v[\d.]+/, '').replace(/\/$/, '')
   if (url.pathname === '/oauth2/token') return json(res, 200, { access_token: 'CANARY-vectra-access', token_type: 'Bearer', expires_in: 3600 })
   const status = /refuse-(\d+)-(\w+)/.exec(body) ?? /\/refuse-(\d+)-(\w+)/.exec(p)
   if (status) return json(res, Number(status[1]), refusals[status[2]!]!)
@@ -47,7 +47,7 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (chunk) {
     const text = `${control(i)} ${JSON.stringify(chunk.body)}`, answer = { detail: text, ...chunk.body, summary: { text, ...chunk.body }, control: control(i) }, status = method === 'GET' ? hidden.read : hidden.write
     if (status !== 200) return json(res, status, answer)
-    if (p === '/detections') return url.searchParams.get('page') === '2' ? json(res, 403, answer) : json(res, 200, { count: 300, next: `${origin}/api/v2.5/detections?page=2`, results: [{ ...row(firstHidden + i), ...answer, detection_type: text }] })
+    if (p === '/detections') return url.searchParams.get('page') === '2' ? json(res, 403, answer) : json(res, 200, { count: 300, next: `${actualOrigin}/api/v2.5/detections?page=2`, results: [{ ...row(firstHidden + i), ...answer, detection_type: text }] })
     if (p === '/settings/syslog_config') return json(res, 200, { syslog_servers: [{ ...answer, host: control(i) }] })
     if (method === 'GET' && p.endsWith('/notes')) return json(res, 200, [{ ...answer, id: 3, note: text }])
     if (method === 'GET' && p.startsWith('/tagging/')) return json(res, 200, { status: 'success', tag_ids: {}, tags: [control(i), text, ...chunk.canaries.map(c => `${c.key}=${c.value}`)] })
@@ -56,11 +56,11 @@ const vendor: Vendor = ({ method, path, body }, res) => {
   if (repeated[id]) return json(res, 200, p.startsWith('/tagging/') ? { status: 'success', tag_ids: {}, tags: [`see ${repeated[id]} now`] } : { ...row(id), description: `see ${repeated[id]} now` })
   if (id === 404) return json(res, 404, { detail: 'Not found.' })
   if (hiddenBefore[id]) return json(res, 200, { ...row(id), ...hiddenBefore[id] })
-  if (p === '/detections' && url.searchParams.get('host_id') === '85') return json(res, 200, { count: 300, next: `${origin}/api/v2.5/detections?host_id=85&page=2&page_size=1&state=VENDORPAGESECRET`, results: [{ ...row(1), ...hiddenBefore[85] }] })
+  if (p === '/detections' && url.searchParams.get('host_id') === '85') return json(res, 200, { count: 300, next: `${actualOrigin}/api/v2.5/detections?host_id=85&page=2&page_size=1&state=VENDORPAGESECRET`, results: [{ ...row(1), ...hiddenBefore[85] }] })
   if (method !== 'GET') return json(res, method === 'POST' ? 201 : 200, { id: 9, status: 'success', tags: ['fresh'], assignment: { id: 9 }, note: 'Synthetic note' })
   if (p === '/detections' || p === '/hosts' || p === '/accounts' || p === '/entities') {
     const page = Number(url.searchParams.get('page') ?? 1), size = Math.min(Number(url.searchParams.get('page_size') ?? 2), 2)
-    const next = page < 3 ? `${origin}${url.pathname}?page=${page + 1}&page_size=${size}` : null
+    const next = page < 3 ? `${actualOrigin}${url.pathname}?page=${page + 1}&page_size=${size}` : null
     return json(res, 200, { count: 6, previous: null, next, results: Array.from({ length: size }, (_, i) => row((page - 1) * size + i + 1)) })
   }
   if (p.startsWith('/tagging/')) return json(res, 200, { status: 'success', tag_ids: {}, tags: ['kept'] })
@@ -228,13 +228,20 @@ const withDefaults = (o: Observation): Observation => o.outcome !== 'ran' ? o : 
   return [name, profiles ? { ...(file as object), profiles: Object.fromEntries(Object.entries(profiles).map(([key, profile]) => [key, { writes: { allowWrites: false, operations: ['none'] }, ...profile }])) } : file]
 })) })) }
 
-// The tool prints its own start command in help suggestions. Recordings keep the command name, not this machine's paths.
-const local = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: o.stdout.replace(/\S*\/bin\/vectra-axi\.js/g, 'vectra-axi'), stderr: o.stderr.replace(/\S*\/bin\/vectra-axi\.js/g, 'vectra-axi') }
+// The tool prints its own start command in help suggestions and encodes its origin in base64url cursors.
+const normalizeCursors = (text: string) => text.replace(/([A-Za-z0-9_-]{40,})/g, token => {
+  try {
+    const decoded = Buffer.from(token, 'base64url').toString('utf8')
+    if (!decoded.includes(`localhost:${harness.port}`)) return token
+    return Buffer.from(decoded.replaceAll(`localhost:${harness.port}`, `localhost:${port}`)).toString('base64url')
+  } catch { return token }
+})
+const local = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: normalizeCursors(o.stdout.replace(/\S*\/bin\/vectra-axi\.js/g, 'vectra-axi')), stderr: o.stderr.replace(/\S*\/bin\/vectra-axi\.js/g, 'vectra-axi') }
 const localAll = (observed: Record<string, Observation[]>) => Object.fromEntries(Object.entries(observed).map(([name, steps]) => [name, steps.map(local)]))
 
 let harness: Awaited<ReturnType<typeof parityHarness>>
 beforeAll(async () => {
-  harness = await parityHarness({ tool: 'vectra-axi', adapter: (source, writeLog) => createVectraAdapter(source, writeLog, profile), bin: 'bin/vectra-axi.js', vendor, credential, port })
+  harness = await parityHarness({ tool: 'vectra-axi', adapter: (source, writeLog) => createVectraAdapter(source, writeLog, profile), bin: 'bin/vectra-axi.js', vendor, credential: actualOrigin => ({ ...credential, origin: actualOrigin }), recordedPort: port })
 }, 30_000)
 afterAll(() => harness?.close())
 
