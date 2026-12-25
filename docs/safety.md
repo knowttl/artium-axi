@@ -130,6 +130,7 @@ See the [Kubernetes passthrough boundary](#kubernetes-reads).
 Azure raw GET calls and the reviewed query POSTs (Resource Graph, deployment what-if, policy state results, Sentinel incident alerts and entities, Log Analytics queries and Graph `getByIds`) are read-classified, including for read-only instances and delegated tokens; other Azure `api` POST, PUT, PATCH and DELETE calls are write-classified and require `read-writes`.
 Azure and Azure DevOps `api` writes send once without administrator Allow writes, a native write switch, a preview, `--execute` or a native journal.
 For these writes, Artium sets `AZ_AXI_READ_ONLY=true` or `ADO_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
+Artium also sets `ADO_AXI_WRITES` on every Azure DevOps call: `1` for a named write it allowed and `0` for everything else, which a hosted run of the tool does not apply to `api` writes.
 The pinned Azure tool still refuses credential-returning actions and Log Analytics or Graph writes, and Azure DevOps writes still need a bounded JSON `--body` and refuse `--host` and `--query`.
 Graph `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, the operations allow-list, a preview, `--execute`, `--confirm` or a native journal.
 For these writes, Artium sets `MG_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
@@ -149,7 +150,7 @@ The pinned Tenable tool still refuses security administration payloads and acces
 See [audit action classification](admin-guide.md#audit-screen-and-api) for passthrough writes.
 AWX `api post`, `put`, `patch` and `delete` are write-classified and send once without administrator Allow writes, Allow destructive deletes, Allow security administration, a preview, `--confirm` or a native journal; AWX permissions still decide what the token may do.
 For these writes, Artium sets `AWX_AXI_READ_ONLY=true` only for a read-only instance, a read-only delegated token or a delegated read grant, and a read-only instance refuses them with `FLAG_BLOCKED` before they start.
-The pinned AWX CLI still refuses `bulk/job_launch/` before sending a request, and Artium enables credential passwords in launch, ad hoc command and relaunch bodies only when administrator Allow writes is on or [Restrict commands](#restrict-commands) is off.
+Artium refuses `bulk/job_launch/` with `FLAG_BLOCKED` before the pinned AWX CLI starts, and enables credential passwords in launch, ad hoc command and relaunch bodies only when administrator Allow writes is on or [Restrict commands](#restrict-commands) is off.
 Artium blocks raw token issuance before sending a request.
 Use the named `user token-create` command for security approval and protected token delivery.
 For AWX named security administration and deletes, including bulk host deletes, a successful `--dry-run` is required for the same caller, sign-in family, delegation, tool instance, settings and request before `--confirm`; each preview can be used once and is lost when the server restarts.
@@ -246,7 +247,8 @@ While [Restrict commands](#restrict-commands) is on, every write requires config
 The commands that can set a SCIM user's password always require them.
 Preview before --execute and exact --confirm.
 Delete operations, including computer deactivate and policy application removal, always require exact --confirm-delete, and also writes.allowDeletes while [Restrict commands](#restrict-commands) is on.
-Bulk computer, group and policy application commands accept explicit UUIDs up to the 64-argument run limit.
+Bulk computer, group and policy application commands accept at most 20 explicit UUIDs, and a longer list is refused before any request, in the preview too.
+A write that the API refuses with HTTP 401 or 403 reports fixed text without the reason the API gave.
 Computer authorise, deactivate and delete, and group add-computers and remove-computers, also accept supported filters.
 Filter previews show the matching count and first 20 hosts without a count maximum; confirmation binds the count and execution re-applies the filter.
 All-computers selectors remain refused.
@@ -307,6 +309,7 @@ With **Restrict commands** on, include `security` in `enabledPacks` to allow the
 Hunting accepts exactly one UTF-8 plain-text upload named `query.kql`, at most 64 KiB, through `artium-axi mg-axi security hunting query --file query.kql`.
 See [client input handling](client-reference.md#command-surface-and-subcommands) for local file paths and upload restrictions.
 Queries must use the upstream restricted read-only KQL subset.
+A multi-line string literal (`~~~`) and the line separators U+2028 and U+2029 are refused outside quoted strings, because Kusto reads the text after them as code.
 Hunting parses KQL before the read-only allowlist and upstream authentication; syntax errors return positioned diagnostics without query excerpts or quoted literals.
 Parsing does not check tables, columns, types or permissions; recognized Graph 400 errors expose only the error class and line/column, while unknown error shapes remain opaque.
 The existing mg-axi role grant is required; other security commands remain unavailable.
@@ -343,10 +346,14 @@ Its local preview makes no upstream requests.
 Execution reads the exclusion list, submits one removal mutation, then reads the list again after Falcon acknowledges the removal.
 The result reports entries for the requested addresses, with only the `before` snapshot if the second read fails.
 `PENDING_REMOVE` means Falcon accepted the removal and still needs to apply it.
+The output lists the removed and pending addresses, and the command fails with `UPSTREAM_ERROR` when the removal is answered with anything but 200, or an address is still listed with any status except `PENDING_REMOVE`.
+It also fails with `UPSTREAM_ERROR` when Falcon answers the removal with an empty list and the second read fails.
 See the [recovery runbook](runbook.md#falcon-exclusion-removal-recovery) for uncertain outcomes.
 Legacy `allowWrites: true` grants retain only their RTR meaning and never enable other commands.
 Search and MalQuery use native immediate submission without an invented preview or confirmation gate; preserve returned job/request IDs and do not automatically retry uncertain submissions.
 RTR previews without `--execute`; execution also requires native profile `rtr.enabled: true`, its fixed command restriction and exact `--confirm <device_id>:<complete command>`.
+A saved `rtr.commands` list narrows it, and without one the fifteen read commands are allowed.
+The RTR write commands in the tool's help are refused.
 Shared device custody spans users and case aliases until native session cleanup and process-group settlement finish.
 Native RTR children retain their own device lock in a shared server-owned state directory across calls.
 Host changes, arbitrary scripts and file transfers remain unavailable.
@@ -424,6 +431,7 @@ It strips both markers and redirects the privileged command's stdin from `/dev/n
 Passwordless or cached authorization never delivers the password to the command, and a successful elevation preserves the command's exit result.
 Failed sudo authentication returns `SUDO_DENIED`; the ordinary binding's credential is never used for sudo.
 Passwords have no minimum length: short passwords can cause command refusals and withheld output whenever their text occurs in commands, output or protocol text.
+Output that holds the password as base64 is withheld, for passwords of eight bytes or more also inside longer base64 text such as an encoded `name:password`, and that execution reports `failed`.
 Artium reports `INVALID_INPUT` when command admission detects protected material; `SECRET_IN_COMMAND` is the underlying ssh-axi code.
 Both execution paths retain full protocol-envelope scanning.
 A short or common-word password, such as one character or a word appearing in protocol text, can make every execution on that binding fail; use a longer password.
@@ -465,6 +473,7 @@ Native `--` reads and writes require [Raw API access](#raw-api-access); compact 
 Compact lists retain at most 100 rows and report completeness, resource version and opaque continuation; repeat the same selectors with `--continue` to resume.
 Compact Secret reads expose metadata only; native Secret contents, last-applied Secret configuration and ordinary credential routes are refused.
 Ordinary log reads are bounded snapshots; rollout status requires `--watch=false`.
+A raw route that asks for a stream with `watch` or `follow` is refused before any request, also when the parameter is repeated or spelled in another case.
 `events` and `wait` are not admitted, with or without `native --`.
 The pinned `@knowttl/kubernetes-axi` grammar refuses both with `CAPABILITY_UNAVAILABLE`, so admitting them would add commands that always fail.
 `get events` is the supported path for bounded event reads.
@@ -483,6 +492,7 @@ Confirmation still needs **Read/write** on an instance that is not locked.
 Saved requests bind the caller, sign-in family, credential identity/revision and native identity; a different family or replacement credential cannot use them.
 Administrator write-setting changes rotate the credential revision and invalidate earlier requests; prepare again after the intended policy is saved.
 Confirmation claims the native request atomically and preserves native partial and uncertain outcomes; repeated confirmation reconciles or reports the recorded result without replaying mutations.
+A confirmed change the cluster refuses with a 401 or 403 status object that names the same code is reported as `refused` with `changed: false`, and one that ends in a 5xx answer is reported as `uncertain`.
 `server-dry-run -- <mutation>` requires the same administrator permission and explicitly sends `dryRun=All` without persisting a mutation.
 Bulk deletion in the guarded workflow additionally requires administrator `collectionDelete: true` in advanced native settings.
 Preparation freezes each selected target and confirmation preserves its UID/resourceVersion preconditions.
@@ -511,10 +521,12 @@ Synthetic verification does not establish live cluster commissioning.
 ## Network appliance reads
 
 UniFi admits the pinned package's implemented read commands, including application information, sites, inventory and policies.
+Six implemented commands are held back until a release decides who may use them: `hotspot guest list`, `hotspot guest show`, `hotspot guest unauthorize`, `hotspot guest unauthorize-many`, `hotspot guest password issue` and `hotspot guest password revoke`.
 The package retains its version, schema and contract-conflict checks.
 Proxmox admits every plain read and offline discovery command in the [pinned inventory](../tools/inventories/proxmox-axi.json), except private-result reads and local authentication, profile and configuration commands.
 Firewall option reads are available at cluster, node, QEMU and LXC scopes.
 Private-result firewall and node-network reads remain unavailable; extending protected-result delivery to reads requires an owner decision.
+The package's SDN commands and `network observe` are not in the inventory, so Artium refuses them before it starts the tool, whatever a role or an operation list allows.
 Use `artium-axi unifi-axi info --help` or `artium-axi proxmox-axi get /version --help`, and `artium-axi tools show <tool>` for admitted commands.
 See credential setup for [UniFi](tool-credentials.md#unifi) and [Proxmox](tool-credentials.md#proxmox), including managed authentication and TLS settings.
 Credentials, endpoints, profiles, local configuration and session authentication cannot be selected by callers.
@@ -593,8 +605,10 @@ A read-only token, a read grant or a passthrough pick without API writes refuses
 A `ws` command has no HTTP path, so Artium refuses it whenever the route list for its effect is nonempty.
 Delegated discovery applies the same rule independently to WebSocket reads and writes.
 The pinned tool still refuses Supervisor, backup, HACS, integration config flow and auth families for every method.
-The hosted inventory does not admit `integrations flows step`.
-Independently of the inventory, Artium refuses `--secret-env` for that command with `FLAG_BLOCKED`, so a flow field can never read the server environment.
+Artium runs the tool with `HA_AXI_HOSTED=1` and names the write setting on every call, so the wider defaults of a direct run never apply.
+Of the tool's `integrations` commands the hosted inventory admits only `integrations list`, without `--domain`.
+The tool's `showSecrets` setting is not offered, and a credential that carries it is refused.
+Independently of the inventory, Artium refuses `--secret-env` for `integrations flows step` with `FLAG_BLOCKED`, so a flow field can never read the server environment.
 It also refuses any `--secret-file <field>=<value>` whose value is not the name of a file uploaded with the call, because only uploaded files live in the private per-call `TMPDIR`.
 Absolute, relative, `..` and symlink paths are refused.
 See [credential setup](tool-credentials.md#home-assistant) and [command usage](commands.md#home-assistant).
@@ -662,7 +676,7 @@ With it off, they limit only what that section lists, and the native preview, co
 | Vectra | Named writes need administrator `writes.allowWrites: true` and an explicit operations allow-list, native preview, `--execute`, exact `--confirm` and redacted journaling. Artium enforces the native read-only override for named writes while write access is off. API `post`, `put`, `patch` and `delete` writes need none of these; see [Raw API access](#raw-api-access). |
 | Azure DevOps | Reviewed mutations with administrator `allowWrites: true`, including work-item deletion/permanent destruction, link removal, PR/ref writes, pipeline definition administration, build tagging/cancellation, folders, release creation, repository creation/update/deletion/import and policy administration. Release creation may trigger deployment. Only authorized named write children receive `ADO_AXI_WRITES=1`; reads never receive it and instead run with `ADO_AXI_READ_ONLY=true`, so the native tool refuses any raw `api` write in a read child. Native revision prechecks and explicit deletion confirmations still apply. Raw `api` defaults to GET; POST/PATCH/PUT/DELETE need a bounded JSON body and [Raw API access](#raw-api-access) in `read-writes` mode, but not `allowWrites`, and every decision is journaled. Attachments, stdin and local file paths remain unsupported. Pipeline artifact downloads are protected results, described below. The dedicated `wiki list` and `wiki page get` reads are admitted like other reads; `wiki page create` and `wiki page update` are writes under the same administrator `allowWrites: true` gate and accept `--content` only, because `--file` would read a path on the server and is refused. Native page-existence and ETag preconditions still apply, so create never overwrites and update needs the current ETag. Raw `api --paginate` follows continuation tokens for GET only. See the [reviewed ADO boundary](../tools/inventories/ado-axi.json). |
 | AWX | Administrator-controlled `allowWrites: true` per tenant permits operational and configuration writes. Security administration additionally requires `allowSecurityAdministration: true` for organization create/edit/delete, user/admin/team associations, user/team/role administration and token creation/revocation. Commands that handle credentials, such as token creation, always need these stored settings. Security-administration resource deletes require both security administration and destructive delete grants. Existing installations with writes on lose security-administration ability until an administrator enables Allow security administration. Allow writes gates write previews as well as execution. Reads and help remain allowed. Execution requires `--confirm`, coordination and audit, plus AWX permission for the operation and referenced resources. Named deletes and bulk host create/delete additionally require the separate administrator `allowDeletes: true` setting. Preview with `--dry-run`, then repeat with `--confirm`. The native delete gate is supplied only when this separate setting is enabled. Existing installations with writes on lose delete and bulk ability until an administrator enables Allow destructive deletes. Legacy `allowConfigurationWrites` is accepted for saved-setting compatibility but ignored and grants no access. TD-066 carries bounded file bytes into private runner files, including credential inputs, password files, bulk hosts and notification configuration/messages. Structured values and SCM URLs use private materialization and an in-memory upstream invocation, never hosted process arguments; follow [client input handling](client-reference.md#command-surface-and-subcommands) to keep secrets out of local CLI arguments too. Credential inputs-file and password-file preserve stdin (-). Named-command structured inputs remain opaque in previews and responses, with redacted placeholders and input byte lengths; raw request body redaction has the limitations described under [Raw API access](#raw-api-access). Protocol metadata remains intact. Project previews preserve SCM type, branch and credential references while hiding URLs; project detail reads also hide stored URLs. Failures and cancellation remove private files. Arbitrary server paths, client-local configuration and unsafe overrides remain blocked. No caller flags or ambient environment variables grant write access. See [Raw API access](#raw-api-access) for the separate raw write boundary. See the [recovery runbook](runbook.md#retention-and-export) for uncertain outcomes. The [generated inventory](../tools/inventories/awx-axi.json) owns the exact reviewed command and flag boundary. |
-| Tenable One | Business writes and export-job creation require administrator `writes.allowWrites: true` and an explicit operations allow-list, and retain native preview, `--execute`, exact `--confirm` and durable journaling. `raw write` needs none of these; see [Raw API access](#raw-api-access). Downloads, `raw get --out` and local configuration stay blocked. |
+| Tenable One | Business writes and export-job creation require administrator `writes.allowWrites: true` and an explicit operations allow-list, and retain native preview, `--execute`, exact `--confirm` and durable journaling. An export start preview sends no request and no longer needs the operation, but creating the export job still does. `raw write` needs none of these; see [Raw API access](#raw-api-access). Downloads, `raw get --out` and local configuration stay blocked. |
 | Check Point Email Security | Email and exception writes require administrator `writes.allowWrites: true`, exact selected operations and native preview, execute, confirmation and journal gates. Name-only event actions require their exact `event.action.<name>` scope. The six malware/URL/DLP remove/clear operations and click-time clear remain refused. Three separately selected downloads use [authenticated CLI saving](client-reference.md#check-point-email-and-attachment-saving) with host-owned confirmation and independent SHA-256 verification; native download journal fields remain empty. Ordinary tool-run downloads and credential/origin overrides stay blocked. Live API contracts remain uncommissioned. |
 | Hybrid Analysis | Sandbox submissions, YARA create/update/delete, consuming hunting matches and the four reviewed archive downloads require administrator `writes.allowWrites: true`, independently selected operations, native preview, `--execute`, exact `--confirm` and durable journaling. Downloads are limited to `hash-download-bin`, `report-download-bin`, `report-download-dropped-files` and `report-download-memory`, through the [authenticated CLI verified-save path](client-reference.md#hybrid-analysis-archive-saving) after the [operator prerequisites](runbook.md#scope-and-prerequisites) pass. Each operation is selected on its own, so enabling other writes never enables downloads or grants upstream entitlement. API `post`, `put`, `patch` and `delete` writes need none of these grants; see [Raw API access](#raw-api-access). The browser provides warnings, command guidance and metadata/save status only. Ordinary tool-run downloads, local configuration and credential/origin overrides are blocked. |
 

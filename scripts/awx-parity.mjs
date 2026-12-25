@@ -13,14 +13,18 @@ if (pkg.version !== readJson('tools/package.json').dependencies['@knowttl/awx-ax
 const sourceFiles = readdirSync(new URL('dist/', upstream), { recursive: true }).filter(path => path.endsWith('.js')).sort()
 const executableDigest = createHash('sha256')
 for (const path of sourceFiles) executableDigest.update(path).update('\0').update(readFileSync(new URL(`dist/${path}`, upstream))).update('\0')
-if (executableDigest.digest('hex') !== 'b85366b6c75bcc800697860e3dbbeb61b2898e89750a2761bae6e2edcbd5870c') throw new Error('upstream executable surface changed; re-review support decisions')
+if (executableDigest.digest('hex') !== 'a1521b9d133390154f2cf1e8f0bd45b4db53740d23417e4f12c711344ce9df90') throw new Error('upstream executable surface changed; re-review support decisions')
 const help = async argv => {
   let output = ''
-  await main({ argv, env: {}, stdout: { write: chunk => { output += chunk } } })
+  await main({ argv, env: { AWX_AXI_HOSTED: '1' }, stdout: { write: chunk => { output += chunk } } })
   return output
 }
 const topHelp = await help(['--help'])
 const updateHelp = await help(['update', '--help'])
+// Artium runs the CLI hosted, so the inventory may only record help that a hosted run prints.
+for (const domain of DOMAINS) for (const route of [{ help: domain.help }, ...domain.subcommands]) {
+  if ((await help([domain.name, ...route.name ? [route.name] : [], '--help'])).trimEnd() !== route.help.trimEnd()) throw new Error(`Hosted help differs from the recorded help: ${domain.name} ${route.name ?? ''}`)
+}
 const globalNames = [...new Set([...topHelp.match(/^globals: (.*)$/m)[1].matchAll(/--([a-z0-9-]+)/g)].map(match => match[1]))]
 const recorded = readJson('tools/inventories/awx-axi-parity.json')
 const decisions = new Map(recorded.commands.map(route => [route.command, route]))
@@ -99,7 +103,7 @@ const flagForms = {
     'ad-hoc', 'system-job', 'on', 'to', 'operation', 'default-environment'],
   payload: ['name', 'description', 'playbook', 'scm-type', 'scm-branch', 'job-type', 'verbosity', 'diff', 'tags', 'skip-tags', 'job-tags', 'max-hosts',
     'host-filter', 'update-on-launch', 'no-update-on-launch', 'enabled', 'disabled', 'facts', 'rrule', 'image', 'pull', 'scope', 'username', 'first-name',
-    'last-name', 'email', 'is-superuser', 'is-system-auditor', 'no-superuser', 'no-system-auditor', 'notification-type', 'module-name', 'module'],
+    'last-name', 'email', 'is-superuser', 'is-system-auditor', 'no-superuser', 'no-system-auditor', 'notification-type', 'module-name', 'module', 'become', 'forks'],
   structured: inventory.adapterBoundary.structuredInputFlags,
   file: ['inputs-file', 'password-file', 'credential-passwords-file', 'hosts-file', 'configuration-file', 'config-file', 'messages-file', 'body-file'],
   client: ['allow-http'],
@@ -194,7 +198,7 @@ const aliases = commands.filter(route => /^inventory (host|group|source)-/.test(
     flags: route.flags }))
 })
 // Reviewed decisions: changing the upstream surface must change these numbers and digest in the same diff as its classification.
-const reviewedSurface = { commands: 220, aliases: 27, flagOccurrences: 1062, routerSha256: 'e08ea3de7f2232b47e603772ca5baf86bc2907823d3e49dcedf7eb2d574f4393', surfaceSha256: '012475e16f30ecedb45d776a4e6c29e036f6a247855aa2bb5f2f581d19aafec3' }
+const reviewedSurface = { commands: 220, aliases: 27, flagOccurrences: 1064, routerSha256: 'e08ea3de7f2232b47e603772ca5baf86bc2907823d3e49dcedf7eb2d574f4393', surfaceSha256: 'efb1dc862c41a057bef0b4215f47072f410bcfb1bfc877b68e8e0ecea8bfc6f7' }
 const surfaceLines = [...DOMAINS.flatMap(domain => domain.subcommands.flatMap(route => [`${domain.name} ${route.name} ${JSON.stringify(route.positionals)}`,
   ...route.flags.map(flag => `${domain.name} ${route.name} --${flag.name} ${flag.takesValue}`)])), ...aliases.map(alias => `${alias.command} => ${alias.canonicalCommand}`)].sort()
 const measuredSurface = { commands: commands.length, aliases: aliases.length, flagOccurrences: commands.reduce((count, route) => count + route.flags.length, 0),

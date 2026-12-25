@@ -2,20 +2,20 @@
   "generatedBy": "scripts/network-read-inventory.ts",
   "tool": "proxmox-axi",
   "package": "@knowttl/proxmox-axi",
-  "version": "0.1.4",
-  "integrity": "sha512-6WGsZ6QElQ38ugbCetjKjB9NPQd8fGVogBfJl7eiuezyfGdXNEKHsuJLDIA+qYnoyLcdPtHa6dMH2fZ9l573kw==",
+  "version": "0.2.0",
+  "integrity": "sha512-PQuZWFtK/b+F9YFmVK0Ow4rqY+O/RO5C43W/5EMu2SSnCLBreGPkJCDCPPocorOdaZqBszURmnm3u/8FGpW2xA==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "fc83b9fea493aee0e1840b0299b4e655a6e807634c3126215f1eb84c51cd6d6a"
+      "sha256": "135b9426b729754910647b3c57fd2bbe01f78f69ca69a7042d7867d9179e5c15"
     },
     {
       "path": "README.md",
-      "sha256": "568c73106073e36d5abffde8ed81ca54c15471d7e84a7d8e2249e71ef9298846"
+      "sha256": "e33a26799b995e27e16c94c8cd7f201f0c71698f4d67cdfd392705554f6e7b88"
     },
     {
       "path": "artium-invocations.json",
-      "sha256": "17d84f1897c298862942ae1aafaf8ddbece7d746c885f13c215a69d0250790dc"
+      "sha256": "af0614bbbd01294c3860cbdf92575d13109ace595a7f49dd82fdda76302ee723"
     },
     {
       "path": "bin/proxmox-axi.mjs",
@@ -23,39 +23,55 @@
     },
     {
       "path": "dist/auth.js",
-      "sha256": "b5d86416384abe6126a4c02964bd1bd29307fe74f6c6f257a20359cb0bf33c12"
+      "sha256": "bbb686c0731e0ce5ad5677748db4fb1502b1e93c64347b6932b34ffd96d61e7f"
+    },
+    {
+      "path": "dist/canonical.js",
+      "sha256": "4bed2bfa3de9a24111137e7dfd627f1d3e9fb5304f4df3b1c4b22c500de7c56c"
     },
     {
       "path": "dist/cli.js",
-      "sha256": "c6b87f29e1e5be2011b30b3ab64c32143ebf561ae5d56e59c68114926708e359"
+      "sha256": "0bfe3be880d4dc3ddcabf4fee4a861f9c0ddcdcbe48f490cdc254dad31b4e57a"
     },
     {
       "path": "dist/contract.js",
-      "sha256": "aadf564dc2e325096f2cfb05fc624540101359b55e70c3aa87511923d4ebcf71"
+      "sha256": "1b504c818649c1d0e180045f5397c4443349a5d29457aa8a67e2f7c9a0bfa7da"
     },
     {
       "path": "dist/contracts.json",
-      "sha256": "214c34b4e52354e8255b98fab6f81358b7e6f0b643d3a38b6302d4c3c4b8daf4"
+      "sha256": "1e6f4a86a002de2e0268f8b2a764667f06b57f0473882186200b352bad5b9cee"
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "c3e4c6b20712597d878312cf93c034237faacb0279fc145ed1b932571c8508a1"
+      "sha256": "44a4455157439bdfab79d2787f78cb9a083bc1d5de3306ed0ebf27cd9b832f83"
     },
     {
       "path": "dist/duplex.js",
-      "sha256": "14c793a96ea26ee87b588fb823bdceedbd42e36dc5ea7978dcc250fabc0e7801"
+      "sha256": "adfb41e9b41fa625c02e4d64ef2671ba48b98fff92e509ffd2d738c72a2f4040"
     },
     {
       "path": "dist/errors.js",
-      "sha256": "0872eb175da7b610c88901017766ed962f076b1a920afbee5f6305e73d6554db"
+      "sha256": "173657bcf7eba714be3ce05822aea02a7c474de56decaf5bd58ea6b471c4bf74"
     },
     {
       "path": "dist/firewall-rules.js",
-      "sha256": "aaed7c0b6240d846abdc838b52f464f0d6bc0fe04afb2248ef1fdbf99f99278e"
+      "sha256": "7e7a8b3146e98406824f69cc0b5723f8dffc25bd1375d58fbda8a3c797949e71"
+    },
+    {
+      "path": "dist/guest-references.js",
+      "sha256": "f556328b53e8c8ad02dc39d4cfc1b24387a1b7d868b3fb521ae912c2f7d2ee39"
+    },
+    {
+      "path": "dist/hosted.js",
+      "sha256": "5c9c86390c5af5667c922bbfb91254ed13d5a9e507c388c137946a2d9bb2ebdf"
     },
     {
       "path": "dist/journal.js",
-      "sha256": "c0ed16c78b6fa6721c78e5ef2bb40a4670be3e76d706ba60ee9998d3ae10d49b"
+      "sha256": "6de07fa6ef7d78093d16580c3b737658ef6ca231eff815454299d389a0d1d7b4"
+    },
+    {
+      "path": "dist/network-observation.js",
+      "sha256": "58290dccdaa83c31a5460ba84dba66631f6051520c03fbffb797dd26228075d2"
     },
     {
       "path": "dist/node-network.js",
@@ -63,7 +79,7 @@
     },
     {
       "path": "dist/operation-policy.json",
-      "sha256": "84935057a1a3334b20f3cd96f1a70e1672a2ebbb756bde93a4e9c842bb2e462e"
+      "sha256": "e5ef4895195c493b8b02420fa608f2e34995b41515ca99204cdff0cd4052b064"
     },
     {
       "path": "dist/operations.json",
@@ -79,23 +95,31 @@
     },
     {
       "path": "dist/private-results.js",
-      "sha256": "d108528a633066076346c5faf59ad546672924bc5bf554dad5b5adf881e47df4"
+      "sha256": "49b0a8950ddb57ad570e84dc2b442fceec8475aac0709726f3433508921e5875"
     },
     {
       "path": "dist/profile-schema.json",
       "sha256": "9185275f275c6b088f0170dd196400d44aeee4ab49890b02f5309c88a4ae4164"
     },
     {
+      "path": "dist/profile-validator.js",
+      "sha256": "38a5fbc63d8b0f3021198a59334e5b977af7161eef8604564a605d22908e23bf"
+    },
+    {
       "path": "dist/property-format.js",
-      "sha256": "433cb55d01f04edf3d0318ebbe5a888b6b41522097b421767fbb7988595a89f7"
+      "sha256": "8656e6d20232d1bca1c13596c2bcc239c14aa5b285736c2c40364671d0ab4ea0"
     },
     {
       "path": "dist/reads.js",
-      "sha256": "af5df72db00b44e2ef38e9bb8af8ab38abe5c1daff13126f3951b0916d965f80"
+      "sha256": "9854c7f85c8c3ece2fedae26c5e1f570f721ddbcdcca84c435c296e33b007564"
+    },
+    {
+      "path": "dist/sdn.js",
+      "sha256": "ce59280d658c367435b507ab1a781ff80d3069b3d1d2b1647bf4eed1dd15407c"
     },
     {
       "path": "dist/tasks.js",
-      "sha256": "360400d1aaff83193d850e5157ff672bddb9ad4f4a5ca21d3e07cde437bc7f44"
+      "sha256": "43d107f4bec53fed4509dcbb924e729d8f4402788ab897c6568f6095f733604f"
     },
     {
       "path": "dist/transfer.js",
@@ -103,11 +127,11 @@
     },
     {
       "path": "dist/transport.js",
-      "sha256": "4e27b9ed127e36553f8032cfe1c874d1ca9fa2625912e6a9bcdf2e90a298a8fe"
+      "sha256": "ac98aa2ec339ea0312badbdda3fab694d51d4f9e192ec04d698ef9c90395944e"
     },
     {
       "path": "dist/vendor-constraints.json",
-      "sha256": "5c2469250359b291fcc966c9cb294b18c847a72c919657a9583fe0b0b9faceb2"
+      "sha256": "242717cee6b297647f376dc9ab99793aee0e762505d25b632ad0ff8e8d9a8d25"
     },
     {
       "path": "dist/windows-acl.js",
@@ -115,7 +139,7 @@
     },
     {
       "path": "dist/writes.js",
-      "sha256": "360eb003d97b816fadcd841a6e671dd25b4f63296b992026f1129eace73f03b7"
+      "sha256": "fa40c3f8a723d248440af84fd1f4fb7de01e9d124aa0c16eed771ff1aa676ef3"
     },
     {
       "path": "axi-credential.schema.json",

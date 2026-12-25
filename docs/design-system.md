@@ -24,7 +24,8 @@ This document describes the stylesheets, their token policy, the render seam, th
 
 ## Stylesheet bundle
 
-Every page links one stylesheet, `/admin/assets/astryx.css`.
+Every page links one stylesheet, `/admin/assets/astryx.css?v=<fingerprint>`.
+The stylesheet and `hydrate.js` each use the fingerprint from their own ETag so a new build can replace either file while browsers still cache the previous one.
 The retired `/admin/assets/style.css` route answers 404.
 `scripts/build-admin-client.mjs` writes the bundle at build time by concatenating, in this order, `tokens.css`, `base.css`, `frame.css`, `forms.css`, `tables.css`, `cards.css`, `dialogs.css`, the Astryx reset, the Astryx component stylesheet, the Astryx neutral theme and four self-hosted Figtree `@font-face` rules.
 The same script builds the React and Astryx browser bundle, and writes both with the font files to `src/server/admin/client/`, which git ignores.
@@ -343,14 +344,14 @@ It also checks that `/admin/assets/style.css` returns 404 and scans the served A
 For its fixed set of route and viewer combinations, it checks the rendered responses for the following:
 
 - Colour presentation attributes (`fill`, `stroke`, `color`, `bgcolor`, `bordercolor`, `text`, `link`, `alink`, `vlink` and any attribute ending in `-color`) contain no colour literals.
-- Stylesheet links include `/admin/assets/astryx.css` and exclude `/admin/assets/style.css`.
 - Elements have no `style` attributes, and the response has at most one `<style>` element.
   When present, that element carries the response nonce, contains no colour literals, and passes the same resource checks as the served bundle.
 - Resource attributes on elements such as `link`, `script` and `img` have no absolute or protocol-relative references, and the CSP requires same-origin scripts, styles and fonts, permits the style nonce and rejects `unsafe-`, `style-src-attr` and `style-src-elem`.
 - Each `<svg>` has `class="i"`, `viewBox="0 0 24 24"` and at least one descendant element, with no `<use>` or `<symbol>` descendants.
 - The response has exactly one `h1`.
 
-`test/admin-client-assets.test.ts` checks that the served bundle loads only the four Figtree font files and declares the Astryx theme tokens `--color-text-primary`, `--color-background-surface`, `--color-accent` and `--radius-container`.
+`test/admin-client-assets.test.ts` checks the [stylesheet and script fingerprints](#stylesheet-bundle) on sign-in, Roles and Account pages against the served files.
+It also checks that the served bundle loads only the four Figtree font files and declares the Astryx theme tokens `--color-text-primary`, `--color-background-surface`, `--color-accent` and `--radius-container`.
 
 ## Patterns
 

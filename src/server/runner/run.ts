@@ -307,7 +307,7 @@ export async function runTool<Credential>(
     } finally { privateBytes?.fill(0) }
     recordApiResult(completed)
     const errorCode = result.exitCode === 0 ? null : toolFailureCode(result.stdout, result.stderr) ?? null
-    const unc = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN' || ((passthroughWrite ? passthroughUncertainty[adapter.name] : undefined) ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN']).includes(errorCode) || (passthroughWrite && adapter.name === 'ha-axi' && haRawResult(result.stdout).uncertain))
+    const unc = errorCode !== null && (errorCode === 'OUTCOME_UNKNOWN' || ((passthroughWrite ? passthroughUncertainty[adapter.name] : undefined) ?? ['UNKNOWN_OUTCOME', 'WRITE_OUTCOME_UNKNOWN', 'WRITE_INCOMPLETE']).includes(errorCode) || (passthroughWrite && adapter.name === 'ha-axi' && haRawResult(result.stdout).uncertain))
     recordTerminal({ ...identity, event: 'run-terminal', action: await journal?.action(result.exitCode === 0, result.stdout) ?? 'unknown', outcome: unc ? 'UNKNOWN_OUTCOME' : 'completed', exitCode: result.exitCode, nativeAuditId: result.completedMutation?.receipt.auditId ?? await journal?.auditId?.(), completedMutation: result.completedMutation, errorCode, durationMs: result.durationMs, outputBytes: result.outputBytes, failure })
     return { ...result, instance: reference && instance }
   })

@@ -441,8 +441,12 @@ The client requires the confirmation token to be a UUID.
 The native runner allows up to 8 hours 30 minutes for each bulk preview or execution; the CLI request deadline is 8 hours 31 minutes 30 seconds.
 Confirmation expires at the earlier of 15 minutes after preview completion and the native token's expiry.
 
-A result with `status: OUTCOME_UNKNOWN` or `READBACK_UNVERIFIED` exits 1.
-Never retry blindly after either status; read the affected alert, notifier or organization first and follow the [uncertain-outcome recovery](runbook.md#retention-and-export).
+A result with any status other than `completed` exits 1.
+`REFUSED` means Shodan answered the first write with HTTP 401 or 403 and changed nothing.
+`NOT_SENT` means the named step never left Artium.
+After either status the steps under `completed` did apply and the steps under `unsent` did not, so correct the cause before another preview.
+Never retry blindly after `OUTCOME_UNKNOWN` or `READBACK_UNVERIFIED`.
+Read the affected alert, notifier or organization first and follow the [uncertain-outcome recovery](runbook.md#retention-and-export).
 
 Notifier files hold provider secrets such as webhook URLs and chat tokens.
 `--body-file` is a local JSON file of the form `{"provider": "...", "description": "...", "args": {"<name>": "<value>"}}`; `provider` is required for create.
