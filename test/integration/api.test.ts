@@ -47,7 +47,7 @@ test('unauthenticated requests are rejected with 401 and unknown routes return s
 
   const missing = await app.inject({ url: '/v1/nonexistent', headers })
   expect(missing.statusCode).toBe(404)
-  expect(errorResponseSchema.parse(missing.json()).error.code).toBe('NOT_FOUND')
+  expect(errorResponseSchema.parse(missing.json()).error).toMatchObject({ code: 'NOT_FOUND', message: 'The endpoint does not exist.', next: 'Use a supported API endpoint and tool name.' })
 })
 
 test('tool run endpoint validates input, blocks forbidden flags, executes permitted read, and returns structured result', async () => {

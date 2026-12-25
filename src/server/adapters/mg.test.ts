@@ -55,7 +55,7 @@ test('api writes are open passthroughs, rawReadWrites lifts batch/files only on 
   const rawLifted = await adapter.prepare(['api', 'post', '/$batch', '--body', '{}'], reference, undefined, { rawReadWrites: true })
   expect(JSON.parse(rawLifted.files[0].content as string).profiles.artium).toMatchObject({ rawBatch: true, sensitiveAreas: ['files'] })
   const nonRaw = await adapter.prepare(['entra', 'user', 'list'], reference, undefined, { rawReadWrites: true })
-  expect(JSON.parse(nonRaw.files[0].content as string).profiles.artium).not.toHaveProperty('rawBatch')
+  expect(JSON.parse(nonRaw.files[0].content as string).profiles.artium).toMatchObject({ rawBatch: false, sensitiveAreas: [] })
 })
 
 test('security hunting requires enabledPacks opt-in, enforces 64 KiB UTF-8 upload rules, and scans query', async () => {

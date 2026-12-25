@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'vitest'
-import btInv from '../../tools/inventories/beyondtrust-axi.json' with { type: 'json' }
+import { discoveryHelp, discoveryHelpCorrections } from '../../src/shared/discovery-help.js'
 import { beyondtrustProfile, createBeyondtrustAdapter } from '../../src/server/adapters/beyondtrust.js'
 import { CredentialProfile } from '../../src/server/adapters/credential-profile.js'
 import { earlierRecording, parityHarness, previewField, record, type Observation, type ParityCase, type Vendor } from './harness.js'
@@ -51,12 +51,14 @@ const cases: ParityCase[] = [
 ]
 
 // Artium drops native hints that name local settings, so an emptied hint falls back to the managed discovery help.
-const managedHelp = JSON.stringify(`artium-axi ${btInv.discovery.help}`)
+const managedHelp = JSON.stringify(`artium-axi ${discoveryHelp('beyondtrust-axi')}`)
 const stdout = (step: number, ...replacements: [string, string][]) => (recorded: Observation[]) => recorded.map((o, i) =>
   i !== step || o.outcome !== 'ran' ? o : { ...o, stdout: replacements.reduce((text, [from, to]) => { expect(text).toContain(from); return text.replace(from, to) }, o.stdout) })
 const preview21 = ['status: preview', 'operation: computer.archive', 'preview:', '  count: 21', `  hosts[21]: ${ids.join(',')}`, `  ids[21]: ${ids.join(',')}`,
   `confirmation: computer.archive ${ids.join(' ')}`, "help[1]: Repeat with --execute --confirm '<exact confirmation>' to send once", ''].join('\n')
 const token = { method: 'POST', path: '/oauth/connect/token', body: 'grant_type=client_credentials&client_id=synthetic-client&client_secret=CANARY-beyondtrust-secret&scope=urn%3Amanagement%3Aapi' }
+// The recording predates the hosted help that says when the write settings apply.
+const hostedHelp = (o: Observation): Observation => o.outcome !== 'ran' ? o : { ...o, stdout: discoveryHelpCorrections['beyondtrust-axi']!.reduce((text, [generated, hosted]) => text.replace(generated, hosted), o.stdout) }
 const readOnlyPreview = () => expectedDifferences['write on a read-only credential is refused']!(earlierRecording('beyondtrust-axi')!.recording.cases['write on a read-only credential is refused']!)[0]!
 /** Each place where the re-pinned output may differ from the recorded output. None changes an allow or refuse, except the dropped twenty-target limit and the role model's Read only. */
 const expectedDifferences: Record<string, (recorded: Observation[]) => Observation[]> = {
@@ -93,7 +95,7 @@ test('re-pinned beyondtrust-axi gives every case the access, requests and visibl
   const observed = await harness.observe(cases), earlier = earlierRecording('beyondtrust-axi')
   if (record('beyondtrust-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
-  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!)])))
+  expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!.map(hostedHelp))])))
 }, 120_000)
 
 test('re-pinned beyondtrust-axi keeps the credential form and saved-value checks of the recorded earlier version', () => {

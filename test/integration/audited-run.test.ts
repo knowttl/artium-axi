@@ -91,6 +91,19 @@ test('timed-out child process is terminated with TIMEOUT and audited', async () 
     .toEqual({ outcome: 'TIMEOUT' })
 })
 
+test('a write the tool reports as uncertain or partly applied is audited as an unknown outcome', async () => {
+  const outcomes: Record<string, unknown> = {}
+  for (const code of ['WRITE_OUTCOME_UNKNOWN', 'WRITE_INCOMPLETE', 'PERMISSION_DENIED']) {
+    await runTool(db, audit, runner, token, { args: ['detection', 'list'] }, makeAdapter(['tool-failure', code]), resolver, { requestId: `req-${code}`, clientAddress: '127.0.0.1' })
+    outcomes[code] = db.prepare("SELECT outcome, error_code FROM audit WHERE request_id = ? AND event = 'run-terminal'").get(`req-${code}`)
+  }
+  expect(outcomes).toEqual({
+    WRITE_OUTCOME_UNKNOWN: { outcome: 'UNKNOWN_OUTCOME', error_code: 'WRITE_OUTCOME_UNKNOWN' },
+    WRITE_INCOMPLETE: { outcome: 'UNKNOWN_OUTCOME', error_code: 'WRITE_INCOMPLETE' },
+    PERMISSION_DENIED: { outcome: 'completed', error_code: 'PERMISSION_DENIED' },
+  })
+})
+
 test('audit failure before spawn aborts execution without running child process', async () => {
   db.exec("CREATE TRIGGER fail_start BEFORE INSERT ON audit WHEN NEW.event = 'run-start' BEGIN SELECT RAISE(ABORT, 'disk full'); END")
   const adapter = makeAdapter(['print', 'should-not-run'])

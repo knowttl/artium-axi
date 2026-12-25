@@ -1,54 +1,14 @@
 {
   "generatedBy": "scripts/ado-inventory.ts",
   "tool": "ado-axi",
-  "version": "0.5.4",
-  "integrity": "sha512-wZ4+8CWdKID/B3UxfoUX5SPSTYFhHhvXJuXkYXboZXE4qLd6BfHa9quoFH5pfm6x7UmgzVhu7AdZ5YTwviGQHA==",
-  "skillSha256": "e32ee6793c784eba40075e39a2ae411078178110f71cbdf9af3a9cccdea5dbf6",
+  "version": "0.6.0",
+  "integrity": "sha512-ULxB4RuBON6sbUeJ0Sx2Kk/QmauaIYbVjNM20DPBIhQHRtmePihpXh9ykLy7jDXbyphFfUvJMfA8/zdRfVL6bQ==",
+  "skillSha256": "0086d123481bbf0ff5d85e9cad3b4ef6485c52b7cfea241363907428cce1311d",
   "parserEvidence": "Reviewed published dispatch switches, aliases and command flag constants",
   "sources": [
     {
       "path": "dist/bin/ado-axi.js",
-      "sha256": "c500b5879a8f7adb94c1b43d5eb7ab226ae27efd7410c95c7eddd9d78e6ed251"
-    },
-    {
-      "path": "dist/lib/auth.js",
-      "sha256": "287d52a41b3412a8c716fa39bbf1c2a1fa0f5dd18728e23bbedc9cc1fd20e947"
-    },
-    {
-      "path": "dist/lib/client.js",
-      "sha256": "e9c39ab7cd84808c1e9314ee6133e271bda81e55834667ee2b751b671c3dab9f"
-    },
-    {
-      "path": "dist/lib/args.js",
-      "sha256": "3a9b67cd2b83a7529fdb6fdc1f837236a22a3861498651b2ecb23184e872afd7"
-    },
-    {
-      "path": "dist/lib/argv.js",
-      "sha256": "3c5015cd2ecde9249714f97c59bb365e1f8242573c643ca608bf3863126bcc81"
-    },
-    {
-      "path": "dist/lib/config.js",
-      "sha256": "32afbb32fa0f06056436e0d856d0f251c407f31850ff7d9a89dc57ff2c43ce8d"
-    },
-    {
-      "path": "dist/lib/adoUrl.js",
-      "sha256": "b853d7e7f045bd5d7eed3a0ef5e4264509d6ba4016e7145ca0ac590f84ca3f9c"
-    },
-    {
-      "path": "dist/lib/stdin.js",
-      "sha256": "5cd2b7c7aedf02df9778f6566a19bc837cfba367a7e25c4fe626f8ec0077d959"
-    },
-    {
-      "path": "dist/lib/context.js",
-      "sha256": "d85b5f96ef815015ed9afa13b5a0da5013516222a6d17e2b7e45af7753350a41"
-    },
-    {
-      "path": "dist/lib/writes.js",
-      "sha256": "dc5a6a6aa5b12443e9ad5aa532c730ff0e2fffb8bfaefd94a0a723bee5b24a71"
-    },
-    {
-      "path": "dist/lib/audit.js",
-      "sha256": "7635c5be46734de6351340c722da4a83ccacefcbbbc8d5ea615e940e23bfc0ad"
+      "sha256": "1ff1058801f9cdb86988036e74f9408fe2536779f93a537964ca00b01693613e"
     },
     {
       "path": "dist/commands/agent.js",
@@ -56,7 +16,7 @@
     },
     {
       "path": "dist/commands/api.js",
-      "sha256": "2c456a936f7925d2e555ae834a6551672cc90c772aa811b5de587f21619309bb"
+      "sha256": "4d87c42796c6aa6c8d9ab36fc1f5df5cd6d869d4d25c691bc465002d31429d94"
     },
     {
       "path": "dist/commands/classification.js",
@@ -76,7 +36,7 @@
     },
     {
       "path": "dist/commands/pipeline.js",
-      "sha256": "5686654132e098227716ec067c7a817eef19d31a3de58309396c92f6007c8c44"
+      "sha256": "32f410af5d681ed4d103af1f9dbfbce8d6c6a0c8d0fbc609b2239f6bac7b547c"
     },
     {
       "path": "dist/commands/pipelineAdmin.js",
@@ -112,7 +72,7 @@
     },
     {
       "path": "dist/commands/release.js",
-      "sha256": "68b1c7d54f8f11880355281a8022466995eb193dd1a82219690b71cc4571d1f0"
+      "sha256": "1a3a5d8362667f86843200fdeba34245807d2a5bb50bfb103027035891050d96"
     },
     {
       "path": "dist/commands/repo.js",
@@ -128,7 +88,7 @@
     },
     {
       "path": "dist/commands/serviceEndpoint.js",
-      "sha256": "91a888332be72e4a9b09c4b3e6f8ec34f3d122b3a0b291626bc90a07cfd07954"
+      "sha256": "fb23ebf0c1fb9c4ce40273fde5fb979d50b30d3c358b5e4f415358f3033a93c4"
     },
     {
       "path": "dist/commands/team.js",
@@ -159,6 +119,70 @@
       "sha256": "b08b8f4d620ef838e1fa08f3c87315c763b2b46c620aa1deee4b620d2f92a28c"
     },
     {
+      "path": "dist/help.js",
+      "sha256": "c5009d698c7627e12cfaf77d98196f747dacf9fa2b2d64efaf5ad6f4ca3dd90f"
+    },
+    {
+      "path": "dist/lib/adoUrl.js",
+      "sha256": "b853d7e7f045bd5d7eed3a0ef5e4264509d6ba4016e7145ca0ac590f84ca3f9c"
+    },
+    {
+      "path": "dist/lib/args.js",
+      "sha256": "3a9b67cd2b83a7529fdb6fdc1f837236a22a3861498651b2ecb23184e872afd7"
+    },
+    {
+      "path": "dist/lib/argv.js",
+      "sha256": "3c5015cd2ecde9249714f97c59bb365e1f8242573c643ca608bf3863126bcc81"
+    },
+    {
+      "path": "dist/lib/audit.js",
+      "sha256": "121bf2884ee71f2bd5f053023077f7f5cef1e6b701596200aaeb570f58c3281e"
+    },
+    {
+      "path": "dist/lib/auth.js",
+      "sha256": "3b8670e9836f3c333f21d5956d2f1ef2a63a6355f17c71a4ca76b647c75f0f73"
+    },
+    {
+      "path": "dist/lib/client.js",
+      "sha256": "cdf0f6899baf8b25a45899d0e3e8030e25d6249509ee0d97cc325a57128ba8ca"
+    },
+    {
+      "path": "dist/lib/commandEffects.js",
+      "sha256": "26720d2421797d18a26d910859dd3e906ec5c11c8b00cdba5e11317b2b1a1fcf"
+    },
+    {
+      "path": "dist/lib/config.js",
+      "sha256": "ffc6972281457673ed9ca7aa1eef3bfc7c70b30797fef57d87f0f8fe30a40b8b"
+    },
+    {
+      "path": "dist/lib/context.js",
+      "sha256": "4f0cbe58ad1aa853c5cc6ec9ac53b22d1b9a46071d143304ba1979f452076033"
+    },
+    {
+      "path": "dist/lib/format.js",
+      "sha256": "8fc3b78767a11dcf8162e5d373eace517a8eb28b7ca7be68bb2b9a979ecb8cba"
+    },
+    {
+      "path": "dist/lib/paths.js",
+      "sha256": "89e8c40042e376eb193768525d7723999f62e68a28fba23fe0a85a8cde944505"
+    },
+    {
+      "path": "dist/lib/repositoryPath.js",
+      "sha256": "6de572410bd216bad08a37ae0032661169eea0781922f0a0d1c41b860d979f2f"
+    },
+    {
+      "path": "dist/lib/secrets.js",
+      "sha256": "3936cd7d73dd6be173dcf33e32b8750146070b6e1d36096ac77afe63b405a186"
+    },
+    {
+      "path": "dist/lib/stdin.js",
+      "sha256": "5cd2b7c7aedf02df9778f6566a19bc837cfba367a7e25c4fe626f8ec0077d959"
+    },
+    {
+      "path": "dist/lib/writes.js",
+      "sha256": "55938059686177c3956fa8a60d2e08e6ece88d22dc65810a09ecc955d20227f2"
+    },
+    {
       "path": "axi-sdk-js/dist/cli.js",
       "sha256": "7bda640cc33a6f5226e60b7df2ef7ea8c765431c0e89a267273993370bdd8121"
     }
@@ -180,7 +204,7 @@
       "config add",
       "update"
     ],
-    "nativeWrites": "host-classified. Named writes require the administrator write switch. Raw api writes send once without ADO_AXI_WRITES; ADO_AXI_READ_ONLY refuses them. Hosted raw api writes require read-writes mode, an instance role raw grant and a match to any configured write routes.",
+    "nativeWrites": "host-classified. Named writes require the administrator write switch. Every other call gets ADO_AXI_WRITES=0, which a hosted run ignores for raw api writes, so those send once. ADO_AXI_READ_ONLY refuses them. Hosted raw api writes require read-writes mode, an instance role raw grant and a match to any configured write routes.",
     "inputs": {
       "stdin": "unsupported",
       "files": "unsupported"

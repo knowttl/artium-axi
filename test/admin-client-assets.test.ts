@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { closeSync, copyFileSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import postcss from 'postcss'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { createApp } from '../src/server/app.js'
 import { Audit } from '../src/server/audit/audit.js'
+import { browserCookie, createBrowserSession } from '../src/server/auth/sessions.js'
 import { SharedIdentityResolver } from '../src/server/policy/identity-resolver.js'
 import { Runner } from '../src/server/runner/runner.js'
 import { createCredentialStore, openStore } from '../src/server/store/db.js'
@@ -45,6 +47,50 @@ test.each(assets)('%s is served same-origin without a session under the script a
   expect(response.headers['content-type']).toMatch(new RegExp(`^${type}`))
   expect(response.headers['content-security-policy']).toMatch(/script-src 'self'; style-src 'self' 'nonce-[A-Za-z0-9+/]{22}=='; font-src 'self';/)
   expect(response.headers['content-security-policy']).not.toContain('unsafe-')
+})
+
+test('after an upgrade, login, admin and account bypass still-fresh unversioned JS and CSS', async () => {
+  db.exec("INSERT INTO users (id, username, display_name, password_hash, administrator, must_change) VALUES ('admin', 'admin', 'Admin', 'CANARY-hash', 1, 0)")
+  const cookie = `${browserCookie}=${createBrowserSession(db, 'admin', 'CANARY-csrf').id}; _csrf=CANARY-csrf`
+  for (const page of ['/login', '/admin/roles', '/account']) {
+    const response = await app.inject({ url: page, headers: { host: 'localhost', cookie: page === '/login' ? '' : cookie } })
+    expect(response.statusCode, page).toBe(200)
+    expect(response.headers['cache-control']).toBe('no-store')
+    const links = [
+      ['astryx.css', /<link rel="stylesheet" href="([^"]+)"/.exec(response.body)?.[1]],
+      ['hydrate.js', /<script defer src="([^"]+)"/.exec(response.body)?.[1]],
+    ] as const
+    for (const [name, url] of links) {
+      if (!url) throw new Error(`Missing ${name} on ${page}`)
+      const path = `/admin/assets/${name}`
+      const unversioned = await app.inject({ url: path })
+      const fingerprint = createHash('sha256').update(unversioned.rawPayload).digest('base64url').slice(0, 16)
+      expect(url, page).toBe(`${path}?v=${fingerprint}`)
+      const asset = await app.inject({ url })
+      expect(asset.statusCode).toBe(200)
+      expect(asset.rawPayload.equals(unversioned.rawPayload)).toBe(true)
+      expect(asset.headers.etag).toBe(`"${fingerprint}"`)
+      expect(asset.headers['cache-control']).toBe('public, max-age=3600')
+      expect((await app.inject({ url, headers: { 'if-none-match': asset.headers.etag! } })).statusCode).toBe(304)
+    }
+  }
+})
+
+test.each(['hydrate.js', 'astryx.css'])('a rollback cannot reuse %s cached under a different fingerprint', async name => {
+  const path = `/admin/assets/${name}`
+  const current = await app.inject({ url: path })
+  const headers = { 'if-none-match': current.headers.etag! }
+  expect(current.headers['cache-control']).toBe('public, max-age=3600')
+  expect((await app.inject({ url: path, headers })).statusCode).toBe(304)
+
+  const url = `${path}?v=previous-build`
+  const stale = await app.inject({ url })
+  const conditional = await app.inject({ url, headers })
+  for (const response of [stale, conditional]) {
+    expect.soft(response.statusCode).toBe(200)
+    expect.soft(response.headers['cache-control']).toBe('no-store')
+    expect.soft(response.rawPayload.equals(current.rawPayload)).toBe(true)
+  }
 })
 
 test('every response carries its own style nonce and no style attribute allowance', async () => {

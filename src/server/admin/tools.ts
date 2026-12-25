@@ -39,6 +39,7 @@ import { readOnlyAfter, restrictMatters, restrictPreview } from './restrict-comm
 import type { Adapter } from '../adapters/types.js'
 import type { CredentialProfile } from '../adapters/credential-profile.js'
 import type { Audit, AuditEvent } from '../audit/audit.js'
+import type { AdminChangeAction } from '../audit/admin-actions.js'
 import { diffSettings } from '../audit/settings-diff.js'
 import type { Runner } from '../runner/runner.js'
 import type { ToolHealth } from '../health/health.js'
@@ -288,7 +289,8 @@ export function registerToolAdmin(shell: BrowserShell, db: Database.Database, au
   onAccess(adminInstanceRoutes.update, 'instance-flags', async (req, _reply, save) => {
     const actor = authorize(req), tool = toolName(req), name = instanceName(req)!, input = parse(adminInstanceRoutes.update.input, req.body); requireInstance(tool, name)
     const base = { event: 'admin-change' as const, targetId: tool, userId: actor, tool, instance: name, credentialId: input.expectedId, outcome: 'success' as const, requestId: req.id, clientAddress: req.ip }
-    const events: AuditEvent[] = [...(input.enabled === undefined ? [] : [{ ...base, action: input.enabled ? 'enable-instance' : 'disable-instance' }]), ...(input.readOnly === undefined ? [] : [{ ...base, action: input.readOnly ? 'set-instance-read-only' : 'set-instance-writable' }]), ...(input.description === undefined ? [] : [{ ...base, action: 'edit-instance-description' }])]
+    const actions: AdminChangeAction[] = [...(input.enabled === undefined ? [] : [input.enabled ? 'enable-instance' as const : 'disable-instance' as const]), ...(input.readOnly === undefined ? [] : [input.readOnly ? 'set-instance-read-only' as const : 'set-instance-writable' as const]), ...(input.description === undefined ? [] : ['edit-instance-description' as const])]
+    const events: AuditEvent[] = actions.map(action => ({ ...base, action }))
     const result = save.change(toolReach(tool), events, () => { authorize(req); credentialStore().setInstanceFlags(tool, name, { enabled: input.enabled, readOnly: input.readOnly, description: input.description }, input.expectedId, input.expectedRevision, actor, Date.now()); return readInstance(tool, name) })
     if (result.enabled) await health.refresh(tool, true, result.id); return result
   })
