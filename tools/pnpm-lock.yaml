@@ -51,8 +51,8 @@ importers:
         specifier: 0.1.2
         version: 0.1.2
       '@knowttl/ssh-axi':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.2
+        version: 0.2.2
       '@knowttl/technitium-axi':
         specifier: 0.1.1
         version: 0.1.1
@@ -165,8 +165,8 @@ packages:
     engines: {node: '>=24.14.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
-  '@knowttl/ssh-axi@0.2.0':
-    resolution: {integrity: sha512-vQ4bko6khjF6x24fkmI+63VufxJ3fKYghKlsJ0mFmRafMtIOEER1ax2bE5WX0V/+oWghSeX0la6FCtaTFvjTEQ==}
+  '@knowttl/ssh-axi@0.2.2':
+    resolution: {integrity: sha512-EM5W7PORK5RzH/qd/BXYfVYJly6bCvURdRnWPPbPJrmPJ35dVf1Soc5ei6bV+BwM173wDpLXBZGZ7/k86a+TDg==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1335,7 +1335,7 @@ snapshots:
       toml-eslint-parser: 1.0.3
       zod: 4.1.12
 
-  '@knowttl/ssh-axi@0.2.0':
+  '@knowttl/ssh-axi@0.2.2':
     dependencies:
       '@toon-format/toon': 2.3.1
       ajv: 8.17.1

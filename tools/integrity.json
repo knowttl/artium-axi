@@ -1,7 +1,7 @@
 {
   "@knowttl/ssh-axi": {
-    "version": "0.2.0",
-    "integrity": "sha512-vQ4bko6khjF6x24fkmI+63VufxJ3fKYghKlsJ0mFmRafMtIOEER1ax2bE5WX0V/+oWghSeX0la6FCtaTFvjTEQ=="
+    "version": "0.2.2",
+    "integrity": "sha512-EM5W7PORK5RzH/qd/BXYfVYJly6bCvURdRnWPPbPJrmPJ35dVf1Soc5ei6bV+BwM173wDpLXBZGZ7/k86a+TDg=="
   },
   "@knowttl/kubernetes-axi": {
     "version": "0.1.7",
