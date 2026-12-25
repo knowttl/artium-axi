@@ -305,7 +305,9 @@ export function createHaAdapter(source: SecretSource, writeLog?: string): Adapte
       if (ref.tool !== 'ha-axi') throw new ArtiumError('CREDENTIAL_INVALID')
       const dedicated = call.effect === 'write' && !haOpen.includes(call.invocation.command)
       if (dedicated) { haAuth(call.invocation.command, source.getSettings?.(ref) ?? {}); if (!writeLog || !isAbsolute(writeLog)) throw new ArtiumError('TEMP_UNAVAILABLE') }
-      const profile = haProfile.prepare('ha-axi', await source.getCredential(ref), dedicated ? writeLog : undefined, call.effect !== 'write')
+      // Without a write setting a direct ha-axi run allows every dedicated write, so Artium always names it.
+      const credential = await source.getCredential(ref) as { writes?: unknown }
+      const profile = haProfile.prepare('ha-axi', credential, dedicated ? writeLog : undefined, call.effect !== 'write', credential?.writes === undefined ? { writes: { allowWrites: false, operations: [] } } : {})
       return { executable: process.execPath, args: [toolPaths['ha-axi'], ...call.args], fileArguments: call.fileArguments.map(i => i + 1), invocation: call.invocation, effect: call.effect, ...(dedicated && call.grantId ? { write: { operation: call.grantId, target: call.invocation.command, checkArgs: [] } } : {}), ...profile, limits: { timeoutMs: runnerLimits.timeoutMs } }
     },
   })

@@ -11,7 +11,7 @@ import type { ToolName } from '../store/credential-store.js'
 import type { SecretSource } from '../store/secret-source.js'
 import type { RunnerInput } from '../runner/input.js'
 import type { Adapter, PreparedCall } from './types.js'
-import { nativeSettingsSchemas, toolAllowsWrites, falconRtrSettingsSchema, falconWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
+import { nativeSettingsSchemas, toolAllowsWrites, falconRtrSettingsSchema, falconWriteOperations, haWriteOperations, proxmoxWriteOperations, technitiumWriteOperations } from '../../shared/api.js'
 import { CredentialInput, credentialFormats, standardCredentialFormats } from './credential-input.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
 import { kubernetesSessionPolicy } from '../../shared/kubernetes.js'
@@ -65,7 +65,11 @@ const toolProfilePatches: Partial<Record<ToolName, ToolProfilePatch>> = {
     // 0.2 allows a write setting without an operation list and shows vendor secrets on request. Saved values keep the 0.1 rules.
     delete s.properties.showSecrets; s.properties.writes = { type: 'object', additionalProperties: false, required: ['allowWrites', 'operations'], properties: { allowWrites: { type: 'boolean' }, operations: { type: 'array', uniqueItems: true, items: { type: 'string', minLength: 1 } } } }
   } },
-  'ha-axi': { patch: s => { s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$' } },
+  'ha-axi': { patch: s => {
+    s.required = ['origin', 'token']; s.properties.origin.format = 'canonical-https-origin'; s.properties.token.pattern = '^[\\x21-\\x7e]+$'
+    // The tool also has grants for integrations and shows vendor secrets on request. Artium offers neither.
+    delete s.properties.showSecrets; s.properties.writes.properties.operations.items.enum = s.properties.writes.properties.operations.items.enum.filter((o: string) => haWriteOperations.includes(o))
+  } },
   'unifi-axi': { patch: s => {
     s.properties.origin = { ...canonicalOrigin }; s.required = ['origin', 'apiKey']; delete s.properties.allowSecretExport; delete s.properties.showSecrets; delete s.properties.internalApi
     const w = s.properties.writes; w.required = ['allowWrites', 'operations']; delete w.description; delete w.properties.allowWrites.description; delete w.properties.operations.description
