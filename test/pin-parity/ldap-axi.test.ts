@@ -114,12 +114,15 @@ const expectedDifferences: Record<string, (recorded: Observation[], all: Recordi
 const credential = { url: 'ldaps://localhost:46360', auth: 'simple', bindDn: `cn=reader,${base}`, bindPassword: 'CANARY-ldap-bind', base }
 let harness: Awaited<ReturnType<typeof parityHarness>>
 beforeAll(async () => {
-  harness = await parityHarness({ tool: 'ldap-axi', adapter: source => createLdapAdapter(source), bin: 'dist/src/cli.js', credential, port: 46360, listen: (certificate, recorded) => createLdapDirectory(certificate, answer, recorded) })
+  harness = await parityHarness({ tool: 'ldap-axi', adapter: source => createLdapAdapter(source), bin: 'dist/src/cli.js', credential: (_origin, port) => ({ ...credential, url: `ldaps://localhost:${port}` }), recordedPort: 46360, listen: (certificate, recorded) => createLdapDirectory(certificate, answer, recorded) })
 }, 30_000)
 afterAll(() => harness?.close())
 
 test('re-pinned ldap-axi gives every case the access, requests and visible fields of the recorded earlier version', async () => {
-  const observed = await harness.observe(cases), earlier = earlierRecording('ldap-axi')
+  const splitPort = `${String(harness.port).slice(0, 2)}\r\n${String(harness.port).slice(2)}`
+  const boundCases = cases.map(c => typeof c.access.credential?.url !== 'string' ? c
+    : { ...c, access: { ...c.access, credential: { ...c.access.credential, url: c.access.credential.url.replaceAll('46360', String(harness.port)).replaceAll('46\r\n360', splitPort) } } })
+  const observed = await harness.observe(boundCases), earlier = earlierRecording('ldap-axi')
   if (record('ldap-axi', observed) || !earlier) return
   expect(earlier.version).not.toBe(earlier.recording.version)
   expect(observed).toEqual(Object.fromEntries(cases.map(c => [c.name, (expectedDifferences[c.name] ?? (r => r))(earlier.recording.cases[c.name]!, earlier.recording.cases)])))

@@ -208,27 +208,25 @@ const expectedDifferences: Record<string, Difference> = {
   ...Object.fromEntries([500, 502, 503, 504].map(status => [patchRefused(status, 'json'), inBothConfirms(['outcome: failed\n', 'outcome: uncertain\n'])])),
 }
 
-// Each lane has its own fake cluster, database and adapter, and all of them take their cases from one queue. Every lane's address reads as the first one's.
-const lanes: { port: number, harness: Awaited<ReturnType<typeof parityHarness>> }[] = []
+// Each lane has its own fake cluster on an ephemeral port, and every lane's address reads as the recorded one.
+const lanes: Awaited<ReturnType<typeof parityHarness>>[] = []
 const readdressed = <T>(value: T, from: number, to: number) => JSON.parse(JSON.stringify(value).replaceAll(`localhost:${from}`, `localhost:${to}`)) as T
 async function observe(all: ParityCase[]): Promise<Record<string, Observation[]>> {
   const seen: Record<string, Observation[]> = {}, queue = [...all]
   await Promise.all(lanes.map(async lane => {
-    for (let c = queue.shift(); c; c = queue.shift()) Object.assign(seen, readdressed(await lane.harness.observe([{ ...c, access: readdressed(c.access, port, lane.port) }]), lane.port, port))
+    for (let c = queue.shift(); c; c = queue.shift()) Object.assign(seen, await lane.observe([{ ...c, access: readdressed(c.access, port, lane.port) }]))
   }))
   return Object.fromEntries(all.map(c => [c.name, seen[c.name]!]))
 }
-// Recordings hold the first port. The other lanes stay clear of the fixed ports of the other parity tests, which run at the same time.
-const startLane = async (lane: number) => {
-  const lanePort = lane ? 46390 + lane : port
+const startLane = async () => {
   let stored: SecretSource
   const adapter = await createKubernetesAdapter({ getCredential: reference => stored.getCredential(reference), getSettings: reference => stored.getSettings!(reference) }, join(pkg, 'bin/kubernetes-axi.js'), requestRoot)
   // The harness puts its preload in front of the arguments, so the place of the private pipe flag moves with them.
   const moved: typeof adapter = { ...adapter, prepare: async (...args) => { const call = await adapter.prepare(...args), pipe = call.protectedResult; return pipe?.source === 'pipe' ? { ...call, protectedResult: { ...pipe, argumentIndex: pipe.argumentIndex + 2 } } : call } }
-  return { port: lanePort, harness: await parityHarness({ tool: 'kubernetes-axi', adapter: source => { stored = source; return moved }, bin: 'bin/kubernetes-axi.js', vendor, credential: readdressed(credential, port, lanePort), port: lanePort, configEnvironment: 'KUBERNETES_AXI_CONFIG' }) }
+  return parityHarness({ tool: 'kubernetes-axi', adapter: source => { stored = source; return moved }, bin: 'bin/kubernetes-axi.js', vendor, credential: (_origin, lanePort) => readdressed(credential, port, lanePort), recordedPort: port, configEnvironment: 'KUBERNETES_AXI_CONFIG' })
 }
-beforeAll(async () => { for (let lane = 0; lane < 6; lane++) lanes.push(await startLane(lane)) }, 60_000)
-afterAll(async () => { await Promise.all(lanes.map(lane => lane.harness.close())); rmSync(requestRoot, { recursive: true, force: true }) })
+beforeAll(async () => { for (let lane = 0; lane < 6; lane++) lanes.push(await startLane()) }, 60_000)
+afterAll(async () => { await Promise.all(lanes.map(lane => lane.close())); rmSync(requestRoot, { recursive: true, force: true }) })
 
 test('re-pinned kubernetes-axi gives every case the access, requests and visible output of the recorded earlier version', async () => {
   const observed = settledAll(await observe(cases)), earlier = earlierRecording('kubernetes-axi')
