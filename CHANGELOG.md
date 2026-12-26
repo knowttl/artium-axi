@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/knowttl/artium-axi/compare/v0.1.6...v0.2.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* the technitium-axi tool is removed. Calls to it are refused.
+
+### Features
+
+* remove the Technitium tool ([#809](https://github.com/knowttl/artium-axi/issues/809)) ([dd37974](https://github.com/knowttl/artium-axi/commit/dd37974f43a61896f2ec356ab68dba247cbe4f50))
+
 ## [0.1.6](https://github.com/knowttl/artium-axi/compare/v0.1.5...v0.1.6) (2026-12-26)
 
 
