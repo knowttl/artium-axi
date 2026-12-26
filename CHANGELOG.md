@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/knowttl/artium-axi/compare/v0.2.0...v0.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **tools:** re-pin proxmox-axi, gitea-axi and unifi-axi ([#813](https://github.com/knowttl/artium-axi/issues/813)) ([5242ebd](https://github.com/knowttl/artium-axi/commit/5242ebd33fcd3324c5bbe62c67191bbcc9156416))
+
 ## [0.2.0](https://github.com/knowttl/artium-axi/compare/v0.1.6...v0.2.0) (2026-12-26)
 
 
