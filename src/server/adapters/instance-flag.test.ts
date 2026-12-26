@@ -23,7 +23,6 @@ import { createProxmoxAdapter } from './proxmox.js'
 import { createRestAdapter } from './rest.js'
 import { createShodanAdapter } from './shodan.js'
 import { createSshAdapter } from './ssh.js'
-import { createTechnitiumAdapter } from './technitium.js'
 import { createTenableAdapter } from './tenable.js'
 import { createUnifiAdapter } from './unifi.js'
 import { createVectraAdapter } from './vectra.js'
@@ -34,7 +33,7 @@ const adapters = [
   createAdoAdapter(source), createAwxAdapter(source), createAzAdapter(source, log), createBeyondtrustAdapter(source, log), createCheckpointAdapter(source, log),
   createFalconAdapter(source, log), createGhAdapter(source), createGiteaAdapter(source, log), createHaAdapter(source, log), createHybridAdapter(source, log),
   await createKubernetesAdapter(source), createLdapAdapter(source), createMgAdapter(source, log), createProxmoxAdapter(source, log),
-  createRestAdapter({} as never, {} as never, {}, source), createShodanAdapter(source), createSshAdapter({} as never, log), createTechnitiumAdapter(source, log),
+  createRestAdapter({} as never, {} as never, {}, source), createShodanAdapter(source), createSshAdapter({} as never, log),
   createTenableAdapter(source, log), createUnifiAdapter(source, log), createVectraAdapter(source, log),
 ]
 

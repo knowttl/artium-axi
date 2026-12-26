@@ -93,7 +93,6 @@ Managed tools start disabled; role grants, enabled tools and upstream permission
 | Check Point Email Security | Email investigation and response | Reads; selected writes/saves | [Credentials](docs/tool-credentials.md#check-point-email-security) |
 | UniFi | Network application, inventory and policy investigation | Managed reads and native writes | [Capabilities](docs/safety.md#network-appliance-reads) |
 | Proxmox | Cluster and virtual machine investigation | Managed reads and byte streams; native writes and private results | [Capabilities](docs/safety.md#network-appliance-reads) |
-| Technitium DNS | DNS investigation, exports and native writes | Managed reads and confirmed writes with private results and independent grants | [Capabilities](docs/safety.md#technitium-dns) |
 | Home Assistant | Home Assistant OS core diagnostics and administration | Managed reads; confirmed dedicated writes; `api` and `ws` passthrough writes under Raw API access | [Capabilities](docs/safety.md#home-assistant) |
 | Shodan | Account and investigation reads, targeted scans, exports and selected changes | Managed reads, bounded stream sessions, retained exports and confirmed scans and writes | [Capabilities](docs/safety.md#shodan) |
 | Gitea | Repository, issue and pull request investigation and updates | Managed token, exact write grants and native preview/confirmation; API passthrough writes under Raw API access | [Capabilities](docs/safety.md#gitea-reads) |

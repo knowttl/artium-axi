@@ -185,7 +185,7 @@ function printError(error: unknown, args: string[]) {
   const cls = [TypeError, SyntaxError, RangeError, ReferenceError, URIError, EvalError, Error].find(c => error instanceof c)?.name ?? 'NonError'
   const res = errorResponse(isArtiumError(error) ? error : new ArtiumError('INTERNAL_ERROR', `The CLI failed locally (${cls} in ${failureContext}).`, 'Report the error class and function to the CLI maintainer. Check the previous call outcome before retrying.'), '')
   if (args[0] === 'download' || (args[0] === '--managed-session' && args[1] === 'download')) { const op = args.indexOf('--operation'); output('stdout', `warning: ${JSON.stringify(transferWarningFor(op >= 0 ? args[op + 1] ?? '' : ''))}\n`) }
-  output('stdout', `error:\n${Object.entries(res.error).filter(([k, v]) => k !== 'requestId' || v).map(([k, v]) => k === 'recovery' ? `  recovery:\n${encode(v).split('\n').map(l => '    ' + l).join('\n')}` : `  ${k}: ${JSON.stringify(v)}`).join('\n')}\n`)
+  output('stdout', `error:\n${Object.entries(res.error).filter(([k, v]) => k !== 'requestId' || v).map(([k, v]) => `  ${k}: ${JSON.stringify(v)}`).join('\n')}\n`)
   process.exitCode = errors[res.error.code].exitCode
 }
 export async function runCli(args = process.argv.slice(2)): Promise<void> {

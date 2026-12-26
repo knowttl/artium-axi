@@ -33,8 +33,6 @@ export const discoveryHelpCorrections: Partial<Record<keyof Manifests, readonly 
   'ha-axi': [['Dedicated writes preview without --execute and require administrator write enablement, the matching grant ID and --execute --confirm <digest> to execute with the native intent journal.',
     `Dedicated writes preview without --execute and require --execute --confirm <digest> to execute with the native intent journal. They also require administrator write enablement and the matching grant ID ${writeGrantsApply}.`]],
   'proxmox-axi': [['administrator host operation grants, off by default.', `administrator host operation grants ${writeGrantsApply}.`]],
-  'technitium-axi': [['Writes require host Write permission, an exact native grant, preview and exact confirmation.',
-    `Writes require preview and exact confirmation, and host Write permission with an exact native grant ${writeGrantsApply}.`]],
   'shodan-axi': [['Local configuration and writes are unavailable.',
     `Local configuration is unavailable. Confirmed writes need an owner session, a saved write policy, and an administrator grant for each operation ${writeGrantsApply}.`]],
   'unifi-axi': [['exact native operation/variant grants; preview first,', `exact native operation/variant grants ${writeGrantsApply}. Preview first,`]],

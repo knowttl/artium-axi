@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { z } from 'zod'
+import { z } from 'zod'
 import kubernetes from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import proxmox from '../../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import ssh from '../../../tools/inventories/ssh-axi.json' with { type: 'json' }
@@ -34,11 +34,12 @@ const requiresExact = (tool: ToolName, cmd: string) => Boolean(credentialCommand
   || transferSelectionSchema.options.some(o => o.shape.operation.value === cmd && transferTool(o.shape.operation.value) === tool))
 
 export const classifyDelegatedCommand = (adapter: Adapter<unknown>, args: readonly string[], input?: RunnerInput) => { const c = adapter.classify(args, input); return { ...c, command: commandOperation(adapter.name, c.command) } }
-type ParsedScope = z.infer<typeof delegationScopeSchema>
+const storedDelegationScopeSchema = z.strictObject({ tools: z.array(delegationScopeSchema.shape.tools.element.extend({ tool: z.string().min(1) })).min(1).max(36) })
+type ParsedScope = z.infer<typeof storedDelegationScopeSchema>
 const scopeCache = new Map<string, ParsedScope>()
 export function parseDelegationScope(scopeJson: string): ParsedScope {
   let p = scopeCache.get(scopeJson)
-  if (!p) { p = delegationScopeSchema.parse(JSON.parse(scopeJson)); if (scopeCache.size >= 256) scopeCache.delete(scopeCache.keys().next().value!); scopeCache.set(scopeJson, p) }
+  if (!p) { p = storedDelegationScopeSchema.parse(JSON.parse(scopeJson)); if (scopeCache.size >= 256) scopeCache.delete(scopeCache.keys().next().value!); scopeCache.set(scopeJson, p) }
   return p
 }
 const matchingGrants = (scopeJson: string, tool: ToolName, instanceId?: string) => parseDelegationScope(scopeJson).tools.filter(i => i.tool === tool && (instanceId === undefined || !i.instances || i.instances.includes(instanceId)))

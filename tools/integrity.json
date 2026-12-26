@@ -27,10 +27,6 @@
     "version": "0.1.0-alpha.9",
     "integrity": "sha512-/JnzOYPxe5mlKoUJhC/k+a9BX8bT/w6PUG14eeooD6B5rcR9FjlpBL6I1YwEg9wyI3gceseavKN841e420PXDQ=="
   },
-  "@knowttl/technitium-axi": {
-    "version": "0.1.1",
-    "integrity": "sha512-hwsNnF+heZnqrsJdp9Y0M+zsjElqnhoRameyZGBoNmc2njKK/a+SNMynED49S+Ywyw88dJxIXifIxeRMEmRR2A=="
-  },
   "@knowttl/shodan-axi": {
     "version": "0.2.2",
     "integrity": "sha512-HhS1zXczFAPIspiho6775V4a/0o11hffpoKyULyzPGV4vh7CQPojbYtJy6pcR5cf41aWMRvXk0PmpJ9BsYOEjQ=="

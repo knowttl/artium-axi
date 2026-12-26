@@ -3,7 +3,7 @@ import { Readable } from 'node:stream'
 import type Database from 'better-sqlite3'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { z } from 'zod'
-import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema } from '../../shared/api.js'
+import { adminAuditExportRoute, adminAuditRecordSchema, adminAuditRoute, adminRoleRoutes, adminRoleSchema, adminUserParamsSchema, adminUserRoutes, adminUserSchema, sessionParamsSchema, toolSchema } from '../../shared/api.js'
 import { ArtiumError } from '../../shared/errors.js'
 import type { AdminChangeAction } from '../audit/admin-actions.js'
 import type { Audit } from '../audit/audit.js'
@@ -56,13 +56,14 @@ export function registerAdmin(shell: BrowserShell, db: Database.Database, audit:
     const user = readUser(id), enabled = new Map((stmt(db, 'SELECT name, enabled FROM tools').all() as { name: string, enabled: number }[]).map(t => [t.name, t.enabled === 1]))
     return adminUserRoutes.get.response.parse({ ...user, directRoleIds: user.roleGrants.filter(g => g.origin === 'direct').map(g => g.roleId), effectiveTools: roleModelTools(db, id).map(name => ({ name, enabled: user.enabled && enabled.get(name) === true, roleIds: user.roleIds })) })
   }
+  const activeTools: ReadonlySet<string> = new Set(toolSchema.options)
   // The role's access in the shape the API has always had: the tools it gives on an existing instance or host, the instances it gives per tool, and the tools where it allows Raw API and Read/write.
   const hydrateRoles = (rows: RawRole[]): z.infer<typeof adminRoleSchema>[] => {
     if (!rows.length) return []
     const ids = JSON.stringify(rows.map(r => r.id))
-    const levels = groupBy(stmt(db, `SELECT l.role_id AS roleId, l.tool, c.name, l.level FROM role_instance_levels l JOIN credentials c ON c.id = l.credential_id WHERE l.role_id IN (SELECT value FROM json_each(?))
-      UNION ALL SELECT g.role_id, 'ssh-axi', g.host_id, 'write' FROM role_ssh_hosts g WHERE g.role_id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3`).all(ids, ids) as { roleId: string, tool: string, name: string, level: string }[], r => r.roleId)
-    const rawApi = groupBy(stmt(db, 'SELECT role_id AS roleId, tool FROM role_tool_access WHERE raw_api = 1 AND role_id IN (SELECT value FROM json_each(?))').all(ids) as { roleId: string, tool: string }[], r => r.roleId)
+    const levels = groupBy((stmt(db, `SELECT l.role_id AS roleId, l.tool, c.name, l.level FROM role_instance_levels l JOIN credentials c ON c.id = l.credential_id WHERE l.role_id IN (SELECT value FROM json_each(?))
+      UNION ALL SELECT g.role_id, 'ssh-axi', g.host_id, 'write' FROM role_ssh_hosts g WHERE g.role_id IN (SELECT value FROM json_each(?)) ORDER BY 2, 3`).all(ids, ids) as { roleId: string, tool: string, name: string, level: string }[]).filter(r => activeTools.has(r.tool)), r => r.roleId)
+    const rawApi = groupBy((stmt(db, 'SELECT role_id AS roleId, tool FROM role_tool_access WHERE raw_api = 1 AND role_id IN (SELECT value FROM json_each(?))').all(ids) as { roleId: string, tool: string }[]).filter(r => activeTools.has(r.tool)), r => r.roleId)
     return rows.map(row => {
       const byTool = groupBy(levels.get(row.id) ?? [], l => l.tool), tools = [...byTool.keys()], raw = new Set((rawApi.get(row.id) ?? []).map(r => r.tool))
       return adminRoleSchema.parse({ ...row, tools, instanceGrants: tools.filter(t => t !== 'ssh-axi').map(tool => ({ tool, instances: byTool.get(tool)!.map(l => l.name) })), rawApiTools: tools.filter(t => raw.has(t)), writeTools: tools.filter(t => t !== 'ssh-axi' && byTool.get(t)!.some(l => l.level === 'write')) })

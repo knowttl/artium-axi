@@ -230,7 +230,6 @@ function storedShape(tool: ToolName, r: () => number): Record<string, unknown> {
     case 'awx-axi': return set(set(set(set({}, 'allowWrites', flag()), 'allowDeletes', flag()), 'allowSecurityAdministration', flag()), 'allowConfigurationWrites', pick([true, undefined]))
     case 'checkpoint-axi': return { writes: set({ operations: pick([[], ['event.action.synthetic'], [...catalogue, 'event.action.synthetic', 'event.action.other']]) }, 'allowWrites', flag()) }
     case 'tenable-axi': return { writes: set({ operations: pick([[], ['raw-write'], [...catalogue.filter(() => r() < 0.5), 'raw-write']]) }, 'allowWrites', flag()) }
-    case 'technitium-axi': return { ...pick([{}, { writes: list() }]), ...pick([{}, { hostWrites: list() }]) }
     case 'proxmox-axi': return { ...pick([{}, { writes: list(true) }]), ...pick([{}, { hostWrites: list() }]) }
     case 'az-axi': return set(set({}, 'allowWrites', flag()), 'subscriptions', pick([undefined, [], ['a'], ['a', 'b']]))
     case 'ssh-axi': case 'ado-axi': return set({}, 'allowWrites', flag())
@@ -332,18 +331,8 @@ describe('the cases the hand-written preview got wrong', () => {
 
   test('the bare tool name is listed as home, never as an empty command that keeps its limits', () => {
     for (const tool of Object.keys(toolManifests) as ToolName[]) expect(offeredCommands(tool), tool).not.toContain('')
-    expect(listOf(preview('technitium-axi', {}), 'home')).toEqual(['unchanged'])
-    for (const tool of ['unifi-axi', 'technitium-axi', 'shodan-axi', 'gitea-axi'] as const) expect(limitsThatStillApply(adapter(tool), tool, {}).keptCommands.map(c => JSON.stringify(c)).join(), tool).not.toMatch(/""|"home"/)
-  })
-
-  test('a Technitium write needs both write lists, so one list alone opens nothing before the switch', () => {
-    // A command that handles credentials keeps its stored settings, so the case takes an ordinary write.
-    const rows = toolManifests['technitium-axi'].commands as readonly { command: string; operation?: string; effect?: string }[]
-    const { command, operation: op } = rows.find(r => r.effect === 'write' && r.operation && toolWriteCatalogues['technitium-axi']!.includes(r.operation) && !protectedCommand('technitium-axi', r.command)) as { command: string; operation: string }
-    const hostOff = preview('technitium-axi', { writes: { allowWrites: true, operations: [op] }, hostWrites: { allowWrites: false, operations: [op] } })
-    expect(entry(hostOff, command)!.note).toContain('Its own check refuses it before and allows it after.')
-    const both = preview('technitium-axi', { writes: { allowWrites: true, operations: [op] }, hostWrites: { allowWrites: true, operations: [op] } })
-    expect(entry(both, command)!.note).toContain('Its own check allows it before and after.')
+    expect(listOf(preview('unifi-axi', {}), 'home')).toEqual(['unchanged'])
+    for (const tool of ['unifi-axi', 'shodan-axi', 'gitea-axi'] as const) expect(limitsThatStillApply(adapter(tool), tool, {}).keptCommands.map(c => JSON.stringify(c)).join(), tool).not.toMatch(/""|"home"/)
   })
 })
 
@@ -449,7 +438,7 @@ describe('the tools and calls told to show secrets', () => {
 
   test('the Show secrets switch is offered where it can open something, and with it on the Restrict commands switch is offered too', () => {
     const offered = toolSchema.options.filter(t => showSecretsMatters(adapter(t), t))
-    expect([...offered].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'shodan-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
+    expect([...offered].sort()).toEqual(['awx-axi', 'az-axi', 'beyondtrust-axi', 'falcon-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'mg-axi', 'shodan-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi'])
     for (const tool of offered) expect(restrictMatters(adapter(tool), tool, true), tool).toBe(true)
     expect([restrictMatters(adapter('ldap-axi'), 'ldap-axi', true), restrictMatters(adapter('kubernetes-axi'), 'kubernetes-axi', true)]).toEqual([false, false])
   })

@@ -3,7 +3,6 @@ import { z } from 'zod'
 import { transferAuditSchema, transferEvidenceSchema, type adminAuditQuerySchema, type adminAuditRecordSchema, type transferOutcomeSchema } from '../../shared/api.js'
 import { diagnosticCode, structuredDiagnostic, type StructuredDiagnostic } from '../../shared/diagnostic.js'
 import { ArtiumError, runtimeTlsDiagnostic, type Diagnostic, type ErrorCode } from '../../shared/errors.js'
-import type { CompletedMutation } from '../../shared/mutation-outcome.js'
 import type { RunAction } from '../adapters/run-journal.js'
 import { safeDiagnostic } from '../health/diagnostic.js'
 import type { RawApiCall } from '../policy/raw-api.js'
@@ -40,7 +39,7 @@ export function diffSettings(before: unknown, after: unknown, path: string[] = [
   return JSON.stringify(before) === JSON.stringify(after) ? [] : [{ path, before: (before ?? null) as Json, after: (after ?? null) as Json }]
 }
 
-interface Context { userId: string | null; delegationId?: string | null; tool: ToolName | null; credentialId?: string | null; instance?: string | null; requestId: string; clientAddress: string | null }
+interface Context { userId: string | null; delegationId?: string | null; tool: string | null; credentialId?: string | null; instance?: string | null; requestId: string; clientAddress: string | null }
 type Outcome = 'success' | 'failure' | ErrorCode
 type Args = { args: readonly string[]; sensitive: SensitiveArguments }
 type TestEv = { checkedAt: number | null; credentialRevision: number | null; errorCode: ErrorCode | null }
@@ -51,7 +50,7 @@ export type AuditEvent = Context & (
   | { event: 'raw-api-result'; outcome: 'success' | 'failure'; upstreamStatus: number | null; exitCode: number }
   | { event: 'transfer'; outcome: z.infer<typeof transferOutcomeSchema>; credentialRevision: number; transfer: z.infer<typeof transferAuditSchema> }
   | ({ event: 'run-start'; outcome: 'started' } & Args & Partial<TestEv>)
-  | ({ event: 'run-terminal'; action?: RunAction; nativeAuditId?: string; completedMutation?: CompletedMutation; outcome: 'completed' | 'interrupted' | ErrorCode; exitCode: number | null; durationMs: number; outputBytes: { stdout: number | null; stderr: number | null }; errorCode?: string | null; failure?: { diagnostic: Diagnostic | undefined; secrets: readonly string[] } } & Partial<Omit<TestEv, 'errorCode'>>)
+  | ({ event: 'run-terminal'; action?: RunAction; nativeAuditId?: string; outcome: 'completed' | 'interrupted' | ErrorCode; exitCode: number | null; durationMs: number; outputBytes: { stdout: number | null; stderr: number | null }; errorCode?: string | null; failure?: { diagnostic: Diagnostic | undefined; secrets: readonly string[] } } & Partial<Omit<TestEv, 'errorCode'>>)
   | { event: 'denial'; outcome: ErrorCode }
   | { event: 'sign-in' | 'reauth' | 'password-change'; outcome: Outcome; authenticationMethod?: 'sso' | 'local' | 'break-glass'; providerId?: string; subject?: string }
   | { event: 'credential-issue'; outcome: Outcome | 'attempt' | 'preview'; targetId?: string }
@@ -67,7 +66,7 @@ export type AuditEvent = Context & (
   | { event: 'maintenance'; outcome: 'success'; cutoff: number; deletedCount: number }
 )
 export interface AuditRecord extends Pick<z.infer<typeof adminAuditRecordSchema>, 'transfer_id' | 'session_family_id' | 'transfer_operation' | 'artifact_type' | 'artifact_selector' | 'requested_target_digest' | 'archive_bytes' | 'archive_sha256' | 'native_audit_id' | 'native_journal_result' | 'client_save_outcome'> {
-  id: number; occurred_at: number; event: AuditEvent['event']; user_id: string | null; tool: ToolName | null; arguments: string | null; request_id: string; exit_code: number | null; duration_ms: number | null; stdout_bytes: number | null; stderr_bytes: number | null; client_address: string | null; outcome: string; action: string | null; target_id: string | null; cutoff: number | null; deleted_count: number | null; checked_at: number | null; credential_revision: number | null; error_code: string | null; authentication_method: string | null; provider_id: string | null; subject: string | null; delegation_id?: string | null; credential_id?: string | null; instance?: string | null
+  id: number; occurred_at: number; event: AuditEvent['event']; user_id: string | null; tool: string | null; arguments: string | null; request_id: string; exit_code: number | null; duration_ms: number | null; stdout_bytes: number | null; stderr_bytes: number | null; client_address: string | null; outcome: string; action: string | null; target_id: string | null; cutoff: number | null; deleted_count: number | null; checked_at: number | null; credential_revision: number | null; error_code: string | null; authentication_method: string | null; provider_id: string | null; subject: string | null; delegation_id?: string | null; credential_id?: string | null; instance?: string | null
 }
 
 const dayMs = 86400000, retentionMs = 90 * dayMs, diagnosticRetentionMs = 14 * dayMs, retentionBatch = 500
@@ -164,7 +163,7 @@ export class Audit {
       transfer_id: tr?.transfer_id ?? null, session_family_id: tr?.session_family_id ?? null, transfer_operation: tr?.transfer_operation ?? null,
       artifact_type: tr?.artifact_type ?? null, artifact_selector: tr?.artifact_selector ?? null, requested_target_digest: tr?.requested_target_digest ?? null,
       archive_bytes: tr?.archive_bytes ?? null, archive_sha256: tr?.archive_sha256 ?? null, native_audit_id: tr?.native_audit_id ?? term?.nativeAuditId ?? null,
-      native_journal_result: tr?.native_journal_result ?? (term?.completedMutation ? JSON.stringify(term.completedMutation) : null), client_save_outcome: tr?.client_save_outcome ?? null,
+      native_journal_result: tr?.native_journal_result ?? null, client_save_outcome: tr?.client_save_outcome ?? null,
       delegation_id: e.delegationId ?? null, credential_id: e.credentialId ?? null, instance: e.instance ?? null,
     }
     const inserted = stmt(this.db, INSERT_SQL).run(row)

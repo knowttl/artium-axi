@@ -22,7 +22,7 @@ const saysWhen = /Restrict commands (?:setting )?is on|without (?:the )?(?:admin
 const unqualified = (text: string) => text.replaceAll(awxRule, '').split(/(?<=\.)\s+|\\n|\n/).filter(s => setting.test(s) && !saysWhen.test(s))
 
 const result = { stderr: '', exitCode: 0, durationMs: 1, outputBytes: { stdout: 0, stderr: 0 }, timedOut: false, truncated: { stdout: false, stderr: false } }
-const readme = ['proxmox-axi', 'technitium-axi', 'ssh-axi']
+const readme = ['proxmox-axi', 'ssh-axi']
 const skillPath = (tool: Tool) => tool === 'gh-axi' ? 'tools/node_modules/gh-axi/skills/gh-axi/SKILL.md' : tool === 'awx-axi' ? 'tools/skills/awx-axi/SKILL.md' : tool === 'ado-axi' ? 'tools/node_modules/@knowttl/ado-axi/SKILL.md'
   : tool === 'unifi-axi' ? 'tools/node_modules/@knowttl/unifi-axi/dist/SKILL.md' : tool === 'gitea-axi' ? 'tools/node_modules/@knowttl/gitea-axi/generated/SKILL.md'
     : readme.includes(tool) ? `tools/node_modules/@knowttl/${tool}/README.md` : `tools/node_modules/@knowttl/${tool}/skills/${tool}/SKILL.md`
@@ -33,7 +33,7 @@ function emitted(tool: Tool): Record<string, string> {
   const status = (invocation: { command: string, help: boolean }, doc: object) => hostedStatus(tool, invocation, { ...result, stdout: encode(doc) + '\n' }).stdout
   return {
     home: rewriteSuggestions(encode({ bin: tool, commands: [command], help: [`Run ${tool} --help`] }) + '\n', tool),
-    command: rewriteSuggestions(encode({ command, flags: tool === 'technitium-axi' ? ['--limit'] : { limit: 'value' }, examples: [`${tool} ${command}`], help: [`Run ${tool} --help`] }) + '\n', tool),
+    command: rewriteSuggestions(encode({ command, flags: { limit: 'value' }, examples: [`${tool} ${command}`], help: [`Run ${tool} --help`] }) + '\n', tool),
     text: rewriteSuggestions(`${tool} ${command} [--limit <n>]\n`, tool),
     dropped: rewriteSuggestions(encode({ status: 'unconfigured', help: [`Run ${tool} config path`] }) + '\n', tool),
     view: toolView({ name: tool, status: 'ok', version: toolManifests[tool].version, instances: [] }),

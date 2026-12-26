@@ -13,7 +13,6 @@ import { createGiteaAdapter } from '../src/server/adapters/gitea.js'
 import { createHybridAdapter, hybridWritePolicy } from '../src/server/adapters/hybrid.js'
 import { createKubernetesAdapter } from '../src/server/adapters/kubernetes.js'
 import { createProxmoxAdapter } from '../src/server/adapters/proxmox.js'
-import { createTechnitiumAdapter } from '../src/server/adapters/technitium.js'
 import { createUnifiAdapter } from '../src/server/adapters/unifi.js'
 import { createMgAdapter, mgManifest, mgWritePolicy } from '../src/server/adapters/mg.js'
 import { mgReadCommands, vectraReadCommands } from '../src/server/adapters/reviewed-reads.js'
@@ -98,8 +97,6 @@ test.each([
     args: ['issue', 'create', '--repo', 'owner/repository', '--title', 'Synthetic', '--allow-write', 'issueCreateIssue', '--preview'] },
   { adapter: createGiteaAdapter(source, writeLog), command: 'issue create', accepted: selected(['issueCreateIssue', 'issueDeleteComment']), refused: selected(['issueCreateIssue']),
     args: ['issue', 'create', '--repo', 'owner/repository', '--title', 'Synthetic', '--allow-write', 'issueCreateIssue,issueDeleteComment', '--preview'] },
-  { adapter: createTechnitiumAdapter(source, writeLog), command: 'admin cluster init', accepted: hosted(['OP-119']),
-    refused: { hostWrites: { allowWrites: true, operations: ['OP-119'] }, writes: { allowWrites: true, operations: ['OP-120'] } } },
   { adapter: createProxmoxAdapter(source, writeLog), command: 'task cancel', accepted: { hostWrites: { allowWrites: true, operations: ['OP-DELETE-d6b1eb65f2'] } },
     refused: { hostWrites: { allowWrites: true, operations: ['OP-DELETE-db1a319dfa'] } } },
   { adapter: kubernetes, command: 'create token', accepted: { allowWrites: true, acquireCredential: true }, refused: { allowWrites: true } },

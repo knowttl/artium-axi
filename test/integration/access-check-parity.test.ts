@@ -9,7 +9,6 @@ import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createHaAdapter } from '../../src/server/adapters/ha.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createKubernetesAdapter } from '../../src/server/adapters/kubernetes.js'
-import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
@@ -46,7 +45,6 @@ const falconPreview: Request = { args: ['identity', 'rule', 'delete', 'synthetic
 // Previews whose adapters check the Safety limits while preparing them, so a preview is refused where the limits refuse the change.
 const ghPreview: Request = { args: ['issue', 'comment', '1', '-R', 'example/project', '--body', 'synthetic'] }
 const giteaPreview: Request = { args: ['issue', 'edit', '42', '--repo', 'example/project', '--title', 'Synthetic', '--allow-write', 'issueEditIssue', '--preview'] }
-const technitiumPreview: Request = { args: ['allowed', 'add', '--input-file', 'input.json'], files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: {} })).toString('base64') }] }
 // Changes whose own switches the adapters check while preparing, on a dry run as on a confirmed change.
 // Each with the switches it needs.
 const awxRequests: [Request, string[]][] = [[{ args: ['job', 'launch', '1', '--dry-run'] }, ['allowWrites']],
@@ -56,8 +54,8 @@ const vectraClose: Request = { args: ['detection', 'close', '--id', '1', '--exec
 const haDelete: Request = { args: ['automations', 'delete', '--execute', '--confirm', 'synthetic'] }, haPreview: Request = { args: ['automations', 'delete'] }
 
 let directory: string, db: ReturnType<typeof openStore>, store: MutableCredentialStore, runner: Runner, audit: Audit, resolver: SharedIdentityResolver
-let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>, ha: Adapter<unknown>, gh: Adapter<unknown>, gitea: Adapter<unknown>, awx: Adapter<unknown>, vectra: Adapter<unknown>, kubernetes: Adapter<unknown>, technitium: Adapter<unknown>
-let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string; home: string; cabin: string; repo: string; fork: string; forge: string; mirror: string; dns: string; backup: string; tower: string; spare_tower: string; detect: string; spare_detect: string; cluster: string; spare_cluster: string }
+let app: ReturnType<typeof createAppShell>['app'], headers: Record<string, string>, reset: () => void, hybrid: Adapter<unknown>, tenable: Adapter<unknown>, falcon: Adapter<unknown>, ha: Adapter<unknown>, gh: Adapter<unknown>, gitea: Adapter<unknown>, awx: Adapter<unknown>, vectra: Adapter<unknown>, kubernetes: Adapter<unknown>
+let ids: { lab: string; production: string; scanner: string; other: string; sensor: string; spare: string; home: string; cabin: string; repo: string; fork: string; forge: string; mirror: string; tower: string; spare_tower: string; detect: string; spare_detect: string; cluster: string; spare_cluster: string }
 beforeAll(async () => {
   directory = mkdtempSync(join(tmpdir(), 'artium-access-check-'))
   db = openStore(join(directory, 'artium.db'), key); store = createCredentialStore(db, key); restrictEveryTool(db)
@@ -74,8 +72,6 @@ beforeAll(async () => {
     fork: store.createInstance('gh-axi', { name: 'fork', description: '' }, { origin: 'https://github.com', auth: 'token', token: 'CANARY-github-fork' }, admin, 1000).id,
     forge: store.createInstance('gitea-axi', { name: 'forge', description: '' }, { origin: 'https://forge.example.test', tokenOrigin: 'https://forge.example.test', token: 'CANARY-gitea-forge' }, admin, 1000).id,
     mirror: store.createInstance('gitea-axi', { name: 'mirror', description: '' }, { origin: 'https://forge.example.test', tokenOrigin: 'https://forge.example.test', token: 'CANARY-gitea-mirror' }, admin, 1000).id,
-    dns: store.createInstance('technitium-axi', { name: 'dns', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-dns' }, admin, 1000).id,
-    backup: store.createInstance('technitium-axi', { name: 'backup', description: '' }, { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-backup' }, admin, 1000).id,
     home: store.createInstance('ha-axi', { name: 'home', description: '' }, { origin: 'https://ha.example.test', token: 'CANARY-ha-home' }, admin, 1000).id,
     cabin: store.createInstance('ha-axi', { name: 'cabin', description: '' }, { origin: 'https://ha.example.test', token: 'CANARY-ha-cabin' }, admin, 1000).id,
     tower: store.createInstance('awx-axi', { name: 'tower', description: '' }, { origin: 'https://awx.example.test', token: 'CANARY-awx-tower' }, admin, 1000).id,
@@ -89,11 +85,11 @@ beforeAll(async () => {
   setPersonRole(db, person, { roleId: 'grid-role', ruleId: null })
   const source = new EmbeddedSecretSource(store)
   hybrid = createHybridAdapter(source, join(directory, 'writes.log')); tenable = createTenableAdapter(source, join(directory, 'writes.log')); falcon = createFalconAdapter(source, join(directory, 'writes.log')); ha = createHaAdapter(source, join(directory, 'writes.log'))
-  gh = createGhAdapter(source); gitea = createGiteaAdapter(source, join(directory, 'writes.log')); technitium = createTechnitiumAdapter(source, join(directory, 'writes.log'))
+  gh = createGhAdapter(source); gitea = createGiteaAdapter(source, join(directory, 'writes.log'))
   awx = createAwxAdapter(source); vectra = createVectraAdapter(source, join(directory, 'writes.log')); mkdirSync(join(directory, 'workflows'))
   kubernetes = await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js'), join(directory, 'workflows'))
   resolver = new SharedIdentityResolver(store, db); audit = new Audit(db, Date.now, () => {}); runner = await Runner.create(join(directory, 'calls'))
-  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon, ha, gh, gitea, technitium, awx, vectra, kubernetes], credentialStore: store, resolver, environment: {} }).app
+  app = createAppShell({ db, runner, audit, adapters: [hybrid, tenable, falcon, ha, gh, gitea, awx, vectra, kubernetes], credentialStore: store, resolver, environment: {} }).app
   await app.ready()
   const login = await app.inject({ method: 'POST', url: '/v1/auth/login', payload: { username: 'synthetic-user', password } })
   const authorization = `Bearer ${login.json().accessToken as string}`
@@ -126,7 +122,7 @@ const outcome = (answer: { answer: string; reason?: { code: string } }) => answe
 // `no tool` gives nothing on the tool. `none` gives only the tool's other instance, so the person has the tool but not this instance.
 interface Cell { level: InstanceLevel | 'none' | 'no tool'; locked: boolean; toolOn: boolean; instanceOn: boolean }
 const cells: Cell[] = (['no tool', 'none', 'read', 'write'] as const).flatMap(level => [false, true].flatMap(locked => [true, false].flatMap(toolOn => [true, false].map(instanceOn => ({ level, locked, toolOn, instanceOn })))))
-function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi' | 'ha-axi' | 'gh-axi' | 'gitea-axi' | 'technitium-axi' | 'awx-axi' | 'vectra-axi' | 'kubernetes-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
+function seed(tool: 'hybrid-axi' | 'tenable-axi' | 'falcon-axi' | 'ha-axi' | 'gh-axi' | 'gitea-axi' | 'awx-axi' | 'vectra-axi' | 'kubernetes-axi', target: string, other: string, { level, locked, toolOn, instanceOn }: Cell, rawApi = false) {
   const instances = level === 'no tool' ? {} : level === 'none' ? { [other]: 'read' as const } : { [target]: level, [other]: 'read' as const }
   replaceRoleAccess(db, 'grid-role', { tools: { [tool]: { laterLevel: 'none', rawApi, instances } }, sshHosts: {} }, null, 1000)
   db.prepare('UPDATE credentials SET read_only = ?, enabled = ? WHERE id = ?').run(Number(locked), Number(instanceOn), target)
@@ -196,8 +192,6 @@ describe('the check and the real call', () => {
   test.each([
     ['gh-axi', 'repo', 'fork', () => gh, ghPreview, { writes: { allowWrites: true, operations: ['issue comment'] } }, { writes: { allowWrites: false, operations: ['issue comment'] } }],
     ['gitea-axi', 'forge', 'mirror', () => gitea, giteaPreview, { writes: { allowWrites: true, operations: ['issueEditIssue'] } }, { writes: { allowWrites: false, operations: ['issueEditIssue'] } }],
-    ['technitium-axi', 'dns', 'backup', () => technitium, technitiumPreview, { writes: { allowWrites: true, operations: ['OP-057'] }, hostWrites: { allowWrites: true, operations: ['OP-057'] } },
-      { writes: { allowWrites: true, operations: ['OP-057'] }, hostWrites: { allowWrites: true, operations: [] } }],
   ] as const)('every unconfirmed %s write preview answers as the real call does, where the Safety limits allow the change and where they refuse it', async (tool, target, other, adapter, request, allows, refuses) => {
     const seen = new Set<string>()
     for (const cell of cells) for (const settings of [allows, refuses]) {

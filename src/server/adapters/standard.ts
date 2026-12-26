@@ -20,7 +20,6 @@ import vcInv from '../../../tools/inventories/vectra-axi.json' with { type: 'jso
 import mgInv from '../../../tools/inventories/mg-axi.json' with { type: 'json' }
 import fcInv from '../../../tools/inventories/falcon-axi.json' with { type: 'json' }
 import gtInv from '../../../tools/inventories/gitea-axi.json' with { type: 'json' }
-import tcInv from '../../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import shInv from '../../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kbInv from '../../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import { checkpointEventActionOperation, falconOpenOperations, falconWriteOperations, inputFileSchema, inputLimits, nativeSettingsSchemas, tenableWriteSettings, toolAllowsWrites, transferCommand, transferOperations, transferTool, transferWarning } from '../../shared/api.js'
@@ -30,8 +29,6 @@ import { beforeOptionTerminator, falconGraphqlQueryIndex, hasHaHelpOption, norma
 import { giteaWriteOperations } from '../../shared/gitea-writes.js'
 import { kubernetesHostedRoutes, resolveKubernetesHostedCommand } from '../../shared/kubernetes.js'
 import applicationMode from '../../shared/mg-application-mode.json' with { type: 'json' }
-import { mutationReceiptSchema, type MutationReceipt } from '../../shared/mutation-outcome.js'
-import { technitiumInput, technitiumObject } from '../../shared/technitium-input.js'
 import { runnerLimits, toolPaths } from '../config.js'
 import type { RunnerInput } from '../runner/input.js'
 import { RunnerError } from '../runner/runner.js'
@@ -654,67 +651,6 @@ export function createGiteaAdapter(source: SecretSource, writeLog?: string): Ada
       const prot = 'secretInput' in call && call.secretInput ? [input?.stdin, ...(input?.files ?? []).map(f => Buffer.from(f.contentBase64, 'base64').toString('utf8'))].filter((v): v is string => Boolean(v)) : []
       const secVals = prot.flatMap(v => { try { const b: unknown = JSON.parse(v); return b && typeof b === 'object' && 'data' in b && typeof b.data === 'string' && b.data ? [b.data] : [] } catch { return [] } })
       return { ...call, executable: process.execPath, args: [toolPaths['gitea-axi'], ...call.args], fileArguments: call.fileArguments?.map(i => i + 1) ?? [], effect: call.effect, ...profile, secrets: [...profile.secrets, ...prot, ...secVals], environment: { ...profile.environment, GITEA_AXI_HOST_WRITE_OPERATIONS: apiWrite ? call.apiOperation! : state.enabled ? state.allowedOperations.join(',') : '', GITEA_AXI_CREDENTIAL_REVISION: JSON.stringify({ reference: ref, settings }) }, ...(call.effect === 'write' && !apiWrite && 'operations' in call ? { write: { operation: call.operations.join(','), target: 'explicit Gitea target', checkArgs: ['write', 'reconcile', call.confirmation] } } : {}), limits: { timeoutMs: runnerLimits.timeoutMs } }
-    },
-  })
-}
-
-// Technitium
-export const technitiumProfile = new CredentialProfile(tcInv.credentialSchema, 'technitium-axi')
-const tcIndex = indexInventory(tcInv.commands, tcInv.adapterBoundary.unsafeOverrides), tcContracts = new Map(tcInv.writeContracts.map(c => [c.id, c.path])), tcHostPol = hostWritePolicy(tcInv.writeOperations, 'Native preview, exact confirmation and reconciliation with independent host and native operation grants.', 'Login acquisition, explicit create-token acquisition, alternate reconciliation profiles and caller state overrides are unavailable.')
-export const technitiumWritePolicy = { read: tcHostPol.read, update: tcHostPol.update, authorize(s: Record<string, unknown>, op: string | undefined) { tcHostPol.authorize(s, a => a === op); const n = s.writes as { allowWrites?: boolean, operations?: string[] } | undefined; if (n?.allowWrites !== true || !n.operations?.includes(op!)) throw new ArtiumError('FLAG_BLOCKED') } }
-const tcLauncher = `import{readFile,writeFile}from'node:fs/promises';import{resolve,dirname}from'node:path';import{pathToFileURL}from'node:url';const[native,...args]=process.argv.slice(2);const i=args.indexOf('--input-file'),src=args[i+1],body=JSON.parse(await readFile(src,'utf8'));delete body.secrets;if(body.upload)body.upload.file=resolve(dirname(src),body.upload.file);if(body.parameters.config?.file)body.parameters.config.file=resolve(dirname(src),body.parameters.config.file);const target=resolve('technitium-native-input.json');await writeFile(target,JSON.stringify(body),{mode:0o600,flag:'wx'});args[i+1]=target;process.argv=[process.execPath,native,...args];await import(pathToFileURL(native).href);\n`
-const parseTc = memoizeParse((args: readonly string[], input: RunnerInput = {}) => {
-  if (input.stdin !== undefined) throw new ArtiumError('UNSUPPORTED_INPUT')
-  if (args.some(a => a.startsWith('--') && tcIndex.unsafeSet.has(a.slice(2).split('=')[0]))) throw new ArtiumError('FLAG_BLOCKED')
-  if (args.length === 1 && ['--version', '-v', '-V'].includes(args[0])) { if (input.files?.length) throw new ArtiumError('UNSUPPORTED_INPUT'); return { args: [...args], invocation: { command: 'version', help: false }, operation: undefined, resultSource: undefined, write: false, executing: false, body: undefined, confirm: undefined, effect: 'read' as const } }
-  const fi = args.findIndex(a => a.startsWith('-')), words = fi < 0 ? args : args.slice(0, fi), cmd = words.join(' ')
-  if (cmd === 'user login' || cmd === 'auth login') throw new ArtiumError('FLAG_BLOCKED')
-  const route = tcIndex.byCommand.get(cmd); if (!route) throw invalidCommand('technitium-axi', args, tcInv.discovery.commands)
-  const flags = route.flags as Record<string, string | undefined>, seen = new Set<string>(), norm = [...words], vals = new Map<string, string>()
-  for (let i = fi < 0 ? args.length : fi; i < args.length; i++) {
-    const m = /^--([a-z][a-z0-9-]*)(?:=(.*))?$/s.exec(args[i]); if (m && tcIndex.unsafeSet.has(m[1])) throw new ArtiumError('FLAG_BLOCKED'); if (!m || !Object.hasOwn(flags, m[1])) throw unknownFlag('technitium-axi', cmd, args[i], Object.keys(flags))
-    const [, name, inline] = m; if (seen.has(name)) throw new ArtiumError('INVALID_INPUT'); seen.add(name); norm.push(`--${name}`)
-    if (flags[name] === 'boolean') { if (inline !== undefined) throw new ArtiumError('INVALID_INPUT') } else { const v = inline ?? args[++i]; if (v === undefined || (v === '' && name !== 'include-zones') || v.startsWith('-')) throw new ArtiumError('INVALID_INPUT'); norm.push(v); vals.set(name, v) }
-  }
-  const help = seen.has('help'), natIn = 'nativeInput' in route && route.nativeInput && !help, inName = natIn ? vals.get('input-file') : undefined
-  if (natIn && !inName) throw new ArtiumError('INVALID_INPUT'); if (!natIn && input.files?.length) throw new ArtiumError('UNSUPPORTED_INPUT')
-  const body = inName ? technitiumInput(route.operation!, inName, input).body : undefined, op = help ? undefined : route.operation === 'OP-077' ? body?.parameters.import === true ? 'OP-077.import' : 'OP-077.resolve' : route.operation
-  const write = !!natIn && op !== 'OP-077.resolve', executing = !!natIn && (seen.has('execute') || seen.has('reconcile'))
-  if (seen.has('execute') && seen.has('reconcile') || seen.has('confirm') && !executing || executing && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.[a-f0-9]{64}$/.test(vals.get('confirm') ?? '') || seen.has('reconcile') && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(vals.get('reconcile') ?? '')) throw new ArtiumError('INVALID_INPUT')
-  return { args: norm, invocation: { command: cmd || 'home', help }, operation: op, resultSource: route.resultSource, write, executing, body, confirm: vals.get('confirm'), effect: write && seen.has('execute') ? 'write' as const : 'read' as const }
-})
-const tcAuth = (c: string, s: Record<string, unknown>, a?: readonly string[], i?: RunnerInput) => { const call = a && parseTc(a, i), r = tcIndex.byCommand.get(c); if (call ? call.write : !r || r.effect === 'write' || r.effect === 'conditional') technitiumWritePolicy.authorize(s, call ? call.operation : r?.operation === 'OP-077' ? 'OP-077.import' : r?.operation) }
-async function tcJournalReceipt(call: ReturnType<typeof parseTc>, writeLog: string, tokenKind: unknown, capture: (r: MutationReceipt) => void) {
-  const h = await open(join(`${writeLog}.d`, `${call.confirm}.json`), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); let bytes: Buffer | undefined
-  try {
-    const info = await h.stat(); if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0 || info.size > inputLimits.requestBytes) throw new RunnerError('UNKNOWN_OUTCOME')
-    bytes = await h.readFile(); if (bytes.length > inputLimits.requestBytes) throw new RunnerError('UNKNOWN_OUTCOME')
-    const rf = mutationReceiptSchema.unwrap().shape, entry = rf.journal.unwrap().unwrap().extend({ auditId: rf.auditId, operation: z.literal(call.operation!), digest: z.literal(call.confirm!), localRemoved: z.boolean().optional(), clusterBefore: z.object({ clusterNodes: z.array(z.unknown()) }).optional() }).parse(JSON.parse(bytes.toString('utf8')))
-    const cluster = entry.clusterBefore ? (await import(pathToFileURL(join(dirname(toolPaths['technitium-axi']), '../dist/cluster.js')).href)).clusterPreview(call.operation, call.body!.parameters, { clusterNodes: [] }) : undefined
-    capture(mutationReceiptSchema.parse({ auditId: entry.auditId, operation: entry.operation, status: entry.state === 'completed' ? 'ok' : entry.state, ...(tokenKind === 'single-use' && ['completed', 'partial'].includes(entry.state) ? { credential: 'consumed' } : {}), ...(entry.state === 'revoke-failed' ? { revoked: false, localRemoved: entry.localRemoved } : {}), cluster, journal: { digest: entry.digest, state: entry.state, postconditionHash: entry.postconditionHash, resyncSerial: entry.resyncSerial } }))
-  } finally { bytes?.fill(0); await h.close() }
-}
-// Every native-input write is authorized, previewed or executed.
-const tcLimits = (call: ReturnType<typeof parseTc>, s: Record<string, unknown>, args: readonly string[], input?: RunnerInput) => tcAuth(call.invocation.command, s, args, input)
-export function createTechnitiumAdapter(source: SecretSource, writeLog?: string): Adapter<unknown> {
-  return createInventoryAdapter({
-    name: 'technitium-axi', sendsCallerData: [], argumentDependentCommands: ['dns-client resolve'], index: tcIndex, credentialProfile: technitiumProfile, authorizeOperation: tcAuth, prepareLimits: tcLimits, parse: parseTc, sensitiveArguments: a => ({ flags: a.filter(x => x.startsWith('--')).map(x => x.split('=')[0]), positions: [] }), sensitiveInput: () => true,
-    classify(a, i) { const c = classifyCommand(tcInv.commands, (x, y) => parseTc(x, y).invocation, a, i); return c.command === 'dns-client resolve' && (a.length === 2 || !parseTc(a, i).write) ? { ...c, effect: 'read' } : c },
-    async prepare(call, args, ref, input) {
-      if (ref.tool !== 'technitium-axi') throw new ArtiumError('CREDENTIAL_INVALID')
-      const settings = source.getSettings?.(ref) ?? {}, state = technitiumWritePolicy.read(settings); tcLimits(call, settings, args, input)
-      if (call.body && (!writeLog || !isAbsolute(writeLog))) throw new ArtiumError('TEMP_UNAVAILABLE')
-      const cred = await source.getCredential(ref), prep = technitiumProfile.prepare('technitium-axi', cred, writeLog, !state.enabled), natArgs = [toolPaths['technitium-axi'], ...call.args], childArgs = call.body ? ['technitium-input.mjs', ...natArgs] : natArgs
-      if (call.body) { prep.files.push({ name: 'technitium-input.mjs', content: tcLauncher }); Object.assign(prep.environment, call.body.secrets); prep.secrets.push(...Object.values(call.body.secrets ?? {}).filter(v => v.length > 0)) }
-      return { ...prep, executable: process.execPath, args: childArgs, invocation: call.invocation, effect: call.effect, beforeSpawn: () => { if (JSON.stringify(source.getSettings?.(ref) ?? {}) !== JSON.stringify(settings)) throw new ArtiumError('FLAG_BLOCKED') }, fileArguments: call.body ? [childArgs.indexOf('--input-file') + 1] : undefined,
-        protectedResult: call.body ? (call.executing ? { source: 'file', name: 'technitium-result.bin', flag: '--result-file', operation: call.operation! } : undefined) : call.operation && call.operation !== 'OP-001' ? (call.resultSource === 'file' ? { source: 'file', name: 'technitium-result.bin', flag: '--result-file', operation: call.operation } : { source: 'projection', operation: call.operation }) : undefined,
-        mutationReceipt: call.effect === 'write' ? async (stdout, capture) => {
-          let doc: unknown; try { doc = stdout.trimStart().startsWith('{') ? JSON.parse(stdout) : decode(stdout) } catch { return }
-          const r = mutationReceiptSchema.safeParse(doc); if (r.success && r.data.operation === call.operation) return capture(r.data)
-          if (technitiumObject(doc) && technitiumObject(doc.error) && ['CONFIG_INVALID', 'CONFIG_INSECURE'].includes(String(doc.error.code))) { try { await tcJournalReceipt(call, writeLog!, technitiumObject(cred) ? cred.tokenKind : undefined, capture) } catch (e) { const f = new RunnerError('UNKNOWN_OUTCOME'); Object.defineProperty(f, 'cause', { value: e }); throw f } }
-        } : undefined,
-        ...(call.effect === 'write' ? { write: { operation: call.operation!, target: tcContracts.get(call.operation!.split('.')[0])!, checkArgs: [...call.invocation.command.split(' '), '--help'], afterCheck: 'Keep the original input and confirmation. Reconcile with the native audit ID. If credential binding changed, inspect state with a trusted read; never replay.' } } : {}),
-        limits: { timeoutMs: runnerLimits.timeoutMs, ...(call.body ? { directoryScope: createHash('sha256').update(JSON.stringify({ tool: 'technitium-axi', reference: ref, settings })).digest('hex') } : {}) } }
     },
   })
 }

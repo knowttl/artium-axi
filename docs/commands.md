@@ -29,7 +29,6 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 | `artium-axi proxmox-axi result take <operation> <id>` | Retrieve a one-time private result through `PROXMOX_AXI_RESULT_FD`; follow the [private delivery contract](client-reference.md#proxmox-private-results). |
 | `artium-axi proxmox-axi stream limits` | Inspect authenticated host byte, staging, deadline and concurrency limits. |
 | `artium-axi proxmox-axi stream -- transfer\|duplex <native arguments>` | Use [private managed byte channels](client-reference.md#proxmox-managed-streams) for reviewed transfers and console/migration operations. |
-| `artium-axi technitium-axi [<args>]` | Read Technitium DNS data and use native confirmed writes with managed credentials and private result retrieval. |
 | `artium-axi ha-axi [<args>]` | Read and administer Home Assistant (diagnostics, states, actions, events, automations, scripts, scenes, registries, helpers, dashboards) and send `api` and `ws` passthrough requests under [Raw API access](safety.md#raw-api-access); see [usage](#home-assistant). |
 | `artium-axi shodan-axi [<args>]` | Read Shodan data, run a bounded stream session or perform confirmed writes with managed credentials; see [usage](#shodan). |
 | `artium-axi gitea-axi [<args>]` | Read Gitea metadata, perform native writes with preview, confirmation and reconciliation, and send API passthrough writes under [Raw API access](safety.md#raw-api-access). |
@@ -273,28 +272,6 @@ The project must be one nonblank value without path separators or the special se
 The projection flags `--full` and `--fields` apply to `artifact list` only.
 Send an authenticated GET to the protected `result.path` in the decoded tool stdout using the requesting caller's Artium bearer session.
 See the [result security boundary](safety.md#write-gates-by-tool) and [recovery guidance](runbook.md#retention-and-export).
-
-## Technitium DNS
-
-Run `artium-axi tools show technitium-axi` for admitted commands and each command with `--help` for its required selectors.
-For native write inputs, pass `--input-file <absolute-private-file>` containing the package's typed JSON envelope (`parameters`, optional `baseline`, `upload` and `encoding`).
-The client uploads the file privately; native `upload.file` and app `parameters.config.file` paths refer to local private files whose bytes are uploaded with the envelope, never server paths.
-Files must be owned regular files with mode 0600, without symlinks; limits are 1 MiB per file, 4 MiB total and eight files per request.
-Operation secrets use explicit `TECHNITIUM_INPUT_*` environment SecretRefs or private local file SecretRefs; the client resolves them into the private envelope's `secrets` map, limited to 64 KiB total.
-Direct API callers supply that map and uploaded logical asset names explicitly; the server never resolves caller-selected environment names or file paths.
-With both exact grants enabled, preview `artium-axi technitium-axi allowed add --input-file <absolute-private-file> --json`, then repeat the same input with `--execute --confirm <preview.digest>`.
-Keep the original input and confirmation for `--reconcile <audit-id> --confirm <original-digest>` where native reconciliation is supported; see [recovery and journal custody](runbook.md#retention-and-export).
-`dns-client resolve` uses the same typed input and native preview/confirmation flow; only `parameters.import: true` requires the `OP-077.import` write grant.
-Successful write executions return native response bytes through the same private result retrieval used by reads; preview receipts remain public protocol metadata.
-Native boolean parameters take explicit `true` or `false` values; `--include-zones` also accepts the native empty selection.
-Successful authenticated reads return their normal safe projection and an operation-bound `result` reference.
-For JSON reads, result downloads contain only the package's redacted projection, encoded as JSON or TOON according to the invocation's `--json` flag; native text, CSV and ZIP downloads contain the exported bytes.
-Retrieve `result.path` once with an authenticated GET to the Artium server using an Artium bearer token for the same user, with a current tool grant and the same credential revision.
-This retrieval is separate from `artium-axi download`; the CLI does not automatically save the result.
-Failed or incomplete reads remain failures; do not infer empty data.
-If a write outcome is unknown, follow the [recovery guidance](runbook.md#retention-and-export).
-For authentication or managed-configuration failures, ask an administrator to update the stored credential and connection settings.
-See the [capability boundary](safety.md#technitium-dns) and [retention, limits and retrieval failures](runbook.md#retention-and-export).
 
 ## Home Assistant
 

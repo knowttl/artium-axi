@@ -61,7 +61,6 @@ const samples: Record<string, Sample> = {
   'shodan-axi': { credential: { auth: 'api-key', origin: 'https://api.shodan.io', apiKey: token }, read: ['info'] },
   // SSH commands run as prepared executions on hosts, not on an instance.
   'ssh-axi': { read: ['host', 'list'] },
-  'technitium-axi': { credential: { origin, auth: 'token', tokenKind: 'api', token }, read: ['status'], write: ['allowed', 'add', '--input-file', 'input.json'] },
   'tenable-axi': { credential: { accessKey: 'CANARY-stored-access', secretKey: token }, read: ['asset', 'list'], write: ['tag', 'value', 'delete', '--id', id, ...execute, 'synthetic'] },
   'unifi-axi': { credential: { origin, apiKey: token }, read: ['site', 'list'], write: ['device', 'remove', '--site', id, '--device-id', id] },
   'vectra-axi': { credential: { kind: 'qux', apiVersion: '2.5', origin, auth: 'token', token }, read: ['detection', 'list'], write: ['detection', 'close', '--id', '42', '--reason', 'remediated', ...execute, 'detection 42'] },

@@ -8,7 +8,6 @@ import type { ToolName } from '../store/credential-store.js'
  */
 export const credentialCommands: Partial<Record<ToolName, readonly string[]>> = {
   'awx-axi': ['user token-create'], 'kubernetes-axi': ['create token'],
-  'technitium-axi': ['user create-token', 'user create-single-use-token', 'admin session create-token', 'settings backup', 'settings set', 'settings restore', 'admin cluster primary transfer-config'],
   'proxmox-axi': [...proxmox.commands, ...proxmox.streamCommands].filter(c => c.privateResult).map(c => c.command),
 }
 export const credentialCommand = (tool: ToolName, command: string): boolean => credentialCommands[tool]?.includes(command) ?? false
@@ -18,25 +17,6 @@ export const credentialCommand = (tool: ToolName, command: string): boolean => c
  * They need no exact pick by a delegated token while the stored limits decide. With "Restrict commands" off, `secretEffect` below decides them as it does the ones above.
  */
 export const moreCredentialCommands: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
-  'technitium-axi': {
-    'user 2fa init': 'Returns a new TOTP secret for the caller (a confidential result in the pinned tool).',
-    'user 2fa enable': 'Turns on the TOTP secret from 2fa init with a TOTP code.',
-    'user 2fa disable': 'Removes the caller\'s second factor, so signing in needs only the password.',
-    'user change-password': 'Sets a new password for the caller.',
-    'admin user create': 'Creates a user with a password.',
-    'admin user set': 'Can set another user\'s password.',
-    'admin sso set': 'Sets the single sign-on client secret.',
-    'admin ldap set': 'Sets the LDAP bind password.',
-    'admin ldap test': 'Checks an LDAP bind password against the directory, so it can confirm a guessed credential.',
-    'app config get': 'Returns an app\'s stored configuration, which can hold its secrets (a confidential result in the pinned tool).',
-    'app config set': 'Sets an app\'s configuration, which can hold its secrets.',
-    'zone dnssec sign': 'Generates or imports the zone\'s private signing keys.',
-    'zone dnssec properties add-private-key': 'Adds a private signing key to the zone.',
-    'zone dnssec properties rollover-dns-key': 'Rotates a private signing key.',
-    'admin cluster init-join': 'Joins this server to a cluster with the primary\'s administrator password and TOTP code.',
-    'admin cluster primary join': 'Trusts a secondary node\'s certificate, after which that node receives the replicated configuration and its secrets.',
-    'admin cluster primary update-secondary': 'Replaces the trusted certificate of a secondary node, as primary join does.',
-  },
   'proxmox-axi': {
     'set /access/password': 'Sets a user\'s password.',
     'set /access/tfa/{userid}/{id}': 'Changes a user\'s second factor.',
@@ -103,14 +83,6 @@ export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<str
     'submit url': 'The document password only opens the submitted sample.',
   },
   'gitea-axi': { 'secret delete': 'Only removes an Actions secret, and returns no credential.' },
-  'technitium-axi': {
-    'zone create': 'The optional proxy password is for the upstream a forwarder zone uses, part of ordinary zone settings.',
-    'zone record add': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
-    'zone record update': 'The optional proxy password is for the upstream a forwarder record uses, part of ordinary record settings.',
-    'zone record delete': 'The proxy password only identifies the forwarder record to delete.',
-    'admin cluster secondary update-primary': 'Returns no credential, but the server then signs in with the cluster API token at the primary address the input names. The owner decides how it is granted.',
-    'admin cluster secondary notify': 'Returns no credential, but the server then signs in with the cluster API token at the primary address the input names. The owner decides how it is granted.',
-  },
   'proxmox-axi': {
     'get /nodes/{node}/scan/cifs': 'Uses a share password to list a remote share, and returns no credential.',
     'get /nodes/{node}/scan/pbs': 'Uses a backup server password to list its datastores, and returns no credential.',
@@ -120,18 +92,10 @@ export const secretInputExceptions: Partial<Record<ToolName, Readonly<Record<str
 }
 
 /** Reads that return confidential data, which keep today's settings when the tool's "Restrict commands" setting is off. */
-export const confidentialReads: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
-  'technitium-axi': {
-    'user session get': 'Returns the session, including its token.',
-    'zone export': 'Returns the whole zone file, which can hold TSIG and other keys.',
-    'zone record get': 'Returns a record with its secret fields, such as a forwarder proxy password.',
-    'settings get': 'Returns the server settings, which hold its secrets.',
-  },
-}
+export const confidentialReads: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {}
 
 /** Exceptions above that can still set a credential. They keep today's settings while the owner decides how such commands are granted. */
 const exceptionsThatSetACredential: Partial<Record<ToolName, readonly string[]>> = {
-  'technitium-axi': ['zone create', 'zone record add', 'zone record update'],
   'proxmox-axi': ['set /nodes/{node}/lxc/{vmid}/config', 'set /nodes/{node}/qemu/{vmid}/config'],
 }
 
@@ -155,23 +119,6 @@ export const protectedCommand = (tool: ToolName, command: string): boolean =>
  * They keep today's settings whatever "Restrict commands" and "Show secrets" say. A command whose target only its arguments name belongs here, because Artium does not compare them with that account.
  */
 export const ownCredentialCommands: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
-  'technitium-axi': {
-    'user 2fa init': 'Sets up a second factor for the account Artium signs in with.',
-    'user 2fa enable': 'Turns on a second factor for the account Artium signs in with.',
-    'user 2fa disable': 'Removes the second factor of the account Artium signs in with.',
-    'user change-password': 'Changes the password of the account Artium signs in with.',
-    'user session get': 'Returns a session of the account Artium signs in with.',
-    'user create-token': 'Issues an API token for the account Artium signs in with.',
-    'user create-single-use-token': 'Issues a token for the account Artium signs in with.',
-    'admin user set': 'Can change the password of the account Artium signs in with.',
-    'admin session create-token': 'Issues an API token for the user its input names, which can be the account Artium signs in with.',
-    'admin cluster init-join': 'Uses the primary\'s administrator password and TOTP code.',
-    'admin cluster primary join': 'Lets the node its input names receive the replicated configuration, with every user, session and API token.',
-    'admin cluster primary update-secondary': 'Replaces the certificate of a node that receives the replicated configuration, with every user, session and API token.',
-    'admin cluster primary transfer-config': 'Returns the replicated configuration as an archive, with every user, session and API token.',
-    'settings backup': 'Returns an archive that holds every user, session and API token when it includes the authentication configuration.',
-    'settings restore': 'Replaces every server setting and user, the account Artium signs in with included.',
-  },
   'proxmox-axi': {
     ...Object.fromEntries((credentialCommands['proxmox-axi'] ?? []).map(c => [c, 'Returns a ticket or second factor secret, or issues or changes an API token, which can be for the account Artium signs in with.'])),
     'set /access/password': 'Can change the password of the account Artium signs in with.',
@@ -194,15 +141,6 @@ export const ownCredentialCommands: Partial<Record<ToolName, Readonly<Record<str
  * A protected command in none of the three lists counts as one on Artium's own account, so a missing decision keeps it closed, and a test names it.
  */
 export const otherCredentialCommands: Partial<Record<ToolName, Readonly<Record<string, string>>>> = {
-  'technitium-axi': {
-    'settings get': 'The server settings hold TSIG keys and certificate and proxy passwords, never users, sessions or API tokens.',
-    'settings set': 'Returns the server settings, which hold TSIG keys and certificate and proxy passwords, never users, sessions or API tokens.',
-    'app config get': 'Returns what an administrator stored for a DNS app, never the server\'s users, sessions or API tokens.',
-    'app config set': 'Stores a DNS app\'s configuration, never the server\'s users, sessions or API tokens.',
-    'admin ldap test': 'Only says whether the LDAP bind works, and Artium signs in to Technitium with a token.',
-    'zone export': 'Returns DNS records, which hold no Technitium account.',
-    'zone record get': 'Returns DNS records, which hold no Technitium account.',
-  },
   'awx-axi': {
     'credential copy': 'AWX answers with every stored secret encrypted, and the copy holds no sign-in to AWX that Artium uses.',
     'notification-template copy': 'Copies a messaging backend\'s password or token, which is no AWX account, and AWX answers with it encrypted.',
@@ -228,7 +166,6 @@ export const otherCredentialCommands: Partial<Record<ToolName, Readonly<Record<s
 
 /** Protected commands that set a password or key and never return or show one. With "Restrict commands" off the role's level and the vendor decide them. */
 export const setOnlyCommands: Partial<Record<ToolName, readonly string[]>> = {
-  'technitium-axi': ['admin user create', 'admin sso set', 'admin ldap set', 'zone dnssec sign', 'zone dnssec properties add-private-key', 'zone dnssec properties rollover-dns-key', ...exceptionsThatSetACredential['technitium-axi']!],
   'proxmox-axi': ['create /nodes/{node}/certificates/custom', ...exceptionsThatSetACredential['proxmox-axi']!],
   'awx-axi': ['credential create', 'credential edit', 'team credential-create', 'user create', 'notification-template create', 'notification-template edit'],
   'gitea-axi': ['secret set'], 'unifi-axi': ['wifi broadcast create', 'wifi broadcast update'], 'beyondtrust-axi': ['scim user create', 'scim user replace', 'scim user patch'],

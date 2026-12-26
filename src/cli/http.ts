@@ -29,11 +29,11 @@ export function openWebSocketUpgrade(url: URL, token: string, caFile: string | u
 const ACCESS_EXPIRY_SKEW_MS = 30_000, CERT_ERRORS = new Set(['CERT_HAS_EXPIRED', 'CERT_NOT_YET_VALID', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY', 'ERR_TLS_CERT_ALTNAME_INVALID'])
 export const DEFAULT_REQUEST_DEADLINE_MS = 90_000
 
-function parseErrorBody(body: unknown): { code: ErrorCode, message: string, next: string, requestId: string, recovery?: unknown } | undefined {
+function parseErrorBody(body: unknown): { code: ErrorCode, message: string, next: string, requestId: string } | undefined {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return undefined
   const e = (body as Record<string, unknown>).error as Record<string, unknown> | undefined
   if (!e || typeof e !== 'object' || Array.isArray(e) || typeof e.code !== 'string' || !Object.hasOwn(errors, e.code) || typeof e.message !== 'string' || typeof e.next !== 'string' || typeof e.requestId !== 'string') return undefined
-  return { code: e.code as ErrorCode, message: e.message, next: e.next, requestId: e.requestId, ...(e.recovery !== undefined ? { recovery: e.recovery } : {}) }
+  return { code: e.code as ErrorCode, message: e.message, next: e.next, requestId: e.requestId }
 }
 
 export class Client {
@@ -76,7 +76,7 @@ export class Client {
       req.on('error', e => rej(new ArtiumError(CERT_ERRORS.has((e as NodeJS.ErrnoException).code ?? '') ? 'CERTIFICATE_INVALID' : 'SERVER_UNAVAILABLE'))).end(body)
     }).finally(() => clearTimeout(timer))
     const failure = parseErrorBody(result.body)
-    if (failure) throw Object.assign(new ArtiumError(failure.code, failure.message, failure.next, failure.requestId), { recovery: failure.recovery })
+    if (failure) throw new ArtiumError(failure.code, failure.message, failure.next, failure.requestId)
     if (result.status !== 200 && result.status !== 201 && result.status !== 204) throw new ArtiumError('INVALID_RESPONSE')
     if ((path === '/v1/auth/login' || path === '/v1/auth/device') && result.serverVersion && result.serverVersion !== cliVersion) {
       const v = result.serverVersion.replace(/[\x00-\x1f\x7f]/g, ''), w = `warning: CLI ${cliVersion} differs from server ${v}; run artium-axi update, or run npm install -g @knowttl/artium-axi@${v}.\n`
@@ -89,7 +89,7 @@ export class Client {
     if (this.managed) return this.managed.authenticated(t => this.request(path, method, input, t, false, headers), rt => this.request('/v1/auth/refresh', 'POST', { refreshToken: rt }))
     const session = await this.freshSession(previous); let result: unknown
     try { result = await this.request(path, method, input, session.accessToken, false, headers) }
-    catch (e) { if (!(e instanceof ArtiumError) || e.code !== 'TOKEN_EXPIRED' || e.recovery) throw e; result = await this.request(path, method, input, (await this.sessions.locked(() => this.refresh(session), this.cancellation.signal)).accessToken, false, headers) }
+    catch (e) { if (!(e instanceof ArtiumError) || e.code !== 'TOKEN_EXPIRED') throw e; result = await this.request(path, method, input, (await this.sessions.locked(() => this.refresh(session), this.cancellation.signal)).accessToken, false, headers) }
     if (previous) this.reload(previous)
     return result
   }
@@ -118,7 +118,7 @@ export class Client {
             if (response.statusCode !== 200) {
               const chunks: Buffer[] = []; let size = 0; for await (const c of response) { if ((size += c.length) > 65536) throw new ArtiumError('INVALID_RESPONSE'); chunks.push(c) }
               const f = parseErrorBody(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-              throw f ? Object.assign(new ArtiumError(f.code, f.message, f.next), { recovery: f.recovery }) : new ArtiumError('INVALID_RESPONSE')
+              throw f ? new ArtiumError(f.code, f.message, f.next) : new ArtiumError('INVALID_RESPONSE')
             }
             await consume(response, signal)
           })().then(res, rej).finally(() => response.destroy())

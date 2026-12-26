@@ -22,7 +22,7 @@ export function registerAuditPage(shell: BrowserShell, db: Database.Database, au
     if ((range !== undefined && range !== '24h' && range !== '7d' && range !== 'custom') || (selectedId !== undefined && !/^[1-9]\d{0,15}$/.test(String(selectedId)))) throw new ArtiumError('INVALID_INPUT')
     const preset = range === '24h' || range === '7d' ? ranges[range] : undefined, applied = { ...query, ...(preset ? { from: new Date(Date.now() - preset.ms).toISOString(), to: undefined } : {}) }
     const page = adminAuditRoute.response.parse(audit.query(applied)), users = stmt(db, 'SELECT id, username FROM users ORDER BY username').all() as { id: string, username: string }[]
-    const distinct = (col: 'event' | 'outcome' | 'instance', sel?: string) => { const vals = (stmt(db, `SELECT DISTINCT ${col} AS value FROM audit WHERE ${col} IS NOT NULL ORDER BY ${col}`).all() as { value: string }[]).map(r => r.value); return sel && !vals.includes(sel) ? [...vals, sel] : vals }
+    const distinct = (col: 'tool' | 'event' | 'outcome' | 'instance', sel?: string) => { const vals = (stmt(db, `SELECT DISTINCT ${col} AS value FROM audit WHERE ${col} IS NOT NULL ORDER BY ${col}`).all() as { value: string }[]).map(r => r.value); return sel && !vals.includes(sel) ? [...vals, sel] : vals }
     const names = new Map(users.map(u => [u.id, u.username] as const)), actor = (id: string | null) => id === null ? 'System' : names.get(id) ?? id
     const state = new URLSearchParams(Object.entries({ ...query, range }).filter(([k, v]) => v !== undefined && k !== 'cursor' && !(k === 'limit' && v === 50)).map(([k, v]) => [k, String(v)]))
     const link = (ch: Record<string, string | undefined>) => { const n = new URLSearchParams(state); for (const [k, v] of Object.entries(ch)) v === undefined ? n.delete(k) : n.set(k, v); return '/admin/audit' + (n.size ? '?' + n : '') }
@@ -31,7 +31,7 @@ export function registerAuditPage(shell: BrowserShell, db: Database.Database, au
     const filterProps = { requestId: query.requestId ?? '', delegationId: query.delegationId ?? '', selects: [
       { name: 'range', label: 'Time', any: 'Any time', anyValue: 'any', value: preset ? String(range) : custom ? 'custom' : '', options: [['24h', `Last ${ranges['24h'].label}`], ['7d', `Last ${ranges['7d'].label}`], ['custom', 'Custom']] },
       { name: 'failed', label: 'Runs', any: 'All runs', value: query.failed ?? '', options: [['1', 'Failed runs only']] },
-      select('user', 'User', users.map(u => [u.id, u.username] as const)), select('tool', 'Tool', toolSchema.options.map(t => [t, t] as const)), select('instance', 'Instance', distinct('instance', query.instance).map(i => [i, i] as const)),
+      select('user', 'User', users.map(u => [u.id, u.username] as const)), select('tool', 'Tool', [...new Set([...toolSchema.options, ...distinct('tool', query.tool)])].sort().map(t => [t, t] as const)), select('instance', 'Instance', distinct('instance', query.instance).map(i => [i, i] as const)),
       select('event', 'Event', distinct('event', query.event).map(e => [e, e] as const)), select('outcome', 'Outcome', distinct('outcome', query.outcome).map(o => [o, o] as const)),
       ...(query.errorCode ? [select('errorCode', 'Error code', [[query.errorCode, query.errorCode]])] : []),
     ] satisfies FilterSelect[], hidden: query.limit !== 50 ? [{ name: 'limit', value: String(query.limit) }] : [], custom: custom ? { from: query.from ?? '', to: query.to ?? '' } : null, clear: [...state.keys()].some(k => k !== 'limit') }

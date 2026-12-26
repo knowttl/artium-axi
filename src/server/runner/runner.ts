@@ -16,7 +16,6 @@ import { z } from 'zod'
 import { inputFileSchema, runInputSchema, type RunInput } from '../../shared/api.js'
 import { diagnosticCode } from '../../shared/diagnostic.js'
 import { ArtiumError } from '../../shared/errors.js'
-import type { CompletedMutation, MutationReceipt } from '../../shared/mutation-outcome.js'
 import type { TemporaryFile } from '../adapters/types.js'
 import { adoPathPrefix, protectedResultLimits, runnerLimits, runtimePath } from '../config.js'
 import { certificateEndpoint, classifyCertificateFailure, observeCertificate, type TrustedCaBundle, type TrustedCertificate } from '../credential-tls.js'
@@ -76,7 +75,7 @@ export async function logRun(ctx: { requestId: string; tool: string; suppressToo
   let result: RunnerResult | undefined, observed: { exitCode: number | null; durationMs: number; stdoutBytes: number; stderrBytes: number; truncated: boolean } | undefined
   const observe = async (call: () => Promise<RunnerResult>): Promise<RunnerResult> => {
     try { const ex = await call(); observed ??= { exitCode: ex.exitCode, durationMs: ex.durationMs, stdoutBytes: ex.outputBytes.stdout, stderrBytes: ex.outputBytes.stderr, truncated: ex.truncated.stdout || ex.truncated.stderr }; return ex }
-    catch (e) { const f = e instanceof RunnerError ? e : undefined; observed ??= { exitCode: f?.recovery?.exitCode ?? null, durationMs: f?.durationMs ?? Date.now() - started, stdoutBytes: f?.outputBytes?.stdout ?? 0, stderrBytes: f?.outputBytes?.stderr ?? 0, truncated: !!(f?.truncated.stdout || f?.truncated.stderr) }; throw e }
+    catch (e) { const f = e instanceof RunnerError ? e : undefined; observed ??= { exitCode: null, durationMs: f?.durationMs ?? Date.now() - started, stdoutBytes: f?.outputBytes?.stdout ?? 0, stderrBytes: f?.outputBytes?.stderr ?? 0, truncated: !!(f?.truncated.stdout || f?.truncated.stderr) }; throw e }
   }
   let outcome = 'INTERNAL_ERROR', errorCode: string | null = null
   try {
@@ -92,16 +91,16 @@ export type GoTransportTrust = { transport: 'github' } | { endpoint: string; tra
 const goPinEnforcement: Record<GoTransportTrust['transport'], 'http-unix' | 'host-socket' | 'refuse'> = { github: 'http-unix', kubectl: 'host-socket' }
 
 export interface RunnerLimits {
-  delegated?: boolean; directoryScope?: string; publicContent?: PublicContent; validateOutput?: (stdout: string) => void
+  delegated?: boolean; publicContent?: PublicContent; validateOutput?: (stdout: string) => void
   unifiScope?: string; kubernetesRequests?: { root: string; scope: string }; falconRtrDevice?: string; trustedIpc?: Serializable
   outputBytesPerStream?: number; timeoutMs?: number; terminationGraceMs?: number; runtime?: 'python'; systemCaBundle?: GoTransportTrust
   nodeHeapMiB?: number; signal?: AbortSignal; credentialTrust?: readonly CredentialTrust[]; proxmoxReplaceHostname?: string
   protectedResult?: { name: string; flag: string; receive: (bytes: Buffer) => void }
   protectedPipe?: ({ flag: string; argumentIndex: number } | { environment: string }) & { receive: (bytes: Buffer) => readonly string[] | void; early?: boolean }
   bytePipe?: { environment: string; connect: (socket: Duplex, signal: AbortSignal) => Promise<void> }
-  privateOutput?: PrivateOutput; mutationReceipt?: (stdout: string, capture: (receipt: MutationReceipt) => void) => void | Promise<void>
+  privateOutput?: PrivateOutput
 }
-export interface RunnerResult { completedMutation?: CompletedMutation; stdout: string; stderr: string; exitCode: number; durationMs: number; outputBytes: { stdout: number; stderr: number }; timedOut: boolean; truncated: { stdout: boolean; stderr: boolean } }
+export interface RunnerResult { stdout: string; stderr: string; exitCode: number; durationMs: number; outputBytes: { stdout: number; stderr: number }; timedOut: boolean; truncated: { stdout: boolean; stderr: boolean } }
 export class RunnerError extends ArtiumError { spawnError?: Error; durationMs?: number; outputBytes?: { stdout: number; stderr: number }; truncated = { stdout: false, stderr: false }; processStarted = false }
 
 const utf8Decoder = new TextDecoder('utf-8', { ignoreBOM: true })
@@ -117,7 +116,6 @@ function baseTrustPem(trustedCa?: TrustedCaBundle): string {
 }
 
 export class Runner {
-  private readonly directoryScopes = new Set<string>()
   private readonly active = new Map<symbol, { userId: string; delegated: boolean; controller: AbortController; result: Promise<unknown> }>()
   private closed = false
   private readonly queue: { userId: string; delegated: boolean; admit: () => void; reject: (code: 'CANCELLED' | 'RUNNER_CLOSED' | 'TOO_MANY_CALLS') => void }[] = []
@@ -145,15 +143,9 @@ export class Runner {
     if (pathPrefix !== undefined && (!isAbsolute(pathPrefix) || pathPrefix !== adoPathPrefix)) return Promise.reject(new TypeError('Unsupported runtime PATH prefix'))
     try { input = validateInput(args, input) } catch (e) { return Promise.reject(e) }
     return this.runManaged(userId, limits.signal, async signal => {
-      if (limits.directoryScope !== undefined && !/^[a-f0-9]{64}$/.test(limits.directoryScope)) throw new TypeError('Invalid directory scope')
-      const directoryScope = limits.directoryScope && createHash('sha256').update(JSON.stringify([userId, limits.directoryScope])).digest('hex')
-      if (directoryScope && this.directoryScopes.has(directoryScope)) throw new RunnerError('TOO_MANY_CALLS')
-      if (directoryScope) this.directoryScopes.add(directoryScope)
-      try {
-        const custody = limits.falconRtrDevice ? await acquireFalconRtrLock(this.root, executable === process.execPath ? args[0] : executable, limits.falconRtrDevice) : undefined
-        try { return await execute(tool, this.root, executable, args, environment, secrets, { ...limits, directoryScope, signal }, input, files, beforeSpawn, this.trustedCa, pathPrefix) }
-        finally { custody?.close() }
-      } finally { if (directoryScope) this.directoryScopes.delete(directoryScope) }
+      const custody = limits.falconRtrDevice ? await acquireFalconRtrLock(this.root, executable === process.execPath ? args[0] : executable, limits.falconRtrDevice) : undefined
+      try { return await execute(tool, this.root, executable, args, environment, secrets, { ...limits, signal }, input, files, beforeSpawn, this.trustedCa, pathPrefix) }
+      finally { custody?.close() }
     }, limits.delegated)
   }
   runManaged<T>(userId: string, signal: AbortSignal | undefined, operation: (signal: AbortSignal) => Promise<T>, delegated = false): Promise<T> {
@@ -206,7 +198,7 @@ async function execute(tool: ToolName, root: string, executable: string, args: r
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) throw new RangeError('Timeout must be a positive integer')
   if (!Number.isSafeInteger(graceMs) || graceMs <= 0) throw new RangeError('Termination grace must be a positive integer')
   const scanner = new SecretScanner(secrets, limits.privateOutput, limits.publicContent), validationChunks: Buffer[] = [], started = performance.now()
-  const directory = await (limits.directoryScope ? mkdir(join(root, 'artium-call-' + limits.directoryScope), { mode: 0o700 }).then(() => join(root, 'artium-call-' + limits.directoryScope)) : mkdtemp(join(root, 'artium-call-'))).catch(() => { throw new RunnerError('TEMP_UNAVAILABLE') })
+  const directory = await mkdtemp(join(root, 'artium-call-')).catch(() => { throw new RunnerError('TEMP_UNAVAILABLE') })
   const dirs = { HOME: join(directory, 'home'), TMPDIR: join(directory, 'tmp'), XDG_CONFIG_HOME: join(directory, 'config'), XDG_CACHE_HOME: join(directory, 'cache'), XDG_DATA_HOME: join(directory, 'data'), XDG_STATE_HOME: join(directory, 'state'), XDG_RUNTIME_DIR: join(directory, 'runtime') }
   let kubernetesProfile: string | undefined, relay: Awaited<ReturnType<typeof pinnedHttp>> | undefined, result: RunnerResult | undefined, pending: Error | undefined
   const privateChunks: Buffer[] = []
@@ -335,7 +327,6 @@ async function execute(tool: ToolName, root: string, executable: string, args: r
         }
         child.on('close', code => { exitCode = code; closed = true; if (!signalGroup(child.pid, 0)) { clearTimeout(killTimer); cleanupDone = true }; terminate(); finish() })
       })
-      if (!result.truncated.stdout && limits.mutationReceipt) { const ex = result; await limits.mutationReceipt(ex.stdout, receipt => { ex.completedMutation = Object.freeze({ receipt, exitCode: ex.exitCode, durationMs: performance.now() - started, outputBytes: Object.freeze({ ...ex.outputBytes }), truncated: Object.freeze({ ...ex.truncated }) }) }) }
       if (result.exitCode !== 0) {
         const orig = new Error(result.stderr)
         for (const ep of new Set(credentialTrust.filter(c => c.mode === 'pin').map(c => certificateEndpoint(c.endpoint).href))) {
@@ -363,6 +354,6 @@ async function execute(tool: ToolName, root: string, executable: string, args: r
   } catch (e) {
     if (!result) throw e
     const f = e instanceof RunnerError ? e : new RunnerError('TEMP_UNAVAILABLE'); if (f !== e) Object.defineProperty(f, 'cause', { value: e })
-    throw Object.assign(f, { processStarted: true, durationMs: performance.now() - started, outputBytes: result.outputBytes, truncated: result.truncated, recovery: result.completedMutation })
+    throw Object.assign(f, { processStarted: true, durationMs: performance.now() - started, outputBytes: result.outputBytes, truncated: result.truncated })
   }
 }

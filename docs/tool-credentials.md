@@ -38,7 +38,6 @@ Contents:
 - [Hybrid Analysis](#hybrid-analysis)
 - [UniFi](#unifi)
 - [Proxmox](#proxmox)
-- [Technitium DNS](#technitium-dns)
 - [Home Assistant](#home-assistant)
 - [Shodan](#shodan)
 - [Gitea](#gitea)
@@ -68,7 +67,6 @@ The [credential standard](credential-standard.md#9-hosted-contract-artium-axi) o
 | BeyondTrust PM Cloud (`beyondtrust-axi`) | See [BeyondTrust PM Cloud setup](#beyondtrust-pm-cloud). | `doctor`; authentication and one bounded About read. |
 | UniFi (`unifi-axi`) | See [UniFi setup](#unifi). | `info`. |
 | Proxmox (`proxmox-axi`) | See [Proxmox setup](#proxmox). | `get /version`. |
-| Technitium DNS (`technitium-axi`) | See [Technitium setup](#technitium-dns). | `user session get`. |
 | Home Assistant (`ha-axi`) | See [Home Assistant setup](#home-assistant). | `doctor`; one authenticated `GET /api/config`. |
 | Shodan (`shodan-axi`) | See [Shodan setup](#shodan). | `info`, only when explicitly requested; see [health behavior](runbook.md#roles-credentials-and-health). |
 | Gitea (`gitea-axi`) | See [Gitea setup](#gitea). | `doctor`. |
@@ -575,21 +573,6 @@ See [client input handling](client-reference.md#command-surface-and-subcommands)
 See the [command reference](commands.md) for bounded waits and resuming with `job watch`.
 For an interrupted write, inspect current state using the returned read-back guidance before retrying.
 Local fake-service checks do not establish live controller acceptance.
-
-#### Technitium DNS
-
-The [reviewed Technitium inventory](../tools/inventories/technitium-axi.json) owns the pinned profile schema and command boundary; [tools/package.json](../tools/package.json) owns the package pin.
-Enter a canonical HTTPS `origin`, `auth: token`, the token's actual `tokenKind` (`api`, `session` or `single-use`) and the token value in the managed credential editor.
-Artium encrypts the value and supplies a private SecretRef for each invocation.
-Changing the origin, authentication or token kind requires a replacement secret.
-Saved `caFile` PEM is displayed read-only; use the certificate controls to replace or remove it.
-**Certificate name to verify** edits `tlsServerName`, which selects the name verified by native calls, manual preflight and certificate inspection.
-For writes while [Restrict commands](safety.md#restrict-commands) is on, and for writes that [Show secrets](safety.md#show-secrets) lists as limited or does not open, configure native `writes: {"allowWrites":true,"operations":["OP-057"]}` and separately enable Write permission with the exact host operation grants.
-See the [write boundary](safety.md#technitium-dns).
-The connection test uses authenticated `user session get`; the unauthenticated `status` read alone does not validate a token.
-
-See [Technitium commands and result retrieval](commands.md#technitium-dns), the [supported capability boundary](safety.md#technitium-dns) and [result retention](runbook.md#retention-and-export).
-Local fake-service checks do not establish live server acceptance.
 
 #### Home Assistant
 

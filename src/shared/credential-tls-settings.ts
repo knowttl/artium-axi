@@ -5,7 +5,7 @@ type ToolName = typeof toolSchema.options[number]
 type TlsSettings = { certificate?: string, fingerprint?: string, pin?: string, connectAddress?: string, serverName?: string }
 export const credentialTlsSettings: Record<ToolName, TlsSettings> = {
   'unifi-axi': { certificate: 'tls.trustedCertificatePem', fingerprint: 'tls.peerFingerprintSha256', connectAddress: 'tls.connectAddress' },
-  'proxmox-axi': { certificate: 'caBundle', fingerprint: 'certificatePin.sha256', pin: 'certificatePin' }, 'technitium-axi': { certificate: 'caFile', serverName: 'tlsServerName' },
+  'proxmox-axi': { certificate: 'caBundle', fingerprint: 'certificatePin.sha256', pin: 'certificatePin' },
   'ldap-axi': { certificate: 'caFile' }, 'vectra-axi': { certificate: 'caBundle' }, 'kubernetes-axi': { certificate: 'certificateAuthority', serverName: 'tlsServerName' },
   'gh-axi': {}, 'ado-axi': {}, 'az-axi': {}, 'mg-axi': {}, 'awx-axi': {}, 'beyondtrust-axi': {}, 'checkpoint-axi': {}, 'falcon-axi': {}, 'gitea-axi': {}, 'hybrid-axi': {}, 'shodan-axi': {}, 'tenable-axi': {}, 'ssh-axi': {}, 'ha-axi': {}, 'rest-axi': {},
 }

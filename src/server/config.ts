@@ -1,7 +1,7 @@
 const nm = '/opt/tools/node_modules', bin = `${nm}/.bin`, kt = `${nm}/@knowttl`
 export const toolPaths = {
   'ssh-axi': `${kt}/ssh-axi/dist/hosted.js`, 'kubernetes-axi': `${kt}/kubernetes-axi/bin/kubernetes-axi.js`,
-  'technitium-axi': `${kt}/technitium-axi/bin/technitium-axi.js`, 'shodan-axi': `${kt}/shodan-axi/bin/shodan-axi.js`,
+  'shodan-axi': `${kt}/shodan-axi/bin/shodan-axi.js`,
   'gitea-axi': `${kt}/gitea-axi/dist/cli.js`, 'unifi-axi': `${kt}/unifi-axi/dist/bin.js`, 'proxmox-axi': `${kt}/proxmox-axi/bin/proxmox-axi.mjs`,
   'gh-axi': `${bin}/gh-axi`, 'checkpoint-axi': `${bin}/checkpoint-axi`, 'beyondtrust-axi': `${bin}/beyondtrust-axi`,
   'hybrid-axi': `${bin}/hybrid-axi`, 'tenable-axi': `${bin}/tenable-axi`, 'awx-axi': `${bin}/awx-axi`,
@@ -11,7 +11,7 @@ export const toolPaths = {
 } as const
 export const toolSkillPaths = {
   'ssh-axi': `${kt}/ssh-axi/README.md`, 'kubernetes-axi': `${kt}/kubernetes-axi/skills/kubernetes-axi/SKILL.md`,
-  'technitium-axi': `${kt}/technitium-axi/README.md`, 'shodan-axi': `${kt}/shodan-axi/skills/shodan-axi/SKILL.md`,
+  'shodan-axi': `${kt}/shodan-axi/skills/shodan-axi/SKILL.md`,
   'gitea-axi': `${kt}/gitea-axi/generated/SKILL.md`, 'unifi-axi': `${kt}/unifi-axi/dist/SKILL.md`,
   'proxmox-axi': `${kt}/proxmox-axi/README.md`, 'gh-axi': `${nm}/gh-axi/skills/gh-axi/SKILL.md`,
   'checkpoint-axi': '/opt/tools/skills/checkpoint-axi/SKILL.md', 'beyondtrust-axi': '/opt/tools/skills/beyondtrust-axi/SKILL.md',
@@ -23,7 +23,7 @@ export const toolSkillPaths = {
 } as const
 const cs = (t: string, sub = '') => `${kt}/${t}/${sub}axi-credential.schema.json`
 export const toolCredentialSchemaPaths = {
-  'ssh-axi': undefined, 'kubernetes-axi': cs('kubernetes-axi'), 'technitium-axi': cs('technitium-axi'), 'shodan-axi': cs('shodan-axi'),
+  'ssh-axi': undefined, 'kubernetes-axi': cs('kubernetes-axi'), 'shodan-axi': cs('shodan-axi'),
   'gitea-axi': cs('gitea-axi'), 'unifi-axi': cs('unifi-axi', 'dist/'), 'proxmox-axi': cs('proxmox-axi'), 'gh-axi': undefined,
   'checkpoint-axi': cs('checkpoint-axi'), 'beyondtrust-axi': cs('beyondtrust-axi'), 'hybrid-axi': cs('hybrid-axi'), 'tenable-axi': cs('tenable-axi'),
   'awx-axi': cs('awx-axi'), 'falcon-axi': cs('falcon-axi', '.typescript-build/src/'), 'vectra-axi': cs('vectra-axi'),

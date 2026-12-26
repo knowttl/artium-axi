@@ -20,7 +20,6 @@ export const perCallEffects: Readonly<Record<string, string>> = {
   'az-axi api': 'Raw Azure request to the ARM, logs or graph resource: GET and HEAD are reads, and so are six POST lookups (Log Analytics query, Graph getByIds, Resource Graph, deployment what-if, policy state results and Sentinel incident alerts or entities). Any other method is a write (apiWrite in az.ts).',
   'ha-axi api': 'Raw REST passthrough: the method decides, and a write needs a write grant (openPassthroughs).',
   'ha-axi ws': 'Raw WebSocket passthrough: the listed read message types are reads, every other type is a write (openPassthroughs).',
-  'technitium-axi dns-client resolve': 'A resolve is a read unless its arguments ask the server to change state (argumentDependentCommands).',
   'gitea-axi issue download': 'A download, refused on ordinary runs and served only by the authenticated download route.',
   'gitea-axi pr download': 'A download, refused on ordinary runs and served only by the authenticated download route.',
   'gitea-axi release download': 'A download, refused on ordinary runs and served only by the authenticated download route.',

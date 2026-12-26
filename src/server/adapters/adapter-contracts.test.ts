@@ -26,7 +26,6 @@ import { createProxmoxAdapter } from './proxmox.js'
 import { createRestAdapter } from './rest.js'
 import { createShodanAdapter } from './shodan.js'
 import { createSshAdapter } from './ssh.js'
-import { createTechnitiumAdapter } from './technitium.js'
 import { createTenableAdapter, tenableCredentialSchema, tenableProfile, tenableWritePolicy } from './tenable.js'
 import { createUnifiAdapter } from './unifi.js'
 import { createVectraAdapter } from './vectra.js'
@@ -100,9 +99,6 @@ const rows: ContractRow[] = [
     readArgs: ['account', 'profile'], blockedArgs: ['info', '--origin=https://evil.example'] },
   { tool: 'ssh-axi', make: () => createSshAdapter({} as never, writeLog),
     credential: {}, readArgs: ['host', 'list'], blockedArgs: ['exec', 'host', '--unknown-flag'] },
-  { tool: 'technitium-axi', make: g => createTechnitiumAdapter({ getCredential: g }, writeLog),
-    credential: { origin: 'https://dns.example:53443', auth: 'token', tokenKind: 'api', token: 'CANARY-tech-tok' }, secret: 'CANARY-tech-tok',
-    readArgs: ['zone', 'list'], blockedArgs: ['zone', 'list', '--config=/tmp/c'], readOnlyEnv: 'TECHNITIUM_AXI_READ_ONLY', refusesStdin: true },
   { tool: 'tenable-axi', make: g => createTenableAdapter({ getCredential: g }, writeLog),
     credential: { accessKey: 'CANARY-tenable-access', secretKey: 'CANARY-tenable-secret' }, secret: 'CANARY-tenable-access',
     readArgs: ['card', 'list'], blockedArgs: ['card', 'list', '--config=/tmp/c'], readOnlyEnv: 'TENABLE_AXI_READ_ONLY', refusesStdin: true, configInEnv: 'TENABLE_AXI_CONFIG' },

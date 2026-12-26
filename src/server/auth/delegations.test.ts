@@ -10,7 +10,6 @@ import { createAwxAdapter } from '../adapters/awx.js'
 import { createMgAdapter } from '../adapters/mg.js'
 import { createVectraAdapter } from '../adapters/vectra.js'
 import { createLdapAdapter } from '../adapters/ldap.js'
-import { createTechnitiumAdapter } from '../adapters/technitium.js'
 import { createHybridAdapter } from '../adapters/hybrid.js'
 import { createTenableAdapter } from '../adapters/tenable.js'
 import { createFalconAdapter } from '../adapters/falcon.js'
@@ -48,7 +47,6 @@ test.each([
   { adapter: createFalconAdapter(source), settings: { writes: { allowWrites: true, operations: ['search start'] } }, readOnly: false, candidates: ['host list', 'search start', 'search stop'], allowed: ['host list', 'search start'], enabled: true, granted: true },
   { adapter: createUnifiAdapter(source, writeLog), settings: { writes: { allowWrites: true, operations: ['createAclRule'] } }, readOnly: false, candidates: ['doctor', 'acl-rule create', 'acl-rule delete'], allowed: ['doctor', 'acl-rule create'], enabled: true, granted: true },
   { adapter: createGiteaAdapter(source, writeLog), settings: { writes: { allowWrites: true, operations: ['issueCreateIssue'] } }, readOnly: false, candidates: ['repo view', 'issue create', 'issue edit'], allowed: ['repo view'], enabled: true, granted: true },
-  { adapter: createTechnitiumAdapter(source), settings: { hostWrites: { allowWrites: true, operations: ['OP-119'] }, writes: { allowWrites: true, operations: ['OP-119', 'OP-120'] } }, readOnly: false, candidates: ['status', 'admin cluster init', 'admin cluster primary delete'], allowed: ['status', 'admin cluster init'], enabled: true, granted: true },
   { adapter: createProxmoxAdapter(source), settings: { hostWrites: { allowWrites: true, operations: ['OP-POST-c4fdd6f30b', 'OP-DELETE-db1a319dfa'] } }, readOnly: false, candidates: ['create /nodes/{node}/execute'], allowed: ['create /nodes/{node}/execute'], enabled: true, granted: true },
   { adapter: createProxmoxAdapter(source), settings: { hostWrites: { allowWrites: true, operations: ['OP-POST-c4fdd6f30b'] } }, readOnly: false, candidates: ['create /nodes/{node}/execute'], allowed: [], enabled: true, granted: true },
 ])('$adapter.name discovery matches execution authorization (readOnly=$readOnly, enabled=$enabled, granted=$granted)', ({ adapter, settings, readOnly, candidates, allowed, enabled, granted }) => {
@@ -65,7 +63,7 @@ test.each([
   } finally { db.close() }
 })
 
-test('delegated help needs no write op and Technitium dns-client resolve checks import grants', () => {
+test('delegated help needs no write op', () => {
   const gitea = createGiteaAdapter(source, writeLog)
   const db1 = seedDb(gitea.name, { writes: { allowWrites: true, operations: [] } })
   try {
@@ -73,19 +71,6 @@ test('delegated help needs no write op and Technitium dns-client resolve checks 
     expect(() => authorizeDelegatedCall(db1, 'synthetic-user', del, gitea, ['issue', 'create', '--help'])).not.toThrow()
     expect(delegatedDiscovery(db1, 'synthetic-user', del, [gitea])[0].commands).not.toContain('issue create')
   } finally { db1.close() }
-
-  const tech = createTechnitiumAdapter(source, writeLog)
-  const args = ['dns-client', 'resolve', '--input-file', 'input.json']
-  const mkInput = (imp: boolean) => ({ files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: { domain: 's.test', ...(imp ? { import: true } : {}) } })).toString('base64') }] })
-  for (const [host, native, ok] of [[['OP-077.import'], [], false], [['OP-077.import'], ['OP-077.import'], true]] as const) {
-    const db = seedDb(tech.name, { hostWrites: { allowWrites: true, operations: [...host] }, writes: { allowWrites: true, operations: [...native] } })
-    try {
-      const del = { scopeJson: JSON.stringify({ tools: [{ tool: tech.name }] }), readOnly: false }
-      expect(() => authorizeDelegatedCall(db, 'synthetic-user', del, tech, args, mkInput(false))).not.toThrow()
-      if (ok) expect(() => authorizeDelegatedCall(db, 'synthetic-user', del, tech, args, mkInput(true))).not.toThrow()
-      else expect(() => authorizeDelegatedCall(db, 'synthetic-user', del, tech, args, mkInput(true))).toThrow(expect.objectContaining({ code: 'FLAG_BLOCKED' }))
-    } finally { db.close() }
-  }
 })
 
 test('exact command resolution, aliases, wildcards refusal, sibling isolation, and escape-hatch exclusions', async () => {
@@ -113,13 +98,9 @@ test('exact command resolution, aliases, wildcards refusal, sibling isolation, a
   const pve = createProxmoxAdapter(source)
   expect(() => checkDelegation(JSON.stringify({ tools: [{ tool: 'proxmox-axi' }] }), false, pve, 'create /access/users/{userid}/token/{tokenid}', 'write'))
     .toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
-
-  const tech = createTechnitiumAdapter(source)
-  expect(() => checkDelegation(JSON.stringify({ tools: [{ tool: 'technitium-axi' }] }), false, tech, 'user create-token', 'write'))
+  expect(() => checkDelegation(JSON.stringify({ tools: [{ tool: 'proxmox-axi', commands: ['create /access/users/{userid}/token/{tokenid}'] }] }), true, pve, 'create /access/users/{userid}/token/{tokenid}', 'write'))
     .toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
-  expect(() => checkDelegation(JSON.stringify({ tools: [{ tool: 'technitium-axi', commands: ['user create-token'] }] }), true, tech, 'user create-token', 'write'))
-    .toThrow(expect.objectContaining({ code: 'DELEGATED_SCOPE_DENIED' }))
-  expect(() => checkDelegation(JSON.stringify({ tools: [{ tool: 'technitium-axi', commands: ['user create-token'] }] }), false, tech, 'user create-token', 'write')).not.toThrow()
+  expect(() => checkDelegation(JSON.stringify({ tools: [{ tool: 'proxmox-axi', commands: ['create /access/users/{userid}/token/{tokenid}'] }] }), false, pve, 'create /access/users/{userid}/token/{tokenid}', 'write')).not.toThrow()
 
   const gh = createGhAdapter(source)
   const kube = await createKubernetesAdapter(source, kubeBin)

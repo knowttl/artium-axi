@@ -9,7 +9,6 @@ import { createBeyondtrustAdapter } from '../../src/server/adapters/beyondtrust.
 import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createProxmoxAdapter } from '../../src/server/adapters/proxmox.js'
 import { createVectraAdapter } from '../../src/server/adapters/vectra.js'
-import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { Audit } from '../../src/server/audit/audit.js'
 import { authorizeDelegatedCall, exactPick } from '../../src/server/auth/delegations.js'
@@ -139,48 +138,22 @@ describe('Vectra', () => {
   })
 })
 
-describe('Technitium', () => {
-  const adapter = () => createTechnitiumAdapter(source, join(directory, 'writes.log'))
-  beforeEach(() => configure('technitium-axi', { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }))
-
-  test('the commands on the account Artium signs in with answer as today whatever both switches say', async () => {
-    const input = { files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify({ parameters: {} })).toString('base64') }] }
-    const own = [...[['user', 'create-token'], ['user', 'change-password'], ['user', '2fa', 'init'], ['admin', 'user', 'set']].map(c => [...c, '--input-file', 'input.json']), ['user', 'session', 'get']]
-    const answersNow = async () => { const answers: string[] = []; for (const args of own) answers.push(await realCall(adapter(), args, [], input)); return answers }
-    switches('technitium-axi', true, undefined)
-    const today = await answersNow()
-    expect(today.slice(0, 4)).toEqual(Array(4).fill('denied:FLAG_BLOCKED'))
-    for (const [restrict, show] of combinations) {
-      switches('technitium-axi', restrict, show)
-      expect(await answersNow(), `${restrict} ${show}`).toEqual(today)
-    }
-    expect(await realCall(adapter(), ['admin', 'user', 'create', '--input-file', 'input.json'], [], input), 'a command that only sets a password opens').toBe('allowed')
-  })
-})
-
 // The lists are read from docs/safety.md, so a command the page calls limited or open must answer that way, and a command that joins or leaves a list is covered without a change here.
 describe('the commands docs/safety.md lists', () => {
   const safety = readFileSync(join(process.cwd(), 'docs/safety.md'), 'utf8'), names = (text: string) => [...text.matchAll(/`([^`]+)`/g)].map(m => m[1]!)
   const limitedSection = safety.slice(safety.indexOf('These writes stay limited whatever both switches say'), safety.indexOf('"Limited" means'))
   const limited = (product: string) => names(limitedSection.split('\n').find(l => l.startsWith(`- ${product}: `)) ?? '')
-  const openFor = (label: string) => names(safety.split('\n').find(l => l.startsWith(`These Technitium reads run for **${label}** `))!.split(': ')[1]!)
-  const readOnly = openFor('Read only'), readWrite = openFor('Read/write'), reads = [...readOnly, ...readWrite]
-  const inputFile = (body: unknown) => ({ files: [{ name: 'input.json', contentBase64: Buffer.from(JSON.stringify(body)).toString('base64') }] })
   const tools = {
-    'technitium-axi': { product: 'Technitium', adapter: () => createTechnitiumAdapter(source, join(directory, 'writes.log')), credential: { origin: 'https://dns.example.test', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' }, args: (c: string) => [...c.split(' '), '--input-file', 'input.json'], input: inputFile({ parameters: {} }) },
     'proxmox-axi': { product: 'Proxmox', adapter: () => createProxmoxAdapter(source, join(directory, 'writes.log')), credential: { origin: 'https://pve.example.test:8006', auth: 'token', tokenId: 'reader@pve!artium', tokenSecret: '00000000-0000-4000-8000-00000000000a' }, args: (c: string) => [...c.split(' '), '--preview'], input: {} },
     'awx-axi': { product: 'AWX', adapter: () => createAwxAdapter(source), credential: { origin: 'https://awx.example.test', token: 'CANARY-awx-token' }, args: (c: string) => [...c.split(' '), 'synthetic', '--dry-run'], input: {} },
   } as const
   const tunnels = Object.keys(ownCredentialCommands['proxmox-axi']!).filter(c => /proxy|shell|mtunnel/.test(c))
 
-  test('name every write on the account Artium signs in with, and every read in the credential command list', () => {
+  test('name every write on the account Artium signs in with', () => {
     for (const [tool, { product }] of Object.entries(tools)) {
       const own = Object.keys(ownCredentialCommands[tool as keyof typeof tools]!)
-      expect([...limited(product), ...tool === 'proxmox-axi' ? tunnels : [], ...tool === 'technitium-axi' ? reads.filter(c => own.includes(c)) : []].sort(), tool).toEqual([...own].sort())
+      expect([...limited(product), ...tool === 'proxmox-axi' ? tunnels : []].sort(), tool).toEqual([...own].sort())
     }
-    const listed = [...credentialCommands['technitium-axi']!, ...Object.keys(moreCredentialCommands['technitium-axi']!), ...Object.keys(confidentialReads['technitium-axi']!)]
-    const { commands } = toolManifests['technitium-axi'] as { commands: readonly { command: string; effect?: string }[] }
-    expect([...reads].sort()).toEqual(commands.filter(r => r.effect === 'read' && listed.includes(r.command)).map(r => r.command).sort())
     expect(Object.keys(ownCredentialCommands).sort()).toEqual([...Object.keys(tools), 'kubernetes-axi'].sort())
   })
 
@@ -190,17 +163,6 @@ describe('the commands docs/safety.md lists', () => {
     for (const [restrict, show] of combinations) {
       switches(tool, restrict, show)
       for (const c of listed) expect(await realCall(t.adapter(), t.args(c), [], t.input, errors), `${c}, ${restrict} ${show}, ${errors.at(-1)}`).toBe('denied:FLAG_BLOCKED')
-    }
-  })
-
-  test('Technitium runs the reads it calls open with empty stored limits, for the level it names, whatever both switches say', async () => {
-    const t = tools['technitium-axi']; configure('technitium-axi', t.credential)
-    const answer = async (c: string) => { const results = new ProtectedResults(); try { return await realCall(t.adapter(), c.split(' '), [], {}, [], [], results) } finally { results.clear() } }
-    expect([readOnly.length, readWrite.length]).not.toContain(0)
-    for (const [restrict, show] of combinations) {
-      switches('technitium-axi', restrict, show)
-      level('technitium-axi', 'read'); for (const c of reads) expect(await answer(c), `${c}, Read only, ${restrict} ${show}`).toBe(readOnly.includes(c) ? 'allowed' : 'denied:READ_ONLY_ACCESS')
-      level('technitium-axi', 'write'); for (const c of reads) expect(await answer(c), `${c}, Read/write, ${restrict} ${show}`).toBe('allowed')
     }
   })
 })

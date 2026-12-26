@@ -21,48 +21,6 @@ test('ADO preflight enforces 64 KiB body argument limit for split and inline fla
   })
 })
 
-test('Technitium stages config bytes and SecretRefs, refuses acquisition fields, avoids env collisions, and retains empty secrets', async () => {
-  const config = join(directory, 'tech.config'), cfgJson = join(directory, 'tech.json')
-  const bytes = Buffer.from(' { "opaque": "CANARY-private" }\r\n')
-  writeFileSync(config, bytes, { mode: 0o600 })
-  writeFileSync(cfgJson, JSON.stringify({ parameters: { name: 'app', config: { file: config } } }), { mode: 0o600 })
-  const r1 = await toolInput('technitium-axi', ['app', 'config', 'set', '--input-file=' + cfgJson])
-  expect(r1.args).toEqual(['app', 'config', 'set', '--input-file', 'input.json'])
-  expect(JSON.parse(Buffer.from(r1.files![0].contentBase64, 'base64').toString())).toEqual({ parameters: { name: 'app', config: { file: 'config.bin' } }, secrets: {} })
-  expect(Buffer.from(r1.files![1].contentBase64, 'base64')).toEqual(bytes)
-
-  const sec = join(directory, 'tech-sec'), secJson = join(directory, 'tech-sec.json')
-  writeFileSync(sec, 'CANARY-exact-secret\n', { mode: 0o600 })
-  writeFileSync(secJson, JSON.stringify({ parameters: { user: 'u', pass: { file: sec } } }), { mode: 0o600 })
-  const r2 = await toolInput('technitium-axi', ['admin', 'user', 'create', '--input-file', secJson])
-  expect(JSON.parse(Buffer.from(r2.files![0].contentBase64, 'base64').toString())).toEqual({
-    parameters: { user: 'u', pass: { env: 'TECHNITIUM_INPUT_FILE_0' } }, secrets: { TECHNITIUM_INPUT_FILE_0: 'CANARY-exact-secret\n' },
-  })
-
-  for (const field of ['user', 'pass', 'totp']) {
-    const p = join(directory, `tech-acq-${field}.json`)
-    writeFileSync(p, JSON.stringify({ parameters: { tokenName: 't', [field]: { file: '/unavailable/private' } } }), { mode: 0o600 })
-    await expect(toolInput('technitium-axi', ['user', 'create-token', '--input-file', p])).rejects.toMatchObject({ code: 'FLAG_BLOCKED' })
-  }
-
-  vi.stubEnv('TECHNITIUM_INPUT_FILE_0', 'CANARY-caller')
-  const colJson = join(directory, 'tech-col.json')
-  writeFileSync(colJson, JSON.stringify({
-    parameters: { tsigKeys: [{ sharedSecret: { file: sec } }] },
-    baseline: { tsigKeys: [{ sharedSecret: { env: 'TECHNITIUM_INPUT_FILE_0' } }] },
-  }), { mode: 0o600 })
-  const colBody = JSON.parse(Buffer.from((await toolInput('technitium-axi', ['settings', 'set', '--input-file', colJson])).files![0].contentBase64, 'base64').toString())
-  expect(colBody.secrets.TECHNITIUM_INPUT_FILE_0).toBe('CANARY-caller')
-  expect(colBody.secrets[colBody.parameters.tsigKeys[0].sharedSecret.env]).toBe('CANARY-exact-secret\n')
-
-  const emptyFile = join(directory, 'tech-empty'), emptyJson = join(directory, 'tech-empty.json')
-  writeFileSync(emptyFile, '', { mode: 0o600 })
-  vi.stubEnv('TECHNITIUM_INPUT_EMPTY', '')
-  writeFileSync(emptyJson, JSON.stringify({ parameters: { proxyPassword: { env: 'TECHNITIUM_INPUT_EMPTY' }, tsigKeys: [{ sharedSecret: { file: emptyFile } }] } }), { mode: 0o600 })
-  expect(JSON.parse(Buffer.from((await toolInput('technitium-axi', ['settings', 'set', '--input-file', emptyJson])).files![0].contentBase64, 'base64').toString()).secrets)
-    .toEqual({ TECHNITIUM_INPUT_EMPTY: '', TECHNITIUM_INPUT_FILE_0: '' })
-})
-
 test('Gitea handles binary uploads, clustered release flags, explicit stdin, and non-file options', async () => {
   const asset = join(directory, 'asset.bin'), notes = join(directory, 'notes.md')
   const bytes = Buffer.from([0, 255, 13, 10])

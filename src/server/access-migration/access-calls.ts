@@ -57,10 +57,11 @@ const sshAnswers = (a: SshHostAccess): Answer[] => [{ call: 'ssh-list', detail: 
 export const accessKey = (r: { person: string; tool: ToolName; target: string | null; call: AccessCall; detail: string }) => [r.person, r.tool, r.target ?? '', r.call, r.detail].join('\0')
 const byCodeUnits = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0
 
+const activeTools: ReadonlySet<string> = new Set(toolSchema.options)
 /** Every call each person can make right now, sorted. */
 export function allowedAccessKeys(db: Database.Database, environment: NodeJS.ProcessEnv): string[] {
   const people = (stmt(db, 'SELECT id FROM users ORDER BY id').all() as { id: string }[]).map(p => p.id), keys: string[] = []
-  const instances = stmt(db, "SELECT tool, id FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { tool: InstanceTool; id: string }[], hosts = (stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all() as { id: string }[]).map(h => h.id)
+  const instances = (stmt(db, "SELECT tool, id FROM credentials WHERE tool != 'ssh-axi' ORDER BY tool, id").all() as { tool: string; id: string }[]).filter((i): i is { tool: InstanceTool; id: string } => activeTools.has(i.tool)), hosts = (stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all() as { id: string }[]).map(h => h.id)
   // The tool's limits are the same for every person and instance, so each tool's changes are worked out once.
   const changes = new Map([...new Set(instances.map(i => i.tool))].map(tool => [tool, tool === 'shodan-axi' ? [] : namedChanges(db, tool)]))
   for (const person of people) {

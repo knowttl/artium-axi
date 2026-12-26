@@ -83,7 +83,7 @@ function changeRoleProps(db: Database.Database, ctx: AccessCheckContext, user: {
 }
 
 function checkTargets(db: Database.Database): CheckCallProps['targets'] {
-  const instances = stmt(db, 'SELECT tool, id, name FROM credentials ORDER BY tool, name').all() as { tool: ToolName; id: string; name: string }[]
+  const instances = (stmt(db, 'SELECT tool, id, name FROM credentials ORDER BY tool, name').all() as { tool: string; id: string; name: string }[]).filter((i): i is { tool: ToolName; id: string; name: string } => Object.hasOwn(toolProducts, i.tool))
   const hosts = stmt(db, 'SELECT id FROM ssh_hosts ORDER BY id').all() as { id: string }[]
   const byTool = new Map<ToolName, { value: string; label: string }[]>()
   for (const i of instances) { const list = byTool.get(i.tool) ?? []; list.push({ value: `${i.tool}:${i.id}`, label: `${toolProducts[i.tool].name}: ${i.name}` }); byTool.set(i.tool, list) }

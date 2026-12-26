@@ -62,9 +62,9 @@ export function isArtiumError(value: unknown): value is ArtiumError {
 }
 export class ArtiumError extends Error {
   readonly [artiumErrorBrand] = true
-  recovery?: import('./mutation-outcome.js').CompletedMutation; accessEffect?: unknown; diagnostic?: Diagnostic; readonly source: 'artium-axi'; readonly next: string
+  accessEffect?: unknown; diagnostic?: Diagnostic; readonly source: 'artium-axi'; readonly next: string
   constructor(readonly code: ErrorCode, message: string = errors[code].message, next: string = errors[code].next, readonly requestId?: string) { super(message); this.source = errors[code].source; this.next = next }
 }
 export const runtimeTlsDiagnostic = Symbol('runtimeTlsDiagnostic')
 export interface Diagnostic { stage: 'configuration' | 'token acquisition' | 'DNS' | 'TCP' | 'TLS' | 'authentication' | 'response' | 'tool run'; message: string; toolCode?: string; providerCode?: string; transportCode?: string; upstreamStatus?: number; hint?: string; host?: string; issuer?: string; trust?: 'self-signed' | 'untrusted'; checkedAt?: number; credentialRevision?: number | null; [runtimeTlsDiagnostic]?: true }
-export const errorResponse = (error: ArtiumError, requestId: string) => ({ error: { code: error.code, source: error.source, message: error.message, next: error.next, requestId: error.requestId ?? requestId, ...(error.recovery ? { recovery: error.recovery } : {}), ...(error.accessEffect ? { accessEffect: error.accessEffect } : {}) } })
+export const errorResponse = (error: ArtiumError, requestId: string) => ({ error: { code: error.code, source: error.source, message: error.message, next: error.next, requestId: error.requestId ?? requestId, ...(error.accessEffect ? { accessEffect: error.accessEffect } : {}) } })

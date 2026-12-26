@@ -13,7 +13,6 @@ Contents:
 - [SSH reads](#ssh-reads)
 - [Kubernetes reads](#kubernetes-reads)
 - [Network appliance reads](#network-appliance-reads)
-- [Technitium DNS](#technitium-dns)
 - [Home Assistant](#home-assistant)
 - [Shodan](#shodan)
 - [Write gates by tool](#write-gates-by-tool)
@@ -86,7 +85,6 @@ A command that only sets a password or key and never returns one follows the ven
 **Read/write** may run it and **Read only** may not, because it is a write.
 These commands are in `setOnlyCommands` in the credential command list.
 A command that both sets and returns a secret counts as returning one, and a command whose effect nobody has decided counts as one on the account Artium signs in with, so both keep their stored settings.
-The stored settings limit only writes, so the Technitium reads in the credential command list run in every case, and [Show secrets](#show-secrets) lists them with the level each needs.
 
 Turning the setting off or on previews, for every command the tool offers, how Artium answers it before and after, from the same classify, limit and prepare steps a call runs.
 Each command is in exactly one list: opens, closes, unchanged, still refused, or depends on the request.
@@ -137,7 +135,6 @@ Raw API mode, route patterns and each role's Raw API checkbox still decide which
 
 These writes stay limited whatever both switches say, because they can give out or change a credential of the account Artium signs in with:
 
-- Technitium: `user change-password`, `user 2fa init`, `user 2fa enable`, `user 2fa disable`, `user create-token`, `user create-single-use-token`, `admin user set`, `admin session create-token`, `admin cluster init-join`, `admin cluster primary join`, `admin cluster primary update-secondary` and `settings restore`.
 - Proxmox: `set /access/password`, `create /access/tfa/{userid}`, `set /access/tfa/{userid}/{id}`, `delete /access/tfa/{userid}/{id}`, `create /access/users/{userid}/token/{tokenid}`, `set /access/users/{userid}/token/{tokenid}`, and the terminal, VNC, SPICE and migration tunnel commands, which return a ticket for the account.
 - AWX: `user edit`, and `user token-create`, because AWX issues the token for the account that makes the request, whatever user the argument names.
 
@@ -146,15 +143,9 @@ Each has its reason in `ownCredentialCommands` in the [credential command list](
 Some of them name their target user in an argument.
 Artium does not compare that argument with the account it signs in with, so they stay limited for every user.
 
-These Technitium reads run for **Read only** whatever both switches say, because the stored Technitium settings limit only writes: `user session get`, `settings get`, `app config get`, `zone export` and `zone record get`.
-Give **Read only** on Technitium only to people who may see what these return.
-These Technitium reads run for **Read/write** whatever both switches say: `settings backup` and `admin cluster primary transfer-config`.
-A role with **Read only** is refused them, and a delegated token gets one only when its scope picked that exact command.
-
 The output scanner refuses an answer that holds the stored credential or an Artium token, as plain text or in base64, URL-encoded or JSON-escaped form, whatever the switch says.
 It knows only the credentials Artium stores or uses for the call, so it does not recognize another session or token of the same account.
 It does not scan a result the tool delivers as a protected file, and it cannot look inside an archive, a compressed file or another container.
-A Technitium `settings backup` with `--auth-config true` and an `admin cluster primary transfer-config` return a ZIP file that holds the server's active sessions and API tokens, the ones of the account Artium signs in with included.
 
 The content of an input file or of stdin never reaches the audit log, a preview, an error or the run history.
 The audit log masks the value of every option Artium marks as sensitive for the tool, and of every option it passes on without knowing it.
@@ -258,11 +249,10 @@ When the command or operation is known during instance selection, delegated call
 Kubernetes session lists include only sessions on instances permitted by the `session list` selection.
 Tool lists, generated help and skills filter commands by token scope, the creator's current usable instances and grants, tool enablement, delegated read-only restrictions and applicable write gates.
 Tools with no permitted commands are omitted, and tool lists report the effective read-only state.
-Discovery for GitHub, Microsoft Graph, Vectra, Tenable One, Check Point, BeyondTrust, Hybrid Analysis, UniFi, Falcon, Gitea, Technitium and Proxmox also reflects their administrator operation allow-lists, through the same adapter hook that refuses execution before any credential is read.
+Discovery for GitHub, Microsoft Graph, Vectra, Tenable One, Check Point, BeyondTrust, Hybrid Analysis, UniFi, Falcon, Gitea and Proxmox also reflects their administrator operation allow-lists, through the same adapter hook that refuses execution before any credential is read.
 Kubernetes credential acquisition discovery also reflects the administrator `acquireCredential` setting.
 Gitea names its operations per call with `--allow-write`, and no exact per-command operation table exists.
 Delegated discovery therefore advertises no Gitea named mutating commands, even when administrator operations are allowed; each call is still checked against the exact operations it names.
-Technitium `dns-client resolve` remains discoverable for reads without an import grant; an import still requires the grant described in the [command reference](commands.md).
 Proxmox batch discovery requires a grant for the batch operation and at least one eligible child operation; each actual child is checked at execution.
 Scoped native write leaf help remains available with administrator Allow writes enabled even when an operation allow-list omits the command; locally generated Kubernetes hosted help filters command and session-kind listings to the same permitted set as discovery.
 Download help, including help for a selected transfer leaf, shows the hosted download interface with only permitted operations and their selector, type and destination requirements.
@@ -303,10 +293,9 @@ Exact API, raw and native selections and Falcon `identity graphql` default to re
 An exact API write grant on a writable token permits that command's writes subject to the applicable tool and instance gates.
 See [delegated token commands](client-reference.md#delegated-tokens) for minting syntax.
 Tool-wide Falcon grants include `identity graphql` as a read grant.
-Technitium `settings backup`, `settings set`, `settings restore` and `admin cluster primary transfer-config` are included in the credential-producing boundary because they can return secrets.
 The [delegation policy](../src/server/auth/delegations.ts) owns the reviewed exact-selection set.
 Issued upstream credentials can outlive the delegated token and must be revoked separately.
-Ordinary data results, including AWX stdout downloads and Technitium zone, allowed/blocked and log exports, remain available within the authorized command scope.
+Ordinary data results, including AWX stdout downloads, remain available within the authorized command scope.
 Delegated protected results are bound to the exchanged session family; another exchange of the same reusable token cannot retrieve them.
 Delegated `artium-axi download` requires a writable token with the exact transfer operation selected at minting.
 Tool-wide grants and read-only tokens do not authorize downloads.
@@ -646,22 +635,6 @@ Revoking a delegated token terminates its live streams while the creator's own s
 Byte quotas, message bounds and expiry terminate the call; cancellation never authorizes reconnection or confirmation replay.
 Local synthetic verification does not establish live appliance commissioning.
 
-## Technitium DNS
-
-Artium admits the reads, discovery commands and native write grants in the [reviewed inventory](../tools/inventories/technitium-axi.json), including conditional `OP-077.import`.
-Host Write permission selects exact operations independently of the managed profile's native `writes.allowWrites` and operation grants.
-While [Restrict commands](#restrict-commands) is on, both gates apply before credential access, including previews and reconciliation.
-The commands that handle credentials always need both.
-Native previews bind the selected credential, TLS settings, input, secret values, baseline and upload digest; execution requires the exact confirmation and uses durable host-owned journals to prevent replay.
-Selected-field setters require the native exact baseline and a single-writer window because the upstream API has no atomic conditional setter.
-`user login`, its `auth login` alias, explicit `user`/`pass`/`totp` acquisition in `user create-token`, `--reconcile-profile`, caller credentials, endpoints, profiles, state overrides and result destinations are refused before credential access.
-The selected Standard/session bearer form of `user create-token` remains available with its exact grants.
-Each invocation starts with fresh private directories; stable names preserve native confirmation binding without retaining credentials or worker state between calls.
-Changed-binding cluster recovery remains an unknown outcome; inspect state through a separately trusted read and never replay the mutation.
-The server returns exported bytes as attachments and never executes or extracts them.
-See [credential setup](tool-credentials.md#technitium-dns) and [command usage](commands.md#technitium-dns).
-Local fake-service checks do not establish live server acceptance.
-
 ## Home Assistant
 
 The [reviewed inventory](../tools/inventories/ha-axi.json) lists the hosted commands and flags, including blocked profile, configuration and journal commands.
@@ -739,7 +712,6 @@ With it off, they limit only what that section lists, and the native preview, co
 | LDAP | Fixed read-only. |
 | UniFi | Exact native operation and variant grants plus native preview, confirmation and stable request ID; see [network appliance access](#network-appliance-reads). |
 | Proxmox | See [network appliance access](#network-appliance-reads) for native write grants, confirmation, private results and managed streams. |
-| Technitium DNS | See the [native write capability boundary](#technitium-dns). |
 | Home Assistant | See the [Home Assistant boundary](#home-assistant). |
 | Shodan | See the [Shodan boundary](#shodan) for policy, owner-session, instance and confirmation requirements. |
 | BeyondTrust | Administrator `writes.allowWrites` with exact `writes.operations`, native preview, `--execute` and exact `--confirm`; deletes additionally need `writes.allowDeletes` and exact `--confirm-delete`; see the [BeyondTrust boundary](#beyondtrust-endpoint-privilege-management). |
@@ -836,8 +808,6 @@ Access tokens last one hour, with 12-hour local or 8-hour SSO CLI families; pass
 Requests, bounded tool input and uploads travel to the server; enabled tools contact their upstream services using server-held identities.
 See [SSH reads](#ssh-reads) for host-specific identity and access requirements.
 Audit excludes injected credentials, request bodies, stdin, uploaded contents and output streams; see [upload audit metadata](admin-guide.md#audit-screen-and-api) for retained file metadata.
-Technitium authenticated reads store only the package's redacted projection for JSON reads; native text, CSV and ZIP downloads keep their bytes in private per-call files and bounded process memory.
-Native write response bytes use that private file and memory custody, including issued tokens and settings secrets; public output contains native protocol metadata and an expiring result reference.
 Their one-time result references require the same user, operation and current credential revision, with current access checked again at retrieval.
 Only the result identifier, operation, byte count and SHA-256 enter the result audit event; confidential bytes never enter logs or audit.
 See [result retention and limits](runbook.md#retention-and-export).

@@ -25,7 +25,7 @@ const rawWord = { none: 'No', read: 'Reads only', write: 'Reads and listed write
 
 /** Every instance of every tool and every SSH host, so an admin can see denied ones too. */
 const allTargets = (db: Database.Database): Target[] => [
-  ...(stmt(db, 'SELECT tool, id AS targetId, name AS targetName FROM credentials ORDER BY tool, name').all() as Target[]),
+  ...(stmt(db, 'SELECT tool, id AS targetId, name AS targetName FROM credentials ORDER BY tool, name').all() as { tool: string; targetId: string; targetName: string }[]).filter((t): t is Target => Object.hasOwn(toolProducts, t.tool)),
   ...(stmt(db, "SELECT 'ssh-axi' AS tool, id AS targetId, id AS targetName FROM ssh_hosts ORDER BY id").all() as Target[]),
 ]
 

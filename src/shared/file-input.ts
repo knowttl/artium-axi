@@ -2,7 +2,6 @@ import { parseArgs } from 'node:util'
 import { toolManifests } from './tool-manifests.js'
 import { ArtiumError } from './errors.js'
 import type { RunInput } from './api.js'
-import { technitiumInput } from './technitium-input.js'
 import { scanRestCallCliInput } from './rest-axi.js'
 
 export const beforeOptionTerminator = (args: readonly string[]): readonly string[] => { const end = args.indexOf('--'); return end < 0 ? args : args.slice(0, end) }
@@ -66,11 +65,6 @@ export function validateFileInput(tool: string, args: readonly string[], input: 
   if (!help) for (let i = 0; i < args.length && args[i] !== '--'; i++) {
     const tok = args[i], eq = tok.indexOf('=')
     if (tok.startsWith('--') && flags.includes(tok.slice(2, eq < 0 ? undefined : eq))) names.add(eq < 0 ? args[++i] : tok.slice(eq + 1))
-  }
-  if (tool === 'technitium-axi' && names.size === 1) {
-    const route = toolManifests['technitium-axi'].commands.find(r => r.command.split(' ').every((w, i) => args[i] === w))
-    if (!route?.operation) throw new ArtiumError('INVALID_INPUT')
-    technitiumInput(route.operation, [...names][0], input); return
   }
   if (input.files.some(f => !names.has(f.name))) throw new ArtiumError('UNSUPPORTED_INPUT')
 }

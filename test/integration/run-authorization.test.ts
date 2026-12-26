@@ -12,7 +12,6 @@ import { createGhAdapter } from '../../src/server/adapters/gh.js'
 import { createGiteaAdapter } from '../../src/server/adapters/gitea.js'
 import { createHybridAdapter } from '../../src/server/adapters/hybrid.js'
 import { createMgAdapter } from '../../src/server/adapters/mg.js'
-import { createTechnitiumAdapter } from '../../src/server/adapters/technitium.js'
 import { createTenableAdapter } from '../../src/server/adapters/tenable.js'
 import type { Adapter } from '../../src/server/adapters/types.js'
 import { createUnifiAdapter } from '../../src/server/adapters/unifi.js'
@@ -42,7 +41,6 @@ const credentials = {
   'az-axi': { auth: 'secret', tenantId: azureTestTenant, clientId: '22222222-2222-4222-8222-222222222222', clientSecret: 'CANARY-azure-secret' },
   'awx-axi': { origin: 'https://controller.example', token: 'CANARY-awx-token' },
   'unifi-axi': { origin: 'https://synthetic.invalid', apiKey: 'CANARY-unifi-key' },
-  'technitium-axi': { origin: 'https://synthetic.invalid', auth: 'token', tokenKind: 'api', token: 'CANARY-technitium-token' },
   'gitea-axi': { origin: 'https://gitea.synthetic.invalid', tokenOrigin: 'https://gitea.synthetic.invalid', token: 'CANARY-gitea-token' },
 } as const
 type AdapterTool = keyof typeof credentials
@@ -58,7 +56,6 @@ const adapters: Record<AdapterTool, (source: EmbeddedSecretSource, writeLog: str
   'az-axi': (source, writeLog) => createAzAdapter(source, writeLog, new AzureTokenCache(new FakeTokenTransport())),
   'awx-axi': source => createAwxAdapter(source),
   'unifi-axi': createUnifiAdapter,
-  'technitium-axi': createTechnitiumAdapter,
   'gitea-axi': createGiteaAdapter,
 }
 
@@ -151,7 +148,6 @@ const reads: Record<Exclude<AdapterTool, 'vectra-axi'>, { args: string[], settin
   'az-axi': { args: ['auth', 'status'], settings: { allowWrites: true } },
   'awx-axi': { args: ['job', 'list'], settings: { allowWrites: true } },
   'unifi-axi': { args: ['site', 'list'], settings: { writes: { allowWrites: true, operations: [] } } },
-  'technitium-axi': { args: ['status'], settings: { hostWrites: { allowWrites: true, operations: [] } } },
   'gitea-axi': { args: ['repo', 'list'], settings: { writes: { allowWrites: true, operations: [] } } },
 }
 

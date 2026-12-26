@@ -13,13 +13,13 @@ export interface TemporaryFile { name: string; content: string | Uint8Array; app
 export interface PreparedCall {
   requiresPreview?: boolean
   proxmox?: { origin: string, identity: string, password: boolean, authenticate: boolean, stream?: { duplex: boolean, spice: boolean, upload: boolean, preview: boolean, operation: string } }
-  publicContent?: PublicContent; mutationReceipt?: import('../runner/runner.js').RunnerLimits['mutationReceipt']; beforeSpawn?: () => void; kubernetesWorkflowRoot?: string
+  publicContent?: PublicContent; beforeSpawn?: () => void; kubernetesWorkflowRoot?: string
   executable: string; args: string[]; invocation?: { command: string, help: boolean, credentialAuth?: 'device', nativeGh?: boolean, checkArgs?: string[] }
   environment: Record<string, string>; pathPrefix?: string; trustedIpc?: Serializable; files: TemporaryFile[]; secrets: string[]; fileArguments?: readonly number[]
   effect?: 'read' | 'write'; nativeReadOnlyPreview?: boolean
-  protectedResult?: { operation: string } & ({ source: 'projection' } | { source: 'file', name: string, flag: string } | { source: 'pipe', flag: string, argumentIndex: number } | { source: 'proxmox' })
+  protectedResult?: { operation: string } & ({ source: 'file', name: string, flag: string } | { source: 'pipe', flag: string, argumentIndex: number } | { source: 'proxmox' })
   write?: { operation: string, target: string, checkArgs: string[], afterCheck?: string }; preview?: { operation: string, target: string, confirm: string }
-  limits: { timeoutMs: number, directoryScope?: string, terminationGraceMs?: number, runtime?: 'python', nodeHeapMiB?: number, systemCaBundle?: import('../runner/runner.js').GoTransportTrust, privateOutput?: PrivateOutput, validateOutput?: (stdout: string) => void }
+  limits: { timeoutMs: number, terminationGraceMs?: number, runtime?: 'python', nodeHeapMiB?: number, systemCaBundle?: import('../runner/runner.js').GoTransportTrust, privateOutput?: PrivateOutput, validateOutput?: (stdout: string) => void }
 }
 
 export interface Adapter<Credential> {

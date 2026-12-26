@@ -20,7 +20,6 @@ import { createProxmoxAdapter } from '../adapters/proxmox.js'
 import { createRestAdapter } from '../adapters/rest.js'
 import { createShodanAdapter } from '../adapters/shodan.js'
 import { createSshAdapter } from '../adapters/ssh.js'
-import { createTechnitiumAdapter } from '../adapters/technitium.js'
 import { createTenableAdapter } from '../adapters/tenable.js'
 import { createUnifiAdapter } from '../adapters/unifi.js'
 import { createVectraAdapter } from '../adapters/vectra.js'
@@ -36,7 +35,7 @@ const adapters: Adapter<unknown>[] = [
   createAdoAdapter(source), createAwxAdapter(source), createAzAdapter(source, log), createBeyondtrustAdapter(source, log), createCheckpointAdapter(source, log),
   createFalconAdapter(source, log), createGhAdapter(source), createGiteaAdapter(source, log), createHaAdapter(source, log), createHybridAdapter(source, log),
   await createKubernetesAdapter(source), createLdapAdapter(source), createMgAdapter(source, log), createProxmoxAdapter(source, log),
-  createRestAdapter({} as never, {} as never, {}, source), createShodanAdapter(source), createSshAdapter({} as never, log), createTechnitiumAdapter(source, log),
+  createRestAdapter({} as never, {} as never, {}, source), createShodanAdapter(source), createSshAdapter({} as never, log),
   createTenableAdapter(source, log), createUnifiAdapter(source, log), createVectraAdapter(source, log),
 ]
 
@@ -76,7 +75,7 @@ test.each(adapters.map(a => [a.name, a] as const))('%s: no accepted form of a co
 
 test('known argument-dependent and passthrough commands are never reported read-only', () => {
   const known: [string, string][] = [['gitea-axi', 'api'], ['falcon-axi', 'identity graphql'], ['falcon-axi', 'raw get'], ['falcon-axi', 'raw write'], ['ha-axi', 'states set'], ['ha-axi', 'api'], ['ha-axi', 'ws'],
-    ['ado-axi', 'api'], ['az-axi', 'api'], ['mg-axi', 'api post'], ['mg-axi', 'api get'], ['technitium-axi', 'dns-client resolve'], ['rest-axi', 'call'], ['tenable-axi', 'raw write'], ['tenable-axi', 'raw get'],
+    ['ado-axi', 'api'], ['az-axi', 'api'], ['mg-axi', 'api post'], ['mg-axi', 'api get'], ['rest-axi', 'call'], ['tenable-axi', 'raw write'], ['tenable-axi', 'raw get'],
     ['gh-axi', 'api'], ['ssh-axi', 'exec'], ['vectra-axi', 'api get'], ['hybrid-axi', 'api get'], ['awx-axi', 'api get']]
   for (const [tool, command] of known) {
     const a = adapters.find(x => x.name === tool)!

@@ -47,7 +47,7 @@ function peopleWithAccess(db: Database.Database, environment: NodeJS.ProcessEnv)
 }
 
 export function computeAdminOverview(db: Database.Database, tools: AdminToolList, environment: NodeJS.ProcessEnv, now = Date.now()): AdminOverviewData {
-  const credentials = db.prepare('SELECT id, tool FROM credentials').all() as { id: string, tool: string }[]
+  const credentials = (db.prepare('SELECT id, tool FROM credentials').all() as { id: string, tool: string }[]).filter(c => Object.hasOwn(toolProducts, c.tool))
   const grants = toolRoleCounts(db)
   const count = (sql: string, ...values: unknown[]) => (db.prepare(sql).get(...values) as { n: number }).n
   const people = count('SELECT COUNT(*) AS n FROM users WHERE archived_at IS NULL')

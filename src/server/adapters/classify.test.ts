@@ -11,7 +11,6 @@ import { createHybridAdapter } from './hybrid.js'
 import { createFalconAdapter } from './falcon.js'
 import { createGiteaAdapter } from './gitea.js'
 import { createProxmoxAdapter } from './proxmox.js'
-import { createTechnitiumAdapter } from './technitium.js'
 import { createTenableAdapter } from './tenable.js'
 import { createUnifiAdapter } from './unifi.js'
 import { createGhAdapter } from './gh.js'
@@ -31,7 +30,7 @@ const provider = new EnvironmentKeyProvider({ ARTIUM_AXI_MASTER_KEY: Buffer.allo
 const db = openStore(join(directory, 'data.db'), provider)
 const adapters = [createAwxAdapter(source), createAzAdapter(source, log), createBeyondtrustAdapter(source, log),
   createCheckpointAdapter(source, log), createHybridAdapter(source, log), createFalconAdapter(source, log),
-  createGiteaAdapter(source, log), createProxmoxAdapter(source, log), createTechnitiumAdapter(source, log),
+  createGiteaAdapter(source, log), createProxmoxAdapter(source, log),
   createTenableAdapter(source, log), createUnifiAdapter(source, log), createAdoAdapter(source), createGhAdapter(source),
   await createKubernetesAdapter(source, join(process.cwd(), 'tools/node_modules/@knowttl/kubernetes-axi/bin/kubernetes-axi.js')),
   createLdapAdapter(source), createMgAdapter(source, log), createVectraAdapter(source, log),
@@ -47,7 +46,7 @@ test('every adapter inventory command matches its reviewed classification', () =
       commands: Route[], writeCommands?: Route[], workflows?: Route[], managedCommands?: Route[], streamCommands?: Route[]
     }
     for (const route of [...inv.commands, ...(inv.writeCommands ?? []), ...(inv.workflows ?? []), ...(inv.managedCommands ?? []), ...(inv.streamCommands ?? [])]) {
-      const reviewedRead = adapter.name === 'ldap-axi' || adapter.name === 'technitium-axi' && route.command === 'dns-client resolve'
+      const reviewedRead = adapter.name === 'ldap-axi'
       const effect = (reviewedRead || route.effect === 'read' || route.effect === 'local') ? 'read' : 'write'
       const canonical = route.canonicalCommand ?? (route.command || 'home')
       const got = adapter.classify(route.command ? route.command.split(' ') : [])

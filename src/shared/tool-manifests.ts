@@ -13,7 +13,6 @@ import checkpoint from '../../tools/inventories/checkpoint-axi.json' with { type
 import unifi from '../../tools/inventories/unifi-axi.json' with { type: 'json' }
 import proxmox from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
 import gitea from '../../tools/inventories/gitea-axi.json' with { type: 'json' }
-import technitium from '../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import shodan from '../../tools/inventories/shodan-axi.json' with { type: 'json' }
 import kubernetes from '../../tools/inventories/kubernetes-axi.json' with { type: 'json' }
 import ssh from '../../tools/inventories/ssh-axi.json' with { type: 'json' }
@@ -28,4 +27,4 @@ const rest = {
     { command: 'call', effect: 'write', flags: { query: 'value', header: 'value', body: 'value', json: 'value', file: 'value', stdin: 'boolean', timeout: 'value', 'max-bytes': 'value', 'include-headers': 'boolean' } },
   ],
 }
-export const toolManifests = { 'gh-axi': gh, 'falcon-axi': falcon, 'vectra-axi': vectra, 'az-axi': az, 'mg-axi': mg, 'ldap-axi': ldap, 'ado-axi': ado, 'awx-axi': awx, 'tenable-axi': tenable, 'hybrid-axi': hybrid, 'checkpoint-axi': checkpoint, 'beyondtrust-axi': beyondtrust, 'unifi-axi': unifi, 'proxmox-axi': proxmox, 'technitium-axi': technitium, 'shodan-axi': shodan, 'gitea-axi': gitea, 'kubernetes-axi': kubernetes, 'ssh-axi': ssh, 'ha-axi': ha, 'rest-axi': rest }
+export const toolManifests = { 'gh-axi': gh, 'falcon-axi': falcon, 'vectra-axi': vectra, 'az-axi': az, 'mg-axi': mg, 'ldap-axi': ldap, 'ado-axi': ado, 'awx-axi': awx, 'tenable-axi': tenable, 'hybrid-axi': hybrid, 'checkpoint-axi': checkpoint, 'beyondtrust-axi': beyondtrust, 'unifi-axi': unifi, 'proxmox-axi': proxmox, 'shodan-axi': shodan, 'gitea-axi': gitea, 'kubernetes-axi': kubernetes, 'ssh-axi': ssh, 'ha-axi': ha, 'rest-axi': rest }

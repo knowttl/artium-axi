@@ -9,7 +9,7 @@ import type { PreparedCall } from './types.js'
 export type RunAction = 'read' | 'write' | 'unknown'
 interface RunJournal { environment: Record<string, string>; action(succeeded: boolean, stdout?: string): Promise<RunAction>; auditId?(): Promise<string> }
 const journalVars = ['AZ_AXI_WRITE_LOG', 'MG_AXI_WRITE_LOG', 'VECTRA_AXI_WRITE_LOG', 'FALCON_AXI_WRITE_LOG']
-const classifiedOnly = new Set<ToolName>(['gitea-axi', 'kubernetes-axi', 'unifi-axi', 'proxmox-axi', 'technitium-axi', 'ha-axi', 'ado-axi', 'awx-axi', 'gh-axi'])
+const classifiedOnly = new Set<ToolName>(['gitea-axi', 'kubernetes-axi', 'unifi-axi', 'proxmox-axi', 'ha-axi', 'ado-axi', 'awx-axi', 'gh-axi'])
 const hostClassified = new Set<ToolName>(['ado-axi', 'awx-axi', 'gh-axi']), readOnlyTools = new Set<ToolName>(['ssh-axi', 'shodan-axi']), intentLogTools = new Set<ToolName>(['tenable-axi', 'hybrid-axi', 'checkpoint-axi'])
 
 export async function prepareRunJournal(environment: Record<string, string>, tool: ToolName, effect?: 'read' | 'write', write?: PreparedCall['write'], passthrough = false): Promise<RunJournal> {

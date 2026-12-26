@@ -4,7 +4,7 @@ import { buildSync } from 'esbuild'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
-const scope = { userId: 'synthetic-reader', credential: { id: 'synthetic-credential', tool: 'technitium-axi' as const, revision: 1 }, operation: 'OP-006' }
+const scope = { userId: 'synthetic-reader', credential: { id: 'synthetic-credential', tool: 'awx-axi' as const, revision: 1 }, operation: 'token-create' }
 afterEach(() => { vi.useRealTimers() })
 
 test('consumption releases confidential bytes after garbage collection', async () => {
@@ -60,7 +60,7 @@ test('a different sign-in family cannot consume the issuing family private resul
 })
 
 test.each([
-  { userId: 'other' }, { familyId: 'other' }, { tool: 'awx-axi' as const }, { operation: 'other' },
+  { userId: 'other' }, { familyId: 'other' }, { tool: 'ado-axi' as const }, { operation: 'other' },
 ])('bound credential lookup rejects a mismatched owner: %j', mismatch => {
   const results = new ProtectedResults()
   const issuer = { ...scope, familyId: 'issuing-family' }

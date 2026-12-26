@@ -19,7 +19,6 @@ export const credentialFields: Record<typeof toolSchema.options[number], readonl
   'gh-axi': ['auth', 'origin', 'appId', 'installationId', 'repositories', 'permissions'],
   'unifi-axi': ['origin', 'siteId', 'apiContract', 'tls'],
   'proxmox-axi': ['auth', 'origin', 'tokenId', 'userId', 'caBundle', 'certificatePin'],
-  'technitium-axi': ['auth', 'origin', 'tokenKind', 'username', 'caFile', 'tlsServerName'],
   'shodan-axi': ['auth', 'origin'],
   'gitea-axi': ['origin', 'tokenOrigin'],
   'kubernetes-axi': ['auth', 'origin', 'namespace', 'clientCertificate', 'certificateAuthority', 'tlsServerName'],

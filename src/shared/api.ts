@@ -11,7 +11,6 @@ import ghInventory from '../../tools/inventories/gh-axi.json' with { type: 'json
 import falconInventory from '../../tools/inventories/falcon-axi.json' with { type: 'json' }
 import unifiInventory from '../../tools/inventories/unifi-axi.json' with { type: 'json' }
 import proxmoxInventory from '../../tools/inventories/proxmox-axi.json' with { type: 'json' }
-import technitiumInventory from '../../tools/inventories/technitium-axi.json' with { type: 'json' }
 import haInventory from '../../tools/inventories/ha-axi.json' with { type: 'json' }
 
 export * from './cli-api.js'
@@ -56,16 +55,16 @@ export const adminUserRoutes = {
 } as const
 
 const auditCursorSchema = str().max(50).regex(/^\d{1,16}:\d{1,16}:\d{1,16}$/).refine(v => { const [c, t, id] = v.split(':').map(Number) as [number, number, number]; return [c, t, id].every(Number.isSafeInteger) && c > 0 && id > 0 && id <= c && t <= 8_640_000_000_000_000 }), auditStr = str().min(1).max(100).optional()
-const auditFiltersSchema = obj({ delegationId: auditStr, requestId: auditStr, failed: z.enum(['0', '1']).optional(), user: str().min(1).max(256).optional(), tool: toolSchema.optional(), instance: instanceNameSchema.optional(), event: auditStr, outcome: auditStr, from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), errorCode: auditStr })
+const auditFiltersSchema = obj({ delegationId: auditStr, requestId: auditStr, failed: z.enum(['0', '1']).optional(), user: str().min(1).max(256).optional(), tool: auditStr, instance: instanceNameSchema.optional(), event: auditStr, outcome: auditStr, from: z.iso.datetime().optional(), to: z.iso.datetime().optional(), errorCode: auditStr })
 const orderedAuditRange = (i: { from?: string, to?: string }) => !i.from || !i.to || Date.parse(i.from) <= Date.parse(i.to)
 export const adminAuditQuerySchema = auditFiltersSchema.extend({ cursor: auditCursorSchema.optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).refine(orderedAuditRange)
 export const adminAuditExportRoute = adminRoute('GET', '/v1/admin/audit/export', auditFiltersSchema.extend({ format: z.enum(['csv', 'jsonl']) }).refine(orderedAuditRange), str(), null)
-export const adminAuditRecordSchema = obj({ id: posInt(), occurred_at: int(), event: str(), user_id: nullStr, delegation_id: nullStr, tool: toolSchema.nullable(), arguments: nullStr, request_id: str(), exit_code: nullInt, duration_ms: nullInt, stdout_bytes: nullInt, stderr_bytes: nullInt, client_address: nullStr, outcome: str(), action: nullStr, target_id: nullStr, cutoff: nullInt, deleted_count: nullInt, checked_at: nullInt, credential_revision: nullInt, error_code: nullStr, authentication_method: nullStr, provider_id: nullStr, subject: nullStr, transfer_id: transferIdSchema.nullable(), session_family_id: nullStr, transfer_operation: nullStr, artifact_type: nullStr, artifact_selector: nullStr, requested_target_digest: sha256Schema.nullable(), archive_bytes: nullInt, archive_sha256: sha256Schema.nullable(), native_audit_id: nullStr, native_journal_result: nullStr, client_save_outcome: transferSaveOutcomeSchema.nullable(), credential_id: nullStr, instance: nullStr })
+export const adminAuditRecordSchema = obj({ id: posInt(), occurred_at: int(), event: str(), user_id: nullStr, delegation_id: nullStr, tool: nullStr, arguments: nullStr, request_id: str(), exit_code: nullInt, duration_ms: nullInt, stdout_bytes: nullInt, stderr_bytes: nullInt, client_address: nullStr, outcome: str(), action: nullStr, target_id: nullStr, cutoff: nullInt, deleted_count: nullInt, checked_at: nullInt, credential_revision: nullInt, error_code: nullStr, authentication_method: nullStr, provider_id: nullStr, subject: nullStr, transfer_id: transferIdSchema.nullable(), session_family_id: nullStr, transfer_operation: nullStr, artifact_type: nullStr, artifact_selector: nullStr, requested_target_digest: sha256Schema.nullable(), archive_bytes: nullInt, archive_sha256: sha256Schema.nullable(), native_audit_id: nullStr, native_journal_result: nullStr, client_save_outcome: transferSaveOutcomeSchema.nullable(), credential_id: nullStr, instance: nullStr })
 export const adminAuditRoute = adminRoute('GET', '/v1/admin/audit', adminAuditQuerySchema, obj({ records: z.array(adminAuditRecordSchema).max(100), nextCursor: auditCursorSchema.nullable() }), null)
 
 export const falconRtrSettingsSchema = obj({ enabled: bool(), commands: z.array(z.enum(['cat', 'cd', 'csrutil', 'env', 'eventlog', 'filehash', 'getsid', 'ifconfig', 'ipconfig', 'ls', 'mount', 'netstat', 'ps', 'reg query', 'users'])).optional() })
 export const ghWriteOperations = ghInventory.commands.filter(r => r.effect === 'write').map(r => r.command), falconWriteOperations = falconInventory.commands.filter(r => r.effect === 'write').map(r => r.command)
-export const unifiWriteOperations = unifiInventory.writeOperations, proxmoxWriteOperations = proxmoxInventory.writeOperations, technitiumWriteOperations = technitiumInventory.writeOperations, haWriteOperations = haInventory.writeOperations
+export const unifiWriteOperations = unifiInventory.writeOperations, proxmoxWriteOperations = proxmoxInventory.writeOperations, haWriteOperations = haInventory.writeOperations
 const opRegex = /^[a-z][A-Za-z0-9_.-]{0,255}$/
 const shodanWriteGrantCodes: ReadonlySet<string> = new Set(Object.values(shodanWriteCommands).flatMap(c => c.grants))
 const inShodanCatalogues = (list: z.infer<typeof shodanAllowedOperations>) => Object.entries(shodanOperationCatalogues).every(([category, catalogue]) => (list[category as keyof typeof shodanOperationCatalogues] ?? []).every(op =>
@@ -77,7 +76,6 @@ export const nativeSettingsSchemas = {
   'beyondtrust-axi': obj({ writes: writesObj(z.array(str().regex(opRegex)), true).optional() }), 'checkpoint-axi': obj({ writes: writesObj(z.array(str().regex(opRegex)).min(1).max(126)).optional() }),
   'hybrid-axi': obj({ writes: writesObj(z.array(str())).optional() }), 'tenable-axi': obj({ writes: writesObj(z.array(str().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/)).min(1).max(64)).optional() }),
   'awx-axi': obj({ allowWrites: bool().optional(), allowDeletes: bool().optional(), allowSecurityAdministration: bool().optional(), allowConfigurationWrites: bool().optional() }), 'ldap-axi': obj({}), 'rest-axi': obj({}), 'ado-axi': obj({ allowWrites: bool().optional() }),
-  'technitium-axi': obj({ writes: writesObj(z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length)).optional(), hostWrites: writesObj(z.array(z.enum(technitiumWriteOperations)).max(technitiumWriteOperations.length)).optional() }),
   'shodan-axi': obj({ sessions: shodanStreamPolicy.optional(), scans: shodanScanPolicy.optional(), writes: shodanWritePolicy.optional(), exports: shodanExportPolicy.optional(), queries: shodanQueryPolicy.optional(), allowedOperations: shodanAllowedOperations.refine(inShodanCatalogues, 'Choose operations from each category\'s catalogue.').optional() }),
   'mg-axi': obj({ enabledPacks: z.array(z.enum(['entra', 'security', 'mail'])).min(1).max(3).refine(p => p.includes('entra') && new Set(p).size === p.length).optional(), preview: bool().optional(), writes: writesObj(z.array(str().min(1).max(256)).min(1).max(64)).optional() }),
   'falcon-axi': obj({ allowWrites: bool().optional(), rtr: falconRtrSettingsSchema.optional(), writes: writesObj(z.array(z.enum(falconWriteOperations)).min(1).max(falconWriteOperations.length)).optional() }),
@@ -90,7 +88,7 @@ export function tenableWriteSettings(settings: Record<string, unknown>): Record<
   const operations = writes.operations.filter(op => op !== 'raw-write'); if (operations.length) return { ...settings, writes: { ...writes, operations } }
   const { writes: _, ...rest } = settings; return rest
 }
-const writePolicyMode: Partial<Record<z.infer<typeof toolSchema>, 'writes' | 'hostWrites' | 'none' | 'falcon'>> = { 'gitea-axi': 'writes', 'unifi-axi': 'writes', 'ha-axi': 'writes', 'gh-axi': 'writes', 'mg-axi': 'writes', 'vectra-axi': 'writes', 'tenable-axi': 'writes', 'hybrid-axi': 'writes', 'checkpoint-axi': 'writes', 'beyondtrust-axi': 'writes', 'proxmox-axi': 'hostWrites', 'technitium-axi': 'hostWrites', 'ldap-axi': 'none', 'rest-axi': 'none', 'falcon-axi': 'falcon' }
+const writePolicyMode: Partial<Record<z.infer<typeof toolSchema>, 'writes' | 'hostWrites' | 'none' | 'falcon'>> = { 'gitea-axi': 'writes', 'unifi-axi': 'writes', 'ha-axi': 'writes', 'gh-axi': 'writes', 'mg-axi': 'writes', 'vectra-axi': 'writes', 'tenable-axi': 'writes', 'hybrid-axi': 'writes', 'checkpoint-axi': 'writes', 'beyondtrust-axi': 'writes', 'proxmox-axi': 'hostWrites', 'ldap-axi': 'none', 'rest-axi': 'none', 'falcon-axi': 'falcon' }
 export function toolAllowsWrites(tool: z.infer<typeof toolSchema>, settings: Record<string, unknown>): boolean {
   if (!settings || typeof settings !== 'object') return false
   if (tool === 'tenable-axi') settings = tenableWriteSettings(settings)

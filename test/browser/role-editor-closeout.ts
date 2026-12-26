@@ -10,7 +10,7 @@ import { useAdminBrowser } from './harness.mjs'
 
 const { browser, browserTarget, resize } = useAdminBrowser('role-editor-closeout', 'role-editor-scale')
 const path = '/admin/roles/operations?show=all'
-const tools = ['ado-axi', 'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'ldap-axi', 'mg-axi', 'proxmox-axi', 'rest-axi', 'shodan-axi', 'ssh-axi', 'technitium-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi']
+const tools = ['ado-axi', 'awx-axi', 'az-axi', 'beyondtrust-axi', 'checkpoint-axi', 'falcon-axi', 'gh-axi', 'gitea-axi', 'ha-axi', 'hybrid-axi', 'kubernetes-axi', 'ldap-axi', 'mg-axi', 'proxmox-axi', 'rest-axi', 'shodan-axi', 'ssh-axi', 'tenable-axi', 'unifi-axi', 'vectra-axi']
 
 const helpers = `
   const q = selector => JSON.stringify(selector);
@@ -312,11 +312,11 @@ test('before scripts load the role page reads and navigates by real links and fo
     assert.equal(prop(raw!, 'disabled'), true, 'The raw API tick is not disabled for a screen reader')
 
     await d.load(() => click('form[data-role-filter] [data-show="with-access"]'), 'the With access filter')
-    assert.deepEqual(await d.evaluate(`[location.search, document.querySelector('[data-tools-shown]').textContent]`), ['', '3 of 21 tools shown'], 'The With access link does not filter on the server')
+    assert.deepEqual(await d.evaluate(`[location.search, document.querySelector('[data-tools-shown]').textContent]`), ['', `3 of ${tools.length} tools shown`], 'The With access link does not filter on the server')
     await d.evaluate(`document.querySelector('[data-tool-filter]').focus()`)
     await d.send('Input.insertText', { text: 'vec' })
     await d.load(() => click('form[data-role-filter] [data-hide-on-hydrate]'), 'the applied filter')
-    assert.deepEqual(await d.evaluate(`[[...document.querySelectorAll('section[data-tool]')].filter(s => !s.hidden).map(s => s.dataset.tool).join(','), document.querySelector('[data-tools-shown]').textContent]`), ['vectra-axi', '1 of 21 tools shown'], 'Apply does not filter the tools on the server')
+    assert.deepEqual(await d.evaluate(`[[...document.querySelectorAll('section[data-tool]')].filter(s => !s.hidden).map(s => s.dataset.tool).join(','), document.querySelector('[data-tools-shown]').textContent]`), ['vectra-axi', `1 of ${tools.length} tools shown`], 'Apply does not filter the tools on the server')
     await d.load(() => click('nav[aria-label="Operations sections"] a[href$="tab=people"]'), 'the People tab')
     const people = await d.evaluate<[string, number, string | null]>(`[document.querySelector('nav[aria-label="Operations sections"] [aria-current]')?.textContent.replace(/\\s+/g, ' ').trim() ?? '', document.querySelectorAll('tbody tr').length, document.querySelector('.card-flush .row-link')?.getAttribute('href')]`)
     assert.deepEqual(people, ['People 500', 25, '/admin/users/member-001'], 'The People tab does not read before scripts load')
