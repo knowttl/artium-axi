@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/knowttl/artium-axi/compare/v0.1.5...v0.1.6) (2026-12-26)
+
+
+### Bug Fixes
+
+* **test:** stop pin-parity port collisions and ha-axi readback timeouts ([#810](https://github.com/knowttl/artium-axi/issues/810)) ([cf68422](https://github.com/knowttl/artium-axi/commit/cf68422ecf7c5789492fff4b33a87eab619a716b))
+
 ## [0.1.5](https://github.com/knowttl/artium-axi/compare/v0.1.4...v0.1.5) (2026-12-25)
 
 
