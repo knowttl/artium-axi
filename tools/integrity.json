@@ -8,20 +8,20 @@
     "integrity": "sha512-WVtYtQDBCaEYwuMmvNzNdKm1+ny6A4QjUT9nDuOGWs39sxxROiyoLgL4Xmp1M+C9HWVooNEPH0xSWJZAIojcEw=="
   },
   "@knowttl/gitea-axi": {
-    "version": "0.2.1",
-    "integrity": "sha512-Q4fBPuN2A8UhRm0RmC57gciYd4rh3NAgvmWt8SCCSXp/XsQ64ZH9ntZoSK2vxhURBO16BzMp28/h4cVxSs6oWg=="
+    "version": "0.2.2",
+    "integrity": "sha512-aiauPZuKCUqMW+jCRxon30ZpLnirLM6SRhFKUI+7Z37B/2RuzEtFCuPZ9zJGjKTA/t9paYZzhj77ubmIfXPd/A=="
   },
   "@knowttl/falcon-axi": {
     "version": "2.0.1",
     "integrity": "sha512-UtDV5SIHLHbAtagVm/E4BpRKrVpd7rolnJPfxJDZdXDVX/HHCRzAdgeO63pgWYGxNZg+MAX66+HYXBTiolrIOw=="
   },
   "@knowttl/unifi-axi": {
-    "version": "0.2.3",
-    "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg=="
+    "version": "0.3.0",
+    "integrity": "sha512-tVfYgk0DndQCmYxn+p1nwc8GzSZYKXFwAHT8FqP/RMboAKqpthBEkKvVeSjeDKCKM7briZ0f/mj+OGFRbO+IgA=="
   },
   "@knowttl/proxmox-axi": {
-    "version": "0.2.0",
-    "integrity": "sha512-PQuZWFtK/b+F9YFmVK0Ow4rqY+O/RO5C43W/5EMu2SSnCLBreGPkJCDCPPocorOdaZqBszURmnm3u/8FGpW2xA=="
+    "version": "0.2.1",
+    "integrity": "sha512-Ayg9tn4au7XQKkY9rOE1UVl6MeHyg0+Ughq6XpSSYimKpbH1B7SbJMoeZ9nikMAKuGeV/DUxL4k7HXSBR7ucfw=="
   },
   "@knowttl/ha-axi": {
     "version": "0.1.0-alpha.9",

@@ -232,7 +232,7 @@ const hidden = (before: string, after: string) => all(reprint(0, `name: shown ${
 /** Each place where the re-pinned output may differ from the recorded output. */
 const expectedDifferences: Record<string, (recorded: Observation[], now: Observation[]) => Observation[]> = {
   // The tool's own version.
-  reads: reprint(3, '0.1.4', '0.2.0'),
+  reads: reprint(3, '0.1.4', '0.2.1'),
   // The tool admits these 23 SDN operations, so its catalogue calls them callable. Artium refuses them, as the two SDN cases and test/integration/proxmox-outside-inventory.test.ts show.
   discovery: all(...sdnPaths.map(([verb, path]) => {
     const method = { get: 'GET', create: 'POST', set: 'PUT', delete: 'DELETE' }[verb]!, line = `\n  ${method},${path.includes('{') ? `"${path}"` : path},`

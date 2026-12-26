@@ -2,16 +2,16 @@
   "generatedBy": "scripts/network-read-inventory.ts",
   "tool": "proxmox-axi",
   "package": "@knowttl/proxmox-axi",
-  "version": "0.2.0",
-  "integrity": "sha512-PQuZWFtK/b+F9YFmVK0Ow4rqY+O/RO5C43W/5EMu2SSnCLBreGPkJCDCPPocorOdaZqBszURmnm3u/8FGpW2xA==",
+  "version": "0.2.1",
+  "integrity": "sha512-Ayg9tn4au7XQKkY9rOE1UVl6MeHyg0+Ughq6XpSSYimKpbH1B7SbJMoeZ9nikMAKuGeV/DUxL4k7HXSBR7ucfw==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "135b9426b729754910647b3c57fd2bbe01f78f69ca69a7042d7867d9179e5c15"
+      "sha256": "9a66321a67ecc1e18534b3e5e94fc61b11eee3db2ed1bd4e82d216b8c4f7b163"
     },
     {
       "path": "README.md",
-      "sha256": "e33a26799b995e27e16c94c8cd7f201f0c71698f4d67cdfd392705554f6e7b88"
+      "sha256": "03676e1bc98625253df5b0396fac95eb4c348948977dfa3bc51314ab28d07531"
     },
     {
       "path": "artium-invocations.json",
@@ -95,7 +95,7 @@
     },
     {
       "path": "dist/private-results.js",
-      "sha256": "49b0a8950ddb57ad570e84dc2b442fceec8475aac0709726f3433508921e5875"
+      "sha256": "facef818690c5089093deb7660eba8e99a063ed5df53892e99ba8b456ca585d8"
     },
     {
       "path": "dist/profile-schema.json",
