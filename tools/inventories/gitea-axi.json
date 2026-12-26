@@ -2,12 +2,12 @@
   "generatedBy": "scripts/gitea-inventory.ts",
   "tool": "gitea-axi",
   "package": "@knowttl/gitea-axi",
-  "version": "0.2.1",
-  "integrity": "sha512-Q4fBPuN2A8UhRm0RmC57gciYd4rh3NAgvmWt8SCCSXp/XsQ64ZH9ntZoSK2vxhURBO16BzMp28/h4cVxSs6oWg==",
+  "version": "0.2.2",
+  "integrity": "sha512-aiauPZuKCUqMW+jCRxon30ZpLnirLM6SRhFKUI+7Z37B/2RuzEtFCuPZ9zJGjKTA/t9paYZzhj77ubmIfXPd/A==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "b203274bd5dbb0e2300f6ae21aede269c5d19c27093393891b83b81219145a35"
+      "sha256": "fa991fad7d60ecada736affcd0f47fc74e8ddef0a5c4677fcd7e227aaff4af0d"
     },
     {
       "path": "axi-credential.schema.json",
@@ -71,7 +71,7 @@
     },
     {
       "path": "dist/credentials.js",
-      "sha256": "df259be5c8a45f15d5fa502d00b19e05efd855a087d3cbb5dc8dd45047eb4273"
+      "sha256": "ad3c80079a988e12e5102ced5dec1f60d135e9d3bb9cf73608ab61859863a84c"
     },
     {
       "path": "dist/error.js",

@@ -2,12 +2,12 @@
   "generatedBy": "scripts/network-read-inventory.ts",
   "tool": "unifi-axi",
   "package": "@knowttl/unifi-axi",
-  "version": "0.2.3",
-  "integrity": "sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==",
+  "version": "0.3.0",
+  "integrity": "sha512-tVfYgk0DndQCmYxn+p1nwc8GzSZYKXFwAHT8FqP/RMboAKqpthBEkKvVeSjeDKCKM7briZ0f/mj+OGFRbO+IgA==",
   "sources": [
     {
       "path": "package.json",
-      "sha256": "d4f91b052ef35cf8d62d07d94e421f753566ebc906489e6fc3447bd0aabf36d6"
+      "sha256": "427ed00272f17b1da9f1bc228dedd59ab7962c050743d7d7afc13fe4d643cf37"
     },
     {
       "path": "dist/application.js",
@@ -23,7 +23,7 @@
     },
     {
       "path": "dist/capabilities.json",
-      "sha256": "a1af714cf1533dc0ad5c96a6e072678a089a2db724f30be6b886b724d7e7826e"
+      "sha256": "81314f4324eedf55bf94b6383005e0cb57dfcc94c059a6b5e22fab088efd41f1"
     },
     {
       "path": "dist/catalogue.js",
@@ -31,7 +31,7 @@
     },
     {
       "path": "dist/cli.js",
-      "sha256": "73ebde9252c1865d45ea82575cc88e83f3bb0544ffa06658319697a6614077e9"
+      "sha256": "b5f656f143eb6045fbbea70b7821e3f2a1ea0cd4d67b7423e9b335c772584e0b"
     },
     {
       "path": "dist/commands.json",
@@ -55,15 +55,15 @@
     },
     {
       "path": "dist/internal-api.js",
-      "sha256": "d581c92fc2d60fca66a6787ffbf99e44b011edddb969a5bca842c9d3a6fd2484"
+      "sha256": "2e2b0a53a069edf02b85076ec847fb4605f5165b967731b30d3694562d0400ec"
     },
     {
       "path": "dist/internal-catalogue.js",
-      "sha256": "49a1d54c0da026fb1592f70ce87b95c2375c474771d9da51ceccb4d777c05170"
+      "sha256": "00e89dc4ac8ae4ee193a6b5807b76771170a9bbecaf748fb1fcb884a56859ded"
     },
     {
       "path": "dist/internal-schemas-11.1.61.json",
-      "sha256": "77275915949fdc258823f463ef63f6ddbe787f334417f844a639fa7cf20709af"
+      "sha256": "c48f5e926f8322bdb8a9e005a059e6f7912fe5f6a03697f8021d1174cd984ed0"
     },
     {
       "path": "dist/normalization-ledger.json",
@@ -95,7 +95,7 @@
     },
     {
       "path": "dist/transport.js",
-      "sha256": "cbb2dd1b2a39490949d348f5c2dc30a26c28680f0e98411e9a6712cf7d85685b"
+      "sha256": "40943a461c970a2c83f9e2190b7ec88e0fcc1e0e11672ed21bf24c597d86fe6c"
     },
     {
       "path": "dist/validation.js",

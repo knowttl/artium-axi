@@ -27,8 +27,8 @@ importers:
         specifier: 2.0.1
         version: 2.0.1
       '@knowttl/gitea-axi':
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.2.2
+        version: 0.2.2
       '@knowttl/ha-axi':
         specifier: 0.1.0-alpha.9
         version: 0.1.0-alpha.9
@@ -45,8 +45,8 @@ importers:
         specifier: 0.2.1
         version: 0.2.1
       '@knowttl/proxmox-axi':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.2.1
+        version: 0.2.1
       '@knowttl/shodan-axi':
         specifier: 0.2.2
         version: 0.2.2
@@ -57,8 +57,8 @@ importers:
         specifier: 0.2.3
         version: 0.2.3
       '@knowttl/unifi-axi':
-        specifier: 0.2.3
-        version: 0.2.3
+        specifier: 0.3.0
+        version: 0.3.0
       '@knowttl/vectra-axi':
         specifier: 0.2.2
         version: 0.2.2
@@ -122,8 +122,8 @@ packages:
     engines: {node: '>=22.18.0'}
     hasBin: true
 
-  '@knowttl/gitea-axi@0.2.1':
-    resolution: {integrity: sha512-Q4fBPuN2A8UhRm0RmC57gciYd4rh3NAgvmWt8SCCSXp/XsQ64ZH9ntZoSK2vxhURBO16BzMp28/h4cVxSs6oWg==}
+  '@knowttl/gitea-axi@0.2.2':
+    resolution: {integrity: sha512-aiauPZuKCUqMW+jCRxon30ZpLnirLM6SRhFKUI+7Z37B/2RuzEtFCuPZ9zJGjKTA/t9paYZzhj77ubmIfXPd/A==}
     engines: {node: '>=24.11.0 <25', npm: '>=11.9.0 <12'}
     hasBin: true
 
@@ -152,8 +152,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/proxmox-axi@0.2.0':
-    resolution: {integrity: sha512-PQuZWFtK/b+F9YFmVK0Ow4rqY+O/RO5C43W/5EMu2SSnCLBreGPkJCDCPPocorOdaZqBszURmnm3u/8FGpW2xA==}
+  '@knowttl/proxmox-axi@0.2.1':
+    resolution: {integrity: sha512-Ayg9tn4au7XQKkY9rOE1UVl6MeHyg0+Ughq6XpSSYimKpbH1B7SbJMoeZ9nikMAKuGeV/DUxL4k7HXSBR7ucfw==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -172,8 +172,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  '@knowttl/unifi-axi@0.2.3':
-    resolution: {integrity: sha512-fHSGm0puh1qQ6wy/+nkqHgByZVKkiQvWyv9X/rLFooLW98AKu9HupkKtddl9GOMxO1ZcjiLch0UWz1Anb7lBhg==}
+  '@knowttl/unifi-axi@0.3.0':
+    resolution: {integrity: sha512-tVfYgk0DndQCmYxn+p1nwc8GzSZYKXFwAHT8FqP/RMboAKqpthBEkKvVeSjeDKCKM7briZ0f/mj+OGFRbO+IgA==}
     engines: {node: '>=24.11.0'}
     hasBin: true
 
@@ -1249,7 +1249,7 @@ snapshots:
       axi-sdk-js: 0.1.13
       graphql: 16.13.1
 
-  '@knowttl/gitea-axi@0.2.1':
+  '@knowttl/gitea-axi@0.2.2':
     dependencies:
       '@toon-format/toon': 2.3.1
       ajv: 8.20.0
@@ -1293,7 +1293,7 @@ snapshots:
       axi-sdk-js: 0.1.14
       open: 11.0.4
 
-  '@knowttl/proxmox-axi@0.2.0':
+  '@knowttl/proxmox-axi@0.2.1':
     dependencies:
       '@toon-format/toon': 2.3.1
 
@@ -1318,7 +1318,7 @@ snapshots:
       axi-sdk-js: 0.1.13
       zod: 4.3.6
 
-  '@knowttl/unifi-axi@0.2.3':
+  '@knowttl/unifi-axi@0.3.0':
     dependencies:
       '@toon-format/toon': 2.3.1
 
